@@ -32,7 +32,9 @@ What they found, in order of harm:
   size and header. Nothing shows that it decrypts, or that a site comes back.
 - **The estate's teardown gate is run by no test.** `-confirm` on
   `demolish-estate` sits in `main`. Of 187 operators flipped in a sample, tests
-  caught 143 of 157 on lines they run, and 0 of 30 on lines they do not.
+  caught 143 of 157 on lines they run, and 0 of 30 on lines they do not. The
+  gate is not the only protection: the verb also refuses while any site's
+  tunnel has a connector, and that refusal has a test.
 - **Some rules hold only in a hook, which can be skipped.** See criterion 6.
 - **Half the upkeep is upkeep of lists.** 126 of 243 merges since 2026-09-15
   edited a bookkeeping file under `tests/`.
@@ -130,8 +132,15 @@ Each is agreed before it is built, names the criterion it moves, and reaches
     `TestTheCodeRulesHold`, not in scan / code. Needs the rule against reading
     text changed first. Criterion 11. 1 to 2.
 
+12. **A finding silenced from a command line names its guard too.** The
+    suppression guard reads marks in files and each tool's own configuration.
+    It does not read flags, and scan / code runs Semgrep with `--exclude` and
+    `--exclude-rule`, whose reasons no guard proves. Nor does it read the lists
+    under `tests/` that excuse something; piece 10 retires some of those.
+    Criterion 12. 1.
+
 **Order:** 1 to 4 need no new tool. 5 to 7 follow. 8 to 11 wait for 7, since
-they retire some of the same guards.
+they retire some of the same guards. 12 can go at any time after 4.
 
 **Held:** removing any scanner or secret hook, the cross-module string list and
 the test counts per tier, until each has a replacement shown to catch the same
@@ -161,6 +170,8 @@ break, finding by finding. Only question 4 can end the last of these otherwise.
     afterwards and shows that fire.
 11. Over a month, fewer than one merge in five edits a bookkeeping file under
     `tests/`.
+12. Every silencing names the guard that proves it, whether it is a mark in a
+    file, a tool's configuration, a flag on a command, or an entry in a list.
 
 ## Open questions
 

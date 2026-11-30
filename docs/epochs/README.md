@@ -69,7 +69,7 @@ Proposed 2026-11-30, not agreed:
    owed proofs, and CI refusing what hooks refuse. About three days.
 2. **What was set aside on 2026-10-31 (#873):** the machine roll proved, then
    03 and 04.
-3. **17, pieces 5 to 11,** beside [16](16-fast-feedback.md)'s remaining pieces,
+3. **17, pieces 5 to 12,** beside [16](16-fast-feedback.md)'s remaining pieces,
    then [15](15-expiring-keys.md).
 4. **06 and 08** stay on hold.
 
