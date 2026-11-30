@@ -56,7 +56,9 @@ resource "github_repository_ruleset" "all_branches" {
 # Before, anybody with write could, as long as the push was not a rewrite.
 # Its commits are signed by GitHub, as every branch requires.
 locals {
-  dependabot_branches = "refs/heads/dependabot/**"
+  # `**/*` and not `**`: GitHub's `**` at the end reaches one level, and
+  # Dependabot's branches have two or more, so every one of them was missed.
+  dependabot_branches = "refs/heads/dependabot/**/*"
   # GitHub's number for Dependabot, the same on every repository.
   dependabot = 29110
 }

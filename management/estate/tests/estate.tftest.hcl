@@ -459,6 +459,19 @@ run "nobody_passes_a_rule_on_the_repository_by" {
   }
 }
 
+# Dependabot's branches have two levels or more under its name, and GitHub's
+# `**` at the end of a pattern reaches one (#871).
+run "dependabots_branches_are_named_at_every_depth" {
+  command = plan
+
+  assert {
+    condition = alltrue([for refs in values(module.repository["homelab"].dependabot_branches) :
+      length(refs) == 1 && alltrue([for ref in refs : ref == "refs/heads/dependabot/**/*"])
+    ])
+    error_message = "a rule names Dependabot's branches by a pattern that does not reach the ones it makes"
+  }
+}
+
 # The estate's runners take work from the estate's own repository, and from
 # it only the workflows named, as they are on its default branch.
 run "the_estates_runners_take_only_named_workflows_from_the_default_branch" {

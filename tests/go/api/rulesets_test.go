@@ -5,6 +5,7 @@ package api_test
 import (
 	"encoding/json"
 	"homelab/details/repopath"
+	"net/url"
 	"os/exec"
 	"sort"
 	"strconv"
@@ -142,6 +143,34 @@ func TestOnlyMainRequiresBranchesToBeUpToDate(t *testing.T) {
 			"is the opposite - every merge into it marks every other open pull request "+
 			"against it stale, for the months the epoch runs.",
 			name, strings.Join(targets[name], ","), isStrict)
+	}
+}
+
+// Dependabot names a branch for its ecosystem and then the update, so every
+// one has at least two levels under `dependabot/`. A pattern ending in `/**`
+// reaches one level, which is how both rulesets missed every branch there was:
+// the one that lets Dependabot rebase covered none of them, and the one that
+// refuses a rewrite covered them all (#871). The declaration read as right, so
+// GitHub is asked which rules it holds a branch to. No such branch need exist.
+func TestDependabotsBranchesAreUnderTheirOwnRules(t *testing.T) {
+	names := map[int64]string{}
+	for _, rs := range allRulesets(t) {
+		names[rs.ID] = rs.Name
+	}
+	for _, branch := range []string{"dependabot/ecosystem/update", "dependabot/ecosystem/directory/update"} {
+		var rules []struct {
+			Ruleset int64 `json:"ruleset_id"`
+		}
+		require.NoError(t, json.Unmarshal(
+			ghAPI(t, "repos/"+repoSlug(t)+"/rules/branches/"+url.PathEscape(branch)), &rules))
+		held := map[string]bool{}
+		for _, r := range rules {
+			held[names[r.Ruleset]] = true
+		}
+		require.Truef(t, held["dependabot branches"],
+			"%s is not under the ruleset that lets only Dependabot move it, so it is under %v", branch, held)
+		require.Falsef(t, held["all branches"],
+			"%s is under the ruleset that refuses a rewrite, so Dependabot cannot rebase it", branch)
 	}
 }
 
