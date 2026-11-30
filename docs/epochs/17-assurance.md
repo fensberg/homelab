@@ -102,7 +102,9 @@ Each is agreed before it is built, names the criterion it moves, and reaches
    finds what gitleaks finds. Which tool does the last is part of the proposal.
    Criterion 6. 1.
 5. **The restore drill,** proposed first: it may need `restore` to load into a
-   scratch store, which is a new flag. Criterion 2. 0.5 to write.
+   scratch store, which is a new flag. It is the state dump's part of
+   [04](04-observability.md), criterion 21, and not a second scheme beside it.
+   Criterion 2. 0.5 to write.
 6. **The second CI patch,** for what the review timed and 16 does not name:
    `main` skips the ledger when the queue proved the same tree (question 6),
    the roll tests run in a job of their own, and a guard already failing on the
@@ -139,8 +141,9 @@ break, finding by finding. Only question 4 can end the last of these otherwise.
 
 1. `restore` is run by a check on every pull request. Breaking how it picks the
    newest backup, or how it reads the key, fails that check.
-2. A restore drill with the real key has been held, and a check goes red when the
-   last one is more than 100 days old.
+2. A restore drill of the state dump with the real key has been held, and a
+   check goes red when the last one is more than 100 days old. Restores of every
+   other kind are 04's, criterion 21.
 3. Flipping a destructive verb's confirmation fails a test, in both lifecycle
    programs.
 4. Every guard is proved or declared unprovable. None is owed.
@@ -181,6 +184,11 @@ The operator's to answer. Each has a recommendation, and none is decided.
    Recommend yes, where the pattern is computed at run time.
 8. **Does "none of the security lanes comes out" stand?** Recommend yes, until
    the overlaps are compared finding by finding.
+
+9. **Which restores run by themselves?** `docs/ideas.md` asks for a nightly
+   restore of the state dump and the database, and #529 for the game world.
+   Recommend the state dump by hand, since nothing automatic may hold the
+   break-glass key, the database nightly, and #529 left until somebody plays.
 
 ## Decisions
 

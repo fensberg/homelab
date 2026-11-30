@@ -1189,5 +1189,9 @@ In progress.
 
 ## Deferred
 
+- **A guard against credential creep.** Agreed in shape 2026-10-05, not built: a
+  verb that holds different credentials from its siblings forces a role split.
+  Each verb declares what it holds, and the program's import graph proves it.
+  Trigger: the surveyor and engineer split (epoch 04).
 - **Anything on small pull requests.** Trigger: the epoch pull request review
   proving useful enough to be worth the cost more often.

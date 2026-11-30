@@ -88,6 +88,7 @@ A second site moves 16's signed releases, and Flux following them, ahead of 2.
 | 07  | Metered Egress         | `clusters/core/`, `scripts/`                           | Not started | [07-metered-egress.md](07-metered-egress.md)               |
 | 08  | Agent Roles            | `.github/`, `scripts/`                                 | On hold     | [08-agent-roles.md](08-agent-roles.md)                     |
 | 09  | Access                 | `management/estate/`                                   | Not started | [09-access.md](09-access.md)                               |
+| 10  | Second Node            | `management/`, `scripts/contractor/`                   | Not started | [10-second-node.md](10-second-node.md)                     |
 | 11  | Black Box, White Glove | an estate for each client                              | Not started | [11-black-box-white-glove.md](11-black-box-white-glove.md) |
 | 12  | Vendor Account         | `management/estate/`                                   | Not started | [12-vendor-account.md](12-vendor-account.md)               |
 | 13  | Game Streaming         | `management/hypervisor/`, `modules/applications/`      | Not started | [13-game-streaming.md](13-game-streaming.md)               |

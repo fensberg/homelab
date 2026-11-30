@@ -40,8 +40,10 @@ once it's actually being worked on.
   against a second site that is not coming. See
   `docs/state-and-secret-rotation.md` for the rest of the off-site hardening
   list - bucket locks, a second vendor, and key custody for the age identity.
-  Per-bucket credentials, once on that list, were done in #485. Tracked as
-  #529.
+  Per-bucket credentials, once on that list, were done in #485. The game
+  world's part is #529. Restores on a schedule are epoch 04's, criterion 21;
+  the state dump's is epoch 17's, piece 5, and which of them run unattended is
+  its question 9, because nothing automatic may hold the break-glass key.
 
 - **What the e2e tier is for.** _Decided: let it run against `site0`._
   `tests/go/e2e` builds an estate from nothing and destroys it again, and it

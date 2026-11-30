@@ -750,5 +750,9 @@ reasons are in epoch 04.
   within a patch and not across a minor, and data changes do not go back at all.
 - Lead time has two clocks, modules at the converge and machine versions at the
   roll, and now a bake in front of both. Define them in piece 1.
+- The patrol reads a converge whose run succeeded as a converge that worked. A
+  run that skipped its converge job can succeed too (`lastConvergeDidNotFail` in
+  `scripts/security/patrol.go`). Seen 2026-10-02; a fix was offered and not
+  decided. It bears on criterion 9.
 - A converge builds the contractor from `main` while the roots use the release's
   modules. They can differ for as long as a pin lags.
