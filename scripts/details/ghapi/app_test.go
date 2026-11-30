@@ -154,7 +154,7 @@ func TestACredentialBecomesItsInstallationAndAnUnencodedKeyIsRefused(t *testing.
 
 // Fetch hands back what GitHub said, status and all, asked with the token.
 func TestFetchReturnsTheStatusAndTheWholeBody(t *testing.T) {
-	log := strings.Repeat("a line of a job's log\n", 1<<18) // past Get's 4 MiB
+	log := strings.Repeat("a line of a job's log\n", 1<<18) // past the 4 MiB Get reads
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer tok" || r.Header.Get("Accept") != "application/vnd.github+json" {
 			w.WriteHeader(http.StatusUnauthorized)

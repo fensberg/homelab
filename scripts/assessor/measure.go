@@ -264,6 +264,9 @@ type guard struct {
 	File   string
 	Issues []int
 	Added  time.Time
+	// Replaces is whether the commit that added it also retired a test, so
+	// that it may be an older guard under a new name.
+	Replaces bool
 }
 
 // An incident is a guard paired with the issue it answers: the newest issue
@@ -292,10 +295,14 @@ type failure struct {
 // failed a pull request opened after it merged: the same mistake made again,
 // and stopped. A pull request already open when the guard merged is left
 // out, because it may be the guard's own follow-up work. A guard whose every
-// cited issue is younger than it is has no pair.
+// cited issue is younger than it is has no pair, and one that may replace an
+// older guard is left out: neither its age nor its failures can be known.
 func incidents(guards []guard, opened map[int]time.Time, failures []failure, roots []string) []incident {
 	var out []incident
 	for _, g := range guards {
+		if g.Replaces {
+			continue
+		}
 		inc := incident{Guard: g}
 		for _, n := range g.Issues {
 			at, ok := opened[n]
@@ -325,15 +332,14 @@ func incidents(guards []guard, opened map[int]time.Time, failures []failure, roo
 }
 
 // repeats is whether a failure is the guard failing a pull request opened
-// after the guard merged: the upper bound of a repeat.
+// after the guard merged.
 func repeats(f failure, g guard) bool {
 	return f.Kind == g.Kind && f.Name == g.Name && f.Opened.After(g.Added)
 }
 
 // plainly is whether a repeat came from a pull request that changed no
 // check at all: no file under any of roots. A pull request rewriting the
-// checks can trip a guard without making the guard's mistake, so only
-// these are the lower bound.
+// checks can trip a guard without making the guard's mistake.
 func plainly(f failure, roots []string) bool {
 	return !slices.ContainsFunc(f.Touched, func(file string) bool {
 		return slices.ContainsFunc(roots, func(root string) bool {

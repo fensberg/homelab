@@ -169,7 +169,8 @@ func TestAGuardIsPairedWithTheIssueThatCameBeforeIt(t *testing.T) {
 		f("TestX", "2026-02-11T00:00:00Z", "2026-02-11T00:00:00Z", "guards/y.go"), // the checks were being changed
 		f("TestY", "2026-02-12T00:00:00Z", "2026-02-12T00:00:00Z"),                // another guard
 	}
-	got := incidents([]guard{g, {Name: "TestUnpaired", Issues: []int{3, 9}, Added: added}}, opened, failures, []string{"guards"})
+	got := incidents([]guard{g, {Name: "TestUnpaired", Issues: []int{3, 9}, Added: added},
+		{Name: "TestMoved", Issues: []int{1}, Added: added, Replaces: true}}, opened, failures, []string{"guards"})
 	if len(got) != 1 {
 		t.Fatalf("got %d incidents, want one: %+v", len(got), got)
 	}

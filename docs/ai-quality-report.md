@@ -90,13 +90,13 @@ logs were no longer kept by GitHub and are not counted.
 | `TestAFactCrossingAModuleBoundaryIsDeclared`                   | 8           |
 | `TestVMNameExamplesUseAPlaceholderSite`                        | 8           |
 | `TestNoReferenceNamesAGuardThatIsGone`                         | 6           |
-| `TestNoTestIsSatisfiedByAComment`                              | 5           |
-| `TestEveryCheckoutRefusesToPersistCredentials`                 | 4           |
 | `TestEveryDecisionIsAssertedOn`                                | 4           |
 | `TestAnApplicationIsRemovedByDeletingItsDirectoryAndItsBlocks` | 3           |
 | `TestEveryConfigurationRuleProvesItself`                       | 3           |
 | `TestEveryRootPlansFromNothingAndKeysNoResourceByAVaultValue`  | 3           |
 | `TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing`     | 3           |
+| `TestABuildIsHandedTheFilesItsOrderNamesAndNoOthers`           | 2           |
+| `TestABuildResumedAtComputeStillInitialisesBothRoots`          | 2           |
 
 | Conftest rule                    | Failed jobs |
 | -------------------------------- | ----------- |
@@ -130,41 +130,34 @@ logs were no longer kept by GitHub and are not counted.
 | `fix end of files`                              | 2           |
 | `prettier`                                      | 2           |
 
-## 3. Repeat failures
+A further 6 tests have since been retired or renamed, and are not
+named here. Their failed jobs, added up: 13.
+
+## 3. Failures of a guard after it merged
 
 A guard here is a Go test under `tests/go/repo` or a Conftest rule under
 `policy/conftest/rules` whose own comment cites an issue. Its incident is
 the newest issue it cites that was opened before the guard merged. A
-repeat is a failed job, after the guard merged, whose log names the
-guard: the same mistake made again and stopped before it merged.
+later failure is a failed job, on a pull request opened after the guard
+merged, whose log names the guard.
 
-A pull request that rewrites the checks can trip a guard without making
-its mistake, so the rate is given as a range. The upper bound counts
-every pull request opened after the guard merged. The lower bound
-counts only those that changed no file under `tests/go/repo` or
-`policy/conftest`.
+A guard is left out when the commit that added it also retired a test.
+It may be an older guard under a new name, so neither its age nor its
+earlier failures can be known.
 
-| Measure                                                     | Value                        |
-| ----------------------------------------------------------- | ---------------------------- |
-| Guards whose comment cites an issue or pull request         | 54                           |
-| Of those, paired with an issue opened before the guard      | 48                           |
-| Upper bound: paired guards that later failed a pull request | 7                            |
-| Failed jobs they account for                                | 10                           |
-| Lower bound: of those, failed one that changed no check     | 0                            |
-| Failed jobs they account for                                | 0                            |
-| Repeat-failure rate                                         | 0.0% to 14.6% (0 to 7 of 48) |
+| Measure                                             | Value   |
+| --------------------------------------------------- | ------- |
+| Guards whose comment cites an issue or pull request | 54      |
+| Left out: may replace an older guard                | 33      |
+| Left out: no cited issue older than the guard       | 3       |
+| Measured                                            | 18      |
+| Measured guards that later failed a pull request    | 0 of 18 |
+| Of those, one that changed no guard or rule         | 0 of 18 |
+| Failed jobs they account for                        | 0       |
 
-| Guard                                                          | Incident | Guard merged | Upper | Lower | Last       |
-| -------------------------------------------------------------- | -------- | ------------ | ----- | ----- | ---------- |
-| `TestAnApplicationIsRemovedByDeletingItsDirectoryAndItsBlocks` | #590     | 2026-10-02   | 3     | 0     | 2026-10-18 |
-| `TestAnApplicationIsNamedOnlyWhereItLives`                     | #590     | 2026-10-02   | 2     | 0     | 2026-11-12 |
-| `plan_cluster_network`                                         | #578     | 2026-10-25   | 1     | 0     | 2026-10-29 |
-| `plan_health_gate`                                             | #117     | 2026-10-25   | 1     | 0     | 2026-10-29 |
-| `plan_image_schematic`                                         | #97      | 2026-10-25   | 1     | 0     | 2026-10-29 |
-| `plan_kubeprism`                                               | #316     | 2026-10-25   | 1     | 0     | 2026-10-29 |
-| `plan_talosconfig`                                             | #235     | 2026-10-25   | 1     | 0     | 2026-10-29 |
-
-A repeat that no guard stopped cannot be counted from this data.
+This is not the rate at which incidents came back. A repeat that no
+guard saw is not here, and neither is one a local hook stopped before
+it was pushed.
 
 ## 4. Before and after edits to `CLAUDE.md`
 
@@ -180,28 +173,28 @@ both sides.
 | Edits followed by the same rate  | 4     |
 | Median change, percentage points | +0.0  |
 
-| Month   | Edits | First-pass, every check but the gate | Repeats stopped |
-| ------- | ----- | ------------------------------------ | --------------- |
-| 2026-08 | 36    | 38 of 49 (77.6%)                     | 0               |
-| 2026-09 | 24    | 111 of 157 (70.7%)                   | 0               |
-| 2026-10 | 19    | 63 of 138 (45.7%)                    | 8               |
-| 2026-11 | 6     | 6 of 21 (28.6%)                      | 2               |
+| Month   | Edits | First-pass, every check but the gate | Later guard failures |
+| ------- | ----- | ------------------------------------ | -------------------- |
+| 2026-08 | 36    | 38 of 49 (77.6%)                     | 0                    |
+| 2026-09 | 24    | 111 of 157 (70.7%)                   | 0                    |
+| 2026-10 | 19    | 63 of 138 (45.7%)                    | 0                    |
+| 2026-11 | 6     | 6 of 21 (28.6%)                      | 0                    |
 
 This shows what happened around each edit, not what the edit caused.
 Guards, lanes and the kind of work changed in the same weeks.
 
 ## 5. From incident to guard
 
-For the 48 paired guards of section 3: the time from the issue being
+For the 18 paired guards of section 3: the time from the issue being
 opened to the guard's commit landing on the main branch.
 
 | Measure                   | Value |
 | ------------------------- | ----- |
-| Median, days              | 11.9  |
-| Longest, days             | 54.7  |
-| Guard landed within a day | 6     |
-| Within a week             | 12    |
-| Later                     | 30    |
+| Median, days              | 4.8   |
+| Longest, days             | 13.9  |
+| Guard landed within a day | 3     |
+| Within a week             | 7     |
+| Later                     | 8     |
 
 ## Limits
 
@@ -216,16 +209,19 @@ opened to the guard's commit landing on the main branch.
 - **Job logs** are kept by GitHub for a limited time. A failed job whose log
   is gone is counted by its name and contributes no test or rule name.
 - **Renamed guards.** A guard is dated from the first commit that holds its
-  present name. One that was renamed, or moved from Go to a rule, is dated
-  from the move, and failures under its old name are not joined to it.
+  present name. One whose commit also retired a test is left out of sections
+  3 and 5. One renamed without a test being retired is still misdated, and a
+  guard that is gone is in neither section.
+- **What failed is not always the change.** A runner or tool that did not
+  start, and a failure already on the main branch that every pull request
+  owes, count as a first push that failed.
 - **Semgrep rules of the estate's own** are not in section 3: their failures
   reach the logs under the Go test that runs them, not under a rule name.
 - **A guard's comment may cite an issue that is not the incident behind it.**
   The pairing is by the number in the comment and nothing else.
-- **The repeat rate is a range, not a figure.** The lower bound leaves out
-  every pull request that changed a guard or a rule, which here is a large
-  share of them, so it says little. The upper bound counts a pull request
-  rewriting the checks as a repeat. The true rate is between them.
+- **Section 3 is not a recurrence rate.** It counts what a guard stopped in
+  CI. Few guards are left to measure, and the newest have had little time to
+  fail.
 - **Cause.** Section 4 compares rates around an edit. It cannot separate the
   edit from everything else that changed.
 
@@ -249,8 +245,10 @@ git log --format='%H %cI' --reverse <rev>
 git grep -h -A80 -e 'required_checks = \[' <commit> -- '*.tf'
 git ls-tree -r --name-only <rev> -- <guards> <rules>
 git show <rev>:<file>
-git log --format=%cI --reverse -S'func <Test>(' <rev> -- <guards>
-git log --format=%cI --reverse --diff-filter=A <rev> -- <rule file>
+git log --format='%H %cI' --reverse -S'func <Test>(' <rev>
+git show --format= -U0 <commit> -- '*_test.go'
+git grep -h -E '^func Test' <rev> -- '*_test.go'
+git log --format='%H %cI' --reverse --diff-filter=A <rev> -- <rule file>
 git log --format=%cI --reverse <rev> -- <guidance file>
 ```
 

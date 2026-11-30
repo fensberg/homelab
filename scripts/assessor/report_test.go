@@ -41,3 +41,14 @@ func TestAnEmptyReportSaysWhatItCouldNotMeasure(t *testing.T) {
 		}
 	}
 }
+
+// A test that is gone is counted and not named; a rule or a test still
+// there is kept.
+func TestARetiredTestIsCountedAndNotNamed(t *testing.T) {
+	kept, names, jobs := retired(map[finding]int{
+		{"Go test", "TestHere"}: 2, {"Go test", "TestGone"}: 3, {"Go test", "TestGoneToo"}: 4, {"Conftest rule", "r"}: 5,
+	}, map[string]bool{"TestHere": true})
+	if names != 2 || jobs != 7 || len(kept) != 2 || kept[finding{"Go test", "TestHere"}] != 2 {
+		t.Errorf("got %v, %d names, %d jobs", kept, names, jobs)
+	}
+}

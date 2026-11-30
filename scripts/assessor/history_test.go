@@ -75,3 +75,41 @@ func TestTheHistoryIsReadFromGit(t *testing.T) {
 		t.Error("a date that is not one should be an error")
 	}
 }
+
+// A guard whose commit took another test away may be that test under a new
+// name, and says so; one moved between files under its own name does not.
+func TestAGuardThatMayReplaceAnotherSaysSo(t *testing.T) {
+	const moved = "package guards\n\n// Kept (#1).\nfunc TestKept(t *testing.T) {}\n"
+	dir := fixture(t, []struct {
+		When  string
+		Files map[string]string
+	}{
+		{"2026-01-01T00:00:00Z", map[string]string{"guards/a_test.go": "package guards\n\nfunc TestOld(t *testing.T) {}\n", "elsewhere/k_test.go": moved}},
+		{"2026-01-02T00:00:00Z", map[string]string{"guards/a_test.go": "package guards\n\n// New (#2).\nfunc TestNew(t *testing.T) {}\n"}},
+		{"2026-01-03T00:00:00Z", map[string]string{"elsewhere/k_test.go": "package elsewhere\n", "guards/k_test.go": moved}},
+	})
+	h := history{dir, "HEAD"}
+	guards, err := h.guards("guards", "rules")
+	if err != nil || len(guards) != 2 {
+		t.Fatalf("got %+v, %v", guards, err)
+	}
+	if g := guards[0]; g.Name != "TestNew" || !g.Replaces {
+		t.Errorf("a guard added as another went should say it may replace it: %+v", g)
+	}
+	if g := guards[1]; g.Name != "TestKept" || g.Replaces || !g.Added.Equal(at("2026-01-01T00:00:00Z")) {
+		t.Errorf("a guard moved under its own name keeps its first day: %+v", g)
+	}
+	if moving, err := h.retires("HEAD"); err != nil || moving {
+		t.Errorf("a move under the same name is not a retirement: %v, %v", moving, err)
+	}
+	if got, err := h.declaredTests(); err != nil || !reflect.DeepEqual(got, map[string]bool{"TestNew": true, "TestKept": true}) {
+		t.Errorf("got %v, %v", got, err)
+	}
+	gone := history{t.TempDir(), "HEAD"}
+	if _, err := gone.declaredTests(); err == nil {
+		t.Error("a directory that is not a repository should be an error")
+	}
+	if _, err := gone.retires("HEAD"); err == nil {
+		t.Error("a directory that is not a repository should be an error")
+	}
+}

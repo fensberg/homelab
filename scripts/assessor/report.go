@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"path"
 	"sort"
 	"strings"
 	"time"
@@ -66,6 +65,23 @@ func top(findings map[finding]int, kind string, n int) [][]string {
 		rows = append(rows, []string{"`" + name + "`", fmt.Sprint(findings[finding{kind, name}])})
 	}
 	return rows
+}
+
+// retired takes the Go tests the tree no longer declares out of the findings
+// and returns how many there were and the failed jobs they account for. The
+// report counts them and does not name them: a name of something gone is a
+// claim nothing stands behind.
+func retired(findings map[finding]int, declared map[string]bool) (kept map[finding]int, names, jobs int) {
+	kept = map[finding]int{}
+	for f, n := range findings {
+		if f.Kind == "Go test" && !declared[f.Name] {
+			names++
+			jobs += n
+			continue
+		}
+		kept[f] = n
+	}
+	return kept, names, jobs
 }
 
 // render writes the report.
@@ -159,6 +175,7 @@ func render(r *report) string {
 	p("%s", table([]string{"Kind of check", "Failed jobs", "Share"}, rows))
 	p("\nWhat the logs of those jobs name, counted once per failed job. %d\n", r.LogsGone)
 	p("logs were no longer kept by GitHub and are not counted.\n\n")
+	kept, names, jobs := retired(r.Findings, r.Declared)
 	for _, kind := range []struct {
 		Name, Head string
 		N          int
@@ -166,23 +183,25 @@ func render(r *report) string {
 		{"Go test", "Go test or guard", 15}, {"Conftest rule", "Conftest rule", 10},
 		{"Semgrep registry rule", "Semgrep registry rule", 10}, {"pre-commit hook", "Formatting hook", 5},
 	} {
-		if rows := top(r.Findings, kind.Name, kind.N); len(rows) > 0 {
+		if rows := top(kept, kind.Name, kind.N); len(rows) > 0 {
 			p("%s\n", table([]string{kind.Head, "Failed jobs"}, rows))
 		}
 	}
 
-	p("## 3. Repeat failures\n\n")
+	if names > 0 {
+		p("A further %d tests have since been retired or renamed, and are not\n", names)
+		p("named here. Their failed jobs, added up: %d.\n\n", jobs)
+	}
+	p("## 3. Failures of a guard after it merged\n\n")
 	p("A guard here is a Go test under `%s` or a Conftest rule under\n", r.Options.Guards)
 	p("`%s` whose own comment cites an issue. Its incident is\n", r.Options.Rules)
 	p("the newest issue it cites that was opened before the guard merged. A\n")
-	p("repeat is a failed job, after the guard merged, whose log names the\n")
-	p("guard: the same mistake made again and stopped before it merged.\n\n")
-	p("A pull request that rewrites the checks can trip a guard without making\n")
-	p("its mistake, so the rate is given as a range. The upper bound counts\n")
-	p("every pull request opened after the guard merged. The lower bound\n")
-	p("counts only those that changed no file under `%s` or\n", r.Options.Guards)
-	p("`%s`.\n\n", path.Dir(r.Options.Rules))
-	repeated, repeats, plain, plainJobs := 0, 0, 0, 0
+	p("later failure is a failed job, on a pull request opened after the guard\n")
+	p("merged, whose log names the guard.\n\n")
+	p("A guard is left out when the commit that added it also retired a test.\n")
+	p("It may be an older guard under a new name, so neither its age nor its\n")
+	p("earlier failures can be known.\n\n")
+	repeated, repeats, plain := 0, 0, 0
 	var leads []time.Duration
 	for _, inc := range r.Incidents {
 		if inc.Repeats > 0 {
@@ -191,39 +210,22 @@ func render(r *report) string {
 		}
 		if inc.Plain > 0 {
 			plain++
-			plainJobs += inc.Plain
 		}
 		leads = append(leads, inc.Lead)
 	}
-	rows = [][]string{
+	n := len(r.Incidents)
+	p("%s", table([]string{"Measure", "Value"}, [][]string{
 		{"Guards whose comment cites an issue or pull request", fmt.Sprint(r.Guards)},
-		{"Of those, paired with an issue opened before the guard", fmt.Sprint(len(r.Incidents))},
-		{"Upper bound: paired guards that later failed a pull request", fmt.Sprint(repeated)},
+		{"Left out: may replace an older guard", fmt.Sprint(r.Replacing)},
+		{"Left out: no cited issue older than the guard", fmt.Sprint(r.Guards - r.Replacing - n)},
+		{"Measured", fmt.Sprint(n)},
+		{"Measured guards that later failed a pull request", fmt.Sprintf("%d of %d", repeated, n)},
+		{"Of those, one that changed no guard or rule", fmt.Sprintf("%d of %d", plain, n)},
 		{"Failed jobs they account for", fmt.Sprint(repeats)},
-		{"Lower bound: of those, failed one that changed no check", fmt.Sprint(plain)},
-		{"Failed jobs they account for", fmt.Sprint(plainJobs)},
-	}
-	if n := len(r.Incidents); n > 0 {
-		rows = append(rows, []string{"Repeat-failure rate",
-			fmt.Sprintf("%.1f%% to %.1f%% (%d to %d of %d)", 100*float64(plain)/float64(n),
-				100*float64(repeated)/float64(n), plain, repeated, n)})
-	}
-	p("%s", table([]string{"Measure", "Value"}, rows))
-	sorted := append([]incident(nil), r.Incidents...)
-	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Repeats > sorted[j].Repeats })
-	rows = nil
-	for _, inc := range sorted[:min(10, len(sorted))] {
-		if inc.Repeats == 0 {
-			break
-		}
-		rows = append(rows, []string{"`" + inc.Guard.Name + "`", fmt.Sprintf("#%d", inc.Issue),
-			day(inc.Guard.Added), fmt.Sprint(inc.Repeats), fmt.Sprint(inc.Plain), day(inc.LastSeen)})
-	}
-	if len(rows) > 0 {
-		p("\n%s", table([]string{"Guard", "Incident", "Guard merged", "Upper", "Lower", "Last"}, rows))
-	}
-	p("\nA repeat that no guard stopped cannot be counted from this data.\n\n")
-
+	}))
+	p("\nThis is not the rate at which incidents came back. A repeat that no\n")
+	p("guard saw is not here, and neither is one a local hook stopped before\n")
+	p("it was pushed.\n\n")
 	p("## 4. Before and after edits to `%s`\n\n", r.Options.Guidance)
 	p("%d commits changed the file. For each, the first-pass rate (every\n", r.Edits)
 	p("check but the gate) of the %d measured pull requests opened before it\n", r.Options.Window)
@@ -242,7 +244,7 @@ func render(r *report) string {
 	for _, m := range r.Months {
 		rows = append(rows, []string{m.Name, fmt.Sprint(m.Edits), share(m.AllButGate), fmt.Sprint(m.Repeats)})
 	}
-	p("%s", table([]string{"Month", "Edits", "First-pass, every check but the gate", "Repeats stopped"}, rows))
+	p("%s", table([]string{"Month", "Edits", "First-pass, every check but the gate", "Later guard failures"}, rows))
 	p("\nThis shows what happened around each edit, not what the edit caused.\n")
 	p("Guards, lanes and the kind of work changed in the same weeks.\n\n")
 
@@ -289,16 +291,19 @@ const limits = `
 - **Job logs** are kept by GitHub for a limited time. A failed job whose log
   is gone is counted by its name and contributes no test or rule name.
 - **Renamed guards.** A guard is dated from the first commit that holds its
-  present name. One that was renamed, or moved from Go to a rule, is dated
-  from the move, and failures under its old name are not joined to it.
+  present name. One whose commit also retired a test is left out of sections
+  3 and 5. One renamed without a test being retired is still misdated, and a
+  guard that is gone is in neither section.
+- **What failed is not always the change.** A runner or tool that did not
+  start, and a failure already on the main branch that every pull request
+  owes, count as a first push that failed.
 - **Semgrep rules of the estate's own** are not in section 3: their failures
   reach the logs under the Go test that runs them, not under a rule name.
 - **A guard's comment may cite an issue that is not the incident behind it.**
   The pairing is by the number in the comment and nothing else.
-- **The repeat rate is a range, not a figure.** The lower bound leaves out
-  every pull request that changed a guard or a rule, which here is a large
-  share of them, so it says little. The upper bound counts a pull request
-  rewriting the checks as a repeat. The true rate is between them.
+- **Section 3 is not a recurrence rate.** It counts what a guard stopped in
+  CI. Few guards are left to measure, and the newest have had little time to
+  fail.
 - **Cause.** Section 4 compares rates around an edit. It cannot separate the
   edit from everything else that changed.
 
@@ -322,8 +327,10 @@ git log --format='%H %cI' --reverse <rev>
 git grep -h -A80 -e 'required_checks = \[' <commit> -- '*.tf'
 git ls-tree -r --name-only <rev> -- <guards> <rules>
 git show <rev>:<file>
-git log --format=%cI --reverse -S'func <Test>(' <rev> -- <guards>
-git log --format=%cI --reverse --diff-filter=A <rev> -- <rule file>
+git log --format='%H %cI' --reverse -S'func <Test>(' <rev>
+git show --format= -U0 <commit> -- '*_test.go'
+git grep -h -E '^func Test' <rev> -- '*_test.go'
+git log --format='%H %cI' --reverse --diff-filter=A <rev> -- <rule file>
 git log --format=%cI --reverse <rev> -- <guidance file>
 ` + "```" + `
 

@@ -101,6 +101,10 @@ var (
 	goGuard   = regexp.MustCompile(`(?m)((?:^//.*\n)+)func (Test\w+)\(`)
 	issueRef  = regexp.MustCompile(`#(\d+)\b`)
 	regoIntro = regexp.MustCompile(`\A((?:#.*\n)+)`)
+
+	testDeclared = regexp.MustCompile(`(?m)^func (Test\w+)\(`)
+	testAdded    = regexp.MustCompile(`(?m)^\+func (Test\w+)\(`)
+	testRemoved  = regexp.MustCompile(`(?m)^-func (Test\w+)\(`)
 )
 
 // cited is every issue number a comment names, each once, in order.
@@ -125,9 +129,41 @@ func goGuardsIn(file, source string) []guard {
 	return out
 }
 
+// declaredTests is every test any Go file declares at the revision.
+func (h history) declaredTests() (map[string]bool, error) {
+	out, err := h.git("grep", "-h", "-E", "^func Test", h.rev, "--", "*_test.go")
+	if err != nil {
+		return nil, err
+	}
+	declared := map[string]bool{}
+	for _, m := range testDeclared.FindAllStringSubmatch(out, -1) {
+		declared[m[1]] = true
+	}
+	return declared, nil
+}
+
+// retires is whether a commit took away a test it did not put back under
+// the same name. A guard such a commit adds may be the new form of an old
+// one, so the day it landed says nothing about when the rule began.
+func (h history) retires(commit string) (bool, error) {
+	diff, err := h.git("show", "--format=", "-U0", commit, "--", "*_test.go")
+	if err != nil {
+		return false, err
+	}
+	kept := map[string]bool{}
+	for _, m := range testAdded.FindAllStringSubmatch(diff, -1) {
+		kept[m[1]] = true
+	}
+	for _, m := range testRemoved.FindAllStringSubmatch(diff, -1) {
+		if !kept[m[1]] {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // guards is every guard under guardsDir and every rule under rulesDir whose
-// comment cites an issue, with the day it first landed under its present
-// name.
+// comment cites an issue, with the day its present name first appeared.
 func (h history) guards(guardsDir, rulesDir string) ([]guard, error) {
 	files, err := h.git("ls-tree", "-r", "--name-only", h.rev, "--", guardsDir, rulesDir)
 	if err != nil {
@@ -154,17 +190,20 @@ func (h history) guards(guardsDir, rulesDir string) ([]guard, error) {
 		}
 		for _, g := range found {
 			if isGuard {
-				search = []string{"-Sfunc " + g.Name + "(", h.rev, "--", guardsDir}
+				search = []string{"-Sfunc " + g.Name + "(", h.rev}
 			}
-			log, err := h.git(append([]string{"log", "--format=%cI", "--reverse"}, search...)...)
+			log, err := h.git(append([]string{"log", "--format=%H %cI", "--reverse"}, search...)...)
 			if err != nil {
 				return nil, err
 			}
-			landed, err := times(log)
-			if err != nil || len(landed) == 0 {
-				return nil, fmt.Errorf("%s: no commit adds it: %v", g.Name, err)
+			first, _, _ := strings.Cut(log, "\n")
+			commit, date, _ := strings.Cut(first, " ")
+			if g.Added, err = time.Parse(time.RFC3339, date); err != nil {
+				return nil, fmt.Errorf("%s: no commit adds it: %w", g.Name, err)
 			}
-			g.Added = landed[0]
+			if g.Replaces, err = h.retires(commit); err != nil {
+				return nil, err
+			}
 			out = append(out, g)
 		}
 	}

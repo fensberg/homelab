@@ -108,13 +108,17 @@ func fakeGitHub(t *testing.T, answers map[string]string) string {
 	return srv.URL
 }
 
-// The whole program, against a made-up repository and a stand-in GitHub:
-// one pull request whose first push failed a guard that answers an issue,
-// and the report says so in each section.
-func TestTheReportIsWrittenFromTheAPIAndTheHistory(t *testing.T) {
-	dir := smallHistory(t)
+// smallRun is the arguments that report on the small history.
+func smallRun(t *testing.T, dir, api, out string) []string {
+	return []string{"-agent", "agent", "-rev", "HEAD", "-dir", dir, "-api", api,
+		"-cache", filepath.Join(t.TempDir(), "cache"), "-out", out, "-gate", "Gate",
+		"-guards", "guards", "-rules", "rules", "-guidance", "GUIDE.md", "-window", "1"}
+}
+
+// smallGitHub is what GitHub answers about the small history's repository.
+func smallGitHub() map[string]string {
 	const repo = "/repos/o/r"
-	api := fakeGitHub(t, map[string]string{
+	return map[string]string{
 		repo + "/pulls": `[
 			{"number":1,"created_at":"2026-01-05T00:00:00Z","closed_at":"2026-01-06T00:00:00Z","user":{"login":"agent"},"head":{"ref":"piece-one"}},
 			{"number":2,"created_at":"2026-01-25T00:00:00Z","user":{"login":"agent"},"head":{"ref":"piece-two"}},
@@ -136,13 +140,18 @@ func TestTheReportIsWrittenFromTheAPIAndTheHistory(t *testing.T) {
 		repo + "/issues/12":            `{"created_at":"2025-12-20T00:00:00Z"}`,
 		repo + "/issues/13":            `{"created_at":"2025-12-21T00:00:00Z","pull_request":{}}`,
 		repo + "/pulls/1/files":        `[{"filename":"README.md"}]`,
-	})
+	}
+}
+
+// The whole program, against a made-up repository and a stand-in GitHub:
+// one pull request whose first push failed a guard that answers an issue,
+// and the report says so in each section.
+func TestTheReportIsWrittenFromTheAPIAndTheHistory(t *testing.T) {
+	dir := smallHistory(t)
+	api := fakeGitHub(t, smallGitHub())
 	out := filepath.Join(t.TempDir(), "report.md")
 	env := map[string]string{"GH_TOKEN": "tok", "GITHUB_REPOSITORY": "o/r"}
-	code := run([]string{"-agent", "agent", "-rev", "HEAD", "-dir", dir, "-api", api,
-		"-cache", filepath.Join(t.TempDir(), "cache"), "-out", out, "-gate", "Gate",
-		"-guards", "guards", "-rules", "rules", "-guidance", "GUIDE.md", "-window", "1"},
-		func(k string) string { return env[k] })
+	code := run(smallRun(t, dir, api, out), func(k string) string { return env[k] })
 	if code != 0 {
 		t.Fatalf("run returned %d", code)
 	}
@@ -157,7 +166,7 @@ func TestTheReportIsWrittenFromTheAPIAndTheHistory(t *testing.T) {
 		"| Repository guards (Go, Conftest and Semgrep rules of the estate) | 1           | 100.0% |",
 		"`TestNothingTwice`",
 		"1 of 1 (100.0%)",
-		"100.0% to 100.0% (1 to 1 of 1)",
+		"| Measured guards that later failed a pull request    | 1 of 1 |",
 		"| Median, days              | 12.0  |",
 		"3 commits changed the file",
 	} {
@@ -193,5 +202,27 @@ func TestTheProgramRefusesToRunWithoutWhatItNeeds(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err == nil {
 		t.Error("a refused run wrote a report")
+	}
+}
+
+// An answer that cannot be read stops the report: a number computed from
+// part of what was asked would look like any other. A log is text, so any
+// answer is one.
+func TestAnAnswerThatCannotBeReadStopsTheReport(t *testing.T) {
+	dir := smallHistory(t)
+	env := map[string]string{"GH_TOKEN": "tok", "GITHUB_REPOSITORY": "o/r"}
+	for path := range smallGitHub() {
+		if strings.HasSuffix(path, "/logs") {
+			continue
+		}
+		answers := smallGitHub()
+		answers[path] = "not an answer"
+		out := filepath.Join(t.TempDir(), "report.md")
+		if code := run(smallRun(t, dir, fakeGitHub(t, answers), out), func(k string) string { return env[k] }); code != 1 {
+			t.Errorf("%s unreadable: run returned %d, want 1", path, code)
+		}
+		if _, err := os.Stat(out); err == nil {
+			t.Errorf("%s unreadable: a report was written anyway", path)
+		}
 	}
 }

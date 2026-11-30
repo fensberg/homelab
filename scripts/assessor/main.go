@@ -95,7 +95,8 @@ type report struct {
 	LogsGone             int
 	Families             map[string]int
 	Findings             map[finding]int
-	Guards               int
+	Guards, Replacing    int
+	Declared             map[string]bool
 	Incidents            []incident
 	Edits                int
 	Compared             int
@@ -268,6 +269,14 @@ func measure(c *client, h history, o options) (*report, error) {
 		return nil, err
 	}
 	r.Guards = len(guards)
+	for _, g := range guards {
+		if g.Replaces {
+			r.Replacing++
+		}
+	}
+	if r.Declared, err = h.declaredTests(); err != nil {
+		return nil, err
+	}
 	opened := map[int]time.Time{}
 	for _, g := range guards {
 		for _, n := range g.Issues {
