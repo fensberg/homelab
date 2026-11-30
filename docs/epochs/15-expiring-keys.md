@@ -4,7 +4,8 @@
   `.github/workflows/`
 - **Branch:** one per piece, from `main`
 - **PR:** #
-- **Status:** Proposed. Next, with [16](16-fast-feedback.md). Nothing here is
+- **Status:** Proposed, after [16](16-fast-feedback.md); the order is in
+  [the log](README.md#where-we-are-headed). Nothing here is
   built, and nothing is built until the decisions below are made.
 - **Closed:**
 
