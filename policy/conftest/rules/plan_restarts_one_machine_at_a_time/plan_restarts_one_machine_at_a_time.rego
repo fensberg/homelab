@@ -1,4 +1,4 @@
-# A plan restarts at most one machine (#799).
+# A plan takes at most one machine down: restarts, replaces or deletes it (#799).
 #
 # A change to more than one machine at once took every worker down together
 # on 2026-10-22, and the converge's own runner with them: the hypervisor's
@@ -11,10 +11,10 @@
 # machine, which is the only place a restart can be seen. A plan made from
 # nothing only creates, and passes.
 #
-# FROM NOTHING ALLOWED: every change to a running machine counts as a restart,
-# unless each attribute it changes is one named below as applied in place. A
-# replacement takes the machine down too, and counts. A template is never
-# running, and does not.
+# FROM NOTHING ALLOWED: every change to a running machine counts as taking it
+# down, unless each attribute it changes is one named below as applied in
+# place. A replacement and a deletion take it down too, and count. A template
+# is never running, and does not.
 package rules.plan_restarts_one_machine_at_a_time
 
 import data.lib
@@ -33,11 +33,12 @@ restarted contains c.address if {
 	not k in applied_in_place
 }
 
+# A machine deleted, alone or to be replaced, is down as surely as one
+# restarted: a plan that deleted every worker at once is the same outage.
 restarted contains c.address if {
 	some [_, c] in lib.plan_changes
 	running_machine(c)
 	"delete" in c.change.actions
-	"create" in c.change.actions
 }
 
 running_machine(c) if {
@@ -63,5 +64,5 @@ deny contains msg if {
 
 deny contains msg if {
 	count(restarted) > 1
-	msg := $"this plan restarts {count(restarted)} machines at once: {concat(", ", sort(restarted))}. A plan restarts one machine at a time, so change one machine in each pull request; a change every machine shares waits for the roll to apply it (epoch 05)."
+	msg := $"this plan takes {count(restarted)} machines down at once: {concat(", ", sort(restarted))}. A plan takes one machine down at a time, so change one machine in each pull request; a change every machine shares waits for the roll to replace them one by one (epoch 05)."
 }

@@ -12,7 +12,7 @@ create: |
      "change": {"actions": ["update"], "before": {"memory": [{"dedicated": 10240}]},
                 "after": {"memory": [{"dedicated": 8192}]}, "after_unknown": {}}}
   ]}
-mentions: "restarts 2 machines at once"
+mentions: "takes 2 machines down at once"
 why: >
   A plan that resizes every worker stops them all together, and with them
   whatever runs on them. Read as a plan of what a change would do, it is

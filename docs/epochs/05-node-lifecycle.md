@@ -92,8 +92,12 @@ capacity above" or names another criterion, it means epoch 04's.
 
 ## Acceptance criteria this epoch owes for what it lends
 
-- **The reserve to replace a machine with is held again** before anything
-  replaces a machine one at a time. One control plane's worth was kept back
+- **The reserve to replace a control plane with is held again** before a
+  control plane is replaced one at a time. Workers rotate without it, the old
+  one down before its replacement is built, and the site holds the loss of one
+  worker inside the cluster instead: changed from "before anything replaces a
+  machine" by the operator on 2026-12-02 (see "Worker pools" below). One
+  control plane's worth was kept back
   on the hypervisor for that (`Held` in
   `scripts/contractor/internal/budget`), and on 2026-10-22 it was lent to the
   untrusted worker, where a pull request's jobs run, while no roll used it.
@@ -216,10 +220,10 @@ Each is a piece of its own, not a debt of this one.
   job to have passed on the untrusted worker since it was rebuilt, and the
   nightly checks are what usually provide one. A bump merged after them waits
   a night.
-- **Cluster API and Omni, again**, when Sidero's Talos providers settle under
-  community maintenance, or a second node is bought (epoch 10). The roll is
-  shaped like Cluster API's model - declared versions, ordered machine
-  replacement, health between - so either could take it over.
+- **Cluster API, again**, when the trigger in "Cluster API evaluated, and
+  not adopted yet" below is met, or a second node is bought (epoch 10). The
+  roll is shaped like Cluster API's model - declared versions, ordered
+  machine replacement, health between - so it could take over.
 - **Cross-host placement**, with a second hypervisor (epoch 10).
 - **Runners.** A hot tool - a runner already waiting with everything in it -
   and a waiting runner for every job of a push (the swarm); the lifeline's
@@ -378,6 +382,11 @@ live.
 
 ### Add before removing, and never sit even for long
 
+> **For control planes only, since 2026-12-02.** Workers are taken down before
+> their replacement is built, `maxSurge: 0` in Cluster API's terms: a spare
+> worker's memory held idle on a host run lean is the reserve this estate
+> does not keep. See "Worker pools" below.
+
 **Chose:** grow to N+1, wait for health, then shrink to N - which is what
 Cluster API's surge behaviour does by default.
 **Because:** removing first takes a five-member cluster to four, where quorum
@@ -473,9 +482,113 @@ at a time (the second play, under "Not built" above).
 **Rejected:** a refusal written into the contractor, which epoch 06 is
 shrinking to what has no standard tool.
 
+### Worker pools, and a new size reaching a worker only when it is replaced (2026-12-02)
+
+**Chose:** a site's workers are pools (`worker_pools` in its config), each
+with a `count`, a size (`num_cores`, `memory_mib`), the `hypervisor` it runs on,
+and where its addresses start (`first`). It is the standard shape: a cloud's
+node pools and node groups, and Cluster API's `MachineDeployment`, each a
+named pool with a count, a size and a placement. The name is only a key. The
+fields are spelt as Cluster API's Proxmox provider spells them, so a pool
+becomes a `MachineDeployment` when Cluster API is adopted. `first` is the one
+field of our own, there because a machine's address is its identity here,
+and it goes with IPAM (below).
+**A new size reaches a worker only when the worker is replaced**
+(`ignore_changes` on its size), as a launch template and Cluster API's
+machine templates work. `workers_behind_their_pool` names each worker still
+at its old size. Agreed by the operator after its pros and cons: no config
+edit restarts anything; the declaration and the running machines differ until
+the roll catches up, and a rebuild costs minutes a restart would not.
+**Workers rotate without a host reserve.** The old worker goes down before its
+replacement is built. The buffer is the site surviving the loss of one worker,
+held in the cluster by priority classes and measured by epoch 04's alert on
+must-run memory with one worker gone. Agreed by the operator on 2026-12-02
+for a host run lean: a spare worker's memory held idle is what lean rules out.
+The cost is one worker short while a worker is replaced, and the site staying
+one short if a replacement will not come up. **Owed by the replace path:** it
+refuses to start while must-run work would not fit on the workers left.
+**Because:** a site on a second hypervisor wants workers of another size there,
+and the round-robin placement moved existing workers whenever a hypervisor was
+added. A pool's placement is declared, so adding a hypervisor moves none.
+**Migrated in two steps, because a site runs its pinned release's modules
+with `main`'s config.** Changing site0's config straight to pools would have
+had its release, which reads only `worker_count`, plan to delete all three
+workers. So the modules and the contractor read both, `worker_count` as one
+pool dealt round the hypervisors at the size workers were, and refuse a site
+that says both. When every site's pinned release reads pools, the config
+moves to `worker_pools` and `worker_count` goes.
+**Found on the way, and closed:** the rule that a plan takes one machine down
+at a time (#799) counted restarts and replacements but not deletions, so a
+plan deleting every worker at once passed it. A deletion counts now.
+
+### Cluster API evaluated, and not adopted yet (2026-12-02)
+
+**Asked:** the operator, for a resize of the workers: "This shouldn't be a
+novel idea. What is the enterprise solution?" Then: "Do the evaluation."
+**The standard:** a node is not resized; it is replaced. A size change is a
+new machine template, and a controller replaces machines one at a time,
+drained, inside a disruption budget. On a hypervisor of one's own that is
+Cluster API, and this record named it the genuine answer from the start.
+**What fits:** `maxSurge: 0` is allowed for control planes and workers, so
+it needs no spare room on a host that has none. The Proxmox provider
+refuses memory the host does not have, as `budget` does. Fixed addresses
+come from the in-cluster address pools, which match the address plan. The
+Talos providers support Talos up to 1.14.
+**Why not now, as found on 2026-12-02:**
+
+- **Nobody owns the Talos control-plane provider.** Sidero ended its
+  development in August 2026 and keeps it in maintenance mode. The move to
+  `kubernetes-sigs` was declined, and its tracking issue was closed "not
+  planned" on 2026-09-16 (siderolabs/cluster-api-bootstrap-provider-talos
+  #262). A community fork (`sidero-community`, v0.11.1 on 2026-11-09) is
+  active, but its v0.11.0 could not build a control plane of more than one
+  machine.
+- **No stable pairing.** The Proxmox provider's current line (v0.9.2,
+  2026-11-03) speaks only Cluster API's `v1beta2` contract. The Talos
+  providers' stable releases (control plane v0.5.14, bootstrap v0.6.13)
+  speak only `v1beta1`, and their `v1beta2` releases are alphas.
+- **Upstream upgrades Talos by replacing machines, not in place.** Every
+  Talos version bump would rebuild every machine, and each control-plane swap
+  would run at two of three etcd members. Only the fork adds in-place
+  updates.
+- **A standing hypervisor credential in the cluster.** The Proxmox provider
+  keeps a token in a Kubernetes Secret, with VM admin rights on its pool and
+  storage rights for the boot ISOs, for good. Today the converge's token
+  lives as long as its run.
+- **Gaps the projects do not document:** Talos on the Proxmox provider, Proxmox
+  VE 9, and attaching to an SDN VNet. Settling them needs a trial, and the
+  host has no room for one.
+- **A rewrite** of most of the cluster module, with its controllers inside
+  the cluster they manage.
+  **Chose instead:** the same pattern, built with what this epoch already
+  needs. Each machine is built at the class its site chooses
+  ([#566](https://github.com/fensberg/homelab/issues/566),
+  [#615](https://github.com/fensberg/homelab/issues/615)), and a size change
+  reaches a machine when it is replaced, one at a time, the old one taken
+  down before its replacement is built, as `maxSurge: 0` does. The retire play
+  is the replacement's first half and this epoch's acceptance test.
+  **Revisit when all of these hold:**
+
+1. A Talos control-plane provider has a stable release on the `v1beta2`
+   contract.
+2. That provider has clear ownership: a foundation's home, or the fork with
+   three months of releases and no broken one.
+3. The Proxmox provider states support for the Proxmox VE major version the
+   hypervisor runs.
+   Then the credential is epoch 15's question: the Proxmox provider holds a lease,
+   not a standing token.
+   **Addresses move to IPAM with it, not before (the operator, 2026-12-02).** A
+   machine's address, VM id and name are all worked out from its address octet
+   (`modules/infrastructure/address-plan`), and a worker pool says where its
+   addresses start (`first`) only because of that. Cluster API hands addresses
+   out from its in-cluster IPAM provider, and a machine's identity is not its
+   address. Moving off the octets alone would mean writing an allocator of our
+   own, so it waits for Cluster API, and when Cluster API is adopted the octets
+   go with it: `first` leaves the pools and each pool becomes a
+   `MachineDeployment` with its own address pool.
+
 ## Deferred
 
-- **Machine classes (#566)** are [`10-second-node.md`](10-second-node.md)'s.
 - **Placement is still a re-deal.** `vm_placement` recomputes
   `i % length(hypervisors)`, so adding a hypervisor reassigns existing nodes -
   the hazard in `02-abstraction.md`. Adopting Cluster API would retire the

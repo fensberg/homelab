@@ -7,8 +7,11 @@ variables {
       name                = "North Street Office"
       octet               = 10
       control_plane_count = 3
-      worker_count        = 2
-      dmz_zones           = { games = { node_count = 2 } }
+      worker_pools = {
+        general = { hypervisor = "node0", first = 200, count = 1, num_cores = 6, memory_mib = 8192 }
+        large   = { hypervisor = "node1", first = 201, count = 1, num_cores = 8, memory_mib = 16384 }
+      }
+      dmz_zones = { games = { node_count = 2 } }
       hypervisor = { nodes = {
         node0 = { hostname = "hv-a", ip = "192.0.2.10" }
         node1 = { hostname = "hv-b", ip = "192.0.2.11" }
@@ -164,7 +167,7 @@ run "the_bands_cannot_collide" {
 
   variables {
     sites = {
-      a = { octet = 10, control_plane_count = 100, worker_count = 1 }
+      a = { octet = 10, control_plane_count = 100, worker_pools = { w = { hypervisor = "node0", first = 200, count = 1, num_cores = 1, memory_mib = 1024 } } }
     }
   }
 
@@ -243,4 +246,64 @@ run "a_name_at_an_address_the_plan_was_not_given_is_refused" {
   }
 
   expect_failures = [var.served]
+}
+
+# A worker is where its pool says, at the size its pool says, and keeps the
+# address its octet gives it whichever pools are beside it.
+run "a_worker_is_placed_and_sized_by_its_pool" {
+  command = plan
+
+  assert {
+    condition     = output.sites.site0.workers["200"].hypervisor == "node0" && output.sites.site0.workers["201"].hypervisor == "node1"
+    error_message = "a worker is not on the hypervisor its pool names"
+  }
+  assert {
+    condition     = output.sites.site0.workers["200"].memory_mib == 8192 && output.sites.site0.workers["201"].memory_mib == 16384 && output.sites.site0.workers["201"].cores == 8
+    error_message = "a worker is not the size its pool declares"
+  }
+  assert {
+    condition     = output.sites.site0.workers["201"].pool == "large" && output.sites.site0.workers["201"].name == "north-street-office-wk-201"
+    error_message = "a worker does not carry its pool, or its name moved"
+  }
+  assert {
+    condition     = length(output.sites.site1.workers) == 0
+    error_message = "a site with no pools has workers"
+  }
+}
+
+# A site that still says worker_count gets the workers it had before pools:
+# the same addresses, ids and names, dealt round its hypervisors, at the size
+# workers were. Its pinned release reads only worker_count, so until every
+# site's config says worker_pools this is what keeps its workers where they
+# are.
+run "a_site_that_still_says_worker_count_keeps_its_workers" {
+  command = plan
+
+  variables {
+    sites = {
+      site0 = {
+        name                = "North Street Office"
+        octet               = 10
+        control_plane_count = 1
+        worker_count        = 2
+        hypervisor = { nodes = {
+          node0 = { hostname = "hv-a", ip = "192.0.2.10" }
+          node1 = { hostname = "hv-b", ip = "192.0.2.11" }
+        } }
+      }
+    }
+  }
+
+  assert {
+    condition     = output.sites.site0.workers["200"].hypervisor == "node0" && output.sites.site0.workers["201"].hypervisor == "node1"
+    error_message = "the workers are no longer dealt round the hypervisors as they were"
+  }
+  assert {
+    condition     = output.sites.site0.workers["201"].vm_id == 10201 && output.sites.site0.workers["201"].name == "north-street-office-wk-201"
+    error_message = "a worker counted the old way moved"
+  }
+  assert {
+    condition     = output.sites.site0.workers["200"].cores == 6 && output.sites.site0.workers["200"].memory_mib == 8192
+    error_message = "a worker counted the old way is not the size workers were"
+  }
 }

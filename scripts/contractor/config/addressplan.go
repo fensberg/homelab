@@ -43,6 +43,9 @@ type machine struct {
 	HostOctet int    `json:"host_octet"`
 	// Hypervisor is the key, in the config, of the hypervisor it is on.
 	Hypervisor string `json:"hypervisor"`
+	// MemoryMiB is what a worker is given, from its pool. Only workers say
+	// it; the other roles' sizes are MemoryOf's until their config says them.
+	MemoryMiB int64 `json:"memory_mib"`
 }
 
 type zone struct {
@@ -58,11 +61,12 @@ const AddressPlanDir = "modules/infrastructure/address-plan"
 // planInput is what the module computes from, and all it is given: no
 // credential reaches it.
 type planInput struct {
-	Name              string             `json:"name"`
-	Octet             int                `json:"octet"`
-	ControlPlaneCount int                `json:"control_plane_count"`
-	WorkerCount       int                `json:"worker_count"`
-	DMZZones          map[string]DMZZone `json:"dmz_zones"`
+	Name              string                `json:"name"`
+	Octet             int                   `json:"octet"`
+	ControlPlaneCount int                   `json:"control_plane_count"`
+	WorkerPools       map[string]WorkerPool `json:"worker_pools"`
+	WorkerCount       int                   `json:"worker_count,omitempty"`
+	DMZZones          map[string]DMZZone    `json:"dmz_zones"`
 	Hypervisor        struct {
 		Nodes map[string]Node `json:"nodes"`
 	} `json:"hypervisor"`
@@ -125,7 +129,7 @@ func askAddressPlanAt(root string, sites map[string]Site) (map[string]plannedSit
 	for k, s := range sites {
 		in := planInput{
 			Name: s.Name, Octet: s.Octet,
-			ControlPlaneCount: s.ControlPlaneCount, WorkerCount: s.WorkerCount,
+			ControlPlaneCount: s.ControlPlaneCount, WorkerPools: s.WorkerPools, WorkerCount: s.LegacyWorkerCount,
 			DMZZones: s.DMZZones,
 		}
 		in.Hypervisor.Nodes = s.Hypervisor.Nodes
@@ -133,6 +137,9 @@ func askAddressPlanAt(root string, sites map[string]Site) (map[string]plannedSit
 		// and a JSON null is not absent.
 		if in.DMZZones == nil {
 			in.DMZZones = map[string]DMZZone{}
+		}
+		if in.WorkerPools == nil {
+			in.WorkerPools = map[string]WorkerPool{}
 		}
 		if in.Hypervisor.Nodes == nil {
 			in.Hypervisor.Nodes = map[string]Node{}

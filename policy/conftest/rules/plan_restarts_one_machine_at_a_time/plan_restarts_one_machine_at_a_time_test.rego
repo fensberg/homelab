@@ -24,6 +24,8 @@ was_template(name) := vm(name, ["update"], {"template": true, "memory": 1}, {"me
 
 becomes_template(name) := vm(name, ["update"], {"memory": 1}, {"template": true, "memory": 2})
 
+deleted(name) := vm(name, ["delete"], {"memory": 1}, null)
+
 denies(msgs, words) if {
 	some msg in msgs
 	contains(msg, words)
@@ -35,13 +37,13 @@ test_one_machine_restarted_passes if {
 
 test_two_machines_restarted_together_are_refused_by_name if {
 	msgs := rule.deny with input as [plan([resized("a"), resized("b")])]
-	denies(msgs, "restarts 2 machines at once")
+	denies(msgs, "takes 2 machines down at once")
 	denies(msgs, "talos_worker[\"a\"]")
 	denies(msgs, "talos_worker[\"b\"]")
 }
 
 test_the_restarts_are_counted_across_every_plan_handed_over if {
-	denies(rule.deny, "restarts 2 machines") with input as [plan([resized("a")]), plan([resized("b")])]
+	denies(rule.deny, "takes 2 machines down") with input as [plan([resized("a")]), plan([resized("b")])]
 }
 
 test_a_change_applied_in_place_restarts_nothing if {
@@ -49,16 +51,16 @@ test_a_change_applied_in_place_restarts_nothing if {
 }
 
 test_an_attribute_named_nowhere_counts_as_a_restart if {
-	denies(rule.deny, "restarts 2 machines") with input as [plan([moved("a"), moved("b")])]
+	denies(rule.deny, "takes 2 machines down") with input as [plan([moved("a"), moved("b")])]
 }
 
 test_an_attribute_known_only_after_apply_counts_as_a_restart if {
-	denies(rule.deny, "restarts 2 machines") with input as [plan([unknown("a"), unknown("b")])]
+	denies(rule.deny, "takes 2 machines down") with input as [plan([unknown("a"), unknown("b")])]
 }
 
 test_a_replacement_takes_the_machine_down_and_counts if {
 	replaced := vm("b", ["delete", "create"], {}, {})
-	denies(rule.deny, "restarts 2 machines") with input as [plan([resized("a"), replaced])]
+	denies(rule.deny, "takes 2 machines down") with input as [plan([resized("a"), replaced])]
 }
 
 test_new_machines_restart_nothing if {
@@ -80,4 +82,12 @@ test_another_kind_of_resource_is_not_a_machine if {
 
 test_a_plan_with_nothing_said_of_its_changes_is_refused if {
 	denies(rule.deny, "checked nothing") with input as [{"path": "site.plan.json", "contents": {"planned_values": {}}}]
+}
+
+test_machines_deleted_together_are_refused if {
+	denies(rule.deny, "takes 2 machines down") with input as [plan([deleted("a"), deleted("b")])]
+}
+
+test_one_machine_deleted_passes if {
+	count(rule.deny) == 0 with input as [plan([deleted("a")])]
 }
