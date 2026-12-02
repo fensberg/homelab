@@ -283,6 +283,23 @@ See also #315, which is the security half of the same component.
 
 ## Decisions
 
+### The game server leaves the estate (2026-12-02)
+
+**Chose:** remove the Valheim server: its directory under
+`modules/applications/` and its block, which was site0's only work, so
+`clusters/site0/` goes with it and the site reconciles the core alone.
+**Because:** nobody plays it any more (the operator, 2026-12-02). It held
+three workers at a size chosen so its 4 GiB would fit on any of them, and its
+build pulled in a supplier (Valve) and a tool (SteamCMD) for nothing else.
+**What happens on merge:** Flux, which applies `main`, prunes the
+application's objects, its volume with them. The converge the merge starts
+removes the namespace and the secrets OpenTofu wrote for it. The world's
+backups in the production bucket are not touched, and are what is left of it.
+**What it changes here:** the game server was one of this epoch's two named
+success criteria. A workload that needs inbound UDP and keeps state is still
+the hard case this tier must carry; with the server gone, nothing proves it
+until another workload does.
+
 _Record as made._
 
 ### Superseded: isolation is proportional to exposure and blast radius

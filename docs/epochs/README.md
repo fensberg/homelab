@@ -26,12 +26,11 @@ earlier epoch whose decisions you are about to touch.
   approval is the only gate (#554, #558).
 - **Database:** CloudNativePG, reconciled by Flux, streaming backups to object
   storage. Declared in `clusters/core/`.
-- **No longer disposable, but recoverable:** the cluster holds a Valheim world
-  that players brought with them. It is backed up hourly to the site's
-  production bucket and restored before the server starts, which is how it
-  came back after the estate/site rebuild of 2026-09-25. A rebuild is still
-  not free - it costs up to an hour of the world - so re-cost anything that
-  reaches for one.
+- **Disposable again, as far as workloads go:** the site runs no application.
+  The Valheim server, the only one, was taken off on 2026-12-02 because nobody
+  plays it any more. Its world's backups stay in the site's production bucket,
+  untouched. A rebuild costs no player data; it still costs the estate's own
+  state, which the state dump and the database backups hold.
 - **Measured, partly:** kube-prometheus-stack runs in the cluster and routes
   alerts to the estate's alerting webhook (#435). What it answers, and what it
   does not yet, is in [04-observability.md](04-observability.md).
