@@ -1,0 +1,9 @@
+guard: TestARollOfASiteThatRunsNoApplicationGoesAhead
+file: management/roll/talos-upgrade.yml
+find: "        that: applications_kept.stat.isdir | default(false)\n"
+replace: "        that: applications_kept.stat.isdir | default(false) and declarations is defined\n"
+mentions: "a site with no application was refused a roll"
+why: >
+  A site may run no application. Refusing it because no declaration was
+  found stops every roll of that site, though there is nothing to back up
+  and nothing wrong.
