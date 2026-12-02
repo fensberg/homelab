@@ -20,8 +20,8 @@ func judgedFine([]byte) (string, error) { return "", nil }
 func restartedWorkers(names ...string) []byte {
 	var changes []string
 	for _, n := range names {
-		changes = append(changes, `{"address": "module.cluster.proxmox_virtual_environment_vm.talos_worker[\"`+n+`\"]",
-		  "mode": "managed", "type": "proxmox_virtual_environment_vm", "name": "talos_worker",
+		changes = append(changes, `{"address": "proxmox_virtual_environment_vm.machine[\"`+n+`\"]",
+		  "mode": "managed", "type": "proxmox_virtual_environment_vm", "name": "machine",
 		  "change": {"actions": ["update"], "before": {"memory": [{"dedicated": 10240}]}, "after": {"memory": [{"dedicated": 8192}]}, "after_unknown": {}}}`)
 	}
 	return []byte(`{"format_version": "1.2", "resource_changes": [` + strings.Join(changes, ",") + `]}`)
@@ -52,7 +52,7 @@ func TestAPlanTheRulesRefuseIsRefusedAndSaysWhy(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "restarts 2 machines") {
 		t.Fatalf("a plan the rules refused was not refused: %v", err)
 	}
-	if len(judged) != 1 || !strings.Contains(string(judged[0]), `talos_worker[\"a\"]`) {
+	if len(judged) != 1 || !strings.Contains(string(judged[0]), `machine[\"a\"]`) {
 		t.Errorf("the judge was not handed the plan the site would make: %q", judged)
 	}
 	body, _ := os.ReadFile(ctx.CommentOut)
@@ -84,7 +84,7 @@ func TestWhatTheChangesModulesWouldDoIsJudgedOnItsOwn(t *testing.T) {
 	var judged int
 	refusesRestarts := func(plan []byte) (string, error) {
 		judged++
-		if strings.Contains(string(plan), "talos_worker") {
+		if strings.Contains(string(plan), "virtual_environment_vm.machine") {
 			return "this plan restarts 2 machines at once", nil
 		}
 		return "", nil
@@ -147,7 +147,7 @@ func TestTheRealJudgeRefusesTwoRestartsAndPassesOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(refused, "restarts 2 machines at once") || !strings.Contains(refused, `talos_worker["b"]`) {
+	if !strings.Contains(refused, "restarts 2 machines at once") || !strings.Contains(refused, `machine["b"]`) {
 		t.Errorf("two workers restarted together were not refused by name: %q", refused)
 	}
 	if refused, err := judged(restartedWorkers("a")); err != nil || refused != "" {
