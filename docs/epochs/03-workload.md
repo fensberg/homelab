@@ -1492,6 +1492,14 @@ addresses too. The hotspot join failing was therefore read as ruling the LAN out
 when it did not. Recorded because the error was in the design of the experiment,
 not its result, and that kind is the easiest to repeat.
 
+> **Corrected 2026-12-02 (#446): no hotspot join happened.** The one remote
+> join attempted came from a `192.168.x` LAN in another house, not a phone
+> hotspot, and the operator owns no iOS device. Its cause was never found:
+> that path was already allowed. The `172.16.0.0/12` egress opened on the
+> strength of the hotspot claim had no evidence behind it, and went with the
+> game server. Left in place above because it is a fact the repository once
+> stated as a finding, which is the failure this paragraph describes.
+
 ### One name, because two names for one thing become two things
 
 The first world came up advertising itself as "combat berries delphine" while
