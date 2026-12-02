@@ -178,8 +178,12 @@ jobs:
       - name: Setup Go
         uses: $/.github/workflows/setup-go
 
-      - name: Install OpenTofu
-        run: scripts/take-delivery.sh opentofu
+      # Conftest judges the plan with the configuration rules a plan against
+      # a state is held to: today, that it restarts one machine at a time
+      # (#799). The contractor hands it the plan; a plan it cannot judge is
+      # refused.
+      - name: Install OpenTofu and Conftest
+        run: scripts/take-delivery.sh opentofu conftest
 
       # The newest record of this site that main published. Only main: a
       # record is what a plan is trusted to compare with, so one a pull

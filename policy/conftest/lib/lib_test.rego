@@ -140,3 +140,14 @@ test_what_the_pinned_actions_run_is_read_from_what_was_fetched if {
 test_nothing_fetched_is_nothing_pinned if {
 	lib.what_pinned_actions_run == {} with input as [{"path": "plan.json", "contents": {"planned_values": {}}}]
 }
+
+test_a_plans_changes_are_read_from_a_plan_made_against_a_state if {
+	change := {"address": "a.b", "type": "t", "mode": "managed", "change": {"actions": ["update"]}}
+	plan := {"path": "site.plan.json", "contents": {"resource_changes": [change]}}
+	none := {"path": "empty.plan.json", "contents": {"resource_changes": []}}
+	other := {"path": "a.yaml", "contents": {"kind": "x"}}
+	changes := lib.plan_changes with input as [plan, none, other]
+	changes == {["site.plan.json", change]}
+	plans := lib.change_plans with input as [plan, none, other]
+	plans == {"site.plan.json", "empty.plan.json"}
+}
