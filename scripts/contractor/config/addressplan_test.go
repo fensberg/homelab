@@ -60,12 +60,15 @@ func TestTheNodesVNetIsThePlans(t *testing.T) {
 // counted as somebody else's would be taken off the site twice.
 func TestEveryPlannedMachineHasAHypervisorAndASizeAndTheSitesIdsAreKnown(t *testing.T) {
 	site := validSite()
+	// A worker's size is its pool's, and this one is no other role's size,
+	// so a budget that read a worker's memory from anywhere else fails.
+	site.WorkerPools = map[string]WorkerPool{"w": {Hypervisor: "node0", First: 200, Count: 2, Cores: 6, MemoryMiB: 6144}}
 	cfg := &Config{Tunnel: validTunnel(), Certificates: validCertificates(), Sites: map[string]Site{"site0": site}}
 	net, err := ResolveSiteNetwork(cfg, "site0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := site.ControlPlaneCount + site.WorkerCount; len(net.Machines) < want {
+	if want := site.ControlPlaneCount + site.WorkerCount(); len(net.Machines) < want {
 		t.Fatalf("%d machines are planned, and the site asks for at least %d", len(net.Machines), want)
 	}
 	reserved := map[int]bool{}
@@ -80,7 +83,11 @@ func TestEveryPlannedMachineHasAHypervisorAndASizeAndTheSitesIdsAreKnown(t *test
 		if m.Hypervisor == "" {
 			t.Errorf("machine %d is planned onto no hypervisor", m.VMID)
 		}
-		if m.MemoryBytes != MemoryOf[m.Role] || m.MemoryBytes == 0 {
+		want := MemoryOf[m.Role]
+		if m.Role == Worker {
+			want = 6144 << 20
+		}
+		if m.MemoryBytes != want || m.MemoryBytes == 0 {
 			t.Errorf("machine %d, a %s, is given %d bytes", m.VMID, m.Role, m.MemoryBytes)
 		}
 		if !reserved[m.VMID] {
@@ -89,6 +96,9 @@ func TestEveryPlannedMachineHasAHypervisorAndASizeAndTheSitesIdsAreKnown(t *test
 		if m.Role == ControlPlane {
 			planes++
 		}
+	}
+	if workers := len(net.Machines) - planes - len(net.DMZIPs); workers != 2 {
+		t.Errorf("%d workers are planned, and the pool asks for 2", workers)
 	}
 	if planes != site.ControlPlaneCount {
 		t.Errorf("%d control planes are planned, and the site asks for %d", planes, site.ControlPlaneCount)

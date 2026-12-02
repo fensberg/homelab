@@ -92,8 +92,12 @@ capacity above" or names another criterion, it means epoch 04's.
 
 ## Acceptance criteria this epoch owes for what it lends
 
-- **The reserve to replace a machine with is held again** before anything
-  replaces a machine one at a time. One control plane's worth was kept back
+- **The reserve to replace a control plane with is held again** before a
+  control plane is replaced one at a time. Workers rotate without it, the old
+  one down before its replacement is built, and the site holds the loss of one
+  worker inside the cluster instead: changed from "before anything replaces a
+  machine" by the operator on 2026-12-02 (see "Worker pools" below). One
+  control plane's worth was kept back
   on the hypervisor for that (`Held` in
   `scripts/contractor/internal/budget`), and on 2026-10-22 it was lent to the
   untrusted worker, where a pull request's jobs run, while no roll used it.
@@ -378,6 +382,11 @@ live.
 
 ### Add before removing, and never sit even for long
 
+> **For control planes only, since 2026-12-02.** Workers are taken down before
+> their replacement is built, `maxSurge: 0` in Cluster API's terms: a spare
+> worker's memory held idle on a host run lean is the reserve this estate
+> does not keep. See "Worker pools" below.
+
 **Chose:** grow to N+1, wait for health, then shrink to N - which is what
 Cluster API's surge behaviour does by default.
 **Because:** removing first takes a five-member cluster to four, where quorum
@@ -472,6 +481,45 @@ resize of the workers is refused until the roll applies machine changes one
 at a time (the second play, under "Not built" above).
 **Rejected:** a refusal written into the contractor, which epoch 06 is
 shrinking to what has no standard tool.
+
+### Worker pools, and a new size reaching a worker only when it is replaced (2026-12-02)
+
+**Chose:** a site's workers are pools (`worker_pools` in its config), each
+with a `count`, a size (`num_cores`, `memory_mib`), the `hypervisor` it runs on,
+and where its addresses start (`first`). It is the standard shape: a cloud's
+node pools and node groups, and Cluster API's `MachineDeployment`, each a
+named pool with a count, a size and a placement. The name is only a key. The
+fields are spelt as Cluster API's Proxmox provider spells them, so a pool
+becomes a `MachineDeployment` when Cluster API is adopted. `first` is the one
+field of our own, there because a machine's address is its identity here,
+and it goes with IPAM (below).
+**A new size reaches a worker only when the worker is replaced**
+(`ignore_changes` on its size), as a launch template and Cluster API's
+machine templates work. `workers_behind_their_pool` names each worker still
+at its old size. Agreed by the operator after its pros and cons: no config
+edit restarts anything; the declaration and the running machines differ until
+the roll catches up, and a rebuild costs minutes a restart would not.
+**Workers rotate without a host reserve.** The old worker goes down before its
+replacement is built. The buffer is the site surviving the loss of one worker,
+held in the cluster by priority classes and measured by epoch 04's alert on
+must-run memory with one worker gone. Agreed by the operator on 2026-12-02
+for a host run lean: a spare worker's memory held idle is what lean rules out.
+The cost is one worker short while a worker is replaced, and the site staying
+one short if a replacement will not come up. **Owed by the replace path:** it
+refuses to start while must-run work would not fit on the workers left.
+**Because:** a site on a second hypervisor wants workers of another size there,
+and the round-robin placement moved existing workers whenever a hypervisor was
+added. A pool's placement is declared, so adding a hypervisor moves none.
+**Migrated in two steps, because a site runs its pinned release's modules
+with `main`'s config.** Changing site0's config straight to pools would have
+had its release, which reads only `worker_count`, plan to delete all three
+workers. So the modules and the contractor read both, `worker_count` as one
+pool dealt round the hypervisors at the size workers were, and refuse a site
+that says both. When every site's pinned release reads pools, the config
+moves to `worker_pools` and `worker_count` goes.
+**Found on the way, and closed:** the rule that a plan takes one machine down
+at a time (#799) counted restarts and replacements but not deletions, so a
+plan deleting every worker at once passed it. A deletion counts now.
 
 ### Cluster API evaluated, and not adopted yet (2026-12-02)
 

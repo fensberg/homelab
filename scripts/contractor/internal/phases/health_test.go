@@ -163,7 +163,7 @@ func TestExpectedNodeCountCountsEveryMachineClass(t *testing.T) {
 	if !found {
 		t.Fatal("the corpus fixture no longer has a site0, so this test is asserting nothing")
 	}
-	if site.WorkerCount == 0 {
+	if site.WorkerCount() == 0 {
 		t.Fatal("the corpus fixture has no workers, so this cannot tell a gate that counts them from one that does not")
 	}
 
@@ -173,7 +173,7 @@ func TestExpectedNodeCountCountsEveryMachineClass(t *testing.T) {
 		t.Fatalf("expectedNodeCount: %v", err)
 	}
 
-	want := site.ControlPlaneCount + site.WorkerCount
+	want := site.ControlPlaneCount + site.WorkerCount()
 	if got != want {
 		t.Errorf("the health gate expects %d nodes but the config builds %d.\n\nThe comparison at the call site is strict equality, so a gate that undercounts halts a healthy cluster and one that overcounts waits five minutes for a machine nobody asked for.", got, want)
 	}

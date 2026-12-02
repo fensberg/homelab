@@ -315,7 +315,7 @@ func TestResolveSiteNetwork_AddressNameAndIDShareOneNumber(t *testing.T) {
 	}
 }
 
-// A site with no worker_count is the estate epoch 01 shipped, and must stay
+// A site with no worker pools is the estate epoch 01 shipped, and must stay
 // buildable. Absent means none rather than missing.
 func TestResolveSiteNetwork_NoWorkerCountMeansNoWorkers(t *testing.T) {
 	cfg := &Config{Tunnel: validTunnel(), Certificates: validCertificates(), Sites: map[string]Site{"site0": validSite()}}
@@ -333,7 +333,7 @@ func TestResolveSiteNetwork_NoWorkerCountMeansNoWorkers(t *testing.T) {
 // id end in the same octet - the property registry.tf asserts on the other side.
 func TestResolveSiteNetwork_WorkersUseTheirOwnBandInTheNodeSubnet(t *testing.T) {
 	site := validSite()
-	site.WorkerCount = 2
+	site.WorkerPools = workerPool(2)
 	cfg := &Config{Tunnel: validTunnel(), Certificates: validCertificates(), Sites: map[string]Site{"site0": site}}
 
 	net, err := ResolveSiteNetwork(cfg, "site0")
@@ -360,13 +360,57 @@ func TestResolveSiteNetwork_WorkersUseTheirOwnBandInTheNodeSubnet(t *testing.T) 
 	}
 }
 
-func TestResolveSiteNetwork_NegativeWorkerCount(t *testing.T) {
-	site := validSite()
-	site.WorkerCount = -1
-	cfg := &Config{Tunnel: validTunnel(), Certificates: validCertificates(), Sites: map[string]Site{"site0": site}}
+// workerPool is one pool of n workers on the test site's hypervisor, from the
+// start of the worker band.
+func workerPool(n int) map[string]WorkerPool {
+	return map[string]WorkerPool{"workers": {Hypervisor: "node0", First: 200, Count: n, Cores: 6, MemoryMiB: 8192}}
+}
 
-	if _, err := ResolveSiteNetwork(cfg, "site0"); err == nil {
-		t.Fatal("a negative worker_count was accepted")
+// Each thing a pool can say wrong is refused, by name: what the hypervisor
+// and the address plan cannot carry out.
+func TestResolveSiteNetwork_RefusesAWorkerPoolItCannotCarryOut(t *testing.T) {
+	for name, tc := range map[string]struct {
+		pools map[string]WorkerPool
+		says  string
+	}{
+		"a negative count":      {workerPool(-1), "cannot be negative"},
+		"outside the band":      {map[string]WorkerPool{"w": {Hypervisor: "node0", First: 250, Count: 10, Cores: 6, MemoryMiB: 8192}}, "outside the worker band"},
+		"below the band":        {map[string]WorkerPool{"w": {Hypervisor: "node0", First: 199, Count: 1, Cores: 6, MemoryMiB: 8192}}, "outside the worker band"},
+		"an unknown hypervisor": {map[string]WorkerPool{"w": {Hypervisor: "node9", First: 200, Count: 1, Cores: 6, MemoryMiB: 8192}}, "names hypervisor 'node9'"},
+		"no cores":              {map[string]WorkerPool{"w": {Hypervisor: "node0", First: 200, Count: 1, Cores: 0, MemoryMiB: 8192}}, "whole cores"},
+		"part of a gibibyte":    {map[string]WorkerPool{"w": {Hypervisor: "node0", First: 200, Count: 1, Cores: 6, MemoryMiB: 1500}}, "whole gibibytes"},
+		"too little memory":     {map[string]WorkerPool{"w": {Hypervisor: "node0", First: 200, Count: 1, Cores: 6, MemoryMiB: 0}}, "whole gibibytes"},
+		"two pools that meet": {map[string]WorkerPool{
+			"a": {Hypervisor: "node0", First: 200, Count: 2, Cores: 6, MemoryMiB: 8192},
+			"b": {Hypervisor: "node0", First: 201, Count: 1, Cores: 6, MemoryMiB: 8192},
+		}, "share address 201"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			site := validSite()
+			site.WorkerPools = tc.pools
+			cfg := &Config{Tunnel: validTunnel(), Certificates: validCertificates(), Sites: map[string]Site{"site0": site}}
+			_, err := ResolveSiteNetwork(cfg, "site0")
+			if err == nil || !strings.Contains(err.Error(), tc.says) {
+				t.Errorf("not refused as %q: %v", tc.says, err)
+			}
+		})
+	}
+}
+
+// An empty pool and pools side by side are what a site may say.
+func TestResolveSiteNetwork_AcceptsPoolsSideBySide(t *testing.T) {
+	site := validSite()
+	site.WorkerPools = map[string]WorkerPool{
+		"a":     {Hypervisor: "node0", First: 200, Count: 2, Cores: 6, MemoryMiB: 8192},
+		"b":     {Hypervisor: "node0", First: 202, Count: 1, Cores: 8, MemoryMiB: 16384},
+		"empty": {Hypervisor: "node0", First: 0, Count: 0, Cores: 1, MemoryMiB: 1024},
+	}
+	cfg := &Config{Tunnel: validTunnel(), Certificates: validCertificates(), Sites: map[string]Site{"site0": site}}
+	if _, err := ResolveSiteNetwork(cfg, "site0"); err != nil {
+		t.Fatalf("pools that do not meet were refused: %v", err)
+	}
+	if site.WorkerCount() != 3 {
+		t.Errorf("the pools hold %d workers, not 3", site.WorkerCount())
 	}
 }
 
@@ -385,7 +429,7 @@ func TestResolveSiteNetwork_NegativeWorkerCount(t *testing.T) {
 // convention is doing real work and is worth keeping.
 func TestEveryMachineClassIsInAllMachineIPs(t *testing.T) {
 	site := validSite()
-	site.WorkerCount = 2
+	site.WorkerPools = workerPool(2)
 	site.DMZZones = map[string]DMZZone{"example": {}}
 	cfg := &Config{Tunnel: validTunnel(), Certificates: validCertificates(), Sites: map[string]Site{"site0": site}}
 
@@ -425,7 +469,7 @@ func TestEveryMachineClassIsInAllMachineIPs(t *testing.T) {
 // the under-reporting #213 is about, and the worst moment to discover a gap.
 func TestAllMachineNamesCoversEveryClass(t *testing.T) {
 	site := validSite()
-	site.WorkerCount = 2
+	site.WorkerPools = workerPool(2)
 	cfg := &Config{Tunnel: validTunnel(), Certificates: validCertificates(), Sites: map[string]Site{"site0": site}}
 
 	net, err := ResolveSiteNetwork(cfg, "site0")

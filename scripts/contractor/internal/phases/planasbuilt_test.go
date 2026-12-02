@@ -306,7 +306,8 @@ func aSiteAsking(t *testing.T, ctx *run.Context, controlPlanes, workers int, zon
 		t.Fatal(err)
 	}
 	site := cfg.Sites["site0"]
-	site.ControlPlaneCount, site.WorkerCount = controlPlanes, workers
+	site.ControlPlaneCount = controlPlanes
+	site.WorkerPools = map[string]config.WorkerPool{"workers": {Hypervisor: "node0", First: 200, Count: workers, Cores: 6, MemoryMiB: 8192}}
 	site.DMZZones = map[string]config.DMZZone{}
 	for _, zone := range zones {
 		site.DMZZones[zone] = config.DMZZone{}

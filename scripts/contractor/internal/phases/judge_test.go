@@ -46,17 +46,17 @@ func TestAPlanTheRulesRefuseIsRefusedAndSaysWhy(t *testing.T) {
 	var judged [][]byte
 	refuses := func(plan []byte) (string, error) {
 		judged = append(judged, plan)
-		return "this plan restarts 2 machines at once", nil
+		return "this plan takes 2 machines down at once", nil
 	}
 	err := planAsBuilt(ctx, savedRecord(t), tofu, noModulesOfItsOwn, refuses)
-	if err == nil || !strings.Contains(err.Error(), "restarts 2 machines") {
+	if err == nil || !strings.Contains(err.Error(), "takes 2 machines down") {
 		t.Fatalf("a plan the rules refused was not refused: %v", err)
 	}
 	if len(judged) != 1 || !strings.Contains(string(judged[0]), `machine[\"a\"]`) {
 		t.Errorf("the judge was not handed the plan the site would make: %q", judged)
 	}
 	body, _ := os.ReadFile(ctx.CommentOut)
-	if !strings.Contains(string(body), "REFUSED: this plan restarts 2 machines at once") {
+	if !strings.Contains(string(body), "REFUSED: this plan takes 2 machines down at once") {
 		t.Errorf("the comment does not lead with the refusal:\n%s", body)
 	}
 }
@@ -85,12 +85,12 @@ func TestWhatTheChangesModulesWouldDoIsJudgedOnItsOwn(t *testing.T) {
 	refusesRestarts := func(plan []byte) (string, error) {
 		judged++
 		if strings.Contains(string(plan), "virtual_environment_vm.machine") {
-			return "this plan restarts 2 machines at once", nil
+			return "this plan takes 2 machines down at once", nil
 		}
 		return "", nil
 	}
 	err := planAsBuilt(ctx, savedRecord(t), tofu, noModulesOfItsOwn, refusesRestarts)
-	if err == nil || !strings.Contains(err.Error(), "once site0 runs this change's modules, this plan restarts 2") {
+	if err == nil || !strings.Contains(err.Error(), "once site0 runs this change's modules, this plan takes 2") {
 		t.Fatalf("a module change that would restart every worker was not refused as that: %v", err)
 	}
 	if judged != 2 {
@@ -147,7 +147,7 @@ func TestTheRealJudgeRefusesTwoRestartsAndPassesOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(refused, "restarts 2 machines at once") || !strings.Contains(refused, `machine["b"]`) {
+	if !strings.Contains(refused, "takes 2 machines down at once") || !strings.Contains(refused, `machine["b"]`) {
 		t.Errorf("two workers restarted together were not refused by name: %q", refused)
 	}
 	if refused, err := judged(restartedWorkers("a")); err != nil || refused != "" {

@@ -90,11 +90,27 @@ return what it returns.`, rel, fn.Name.Name, officer, teardown)
 // it: where the cluster module makes the machine, and where the contractor
 // budgets a hypervisor's memory before anything is built. If the two drift,
 // the budget passes a site its host cannot hold, or refuses one it can.
+//
+// A worker's is its config's to say since 2026-12-02 (worker pools): the
+// machine is given its pool's memory, from the address plan, and the budget
+// reads the same field from the same plan. So a worker is held to being given
+// exactly that, and the roles still written twice are held to agreeing.
+// workerMemoryFromItsPool is how a worker is given its pool's memory: the
+// field of the address plan's worker that the budget also reads.
+const workerMemoryFromItsPool = "each.value.memory_mib"
+
 func TestAMachinesMemoryIsTheSameWhereItIsMadeAndWhereItIsBudgeted(t *testing.T) {
 	light(t)
 	tree := repository(t)
+	worker := tree.Declaring(t, "resource", steps.MachineResource, "talos_worker")
+	if given := parsed.Attribute(worker.Body, "memory", "dedicated"); given == nil || tree.Source(t, given.Expr) != workerMemoryFromItsPool {
+		t.Errorf("a worker is not given its pool's memory (%s), which is what the budget counts it at", workerMemoryFromItsPool)
+	}
+	if _, twice := config.MemoryOf[config.Worker]; twice {
+		t.Error("the budget holds a figure of its own for a worker, beside its pool's")
+	}
 	for resource, role := range map[string]config.MachineRole{
-		"talos_cp": config.ControlPlane, "talos_worker": config.Worker, "dmz": config.Untrusted,
+		"talos_cp": config.ControlPlane, "dmz": config.Untrusted,
 	} {
 		machine := tree.Declaring(t, "resource", steps.MachineResource, resource)
 		given := parsed.Attribute(machine.Body, "memory", "dedicated")

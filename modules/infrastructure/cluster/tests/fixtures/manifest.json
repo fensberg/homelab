@@ -123,7 +123,62 @@
       "site": "site0",
       "valid": false,
       "go_error_contains": "worker_count",
-      "because": "Zero workers is a real and common answer - it is the estate epoch 01 shipped - so the count cannot simply be required to be positive. Negative is the one value that is meaningless, and it would otherwise reach range() in variables.tf."
+      "because": "Zero workers is a real and common answer - it is the estate epoch 01 shipped - so a pool's count cannot simply be required to be positive. Negative is the one value that is meaningless, and it would otherwise reach range() in the address plan."
+    },
+    {
+      "name": "a_site_that_still_says_worker_count_plans_cleanly",
+      "fixture": "valid-worker-count.json",
+      "site": "site0",
+      "valid": true,
+      "because": "A site's pinned release reads only worker_count until it moves to a release that reads pools, so a config that still says it has to be accepted until every site's config says worker_pools."
+    },
+    {
+      "name": "a_site_that_says_its_workers_twice_fails_its_precondition",
+      "fixture": "worker-count-and-pools.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "says its workers twice",
+      "because": "worker_count and worker_pools are two ways to say one thing. Both at once would put two sets of workers on the same addresses."
+    },
+    {
+      "name": "a_worker_pool_with_a_negative_count_fails_its_precondition",
+      "fixture": "worker-pool-negative-count.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "worker pool 'workers' has count -1",
+      "because": "A pool of zero is a real answer, a pool being emptied, so a count cannot be required to be positive. Negative is the meaningless value, and range() would read it as counting down."
+    },
+    {
+      "name": "a_worker_pool_outside_its_band_fails_its_precondition",
+      "fixture": "worker-pool-outside-band.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "outside the worker band",
+      "because": "A worker's address, VM id and name come from its octet in the worker band. A pool that runs past 254 would give a machine an address in the next octet's place, or none."
+    },
+    {
+      "name": "worker_pools_that_meet_fail_their_precondition",
+      "fixture": "worker-pools-that-meet.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "share address 201",
+      "because": "Workers are keyed by their octet, and two pools that meet would merge into one machine there, the later pool winning, with no error from anything."
+    },
+    {
+      "name": "a_worker_pool_on_an_unknown_hypervisor_fails_its_precondition",
+      "fixture": "worker-pool-unknown-hypervisor.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "names hypervisor 'node9'",
+      "because": "A pool's machines are placed on the hypervisor it names. One the site does not have would fail at the provider, part-way through a converge."
+    },
+    {
+      "name": "a_worker_pool_in_part_of_a_gibibyte_fails_its_precondition",
+      "fixture": "worker-pool-part-of-a-gibibyte.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "whole gibibytes",
+      "because": "Sizes are whole cores and whole gibibytes, so a machine is never a fraction and every size reads as what it is."
     },
     {
       "name": "negative_zone_node_count_fails_its_precondition",

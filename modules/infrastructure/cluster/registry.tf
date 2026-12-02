@@ -161,9 +161,45 @@ resource "terraform_data" "invariants" {
       error_message = "A control plane and a worker share a host octet. The bands are 100+ for control planes and 200+ for workers; they must not overlap."
     }
 
+    # The way a site said its workers before pools, read until every site's
+    # config says worker_pools.
     precondition {
       condition     = local.worker_count >= 0 && local.worker_count <= 55
       error_message = "worker_count must be between 0 and 55. Zero is valid and means no workers; the ceiling keeps the 200+ band inside a single octet."
+    }
+
+    precondition {
+      condition     = !(can(local.site.worker_count) && can(local.site.worker_pools))
+      error_message = "A site says its workers once: worker_pools, or worker_count while its pinned release reads only that. Not both."
+    }
+
+    # Worker pools: each a count, a size and the hypervisor it runs on, and
+    # where its addresses start. No pool at all is valid and means no workers.
+    precondition {
+      condition     = alltrue([for n, p in local.worker_pools_in : can(p.count + 0) && try(floor(p.count) == p.count && p.count >= 0, false)])
+      error_message = "A worker pool's count must be a whole number, zero or more. Zero is valid and means the pool has no machines."
+    }
+
+    precondition {
+      condition     = alltrue([for n, p in local.worker_pools_in : try(p.first >= 200 && p.first + p.count - 1 <= 254, false)])
+      error_message = "A worker pool's addresses must sit inside the worker band, 200 to 254: its first plus its count, less one, may not pass 254."
+    }
+
+    precondition {
+      condition     = sum(concat([local.worker_count], [for n, p in local.worker_pools_in : try(p.count, 0)])) == length(local.workers)
+      error_message = "Two worker pools share an address. Each pool's addresses run from its first for its count, and no two may meet."
+    }
+
+    precondition {
+      condition     = alltrue([for n, p in local.worker_pools_in : contains(keys(local.site.hypervisor.nodes), try(p.hypervisor, ""))])
+      error_message = "A worker pool names a hypervisor this site does not have. Its hypervisor is a key under hypervisor.nodes."
+    }
+
+    precondition {
+      condition = alltrue([for n, p in local.worker_pools_in : try(
+        floor(p.num_cores) == p.num_cores && p.num_cores >= 1 && p.memory_mib >= 1024 && p.memory_mib % 1024 == 0,
+      false)])
+      error_message = "A worker pool's size must be whole cores (num_cores), at least one, and memory_mib in whole gibibytes, at least 1024."
     }
 
     precondition {

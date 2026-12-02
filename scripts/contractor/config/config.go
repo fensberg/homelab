@@ -186,9 +186,16 @@ type Site struct {
 	Name              string `json:"name"`
 	Octet             int    `json:"octet"`
 	ControlPlaneCount int    `json:"control_plane_count"`
-	// Absent means none, which is what every config described before workers
-	// existed. Zero is a meaningful value here rather than a missing one.
-	WorkerCount int `json:"worker_count"`
+	// The site's workers, as pools: each a count, a size and the hypervisor
+	// it runs on, as a cloud's node pools and Cluster API's MachineDeployments
+	// are. Absent means none, which is what every config described before
+	// workers existed.
+	WorkerPools map[string]WorkerPool `json:"worker_pools"`
+	// The way a site said its workers before pools: one pool, dealt round
+	// the hypervisors. Read while a site's pinned release reads only this,
+	// and removed when every site's config says worker_pools (epoch 05,
+	// "Worker pools").
+	LegacyWorkerCount int `json:"worker_count"`
 	// The zone whose clock the site keeps, by its name in the zone database.
 	// Whatever is done to the site at an hour of its day - the machine roll's
 	// window, and for the first site the expediter's release - is that hour
@@ -485,14 +492,22 @@ const (
 // gibibyte is what the sizes below are counted in.
 const gibibyte = int64(1) << 30
 
-// MemoryOf is the memory a machine of each role is given. The cluster module
-// gives it (modules/infrastructure/cluster, compute.tf) and this says the
-// same, held to it by tests/go/repo, until a site's sizes are its config's
-// to say (#615).
+// MemoryOf is the memory a machine of each role is given, for the roles
+// whose size is not yet their config's to say. The cluster module gives it
+// (modules/infrastructure/cluster, compute.tf) and this says the same, held
+// to it by tests/go/repo. A worker's is its pool's, read from the address
+// plan as the cluster module reads it.
 var MemoryOf = map[MachineRole]int64{
 	ControlPlane: 4 * gibibyte,
-	Worker:       8 * gibibyte,
 	Untrusted:    14 * gibibyte,
+}
+
+// memoryOf is what a planned machine of a role is given.
+func memoryOf(role MachineRole, m machine) int64 {
+	if role == Worker {
+		return m.MemoryMiB << 20
+	}
+	return MemoryOf[role]
 }
 
 // WorkerPool is the hypervisor's pool of a site's workers, as the cluster
@@ -732,8 +747,8 @@ func ResolveSiteNetwork(cfg *Config, name string) (*SiteNetwork, error) {
 	if site.ControlPlaneCount < 1 {
 		return nil, fmt.Errorf("site '%s' has control_plane_count %d; it must be at least 1", name, site.ControlPlaneCount)
 	}
-	if site.WorkerCount < 0 {
-		return nil, fmt.Errorf("site '%s' has worker_count %d; it cannot be negative", name, site.WorkerCount)
+	if err := checkWorkerPools(name, site); err != nil {
+		return nil, err
 	}
 	for zone, z := range site.DMZZones {
 		if zone == "" {
@@ -831,7 +846,7 @@ func ResolveSiteNetwork(cfg *Config, name string) (*SiteNetwork, error) {
 	}
 	for role, of := range map[MachineRole]map[string]machine{ControlPlane: plan.ControlPlanes, Worker: plan.Workers, Untrusted: plan.DMZ} {
 		for _, m := range inHostOrder(of) {
-			machines = append(machines, PlannedMachine{Role: role, VMID: m.VMID, Hypervisor: m.Hypervisor, MemoryBytes: MemoryOf[role]})
+			machines = append(machines, PlannedMachine{Role: role, VMID: m.VMID, Hypervisor: m.Hypervisor, MemoryBytes: memoryOf(role, m)})
 			reserved = append(reserved, m.VMID)
 		}
 	}
@@ -958,4 +973,76 @@ func flattenLeaves(node any, path string, out map[string]any) {
 	default:
 		out[path] = v
 	}
+}
+
+// WorkerPool is one pool of a site's workers.
+type WorkerPool struct {
+	// The hypervisor its machines are on, by its key under hypervisor.nodes.
+	Hypervisor string `json:"hypervisor"`
+	// Where its addresses start, in the worker band. A machine's address is
+	// its identity here, so a pool says where it sits; this goes when
+	// addresses come from IPAM (epoch 05).
+	First int `json:"first"`
+	Count int `json:"count"`
+	// Spelt as Cluster API's Proxmox provider spells it (numCores).
+	Cores int `json:"num_cores"`
+	// In mebibytes, as Cluster API's Proxmox provider says it, and whole
+	// gibibytes.
+	MemoryMiB int `json:"memory_mib"`
+}
+
+// WorkerCount is how many workers the site's pools hold between them.
+func (s Site) WorkerCount() int {
+	n := s.LegacyWorkerCount
+	for _, p := range s.WorkerPools {
+		n += p.Count
+	}
+	return n
+}
+
+// The worker band: a worker's address octet, VM id and name all come from
+// where it sits in it.
+const (
+	workerBandFirst = 200
+	workerBandLast  = 254
+)
+
+// checkWorkerPools holds a site's worker pools to what the address plan and
+// the hypervisor can carry out. The cluster root's registry.tf holds the
+// same, and tests/fixtures/manifest.json holds the two to one verdict.
+func checkWorkerPools(site string, s Site) error {
+	if s.LegacyWorkerCount < 0 {
+		return fmt.Errorf("site '%s' has worker_count %d; it cannot be negative", site, s.LegacyWorkerCount)
+	}
+	if s.LegacyWorkerCount != 0 && len(s.WorkerPools) > 0 {
+		return fmt.Errorf("site '%s' says its workers twice, as worker_count and as worker_pools; it says them once", site)
+	}
+	names := make([]string, 0, len(s.WorkerPools))
+	for n := range s.WorkerPools {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	taken := map[int]string{}
+	for _, n := range names {
+		p := s.WorkerPools[n]
+		if p.Count < 0 {
+			return fmt.Errorf("site '%s' worker pool '%s' has count %d; it cannot be negative", site, n, p.Count)
+		}
+		if p.Count > 0 && (p.First < workerBandFirst || p.First+p.Count-1 > workerBandLast) {
+			return fmt.Errorf("site '%s' worker pool '%s' runs from %d to %d, outside the worker band %d to %d", site, n, p.First, p.First+p.Count-1, workerBandFirst, workerBandLast)
+		}
+		if _, ok := s.Hypervisor.Nodes[p.Hypervisor]; !ok {
+			return fmt.Errorf("site '%s' worker pool '%s' names hypervisor '%s', which is not under hypervisor.nodes", site, n, p.Hypervisor)
+		}
+		if p.Cores < 1 || p.MemoryMiB < 1024 || p.MemoryMiB%1024 != 0 {
+			return fmt.Errorf("site '%s' worker pool '%s' must have whole cores (num_cores), at least one, and memory_mib in whole gibibytes, at least 1024", site, n)
+		}
+		for o := p.First; o < p.First+p.Count; o++ {
+			if other, ok := taken[o]; ok {
+				return fmt.Errorf("site '%s' worker pools '%s' and '%s' share address %d", site, other, n, o)
+			}
+			taken[o] = n
+		}
+	}
+	return nil
 }

@@ -1,0 +1,9 @@
+guard: TestAMachinesMemoryIsTheSameWhereItIsMadeAndWhereItIsBudgeted
+file: scripts/contractor/config/config.go
+find: "	ControlPlane: 4 * gibibyte,\n"
+replace: "	ControlPlane: 4 * gibibyte,\n	Worker:       8 * gibibyte,\n"
+mentions: "holds a figure of its own for a worker"
+why: >
+  A second figure for a worker, beside its pool's, is how the two drifted
+  before: one is changed and the other is not, and nothing says which the
+  budget believes.

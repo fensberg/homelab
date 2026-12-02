@@ -1,11 +1,10 @@
 guard: TestAMachinesMemoryIsTheSameWhereItIsMadeAndWhereItIsBudgeted
 file: modules/infrastructure/cluster/compute.tf
-find: "    dedicated = 8192"
-replace: "    dedicated = 10240"
-mentions: "a worker is made with 10240 MiB and budgeted at 8192 MiB"
+find: "    dedicated = each.value.memory_mib\n"
+replace: "    dedicated = 10240\n"
+mentions: "a worker is not given its pool's memory"
 why: >
-  A worker is given two more gibibytes, in the one file where a
-  machine's size is visibly set. The plan shows three machines changing
-  and the budget, which counts them at their old size, says the host
-  has room. It may not: the check that exists to refuse a site its host
-  cannot hold is now two gibibytes a worker short of the truth.
+  A worker is given a figure of its own, in the one file where a machine's
+  size is visibly set. The budget counts it at its pool's size and says the
+  host has room. It may not: the check that exists to refuse a site its host
+  cannot hold is now counting a size no machine has.
