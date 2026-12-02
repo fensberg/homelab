@@ -449,6 +449,30 @@ Moved to [`10-second-node.md`](10-second-node.md), which owns it. It was cleaved
 from this epoch on 2026-10-03, because none of it can be exercised until a
 second server exists.
 
+### A plan restarts one machine at a time, and Conftest says so (2026-12-02)
+
+**Chose:** a configuration rule,
+`policy/conftest/rules/plan_restarts_one_machine_at_a_time`, over the plan a
+pull request makes against the as-built record. It refuses a plan that
+restarts more than one machine, by address (#799). Every change to a running
+machine counts as a restart unless each attribute it changes is one the rule
+names as applied in place, and a replacement counts too. Both of a pull
+request's plans are judged, each on its own: what merging does now, and what
+the site does once it runs the change's modules.
+**Because:** a release that resized the workers stopped all three at once on
+2026-10-22, and the converge's runner with them. One machine down at a time
+is how a cluster is changed anywhere, so the rule says that and nothing about
+where the runner sits (the operator, 2026-12-02).
+**Where it runs:** on the pull request only. That plan holds keyed
+fingerprints and no real value, so the repository can stay public. A
+converge's own plan holds real values, and judging it would write another
+file of them; every change reaches a site through a pull request.
+**What it costs:** a worker's size is one value all three share (#615), so a
+resize of the workers is refused until the roll applies machine changes one
+at a time (the second play, under "Not built" above).
+**Rejected:** a refusal written into the contractor, which epoch 06 is
+shrinking to what has no standard tool.
+
 ## Deferred
 
 - **Machine classes (#566)** are [`10-second-node.md`](10-second-node.md)'s.

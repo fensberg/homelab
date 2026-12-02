@@ -73,7 +73,7 @@ func TestAChangeIsPlannedAgainstTheRecordAndSaysWhich(t *testing.T) {
 		  {"address": "kubernetes_namespace.games", "mode": "managed", "type": "kubernetes_namespace", "name": "games",
 		   "change": {"actions": ["create"]}}]}`), nil, nil
 	}
-	if err := planAsBuilt(ctx, savedRecord(t), tofu, noModulesOfItsOwn); err != nil {
+	if err := planAsBuilt(ctx, savedRecord(t), tofu, noModulesOfItsOwn, judgedFine); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(ctx.CommentOut)
@@ -94,10 +94,10 @@ func TestAChangeIsPlannedAgainstTheRecordAndSaysWhich(t *testing.T) {
 }
 
 func TestPlanningAsBuiltNeedsARecord(t *testing.T) {
-	if err := planAsBuilt(recordContext(t), "", nil, noModulesOfItsOwn); err == nil || !strings.Contains(err.Error(), "-record") {
+	if err := planAsBuilt(recordContext(t), "", nil, noModulesOfItsOwn, judgedFine); err == nil || !strings.Contains(err.Error(), "-record") {
 		t.Errorf("got %v", err)
 	}
-	if err := planAsBuilt(recordContext(t), t.TempDir(), nil, noModulesOfItsOwn); err == nil {
+	if err := planAsBuilt(recordContext(t), t.TempDir(), nil, noModulesOfItsOwn, judgedFine); err == nil {
 		t.Error("an empty directory was planned against as a record")
 	}
 }
@@ -136,7 +136,7 @@ func TestAChangeToAModuleShowsWhatASiteWouldChangeOnceItRunsIt(t *testing.T) {
 		}
 		return nothingPlanned(), nil, nil
 	}
-	if err := planAsBuilt(ctx, savedRecord(t), tofu, noModulesOfItsOwn); err != nil {
+	if err := planAsBuilt(ctx, savedRecord(t), tofu, noModulesOfItsOwn, judgedFine); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(ctx.CommentOut)
@@ -174,7 +174,7 @@ func TestAChangeThatTouchesNoModuleIsReportedOnce(t *testing.T) {
 		  {"address": "proxmox_vm.worker[3]", "mode": "managed", "type": "proxmox_vm", "name": "worker",
 		   "change": {"actions": ["create"]}}]}`), nil, nil
 	}
-	if err := planAsBuilt(ctx, savedRecord(t), tofu, noModulesOfItsOwn); err != nil {
+	if err := planAsBuilt(ctx, savedRecord(t), tofu, noModulesOfItsOwn, judgedFine); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(ctx.CommentOut)
@@ -201,7 +201,7 @@ func TestAChangeWhoseModulesCannotBePlacedOrPlannedIsRefused(t *testing.T) {
 		return nothingPlanned(), nil, nil
 	}
 	unplaceable := func(string) (string, error) { return "", os.ErrNotExist }
-	if err := planAsBuilt(ctx, savedRecord(t), quiet, unplaceable); err == nil {
+	if err := planAsBuilt(ctx, savedRecord(t), quiet, unplaceable, judgedFine); err == nil {
 		t.Error("a checkout whose modules could not be placed was planned as though it had none")
 	}
 	broken := func(_ string, env []string, args ...string) ([]byte, []byte, error) {
@@ -210,7 +210,7 @@ func TestAChangeWhoseModulesCannotBePlacedOrPlannedIsRefused(t *testing.T) {
 		}
 		return quiet("", env, args...)
 	}
-	err := planAsBuilt(ctx, savedRecord(t), broken, noModulesOfItsOwn)
+	err := planAsBuilt(ctx, savedRecord(t), broken, noModulesOfItsOwn, judgedFine)
 	if err == nil || !strings.Contains(err.Error(), "with the modules as they are in this change") {
 		t.Errorf("a module that does not plan was not refused as the change's own: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestAPlanIsHandedTheHardwareTheRecordHolds(t *testing.T) {
 			return nothingPlanned(), nil, nil
 		}
 		t.Setenv("TF_VAR_"+hardwareInput, "")
-		if err := planAsBuilt(ctx, record, tofu, noModulesOfItsOwn); err != nil {
+		if err := planAsBuilt(ctx, record, tofu, noModulesOfItsOwn, judgedFine); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if handed != c.want {
@@ -379,7 +379,7 @@ func TestAPlanRefusesAChangeItsHypervisorCannotHold(t *testing.T) {
 			return nothingPlanned(), nil, nil
 		}
 		t.Setenv("TF_VAR_"+hardwareInput, "")
-		err := planAsBuilt(ctx, recordHolding(t, standing), tofu, noModulesOfItsOwn)
+		err := planAsBuilt(ctx, recordHolding(t, standing), tofu, noModulesOfItsOwn, judgedFine)
 		comment, _ := os.ReadFile(ctx.CommentOut)
 		if c.refused {
 			if err == nil || !strings.Contains(err.Error(), "more memory than it can give") {
@@ -409,22 +409,22 @@ func TestAPlanThatCannotDoTheSumSaysSo(t *testing.T) {
 	tofu := func(_ string, _ []string, args ...string) ([]byte, []byte, error) { return nothingPlanned(), nil, nil }
 
 	aSiteAsking(t, ctx, 3, 1)
-	if err := planAsBuilt(ctx, recordHolding(t, `{"nodes": "not hosts"}`), tofu, noModulesOfItsOwn); err == nil || !strings.Contains(err.Error(), "record's hardware cannot be read") {
+	if err := planAsBuilt(ctx, recordHolding(t, `{"nodes": "not hosts"}`), tofu, noModulesOfItsOwn, judgedFine); err == nil || !strings.Contains(err.Error(), "record's hardware cannot be read") {
 		t.Errorf("hardware that cannot be read: %v", err)
 	}
-	if err := planAsBuilt(ctx, recordHolding(t, `{"nodes": {}}`), tofu, noModulesOfItsOwn); err == nil || !strings.Contains(err.Error(), "nothing read what that hypervisor has") {
+	if err := planAsBuilt(ctx, recordHolding(t, `{"nodes": {}}`), tofu, noModulesOfItsOwn, judgedFine); err == nil || !strings.Contains(err.Error(), "nothing read what that hypervisor has") {
 		t.Errorf("a hypervisor the record does not hold: %v", err)
 	}
 	if err := os.WriteFile(ctx.ConfigTpl, []byte(`not a config`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := planAsBuilt(ctx, recordHolding(t, `{"nodes": {}}`), tofu, noModulesOfItsOwn); err == nil || !strings.Contains(err.Error(), "not JSON") {
+	if err := planAsBuilt(ctx, recordHolding(t, `{"nodes": {}}`), tofu, noModulesOfItsOwn, judgedFine); err == nil || !strings.Contains(err.Error(), "not JSON") {
 		t.Errorf("a config that is not one: %v", err)
 	}
 	if err := os.WriteFile(ctx.ConfigTpl, []byte(`{"sites": "not sites"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := planAsBuilt(ctx, recordHolding(t, `{"nodes": {}}`), tofu, noModulesOfItsOwn); err == nil || !strings.Contains(err.Error(), "cannot be read as a site's") {
+	if err := planAsBuilt(ctx, recordHolding(t, `{"nodes": {}}`), tofu, noModulesOfItsOwn, judgedFine); err == nil || !strings.Contains(err.Error(), "cannot be read as a site's") {
 		t.Errorf("a config of the wrong shape: %v", err)
 	}
 }

@@ -782,7 +782,8 @@ egress:
       it holds no key, and the engineer reads what the drafter draws. And
       Kubernetes' release server, for the API server and scheduler the
       engineer tries a change with; the tool that starts them and their store
-      come from GitHub's releases, already reached.
+      come from GitHub's releases, already reached, as does Conftest, which
+      judges the plan (#799).
     hosts:
       - api.github.com:443
       - dl.k8s.io:443

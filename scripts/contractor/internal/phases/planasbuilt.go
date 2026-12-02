@@ -43,7 +43,7 @@ func PlanAsBuilt(ctx *run.Context, recordDir string) error {
 	if err := fetchCredential(ctx); err != nil {
 		return err
 	}
-	return planAsBuilt(ctx, recordDir, asbuilt.Exec, placeUnreleased)
+	return planAsBuilt(ctx, recordDir, asbuilt.Exec, placeUnreleased, judgeRestarts(ctx.RepoRoot))
 }
 
 // placeUnreleased puts this checkout's own copy of what a release would hold
@@ -73,7 +73,12 @@ func placeUnreleased(repoRoot string) (string, error) {
 // plan is made again with the modules as they are in this checkout, and the
 // reader is shown both: what merging does now, and what the site would
 // change once it runs this.
-func planAsBuilt(ctx *run.Context, recordDir string, tofu asbuilt.Tofu, unreleased func(repoRoot string) (string, error)) error {
+// judge is what a plan is held to beyond what the contractor checks itself:
+// the configuration rules, asked through their own engine. It answers with
+// why the plan is refused, or nothing.
+type judge func(plan []byte) (refused string, err error)
+
+func planAsBuilt(ctx *run.Context, recordDir string, tofu asbuilt.Tofu, unreleased func(repoRoot string) (string, error), judged judge) error {
 	if recordDir == "" {
 		return fmt.Errorf("plan-as-built needs -record: the directory a record was saved to")
 	}
@@ -85,7 +90,7 @@ func planAsBuilt(ctx *run.Context, recordDir string, tofu asbuilt.Tofu, unreleas
 	if err != nil {
 		return err
 	}
-	merging, err := planRoots(ctx, recordDir, tpl, tofu, "")
+	merging, mergingPlan, err := planRoots(ctx, recordDir, tpl, tofu, "")
 	if err != nil {
 		return err
 	}
@@ -94,9 +99,24 @@ func planAsBuilt(ctx *run.Context, recordDir string, tofu asbuilt.Tofu, unreleas
 	if err != nil {
 		return fmt.Errorf("placing this checkout's modules to plan with them: %w", err)
 	}
-	adopted, err := planRoots(ctx, recordDir, tpl, tofu, modules)
+	adopted, adoptedPlan, err := planRoots(ctx, recordDir, tpl, tofu, modules)
 	if err != nil {
 		return fmt.Errorf("with the modules as they are in this change: %w", err)
+	}
+	// Each plan is judged on its own: they are two futures of the site, what
+	// merging does now and what adopting the release does later, and a
+	// machine restarted in both is restarted once, in one of them.
+	restarts, err := judged(mergingPlan)
+	if err != nil {
+		return fmt.Errorf("judging the plan: %w", err)
+	}
+	if restarts == "" && adopted != merging {
+		if restarts, err = judged(adoptedPlan); err != nil {
+			return fmt.Errorf("judging the plan with the modules as they are in this change: %w", err)
+		}
+		if restarts != "" {
+			restarts = "once " + ctx.Site + " runs this change's modules, " + restarts
+		}
 	}
 
 	summary := merging
@@ -114,6 +134,12 @@ func planAsBuilt(ctx *run.Context, recordDir string, tofu asbuilt.Tofu, unreleas
 	if refused != "" {
 		summary = fmt.Sprintf("REFUSED: %s.\n\nA converge of this change stops here, before it builds anything.\n\n%s", refused, summary)
 	}
+	// Refused here and nowhere else: a converge applies without judging its
+	// own plan, which holds real values. Every change reaches a site through
+	// a pull request, and this is its plan.
+	if restarts != "" {
+		summary = fmt.Sprintf("REFUSED: %s\n\n%s", restarts, summary)
+	}
 	fmt.Println()
 	fmt.Println(summary)
 	if ctx.CommentOut != "" {
@@ -124,6 +150,9 @@ func planAsBuilt(ctx *run.Context, recordDir string, tofu asbuilt.Tofu, unreleas
 	}
 	if refused != "" {
 		return errors.New(refused)
+	}
+	if restarts != "" {
+		return errors.New(restarts)
 	}
 	return nil
 }
@@ -240,7 +269,9 @@ func onceAdopted(site string) string {
 // plan. The platform root is configured from the cluster root's outputs, and
 // plans here with the stand-ins the cluster's record holds for them. With
 // modules named, the roots read those and not the site's release.
-func planRoots(ctx *run.Context, recordDir string, tpl []byte, tofu asbuilt.Tofu, modules string) (string, error) {
+// planRoots plans every root of the site against the record, and gives the
+// summary a person reads and the merged plan the rules judge.
+func planRoots(ctx *run.Context, recordDir string, tpl []byte, tofu asbuilt.Tofu, modules string) (string, []byte, error) {
 	var plans [][]byte
 	for _, root := range ctx.Roots() {
 		inputs := asbuilt.PlanInputs{
@@ -252,10 +283,10 @@ func planRoots(ctx *run.Context, recordDir string, tpl []byte, tofu asbuilt.Tofu
 		if root.Name == config.PlatformRoot {
 			state, _, _, err := asbuilt.Read(filepath.Join(recordDir, config.ClusterRoot))
 			if err != nil {
-				return "", err
+				return "", nil, err
 			}
 			if inputs.Vars, err = asbuilt.OutputVars(state, platformInputs...); err != nil {
-				return "", err
+				return "", nil, err
 			}
 		}
 		// The hardware's facts, as the record holds them from the last
@@ -264,7 +295,7 @@ func planRoots(ctx *run.Context, recordDir string, tpl []byte, tofu asbuilt.Tofu
 		if root.Name == config.ClusterRoot {
 			state, _, _, err := asbuilt.Read(filepath.Join(recordDir, root.Name))
 			if err != nil {
-				return "", err
+				return "", nil, err
 			}
 			if facts, err := asbuilt.OutputVars(state, hardwareInput); err == nil {
 				inputs.Vars[hardwareInput] = facts[hardwareInput]
@@ -278,13 +309,14 @@ func planRoots(ctx *run.Context, recordDir string, tpl []byte, tofu asbuilt.Tofu
 			err = rmErr
 		}
 		if err != nil {
-			return "", fmt.Errorf("the %s root: %w", root.Name, err)
+			return "", nil, fmt.Errorf("the %s root: %w", root.Name, err)
 		}
 		plans = append(plans, plan)
 	}
 	raw, err := asbuilt.MergePlans(plans...)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return summarisePlan(raw)
+	summary, err := summarisePlan(raw)
+	return summary, raw, err
 }

@@ -53,6 +53,25 @@ pinned_plan contains [f.path, r] if {
 	some r in resources_of(f.contents.pinned_plan.planned_values)
 }
 
+# change_plans is the path of every plan that says what it would change: what
+# `tofu show -json` writes of a saved plan made against a state. One made
+# against nothing says so too, every change in it a create.
+change_plans contains f.path if {
+	some f in input
+	is_object(f.contents)
+	is_array(f.contents.resource_changes)
+}
+
+# plan_changes is every change such a plan would make to a resource, as
+# [path, change]: its address, type and mode, and under change the actions
+# and the values before and after.
+plan_changes contains [f.path, c] if {
+	some f in input
+	is_object(f.contents)
+	is_array(f.contents.resource_changes)
+	some c in f.contents.resource_changes
+}
+
 resources_of(planned) := {r |
 	walk(planned, [_, r])
 	is_object(r)
