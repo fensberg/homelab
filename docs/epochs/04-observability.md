@@ -1760,6 +1760,25 @@ is given. That is the reach the tunnel design is built on being narrow, so a
 second one nobody can account for is a gap in exactly the control this epoch's
 tunnel decision rests on.
 
+### Rented storage is for recovery, and whatever can bill has a limit (2026-10-06)
+
+Written down 2026-11-30. The operator: object storage "really should be there
+for CORE storage. It's what MUST be offsite and used for node / site / estate
+recovery." A game's world and the logs do not warrant it. The metrics history
+already moved to the site's own storage (criterion 11). The world's backups
+have not moved: they still go to the bucket the teardown keeps
+([`03-workload.md`](03-workload.md)), and where they go instead is not decided.
+
+And anything that uses a credit card sits behind a strict limit. A design that
+stores, sends or calls on a billable account states its worst case against the
+free plan, and the bound is enforced by what writes, not by an alert.
+
+### Agreed on 2026-10-08 and not built: a pool that is nearly full
+
+`HostPoolWillBeFullWithinAMonth` is the half that was built. Not built: a
+warning at 80% full, and what is promised of a pool held against what it really
+has, in the check a pull request is refused by.
+
 ## Deferred
 
 - **Log aggregation**, per Scope above. Trigger: the first incident where

@@ -222,7 +222,9 @@ Explicitly out of scope (and which epoch owns it instead):
    is where the proof belongs that a test given a changed input reports a
    change: built once with it, not as another thing that runs every night.
 
-5. **Nothing unused is kept, and something says so.** Only `go vet` reads
+5. **Nothing unused is kept, and something says so.** Moved 2026-11-30 to
+   [17](17-assurance.md), criterion 7, which owns it; the reasoning stays here.
+   Only `go vet` reads
    the Go here, and it does not report a function nothing calls; a fuller
    linter is named in two comments and run by nothing. The guards that
    exist each catch one kind of leftover - an exemption no longer needed,

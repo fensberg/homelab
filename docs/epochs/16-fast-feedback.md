@@ -3,9 +3,10 @@
 - **Tier / path:** `.github/workflows/`, `tests/`, `clusters/core/`
 - **Branch:** one per piece, from `main`
 - **PR:** #
-- **Status:** Proposed. Next, with [15](15-expiring-keys.md). 16 starts first,
-  because every pull request needs it and 15 will land through it. Epochs 06 and
-  08 are on hold, and what these two needed from them has moved here.
+- **Status:** Proposed. Before [15](15-expiring-keys.md), which lands through it.
+  The order against the other epochs is in
+  [the log](README.md#where-we-are-headed). Epochs 06 and 08 are on hold, and
+  what these two needed from them has moved here.
 - **Closed:**
 
 ## Goal
@@ -102,6 +103,7 @@ So that nothing has two owners and nothing has none.
 | OpenBao                                          | 15                                                                                    |
 | Whether a site pulls a signed snapshot           | 15, at its close                                                                      |
 | Roll back of the machines                        | 05's plan; 16 measures time to restore                                                |
+| Which check holds each guarantee, and recovery   | [17](17-assurance.md)                                                                 |
 
 ## What each word means here
 
@@ -748,5 +750,9 @@ reasons are in epoch 04.
   within a patch and not across a minor, and data changes do not go back at all.
 - Lead time has two clocks, modules at the converge and machine versions at the
   roll, and now a bake in front of both. Define them in piece 1.
+- The patrol reads a converge whose run succeeded as a converge that worked. A
+  run that skipped its converge job can succeed too (`lastConvergeDidNotFail` in
+  `scripts/security/patrol.go`). Seen 2026-10-02; a fix was offered and not
+  decided. It bears on criterion 9.
 - A converge builds the contractor from `main` while the roots use the release's
   modules. They can differ for as long as a pin lags.

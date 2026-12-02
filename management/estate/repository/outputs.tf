@@ -38,3 +38,11 @@ output "rules" {
     } : name => length(rule.bypass_actors)
   }
 }
+
+output "dependabot_branches" {
+  description = "The branches that are Dependabot's, as the rule that takes them in and the rule that leaves them out each name them: for the root's tests."
+  value = {
+    own_rules_take_in    = one(one(github_repository_ruleset.dependabot_branches.conditions).ref_name).include
+    all_branches_excepts = one(one(github_repository_ruleset.all_branches.conditions).ref_name).exclude
+  }
+}

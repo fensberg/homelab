@@ -351,6 +351,10 @@ internet, mail at stake, and custom code on top. Every part of the original
 three-layer argument applies to it, and applies more strongly than it ever did
 to a game.
 
+Outbound is a different matter: mail leaves through a large, trusted relay and
+not from the estate's own address. The operator's recollection of an earlier
+decision, 2026-10-03, written down here on 2026-11-30.
+
 #### What the zone still is, and why it was worth building
 
 Unchanged in mechanism, and the record below it stands: a dedicated machine on
