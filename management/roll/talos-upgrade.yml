@@ -335,9 +335,23 @@
         quiet: true
 
     # Every application's declaration, wherever the applications are kept:
-    # one directory each, its declaration in it. Finding none is not a site
-    # with nothing to save but a read that has stopped matching, and is
-    # refused rather than rolled past.
+    # one directory each, its declaration in it. A site may run no
+    # application at all, so finding no declaration is not refused. Finding
+    # no place the applications are kept is a read that has stopped
+    # matching, and is refused rather than rolled past.
+    - name: Find where the applications are kept
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/../../modules/applications"
+      register: applications_kept
+
+    - name: Refuse when the place the applications are kept cannot be found
+      ansible.builtin.assert:
+        that: applications_kept.stat.isdir | default(false)
+        fail_msg: >-
+          modules/applications was not found, so which workloads must take a
+          backup before the roll cannot be read.
+        quiet: true
+
     - name: Find every application's declaration
       ansible.builtin.find:
         paths: "{{ playbook_dir }}/../../modules/applications"
@@ -345,14 +359,6 @@
         recurse: true
         depth: 2
       register: declarations
-
-    - name: Refuse when no application's declaration could be found
-      ansible.builtin.assert:
-        that: declarations.matched > 0
-        fail_msg: >-
-          No application.json was found under modules/applications, so which
-          workloads must take a backup before the roll cannot be read.
-        quiet: true
 
     - name: Read every workload's backup declaration
       ansible.builtin.set_fact:
