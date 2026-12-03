@@ -573,11 +573,9 @@
       - name: node
         value: "{{ inventory_hostname }}"
         isRegex: false
-        isEqual: true
       - name: instance
         value: "{{ address | regex_escape }}(:.*)?"
         isRegex: true
-        isEqual: true
 
   module_defaults:
     group/kubernetes.core.k8s:
@@ -639,36 +637,28 @@
         # The alerts a machine raises while it is down are the roll's own
         # doing. Silenced for this machine alone, by name and by address, and
         # only for as long as one machine's roll can take; lifted when it is
-        # back. Asked of Alertmanager through the cluster's API, on the
-        # cluster's own credential and its TLS.
-        - name: Write what to silence
-          ansible.builtin.copy:
-            dest: "{{ workdir }}/silence-{{ item.name }}.json"
-            mode: "0600"
-            content: "{{ silence | to_json }}"
-          vars:
-            silence:
-              matchers: ["{{ item }}"]
-              startsAt: "{{ '%Y-%m-%dT%H:%M:%SZ' | strftime(utc=true) }}"
-              # Forty-five minutes: a drain, an upgrade and the health that
-              # follows, and no longer. A roll that dies part-way leaves
-              # nothing silenced for long.
-              endsAt: "{{ '%Y-%m-%dT%H:%M:%SZ' | strftime(second=(now(utc=true).timestamp() | int) + 2700, utc=true) }}"
-              createdBy: machine-roll
-              comment: "The machine roll is moving {{ inventory_hostname }} to Talos {{ want.talos_version }}."
-          loop: "{{ silence_matchers }}"
-          loop_control:
-            label: "{{ item.name }}"
-
+        # back. Asked of Alertmanager with its own client, amtool, in its own
+        # pod, reached through the cluster's API on the cluster's credential.
+        # Forty-five minutes: a drain, an upgrade and the health that follows,
+        # and no longer. A roll that dies part-way leaves nothing silenced for
+        # long.
         - name: Silence this machine's alerts while it is down
           ansible.builtin.command:
             argv:
               - kubectl
-              - create
-              - --raw
-              - "{{ alertmanager }}/api/v2/silences"
-              - -f
-              - "{{ workdir }}/silence-{{ item.name }}.json"
+              - exec
+              - --namespace={{ alertmanager_namespace }}
+              - "{{ alertmanager_pod }}"
+              - --container=alertmanager
+              - --
+              - amtool
+              - silence
+              - add
+              - --alertmanager.url=http://localhost:9093
+              - --author=machine-roll
+              - --duration=45m
+              - "--comment=The machine roll is moving {{ inventory_hostname }} to Talos {{ want.talos_version }}."
+              - "{{ item.name }}{{ '=~' if item.isRegex else '=' }}{{ item.value | to_json }}"
           environment:
             KUBECONFIG: "{{ kubeconfig }}"
           register: silences
@@ -828,9 +818,16 @@
           ansible.builtin.command:
             argv:
               - kubectl
-              - delete
-              - --raw
-              - "{{ alertmanager }}/api/v2/silence/{{ (item.stdout | from_json).silenceID }}"
+              - exec
+              - --namespace={{ alertmanager_namespace }}
+              - "{{ alertmanager_pod }}"
+              - --container=alertmanager
+              - --
+              - amtool
+              - silence
+              - expire
+              - --alertmanager.url=http://localhost:9093
+              - "{{ item.stdout | trim }}"
           environment:
             KUBECONFIG: "{{ kubeconfig }}"
           changed_when: true
