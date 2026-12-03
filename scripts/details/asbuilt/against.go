@@ -162,14 +162,47 @@ func UnbuiltAccess(structured, plain string) map[string]string {
 type VaultKeyError struct{ Keyed []string }
 
 func (e *VaultKeyError) Error() string {
-	return "this change keys a resource by a value from the vault. A resource's key is part of its address, and every plan, apply and log that names the resource prints its address:\n\n    " +
+	return "this change keys or names a resource by a value from the vault. A resource's key is part of its address, which every plan, apply and log prints, and a machine's or a cluster's name is printed by every tool that shows it - kubectl, Ansible, an alert:\n\n    " +
 		strings.Join(e.Keyed, "\n    ") +
-		"\n\nKey it by a key the config declares (a site or node key, a number) and read the vault's value as an attribute."
+		"\n\nKey and name it by a key the config declares (a site or node key, a number), and read the vault's value only where a provider needs it."
+}
+
+// printedAs are the attributes whose value a tool prints as the thing's
+// identity: a machine's name and hostname, a cluster's name, and a label,
+// which kubectl and every alert show beside the thing it is on.
+var printedAs = map[string]bool{"name": true, "hostname": true, "cluster_name": true, "clusterName": true}
+
+// namedFrom says, of every attribute in v that a tool prints as an identity,
+// which vault field's stand-in it carries, as "its <attribute>".
+func namedFrom(v any, attribute string, labels bool, standIns map[string]string, found func(where, field string)) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, child := range t {
+			namedFrom(child, k, labels || k == "labels", standIns, found)
+		}
+	case []any:
+		for _, child := range t {
+			namedFrom(child, attribute, labels, standIns, found)
+		}
+	case string:
+		if !printedAs[attribute] && !labels {
+			return
+		}
+		for standIn, field := range standIns {
+			if strings.Contains(strings.ToLower(t), strings.ToLower(standIn)) {
+				found("its "+attribute, field)
+			}
+		}
+	}
 }
 
 // KeyedByAVaultValue is every resource in a plan with an instance key that
 // holds a value the template takes from the vault, as "<type>.<name> is keyed
-// by <config field>".
+// by <config field>"; and every resource the plan builds or alters with a
+// name, hostname, cluster name or label that holds one, as "<type>.<name> is
+// named from <config field> (its <attribute>)". A name is printed as widely
+// as an address: on 2026-12-03 machines named from the site's name put it in
+// a public log and an issue's title (#970).
 //
 // Every vault value, whatever it is: the plan is made with a stand-in for
 // each one, so a key that holds a stand-in holds that field's value in the
@@ -198,6 +231,16 @@ func KeyedByAVaultValue(plan []byte, tpl, config any) ([]string, error) {
 				found[fmt.Sprintf("%v.%v is keyed by %s", change["type"], change["name"], field)] = true
 			}
 		}
+		// And what the change builds or alters, by what it will be called:
+		// a resource left as it is says nothing of this change.
+		body, _ := change["change"].(map[string]any)
+		actions, _ := body["actions"].([]any)
+		if len(actions) == 1 && (actions[0] == "no-op" || actions[0] == "delete") {
+			continue
+		}
+		namedFrom(body["after"], "", false, standIns, func(where, field string) {
+			found[fmt.Sprintf("%v.%v is named from %s (%s)", change["type"], change["name"], field, where)] = true
+		})
 	}
 	out := make([]string, 0, len(found))
 	for f := range found {
