@@ -78,9 +78,13 @@
           supplies TALOS_ACCESS from the site's vault.
         quiet: true
 
+    - name: Read the site's entry in the config
+      ansible.builtin.set_fact:
+        site_entry: "{{ (lookup('ansible.builtin.file', site_template) | from_json).sites[site] | default({}) }}"
+
     - name: Read which clock the site keeps
       ansible.builtin.set_fact:
-        site_zone: "{{ ((lookup('ansible.builtin.file', site_template) | from_json).sites[site] | default({})).timezone | default('') }}"
+        site_zone: "{{ site_entry.timezone | default('') }}"
 
     - name: Refuse a site that does not say
       ansible.builtin.assert:
@@ -89,6 +93,27 @@
           Site {{ site }} has no timezone in config/management.tpl.json, so
           when its window is cannot be told.
         quiet: true
+
+    # Which workers the site keeps, by key. A site that does not say is
+    # refused rather than read as keeping none, which would retire them all.
+    - name: Refuse a site whose config does not say which workers it keeps
+      ansible.builtin.assert:
+        that: "'worker_pools' in site_entry"
+        fail_msg: >-
+          Site {{ site }} has no worker_pools in config/management.tpl.json, so
+          which of its workers it keeps cannot be told.
+        quiet: true
+
+    - name: Read which workers the site keeps
+      ansible.builtin.set_fact:
+        kept_keys: >-
+          {%- set out = [] -%}
+          {%- for name, p in site_entry.worker_pools.items() -%}
+          {%- for i in range(p.count | int) -%}
+          {%- set _ = out.append((p.first | int + i) | string) -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ out }}
 
     - name: Ask the clock what hour it is on the site
       ansible.builtin.command: date +%H
@@ -101,7 +126,7 @@
     # found it, which a merge started: it does not wait for the window.
     - name: Stop outside the window
       ansible.builtin.meta: end_play
-      when: (hour.stdout | int) not in roll_window_hours and replace_keys | length == 0
+      when: (hour.stdout | int) not in roll_window_hours and replace_keys | length == 0 and not retire_only
 
     - name: Write the Talos client configuration for the length of the run
       ansible.builtin.copy:
@@ -180,7 +205,12 @@
         behind: >-
           {%- set out = [] -%}
           {%- for m in machines -%}
-          {%- if not m.control_plane and not m.untrusted and (m.address.split('.') | last) in replace_keys -%}
+          {%- if not m.control_plane and not m.untrusted and (m.address.split('.') | last) not in kept_keys -%}
+          {%- if retire_only -%}
+          {%- set _ = out.append(m | combine({'action': 'retire'})) -%}
+          {%- endif -%}
+          {%- elif retire_only -%}
+          {%- elif not m.control_plane and not m.untrusted and (m.address.split('.') | last) in replace_keys -%}
           {%- set _ = out.append(m | combine({'action': 'replace'})) -%}
           {%- elif m.version != want.talos_version -%}
           {%- set _ = out.append(m | combine({'action': 'upgrade'})) -%}
@@ -192,10 +222,11 @@
       ansible.builtin.set_fact:
         upgrading: "{{ behind | selectattr('action', 'equalto', 'upgrade') | list }}"
         replacing: "{{ behind | selectattr('action', 'equalto', 'replace') | list }}"
+        retiring: "{{ behind | selectattr('action', 'equalto', 'retire') | list }}"
 
     - name: Refuse a worker to replace that the site does not have
       ansible.builtin.assert:
-        that: replace_keys | difference(replacing | map(attribute='address') | map('split', '.') | map('last') | list) | length == 0
+        that: retire_only or replace_keys | difference(replacing | map(attribute='address') | map('split', '.') | map('last') | list) | length == 0
         fail_msg: >-
           The converge named {{ replace_keys | difference(replacing | map(attribute='address') | map('split', '.') | map('last') | list) | join(', ') }}
           to replace, and no worker of the site has that address. Only a
@@ -283,7 +314,7 @@
     # A worker is taken down only if what it ran has somewhere to go: the
     # alert that compares work that cannot wait with the workers less one.
     - name: Ask whether work that cannot wait would fit with a worker gone
-      when: replacing | length > 0
+      when: replacing | length > 0 or retiring | length > 0
       ansible.builtin.command:
         argv:
           - kubectl
@@ -298,7 +329,7 @@
       changed_when: false
 
     - name: Refuse to take a worker down while that work would have nowhere to run
-      when: replacing | length > 0
+      when: replacing | length > 0 or retiring | length > 0
       ansible.builtin.assert:
         that: >-
           (must_run.stdout | from_json).data.result
@@ -593,7 +624,9 @@
           vars:
             reason: MachineRollStarted
             message: >-
-              {{ 'Replacing it at its pool\'s size: drained, built again, and held to the site\'s health before the next.'
+              {{ 'Retiring it: the config no longer has it, so it is drained and shut down for the converge to delete.'
+                 if action == 'retire' else
+                 'Replacing it at its pool\'s size: drained, built again, and held to the site\'s health before the next.'
                  if action == 'replace' else
                  'Moving to Talos ' ~ want.talos_version ~ ': drained, upgraded, and held to the site\'s health before the next.' }}
 
@@ -659,7 +692,7 @@
           retries: "{{ volume_detach_tries }}"
           delay: "{{ volume_detach_delay }}"
           failed_when: false
-          when: action == 'replace'
+          when: action in ['replace', 'retire']
 
         - name: Refuse to replace it while a volume is still attached
           ansible.builtin.assert:
@@ -669,7 +702,23 @@
               drain. A machine destroyed with a disk attached takes the disk
               with it, so it is not replaced, and stays cordoned.
             quiet: true
-          when: action == 'replace'
+          when: action in ['replace', 'retire']
+
+        # A worker the config no longer has is shut down, so nothing on it
+        # registers its node again, and left for the converge to delete.
+        # Shut down and not reset: a machine stopped by mistake starts again.
+        - name: Shut it down, for the converge to delete
+          ansible.builtin.command:
+            argv:
+              - talosctl
+              - --talosconfig
+              - "{{ talosconfig }}"
+              - --nodes
+              - "{{ address }}"
+              - shutdown
+              - --wait
+          changed_when: true
+          when: action == 'retire'
 
         # The node it was goes, as Cluster API deletes a machine's node: the
         # machine built in its place registers afresh under the same name.
@@ -679,7 +728,7 @@
             name: "{{ inventory_hostname }}"
             state: absent
             wait: true
-          when: action == 'replace'
+          when: action in ['replace', 'retire']
 
         - name: Build it again, at its pool's size
           ansible.builtin.command:
@@ -711,6 +760,7 @@
           changed_when: true
 
         - name: Wait for it to come back Ready on the new version
+          when: action != 'retire'
           kubernetes.core.k8s_info:
             kind: Node
             name: "{{ inventory_hostname }}"
@@ -728,6 +778,7 @@
             rolled: "{{ inventory_hostname }}"
 
         - name: Give it its work back
+          when: action != 'retire'
           kubernetes.core.k8s_drain:
             name: "{{ inventory_hostname }}"
             state: uncordon

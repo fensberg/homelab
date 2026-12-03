@@ -41,3 +41,7 @@ replace_keys: "{{ lookup('ansible.builtin.env', 'ROLL_REPLACE_WORKERS') | defaul
 contractor: "{{ lookup('ansible.builtin.env', 'CONTRACTOR') | default('contractor', true) }}"
 volume_detach_tries: 30
 volume_detach_delay: 10
+# Run before a converge, to retire the workers the config no longer has
+# and nothing else: drained, shut down and their nodes removed, so the
+# converge deletes machines already empty (epoch 05, decision 5).
+retire_only: "{{ lookup('ansible.builtin.env', 'ROLL_RETIRE_ONLY') | default('false', true) | bool }}"

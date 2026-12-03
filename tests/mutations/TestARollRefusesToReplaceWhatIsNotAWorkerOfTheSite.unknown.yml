@@ -1,12 +1,12 @@
 guard: TestARollRefusesToReplaceWhatIsNotAWorkerOfTheSite
 file: management/roll/talos-upgrade.yml
 find:
-  "        that: replace_keys | difference(replacing | map(attribute='address')
+  "        that: retire_only or replace_keys | difference(replacing | map(attribute='address')
   | map('split', '.') | map('last') | list) | length == 0
 
   "
 replace:
-  "        that: replace_keys | difference(replacing | map(attribute='address')
+  "        that: retire_only or replace_keys | difference(replacing | map(attribute='address')
   | map('split', '.') | map('last') | list) | length >= 0
 
   "

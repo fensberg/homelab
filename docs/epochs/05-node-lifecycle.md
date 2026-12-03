@@ -578,11 +578,20 @@ stood for two properties, and each now has its own mechanism:
 
 1. **Nothing goes down undrained.** #799's rule refuses a plan that restarts a
    running machine where it stands (even one), rebuilds one, or deletes one,
-   except a worker deleted, which the converge holds back (OpenTofu's
-   `-exclude`) and names for the roll to retire: drained, its volumes
-   detached, its node removed, then a converge that deletes it, one at a
-   time. An untrusted zone's machine is rebuilt with nothing to drain. A
-   control plane waits for the surge path.
+   except a worker deleted, which the roll retires first: before the
+   converge, each worker the config no longer has is drained, its volumes
+   detached, shut down (`talosctl shutdown`, so nothing registers its node
+   again) and its node removed, one at a time. The converge then deletes
+   machines already empty, and refuses to delete one the cluster still runs.
+   An untrusted zone's machine is rebuilt with nothing to drain. A control
+   plane waits for the surge path.
+
+   _As built:_ the first design had the converge hold the deletion back with
+   OpenTofu's `-exclude` and delete it later with a `-retire` flag. OpenTofu
+   refuses `-exclude` beside `-target`, which every step of a converge uses,
+   so the roll retires before the converge instead: Cluster API's own order,
+   drain then delete, with no flag added to the contractor.
+
 2. **What cannot wait still fits on what the change leaves.** The engineer's
    trial, run on every pull request, is given the workers the change leaves:
    those its pools take away are gone, those it resizes are at their new
