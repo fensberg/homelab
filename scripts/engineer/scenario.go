@@ -53,6 +53,19 @@ type trial struct {
 // stopped to give room back, and is never a reason there is none. So is a
 // runner made for one job, which the record caught mid-run.
 func scenario(s capacity.Snapshot, gone string, before, now asks) trial {
+	if gone == "" {
+		return scenarioWithout(s, nil, before, now)
+	}
+	return scenarioWithout(s, []string{gone}, before, now)
+}
+
+// scenarioWithout is scenario with any number of workers gone: the one taken
+// away in turn, and those a change itself takes away.
+func scenarioWithout(s capacity.Snapshot, goneList []string, before, now asks) trial {
+	isGone := map[string]bool{}
+	for _, g := range goneList {
+		isGone[g] = true
+	}
 	t := trial{Called: map[string]string{}}
 	add := func(o capacity.Object) { t.Objects = append(t.Objects, o) }
 	drawnAgain := map[string]bool{}
@@ -79,7 +92,7 @@ func scenario(s capacity.Snapshot, gone string, before, now asks) trial {
 			// taken of a real site kept labels a namespace is refused with.
 			o = withLabels(o, capacity.Selectable(meta["labels"]))
 		case "Node":
-			if name == gone {
+			if isGone[name] {
 				continue
 			}
 		case capacity.KindClaim:
@@ -140,7 +153,7 @@ func scenario(s capacity.Snapshot, gone string, before, now asks) trial {
 		if owner == capacity.OneJob {
 			continue
 		}
-		if machine == gone && gone != "" {
+		if isGone[machine] {
 			if owner == capacity.EveryMachine {
 				continue
 			}
@@ -159,7 +172,7 @@ func scenario(s capacity.Snapshot, gone string, before, now asks) trial {
 			spec[k] = v
 		}
 		// Left where it is, if the change leaves it as it was.
-		if at := today[p.Namespace+"/"+p.Workload]; p.Index < len(at) && at[p.Index] != "" && at[p.Index] != gone && was[name] == canonical(p) {
+		if at := today[p.Namespace+"/"+p.Workload]; p.Index < len(at) && at[p.Index] != "" && !isGone[at[p.Index]] && was[name] == canonical(p) {
 			spec["nodeName"] = at[p.Index]
 		}
 		t.Called[p.Namespace+"/"+name] = fmt.Sprintf("%s in %s, reserving %s", p.Workload, p.Namespace, reserves(spec))

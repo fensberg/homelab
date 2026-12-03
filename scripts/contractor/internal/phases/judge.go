@@ -15,7 +15,7 @@ import (
 // here: a plan restarts at most one machine (#799). The rule is Conftest's,
 // in policy/conftest beside every other; the contractor only hands it the
 // plan, which is the one place a restart can be seen.
-const restartRule = "rules.plan_restarts_one_machine_at_a_time"
+const restartRule = "rules.plan_takes_no_machine_down_undrained"
 
 // judgeRestarts asks Conftest whether a plan restarts more than one machine.
 //

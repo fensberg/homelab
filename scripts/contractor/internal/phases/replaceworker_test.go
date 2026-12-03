@@ -150,3 +150,63 @@ func TestWorkersBehindIsRefusedWhenTheOutputIsNotAList(t *testing.T) {
 		t.Error("a file was written from an output that is not a list")
 	}
 }
+
+// leaving makes the state hold a worker the config no longer has (209), and
+// the cluster run it or not, by wrapping the fixture's tofu and kubectl.
+func leaving(t *testing.T, f *verbFixture, stillRunning bool) {
+	t.Helper()
+	wrap := func(name, script string) {
+		t.Helper()
+		path := filepath.Join(f.dir, name)
+		if err := os.Rename(path, path+".fixture"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wrap("tofu", `#!/bin/sh
+if [ "$1 $2" = "state list" ] && [ -n "$3" ]; then
+  printf '%s["200"]\n%s["209"]\n' "$3" "$3"; exit 0
+fi
+exec "$0.fixture" "$@"
+`)
+	nodes := `{"items": [{"status": {"addresses": [{"type": "InternalIP", "address": "10.10.10.200"}]}}]}`
+	if stillRunning {
+		nodes = `{"items": [{"status": {"addresses": [{"type": "InternalIP", "address": "10.10.10.200"}]}}, {"status": {"addresses": [{"type": "InternalIP", "address": "10.10.10.209"}]}}]}`
+	}
+	wrap("kubectl", `#!/bin/sh
+case "$*" in *"get nodes -o json"*) echo '`+nodes+`'; exit 0 ;; esac
+exec "$0.fixture" "$@"
+`)
+}
+
+// A converge does not delete a worker the cluster still runs: the roll
+// drains it and removes its node first, and the converge refuses until it
+// has, before anything is applied.
+func TestAConvergeRefusesToDeleteAWorkerTheClusterStillRuns(t *testing.T) {
+	f := newVerbFixture(t)
+	f.ctx.Converge = true
+	keepNothing(t)
+	leaving(t, f, true)
+	f.run(t, "take-over")
+	err := Run(f.ctx, "compute")
+	if err == nil || !strings.Contains(err.Error(), "worker(s) 209, and the cluster still runs them") {
+		t.Fatalf("a converge deleting a worker still running was not refused as that: %v", err)
+	}
+	tofu, _ := f.calls(t)
+	for _, c := range tofu {
+		if strings.HasPrefix(c.args, "apply ") {
+			t.Fatalf("something was applied before the refusal: %s", c.args)
+		}
+	}
+}
+
+// Once the roll has drained it and its node is gone, the converge goes on.
+func TestAConvergeDeletesAWorkerTheRollHasDrained(t *testing.T) {
+	f := newVerbFixture(t)
+	f.ctx.Converge = true
+	keepNothing(t)
+	leaving(t, f, false)
+	f.run(t, "take-over", "compute")
+}

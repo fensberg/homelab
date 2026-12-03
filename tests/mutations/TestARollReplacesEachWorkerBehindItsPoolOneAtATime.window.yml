@@ -1,10 +1,11 @@
 guard: TestARollReplacesEachWorkerBehindItsPoolOneAtATime
 file: management/roll/talos-upgrade.yml
 find: "      when: (hour.stdout | int) not in roll_window_hours and replace_keys
-  | length == 0
+  | length == 0 and not retire_only
 
   "
-replace: "      when: (hour.stdout | int) not in roll_window_hours
+replace:
+  "      when: (hour.stdout | int) not in roll_window_hours and not retire_only
 
   "
 mentions: want each worker replaced once

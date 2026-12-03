@@ -1,0 +1,11 @@
+guard: TestARollBeforeAConvergeRetiresTheWorkersTheConfigNoLongerHas
+file: management/roll/talos-upgrade.yml
+find:
+  "              - shutdown\n              - --wait\n          changed_when:\
+  \ true\n          when: action == 'retire'\n"
+replace:
+  "              - shutdown\n              - --wait\n          changed_when:\
+  \ true\n          when: false\n"
+mentions: want the two workers the config no longer has
+why: A worker drained and left running registers its node again within seconds,
+  so the converge either deletes a machine still in the cluster or refuses for good.

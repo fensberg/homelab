@@ -1,0 +1,11 @@
+guard: TestARollRetiresOnlyBeforeAConverge
+file: management/roll/talos-upgrade.yml
+find:
+  "          {%- if retire_only -%}\n          {%- set _ = out.append(m | combine({'action':\
+  \ 'retire'})) -%}\n"
+replace:
+  "          {%- if true -%}\n          {%- set _ = out.append(m | combine({'action':\
+  \ 'retire'})) -%}\n"
+mentions: retired a worker
+why: A roll on the timer that retires a worker the config dropped shuts it down
+  with no converge to follow, and the site runs a worker short until the next merge.

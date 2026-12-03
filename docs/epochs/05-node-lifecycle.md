@@ -460,8 +460,15 @@ second server exists.
 
 ### A plan restarts one machine at a time, and Conftest says so (2026-12-02)
 
+> **Changed 2026-12-03:** the count went. The rule now refuses any machine
+> taken down undrained and allows any number of workers deleted for the roll
+> to retire; room is the engineer's trial. See decision 5 under "Replacing a
+> worker that is behind its pool".
+
 **Chose:** a configuration rule,
-`policy/conftest/rules/plan_restarts_one_machine_at_a_time`, over the plan a
+`policy/conftest/rules/plan_restarts_one_machine_at_a_time` (renamed
+`plan_takes_no_machine_down_undrained` on 2026-12-03, when it stopped counting),
+over the plan a
 pull request makes against the as-built record. It refuses a plan that
 restarts more than one machine, by address (#799). Every change to a running
 machine counts as a restart unless each attribute it changes is one the rule
@@ -538,7 +545,7 @@ upgrade.
 | Check before touching anything                      | The roll's refusals, and refuse while `MustRunWorkDoesNotFitWithAWorkerGone` fires                                  |
 | Cordon and drain inside disruption budgets          | The roll's `k8s_drain`                                                                                              |
 | Wait for volumes to detach                          | No `VolumeAttachment` names the node, or refuse: a Proxmox VM destroyed with a disk attached takes the disk with it |
-| Delete the machine, build one from the new template | OpenTofu's `-replace` of that worker's VM, and its Talos configuration with it (`replace_triggered_by`)             |
+| Delete the machine, build one from the new template | OpenTofu's `-replace` of that worker's VM, and of its Talos configuration, both named by the contractor             |
 | Ready and healthy before the next                   | The roll's wait and health checks                                                                                   |
 
 **Decided by the operator:**
@@ -559,6 +566,44 @@ upgrade.
 4. **Workers only.** Control planes are replaced by surge (below).
 5. **Lowering a pool's `count` goes through the same path,** drained before the
    converge deletes the machine. Today it deletes one without draining.
+
+**Corrected 2026-12-03, as built (#932):** the configuration is not rebuilt by
+`replace_triggered_by`, as the table first said. The converge applies its
+steps one at a time, so the step that sends a worker its configuration does
+not see the machine being built again, and the trigger never fires. The
+contractor names both addresses to `-replace`, as it already did for an
+untrusted worker. No module changed, so no release was needed first.
+
+**Decision 5, agreed 2026-12-03: held to capacity, not to a count.** The
+operator asked why "one at a time" was a number and not a real guard. It
+stood for two properties, and each now has its own mechanism:
+
+1. **Nothing goes down undrained.** #799's rule refuses a plan that restarts a
+   running machine where it stands (even one), rebuilds one, or deletes one,
+   except a worker deleted, which the roll retires first: before the
+   converge, each worker the config no longer has is drained, its volumes
+   detached, shut down (`talosctl shutdown`, so nothing registers its node
+   again) and its node removed, one at a time. The converge then deletes
+   machines already empty, and refuses to delete one the cluster still runs.
+   An untrusted zone's machine is rebuilt with nothing to drain. A control
+   plane waits for the surge path.
+
+   _As built:_ the first design had the converge hold the deletion back with
+   OpenTofu's `-exclude` and delete it later with a `-retire` flag. OpenTofu
+   refuses `-exclude` beside `-target`, which every step of a converge uses,
+   so the roll retires before the converge instead: Cluster API's own order,
+   drain then delete, with no flag added to the contractor.
+
+2. **What cannot wait still fits on what the change leaves.** The engineer's
+   trial, run on every pull request, is given the workers the change leaves:
+   those its pools take away are gone, those it resizes are at their new
+   size, and each one left is taken away in turn, as the roll does. It is
+   Cluster Autoscaler's question before it removes a node, asked before the
+   change merges.
+
+So a pool lowered from five to three is one pull request: the trial passes it
+if what must run fits on three with one of them down, and the roll retires
+two, one at a time.
 
 **Proof:** the roll's test harness, with `kubectl` and `talosctl` faked on
 PATH and a fake `contractor`. It shows the drain comes before the replace, and

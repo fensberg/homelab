@@ -84,6 +84,13 @@ func Compute(ctx *run.Context) error {
 	if err := refuseAWorkerTheSiteHasNot(ctx, net); err != nil {
 		return err
 	}
+	// And a worker the config no longer has is deleted only once the roll
+	// has drained it.
+	if ctx.TakenOverOK {
+		if err := refuseAnUndrainedWorkerDeletion(ctx, net); err != nil {
+			return err
+		}
+	}
 
 	// What vouches for the hypervisor's API. Read here, like the SSH
 	// credential above and for the same reason: the Hypervisor phase is what

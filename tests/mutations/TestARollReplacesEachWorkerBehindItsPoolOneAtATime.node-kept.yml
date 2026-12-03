@@ -1,6 +1,6 @@
 guard: TestARollReplacesEachWorkerBehindItsPoolOneAtATime
 file: management/roll/talos-upgrade.yml
-find: "            wait: true\n          when: action == 'replace'\n"
+find: "            wait: true\n          when: action in ['replace', 'retire']\n"
 replace: "            wait: true\n          when: false\n"
 mentions: want each worker replaced once
 why:

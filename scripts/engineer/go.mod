@@ -10,3 +10,9 @@ go 1.26
 require homelab/details v0.0.0
 
 replace homelab/details => ../details
+
+// The contractor's config, for what a change leaves a site's workers as: the
+// one reader of the config's shape. Local, and as dependency-free as details.
+require homelab/contractor v0.0.0
+
+replace homelab/contractor => ../contractor

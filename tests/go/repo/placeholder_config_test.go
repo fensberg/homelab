@@ -2,6 +2,7 @@ package repo
 
 import (
 	"encoding/json"
+	"homelab/contractor/config"
 	"homelab/tests/parsed"
 	"os"
 	"strings"
@@ -50,7 +51,7 @@ func runPlaceholderConfig(t *testing.T, template string) (stdout string, body []
 // The script, the template it reads, and what it writes.
 const (
 	placeholderScript = ".github/scripts/placeholder-config.sh"
-	configTemplate    = "config/management.tpl.json"
+	configTemplate    = config.TemplateRel
 	placeholderConfig = "config/management.placeholder.json"
 )
 

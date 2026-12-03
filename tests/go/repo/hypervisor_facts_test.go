@@ -42,7 +42,7 @@ var (
 	// What declares a hypervisor fact, beside the address plan's own file -
 	// which is found by what it declares (declPlanVNet).
 	hypervisorFactFiles = map[string]string{
-		"config/management.tpl.json": "each hypervisor node's datastores",
+		config.TemplateRel: "each hypervisor node's datastores",
 		// The devbox is a machine of its own, not part of any site, and this
 		// is its own declaration of where it lives.
 		"workstation/provision.yml": "where the devbox itself lives",
@@ -122,7 +122,7 @@ func declaredHypervisorFacts(t *testing.T, tree *parsed.Tree, planFile string) [
 	// Decoded with the config's own types, so the shape is the contractor's
 	// and not a second copy of it.
 	var tpl config.Config
-	tree.JSONInto(t, "config/management.tpl.json", &tpl)
+	tree.JSONInto(t, config.TemplateRel, &tpl)
 	seen := map[string]bool{}
 	for _, s := range tpl.Sites {
 		for _, n := range s.Hypervisor.Nodes {

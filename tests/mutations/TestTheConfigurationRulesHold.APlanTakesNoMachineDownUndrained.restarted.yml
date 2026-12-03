@@ -1,5 +1,5 @@
 guard: TestTheConfigurationRulesHold
-rule: plan_restarts_one_machine_at_a_time
+rule: plan_takes_no_machine_down_undrained
 file: tests/two-machines-restarted.plan.json
 create: |
   {"format_version": "1.2", "resource_changes": [
@@ -12,7 +12,7 @@ create: |
      "change": {"actions": ["update"], "before": {"memory": [{"dedicated": 10240}]},
                 "after": {"memory": [{"dedicated": 8192}]}, "after_unknown": {}}}
   ]}
-mentions: "takes 2 machines down at once"
+mentions: "where it stands, with its work still on it"
 why: >
   A plan that resizes every worker stops them all together, and with them
   whatever runs on them. Read as a plan of what a change would do, it is

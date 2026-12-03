@@ -1,0 +1,11 @@
+guard: TestARollRefusesToRetireWhatItCannotTellOrCannotSpare
+file: management/roll/talos-upgrade.yml
+find: '        that: "''worker_pools'' in site_entry"
+
+  '
+replace: "        that: true
+
+  "
+mentions: which workers it keeps was not refused as that
+why: A config that says nothing of a site's workers, read as keeping none, would
+  retire every worker the site has.

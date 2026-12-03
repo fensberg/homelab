@@ -179,9 +179,9 @@ jobs:
         uses: $/.github/workflows/setup-go
 
       # Conftest judges the plan with the configuration rules a plan against
-      # a state is held to: today, that it restarts one machine at a time
-      # (#799). The contractor hands it the plan; a plan it cannot judge is
-      # refused.
+      # a state is held to: today, that it takes no running machine down
+      # with its work still on it (#799). The contractor hands it the plan;
+      # a plan it cannot judge is refused.
       - name: Install OpenTofu and Conftest
         run: scripts/take-delivery.sh opentofu conftest
 

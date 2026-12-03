@@ -71,7 +71,7 @@ func TestTheFluxCoreIsSharedAndASiteDirectoryIsItsWork(t *testing.T) {
 func declaredSites(t *testing.T) []string {
 	t.Helper()
 	var tpl config.Config
-	repository(t).JSONInto(t, "config/management.tpl.json", &tpl)
+	repository(t).JSONInto(t, config.TemplateRel, &tpl)
 	sites := make([]string, 0, len(tpl.Sites))
 	for site := range tpl.Sites {
 		sites = append(sites, site)

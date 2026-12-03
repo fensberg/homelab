@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"homelab/contractor/config"
 	"homelab/details/applications"
 	"homelab/details/capacity"
 	"homelab/details/drafter"
@@ -122,11 +123,19 @@ func stamp(args []string, out, complaints io.Writer, repository string, treeAt f
 	if err != nil {
 		return fail(fmt.Errorf("with the change: %w", err))
 	}
+	// What the change leaves the site's workers as: fewer, or a different
+	// size. A change to them is tried as surely as a change to the work.
+	left := unchanged(standing)
+	if onRecord {
+		if left, err = leftBy(standing, filepath.Join(before, filepath.FromSlash(config.TemplateRel)), filepath.Join(repository, filepath.FromSlash(config.TemplateRel)), *site); err != nil {
+			return fail(err)
+		}
+	}
 	// Said only when it is refused. A change that asks the site for what
 	// it already runs is the ordinary case, and an answer to every one of
 	// them is an answer nobody reads on the day it matters. The operator:
 	// "I want negative, not positive, information."
-	if same(was, is) {
+	if !worthTrying(was, is, left) {
 		return 0
 	}
 	if !onRecord {
@@ -146,7 +155,7 @@ func stamp(args []string, out, complaints io.Writer, repository string, treeAt f
 			return 1
 		}
 	}
-	waits, err := held(standing, was, is, place)
+	waits, err := heldOn(standing, left, was, is, place)
 	if err != nil {
 		return fail(err)
 	}
@@ -171,7 +180,7 @@ func archived(repository, revision string) (string, func(), error) {
 	// The whole tree is asked for and the parts wanted are kept. Asking git
 	// for the parts fails outright when one of them is not there, and a
 	// repository with no application yet is a repository, not an error.
-	wanted := []string{applications.SitesDir + "/", applications.Dir + "/"}
+	wanted := []string{applications.SitesDir + "/", applications.Dir + "/", config.TemplateRel}
 	cmd := exec.Command("git", "-C", repository, "archive", "--format=tar", revision)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -217,4 +226,10 @@ func archived(repository, revision string) (string, func(), error) {
 		}
 	}
 	return dir, done, nil
+}
+
+// worthTrying is whether a change asks the site anything a trial could
+// refuse: different work, or different workers to run it on.
+func worthTrying(was, is asks, left machinesLeft) bool {
+	return !same(was, is) || left.changed
 }

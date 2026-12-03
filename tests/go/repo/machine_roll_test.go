@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"homelab/contractor/config"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -70,6 +71,9 @@ type rollCase struct {
 	upgradeFails bool
 	replace      []string // the workers a converge says to replace, by key
 	attached     string   // a node a volume stays attached to
+	keeps        int      // how many workers, from 200, the site's config keeps
+	retireOnly   bool     // run as it is before a converge
+	noPools      bool     // the site's config says nothing of its workers
 }
 
 func baseRollCase() rollCase {
@@ -88,6 +92,7 @@ func baseRollCase() rollCase {
 			"installer_image":       "factory.example/installer/abc:v1.13.11",
 		},
 		runner: "wk-202",
+		keeps:  3,
 		hour:   "03",
 		// Not the estate's own, so a zone written into the play would show.
 		zone: "Pacific/Auckland",
@@ -358,11 +363,14 @@ func (s *rollSite) roll(t *testing.T, c rollCase) rollResult {
 	if c.zone == "" {
 		site = map[string]any{}
 	}
+	if !c.noPools {
+		site["worker_pools"] = map[string]any{"workers": map[string]any{"hypervisor": "node0", "first": 200, "count": c.keeps, "num_cores": 6, "memory_mib": 8192}}
+	}
 	template, err := json.Marshal(map[string]any{"sites": map[string]any{"north": site}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	tree.Write(t, "config/management.tpl.json", string(template))
+	tree.Write(t, config.TemplateRel, string(template))
 
 	scratch := t.TempDir()
 	bin := filepath.Join(scratch, "bin")
@@ -467,6 +475,7 @@ esac
 	}
 	stdout, stderr, err := tree.Invoke(parsed.Run{Dir: play, Env: []string{
 		"ROLL_REPLACE_WORKERS=" + replace,
+		fmt.Sprintf("ROLL_RETIRE_ONLY=%t", c.retireOnly),
 		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"ROLL_WORKDIR=" + work,
 		"TALOS_ACCESS=" + access,
@@ -868,5 +877,94 @@ func TestARollUpgradesAndReplacesInOneRun(t *testing.T) {
 	}
 	if got := strings.Join(r.contractor, ", "); got != "replace 201 absent" {
 		t.Errorf("the converges were %q, want wk-201 replaced once", got)
+	}
+}
+
+// shutDown is each address the roll shut down, in order.
+func (r rollResult) shutDown() []string {
+	var out []string
+	for _, c := range r.talos {
+		if strings.HasSuffix(c, " shutdown --wait") {
+			out = append(out, strings.Fields(c)[3])
+		}
+	}
+	return out
+}
+
+// Before a converge, the workers the site's config no longer has are
+// retired one at a time: drained, shut down and their nodes removed, so the
+// converge deletes machines already empty. Outside the window, since a merge
+// started it; and nothing is upgraded or replaced.
+func TestARollBeforeAConvergeRetiresTheWorkersTheConfigNoLongerHas(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	c := allOnTheVersion()
+	c.hour = "12"
+	c.runner = "wk-200"
+	c.keeps = 1
+	c.retireOnly = true
+	r := s.roll(t, c)
+	if r.err != nil {
+		t.Fatalf("the roll did not retire the workers: %v\n%s", r.err, r.out)
+	}
+	if got := strings.Join(r.shutDown(), " "); got != "10.0.0.201 10.0.0.202" {
+		t.Errorf("the roll shut down %q, want the two workers the config no longer has, in order", got)
+	}
+	state := s.nodeState(t)
+	for _, n := range []string{"wk-201", "wk-202"} {
+		if _, there := state[n]; there {
+			t.Errorf("%s's node is still registered after it was retired", n)
+		}
+	}
+	if len(r.contractor) > 0 || len(r.upgraded()) > 0 {
+		t.Errorf("a roll before a converge did more than retire: %v %v", r.contractor, r.upgraded())
+	}
+}
+
+// Before a converge the roll retires and does nothing else, and otherwise it
+// retires nothing: a worker the config dropped is the converge's to delete,
+// once the roll before it has drained it.
+func TestARollRetiresOnlyBeforeAConverge(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	c := baseRollCase()
+	c.retireOnly = true
+	r := s.roll(t, c)
+	if r.err != nil || len(r.upgraded()) > 0 || len(r.shutDown()) > 0 {
+		t.Errorf("a roll before a converge with nothing to retire did something: %v %v %v\n%s", r.err, r.upgraded(), r.shutDown(), r.out)
+	}
+	c = allOnTheVersion()
+	c.keeps = 2
+	c.runner = "wk-200"
+	r = s.roll(t, c)
+	if r.err != nil || len(r.shutDown()) > 0 {
+		t.Errorf("a roll that is not before a converge retired a worker: %v %v\n%s", r.err, r.shutDown(), r.out)
+	}
+}
+
+// A site whose config does not say which workers it keeps is refused, not
+// read as keeping none; and no worker is retired while work that cannot
+// wait would have nowhere to run.
+func TestARollRefusesToRetireWhatItCannotTellOrCannotSpare(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	c := allOnTheVersion()
+	c.retireOnly = true
+	c.noPools = true
+	r := s.roll(t, c)
+	if r.err == nil || !strings.Contains(r.out, "has no worker_pools") {
+		t.Fatalf("a site that does not say which workers it keeps was not refused as that: %v\n%s", r.err, r.out)
+	}
+	c = allOnTheVersion()
+	c.retireOnly = true
+	c.keeps = 2
+	c.runner = "wk-200"
+	c.alerts = `[{"metric": {"alertname": "MustRunWorkDoesNotFitWithAWorkerGone"}, "value": [0, "1"]}]`
+	r = s.roll(t, c)
+	if r.err == nil || !strings.Contains(r.out, "MustRunWorkDoesNotFitWithAWorkerGone is firing") {
+		t.Fatalf("a retirement while the must-run alert fires was not refused: %v\n%s", r.err, r.out)
+	}
+	if len(r.shutDown()) > 0 {
+		t.Errorf("a worker was shut down: %v", r.shutDown())
 	}
 }

@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"homelab/contractor/config"
 	"homelab/tests/parsed"
 	"os"
 	"os/exec"
@@ -112,7 +113,7 @@ func TestTheCodeLawsAreCoveredBySensitivePaths(t *testing.T) {
 	invariants := declaring(t, declInvariants).File
 	for _, rel := range []string{
 		"scripts/details/onepassword/probe.go",
-		"config/management.tpl.json",
+		config.TemplateRel,
 		invariants,
 	} {
 		if !covered(rel) {
