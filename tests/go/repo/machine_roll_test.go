@@ -67,6 +67,8 @@ type rollCase struct {
 	noApps       bool   // no application's declaration is there to read
 	zone         string // the site's timezone in the config template
 	upgradeFails bool
+	replace      []string // the workers a converge says to replace, by key
+	attached     string   // a node a volume stays attached to
 }
 
 func baseRollCase() rollCase {
@@ -238,6 +240,7 @@ func (s *rollSite) prepare(t *testing.T, c rollCase) {
 	s.kubectl(t, "delete", resourceOf(rollKinds[2].group, rollKinds[2].kind), "--all", "-A")
 	s.kubectl(t, "delete", "pods", "--all", "-A", "--force", "--grace-period=0")
 	s.kubectl(t, "delete", "events", "--all", "-n", "default")
+	s.kubectl(t, "delete", "volumeattachments", "--all")
 
 	for _, m := range c.machines {
 		labels := map[string]string{capacity.HostnameLabel: m.name}
@@ -263,6 +266,10 @@ func (s *rollSite) prepare(t *testing.T, c rollCase) {
 				"nodeInfo": {"osImage": "Talos (%s)", "machineID": "m", "systemUUID": "u", "bootID": "b",
 					"kernelVersion": "6", "containerRuntimeVersion": "containerd://2", "kubeletVersion": "v1.36.3",
 					"kubeProxyVersion": "", "operatingSystem": "linux", "architecture": "amd64"}}}`, m.address, ready, m.version))
+	}
+	if c.attached != "" {
+		s.apply(t, fmt.Sprintf(`{"apiVersion": "storage.k8s.io/v1", "kind": "VolumeAttachment", "metadata": {"name": "held"},
+			"spec": {"attacher": "csi.example.invalid", "nodeName": "%s", "source": {"persistentVolumeName": "held"}}}`, c.attached))
 	}
 	data, err := json.Marshal(c.want)
 	if err != nil {
@@ -292,6 +299,9 @@ type rollResult struct {
 	err         error
 	talos       []string
 	world       *rollWorld
+	// contractor is each converge the roll ran, and whether the node it
+	// replaced was still there when it ran.
+	contractor []string
 }
 
 // upgraded is each address the roll upgraded, in order.
@@ -366,7 +376,34 @@ func (s *rollSite) roll(t *testing.T, c rollCase) rollResult {
 	if c.upgradeFails {
 		fails = "exit 1"
 	}
+	// The machines by the last number of their address, for the stand-in
+	// contractor to build one again as the node it was.
+	converges := filepath.Join(scratch, "contractor-calls")
+	machinesByKey := filepath.Join(scratch, "machines")
+	var lines []string
+	for _, m := range c.machines {
+		lines = append(lines, m.address[strings.LastIndex(m.address, ".")+1:]+" "+m.name+" "+m.address)
+	}
+	if err := os.WriteFile(machinesByKey, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	stubs := map[string]string{
+		// The converge, asked to build a worker again: it says whether the
+		// node it was is still there, and brings the machine back as a new
+		// node of that name, Ready on the version the site wants.
+		"contractor": `#!/usr/bin/env bash
+key=""; while [ $# -gt 0 ]; do [ "$1" = -replace ] && key="$2"; shift; done
+read -r _ name address < <(grep "^$key " ` + machinesByKey + `)
+export KUBECONFIG=` + s.kubeconfig + `
+there=absent; kubectl get node "$name" >/dev/null 2>&1 && there=present
+echo "replace $key $there" >>` + converges + `
+kubectl create -f - >/dev/null <<NODE
+{"apiVersion": "v1", "kind": "Node", "metadata": {"name": "$name", "labels": {"kubernetes.io/hostname": "$name"}}}
+NODE
+kubectl patch node "$name" --subresource=status --type=merge -p "{\"status\": {\"addresses\": [{\"type\": \"InternalIP\", \"address\": \"$address\"}],
+  \"conditions\": [{\"type\": \"Ready\", \"status\": \"True\", \"reason\": \"Built\", \"message\": \"built\", \"lastHeartbeatTime\": \"2026-01-01T00:00:00Z\", \"lastTransitionTime\": \"2026-01-01T00:00:00Z\"}],
+  \"nodeInfo\": {\"osImage\": \"Talos (` + c.want[asbuilt.TalosVersionKey] + `)\", \"machineID\": \"m2\", \"systemUUID\": \"u2\", \"bootID\": \"b2\", \"kernelVersion\": \"6\", \"containerRuntimeVersion\": \"containerd://2\", \"kubeletVersion\": \"v1.36.3\", \"kubeProxyVersion\": \"\", \"operatingSystem\": \"linux\", \"architecture\": \"amd64\"}}}" >/dev/null
+`,
 		// The hour, when asked on the site's clock; asked on any other, an
 		// hour no window holds.
 		"date": "#!/bin/sh\n[ \"$TZ\" = \"" + c.zone + "\" ] && echo " + c.hour + " || echo 12\n",
@@ -415,7 +452,16 @@ esac
 	// Where the roll asks, which is this test's server; and a soak of
 	// rounds that do not wait between them, since nothing here changes
 	// with time. How many rounds there are is still the play's own.
+	replace := "[]"
+	if len(c.replace) > 0 {
+		b, err := json.Marshal(c.replace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		replace = string(b)
+	}
 	stdout, stderr, err := tree.Invoke(parsed.Run{Dir: play, Env: []string{
+		"ROLL_REPLACE_WORKERS=" + replace,
 		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"ROLL_WORKDIR=" + work,
 		"TALOS_ACCESS=" + access,
@@ -432,7 +478,7 @@ esac
 		"ANSIBLE_INVENTORY_UNPARSED_WARNING=False",
 	}}, "ansible-playbook", "talos-upgrade.yml",
 		"-e", "github_host="+strings.TrimPrefix(github.URL, "https://"), "-e", "github_ca="+ca,
-		"-e", "soak_round_minutes=0")
+		"-e", "soak_round_minutes=0", "-e", "volume_detach_tries=2", "-e", "volume_detach_delay=0")
 	out := append(stdout, stderr...)
 	body, _ := os.ReadFile(calls)
 	gh, _ := os.ReadFile(output)
@@ -442,7 +488,15 @@ esac
 			talos = append(talos, l)
 		}
 	}
-	return rollResult{string(out), string(gh), err, talos, world}
+	var replaced []string
+	if body, err := os.ReadFile(converges); err == nil {
+		for _, l := range strings.Split(strings.TrimSpace(string(body)), "\n") {
+			if l != "" {
+				replaced = append(replaced, l)
+			}
+		}
+	}
+	return rollResult{string(out), string(gh), err, talos, world, replaced}
 }
 
 // copyRollPlay is a scratch copy of the directory the roll's play is in, found
@@ -672,5 +726,125 @@ func TestARollAcrossAMinorVersionThatSaysSoGoesAhead(t *testing.T) {
 	}
 	if got := strings.Join(r.upgraded(), " "); got != "10.0.0.200 10.0.0.201 10.0.0.100" {
 		t.Errorf("the roll upgraded %q", got)
+	}
+}
+
+// allOnTheVersion is the base site with every machine on the version it
+// should run, so nothing is behind but what a converge names.
+func allOnTheVersion() rollCase {
+	c := baseRollCase()
+	for i := range c.machines {
+		c.machines[i].version = c.want[asbuilt.TalosVersionKey]
+	}
+	return c
+}
+
+// Workers a converge says are behind their pool are replaced one at a time,
+// each drained and its node gone before it is built again, straight after
+// the converge and so outside the window; nothing is upgraded, and each
+// comes back Ready and taking work (epoch 05, "Replacing a worker that is
+// behind its pool").
+func TestARollReplacesEachWorkerBehindItsPoolOneAtATime(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	c := allOnTheVersion()
+	c.hour = "12"
+	c.replace = []string{"200", "201"}
+	r := s.roll(t, c)
+	if r.err != nil {
+		t.Fatalf("the roll did not replace the workers: %v\n%s", r.err, r.out)
+	}
+	if got := strings.Join(r.contractor, ", "); got != "replace 200 absent, replace 201 absent" {
+		t.Errorf("the converges were %q, want each worker replaced once, in order, after its node was drained and gone", got)
+	}
+	if up := r.upgraded(); len(up) > 0 {
+		t.Errorf("machines were upgraded when only replacements were asked for: %v", up)
+	}
+	state := s.nodeState(t)
+	for _, n := range []string{"wk-200", "wk-201"} {
+		if !strings.HasSuffix(state[n], "/") && !strings.HasSuffix(state[n], "/false") {
+			t.Errorf("%s did not come back taking work: %q", n, state[n])
+		}
+	}
+}
+
+// A worker is not taken down while work that cannot wait would have nowhere
+// to run, and nothing is touched.
+func TestARollRefusesToReplaceAWorkerWhileWorkThatCannotWaitWouldNotFit(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	c := allOnTheVersion()
+	c.replace = []string{"200"}
+	c.alerts = `[{"metric": {"alertname": "MustRunWorkDoesNotFitWithAWorkerGone"}, "value": [0, "1"]}]`
+	r := s.roll(t, c)
+	if r.err == nil || !strings.Contains(r.out, "MustRunWorkDoesNotFitWithAWorkerGone is firing") {
+		t.Fatalf("the roll was not refused as that: %v\n%s", r.err, r.out)
+	}
+	if len(r.contractor) > 0 {
+		t.Errorf("a worker was replaced: %v", r.contractor)
+	}
+	for node, state := range s.nodeState(t) {
+		if strings.HasSuffix(state, "/true") {
+			t.Errorf("%s was cordoned before the refusal", node)
+		}
+	}
+}
+
+// A worker whose volume stays attached after its drain is not replaced, and
+// stays cordoned: a machine destroyed with a disk attached takes the disk.
+func TestARollDoesNotReplaceAWorkerWhoseVolumeStaysAttached(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	c := allOnTheVersion()
+	c.replace = []string{"200"}
+	c.attached = "wk-200"
+	r := s.roll(t, c)
+	if r.err == nil || !strings.Contains(r.out, "still has a volume attached") {
+		t.Fatalf("the roll was not stopped as that: %v\n%s", r.err, r.out)
+	}
+	if len(r.contractor) > 0 {
+		t.Errorf("a worker with a volume attached was replaced: %v", r.contractor)
+	}
+	if state := s.nodeState(t)["wk-200"]; !strings.HasSuffix(state, "/true") {
+		t.Errorf("wk-200 did not stay cordoned: %q", state)
+	}
+}
+
+// Only a worker of the site is replaced: a key no worker has, or a control
+// plane's, is refused before anything is touched.
+func TestARollRefusesToReplaceWhatIsNotAWorkerOfTheSite(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	for _, key := range []string{"250", "100"} {
+		t.Run(key, func(t *testing.T) {
+			c := allOnTheVersion()
+			c.replace = []string{key}
+			r := s.roll(t, c)
+			if r.err == nil || !strings.Contains(r.out, "no worker of the site has that address") {
+				t.Fatalf("%s was not refused as that: %v\n%s", key, r.err, r.out)
+			}
+			if len(r.contractor) > 0 {
+				t.Errorf("something was replaced: %v", r.contractor)
+			}
+		})
+	}
+}
+
+// One roll: a worker behind its pool is replaced, and machines behind on the
+// version are upgraded, in the same run. The replaced one is not upgraded too.
+func TestARollUpgradesAndReplacesInOneRun(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	c := baseRollCase()
+	c.replace = []string{"201"}
+	r := s.roll(t, c)
+	if r.err != nil {
+		t.Fatalf("the roll failed: %v\n%s", r.err, r.out)
+	}
+	if got := strings.Join(r.upgraded(), " "); got != "10.0.0.200 10.0.0.100" {
+		t.Errorf("the roll upgraded %q, want the worker and the control plane behind on the version, and not the one replaced", got)
+	}
+	if got := strings.Join(r.contractor, ", "); got != "replace 201 absent" {
+		t.Errorf("the converges were %q, want wk-201 replaced once", got)
 	}
 }

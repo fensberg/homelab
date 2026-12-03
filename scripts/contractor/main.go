@@ -198,6 +198,8 @@ Nothing has been touched. Re-run without -whatif to do it.
 	}
 	ctx.CommentOut = deref(commentOut)
 	ctx.RecordOut = deref(o.recordOut)
+	ctx.ReplaceWorker = deref(o.replaceWorker)
+	ctx.BehindOut = deref(o.behindOut)
 	ctx.Upgrade = on(upgrade)
 	ctx.SkipOverlay = on(skipOverlay)
 	ctx.SkipUpgrade = on(skipUpgrade)
@@ -797,6 +799,7 @@ type opts struct {
 
 	phase, from, confirm, commentOut  *string
 	recordOut, record                 *string
+	replaceWorker, behindOut          *string
 	upgrade, skipOverlay, skipUpgrade *bool
 	keepOnFailure, whatIf             *bool
 	dryRun                            *bool
@@ -840,6 +843,10 @@ func flagsFor(verb string) *opts {
 	}
 	if verb == "converge-site" || verb == "record-as-built" {
 		o.recordOut = fs.String("record-out", "", "Save a publishable as-built record to this directory.")
+	}
+	if verb == "converge-site" {
+		o.replaceWorker = fs.String("replace", "", "Build this one worker again, by its key (its host octet): its machine and its configuration. The roll drains it first.")
+		o.behindOut = fs.String("behind-out", "", "Write the workers still at a size their pool no longer says, as a JSON list of keys, to this file.")
 	}
 	if verb == "plan-as-built" {
 		o.record = fs.String("record", "", "The directory an as-built record was saved to.")
