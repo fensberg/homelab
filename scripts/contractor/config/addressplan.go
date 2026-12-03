@@ -65,7 +65,6 @@ type planInput struct {
 	Octet             int                   `json:"octet"`
 	ControlPlaneCount int                   `json:"control_plane_count"`
 	WorkerPools       map[string]WorkerPool `json:"worker_pools"`
-	WorkerCount       int                   `json:"worker_count,omitempty"`
 	DMZZones          map[string]DMZZone    `json:"dmz_zones"`
 	Hypervisor        struct {
 		Nodes map[string]Node `json:"nodes"`
@@ -129,7 +128,7 @@ func askAddressPlanAt(root string, sites map[string]Site) (map[string]plannedSit
 	for k, s := range sites {
 		in := planInput{
 			Name: s.Name, Octet: s.Octet,
-			ControlPlaneCount: s.ControlPlaneCount, WorkerPools: s.WorkerPools, WorkerCount: s.LegacyWorkerCount,
+			ControlPlaneCount: s.ControlPlaneCount, WorkerPools: s.WorkerPools,
 			DMZZones: s.DMZZones,
 		}
 		in.Hypervisor.Nodes = s.Hypervisor.Nodes

@@ -191,11 +191,6 @@ type Site struct {
 	// are. Absent means none, which is what every config described before
 	// workers existed.
 	WorkerPools map[string]WorkerPool `json:"worker_pools"`
-	// The way a site said its workers before pools: one pool, dealt round
-	// the hypervisors. Read while a site's pinned release reads only this,
-	// and removed when every site's config says worker_pools (epoch 05,
-	// "Worker pools").
-	LegacyWorkerCount int `json:"worker_count"`
 	// The zone whose clock the site keeps, by its name in the zone database.
 	// Whatever is done to the site at an hour of its day - the machine roll's
 	// window, and for the first site the expediter's release - is that hour
@@ -993,7 +988,7 @@ type WorkerPool struct {
 
 // WorkerCount is how many workers the site's pools hold between them.
 func (s Site) WorkerCount() int {
-	n := s.LegacyWorkerCount
+	n := 0
 	for _, p := range s.WorkerPools {
 		n += p.Count
 	}
@@ -1011,12 +1006,6 @@ const (
 // the hypervisor can carry out. The cluster root's registry.tf holds the
 // same, and tests/fixtures/manifest.json holds the two to one verdict.
 func checkWorkerPools(site string, s Site) error {
-	if s.LegacyWorkerCount < 0 {
-		return fmt.Errorf("site '%s' has worker_count %d; it cannot be negative", site, s.LegacyWorkerCount)
-	}
-	if s.LegacyWorkerCount != 0 && len(s.WorkerPools) > 0 {
-		return fmt.Errorf("site '%s' says its workers twice, as worker_count and as worker_pools; it says them once", site)
-	}
 	names := make([]string, 0, len(s.WorkerPools))
 	for n := range s.WorkerPools {
 		names = append(names, n)

@@ -47,23 +47,7 @@ locals {
   # Pools that overlap would merge into one machine here, the later pool
   # winning; the cluster root's registry refuses that before it can happen.
   workers = {
-    for key, s in var.sites : key => merge(
-      # A site that still says worker_count: its workers are one pool, dealt
-      # round the hypervisors and sized as workers were before pools. Kept
-      # while a site's pinned release reads only worker_count, and removed
-      # when every site's config says worker_pools (epoch 05, "Worker pools").
-      {
-        for i in range(try(s.worker_count, 0)) : tostring(local.worker_band + i) => {
-          pool       = "workers"
-          host_octet = local.worker_band + i
-          ip         = cidrhost(local.ranges[key].node_cidr, local.worker_band + i)
-          name       = format("%s-wk-%d", local.slugs[key], local.worker_band + i)
-          vm_id      = s.octet * 1000 + local.worker_band + i
-          hypervisor = length(local.hypervisors[key]) > 0 ? local.hypervisors[key][i % length(local.hypervisors[key])] : ""
-          cores      = 6
-          memory_mib = 8192
-        }
-      },
+    for key, s in var.sites : key => merge({},
       [
         for pool, p in try(s.worker_pools, {}) : {
           # An address past the subnet is left out rather than computed, so a
