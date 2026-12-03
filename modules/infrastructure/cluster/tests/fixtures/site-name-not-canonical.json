@@ -1,6 +1,6 @@
 {
   "organization": {
-    "name": "Fixture Org",
+    "name": "fixture-org",
     "domain": "example.invalid",
     "aliases": {
       "proxmox": "site0"

@@ -20,6 +20,13 @@ locals {
     : k
   ]
 
+  # Which vault name fields are not stored as the names made from them carry
+  # them: field paths only, so a refusal says where and never what.
+  vault_names_not_stored_as_carried = concat(
+    can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", try(local.config.organization.name, "x"))) ? [] : ["organization.name"],
+    [for k, s in local.config.sites : "sites.${k}.name" if !can(regex("^[a-z0-9]+(-[a-z0-9]+)*$", try(s.name, "x")))],
+  )
+
   # Octets stop at 95 so every site's /16 stays below the pod ranges the
   # address plan allocates from 10.101.0.0/16 up, and the service block at
   # 10.196.0.0/14 (modules/infrastructure/address-plan).
@@ -97,6 +104,24 @@ resource "terraform_data" "sites_share_no_slug" {
     precondition {
       condition     = length(local.all_site_slugs) == length(distinct(local.all_site_slugs))
       error_message = "Duplicate site slug. A site's name becomes the slug that names its VMs and its object-storage buckets, and every site in an estate shares one storage account - so two sites sharing a slug write into each other's state dumps rather than colliding noisily. Asserted on the slug, not the name: \"North Street Office\" and \"north-street-office \" are two names and one bucket."
+    }
+  }
+}
+
+# A name from the vault - the organization's and each site's - is stored in
+# the form the machines', the cluster's and the buckets' names carry it:
+# lower-case letters, digits and hyphens. Those names are printed by every
+# tool that shows the thing they name, and the vault's masking hides a value
+# only as it is stored, so a name rewritten on its way to a machine is a
+# string the masking never saw (#968, #972). Refused rather than rewritten,
+# and the message names the field and never the value.
+resource "terraform_data" "vault_names_are_stored_as_the_names_carry_them" {
+  lifecycle {
+    precondition {
+      # Read through the fields that fail, never the values: a failed
+      # condition prints what it read, and this one reads vault values.
+      condition     = length(local.vault_names_not_stored_as_carried) == 0
+      error_message = "${join(", ", local.vault_names_not_stored_as_carried)} is not stored in the form the names made from it carry. Both are vault values, printed in every machine's, cluster's and bucket's name, and the vault's masking hides a value only as it is stored. Store it in lower-case letters, digits and hyphens, as those names already carry it."
     }
   }
 }
@@ -369,6 +394,7 @@ resource "terraform_data" "every_check" {
     terraform_data.sites_share_no_octet,
     terraform_data.buckets_share_no_access_key,
     terraform_data.sites_share_no_slug,
+    terraform_data.vault_names_are_stored_as_the_names_carry_them,
     terraform_data.octet_in_range,
     terraform_data.site_has_a_hypervisor,
     terraform_data.aliases_resolve,

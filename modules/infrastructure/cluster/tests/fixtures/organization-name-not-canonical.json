@@ -19,7 +19,7 @@
   },
   "sites": {
     "site0": {
-      "name": "Fixture Site",
+      "name": "fixture-site",
       "octet": 10,
       "control_plane_count": 3,
       "worker_pools": {

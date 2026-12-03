@@ -524,6 +524,10 @@ func VolumeStorage(site string) string { return site + facts.StorageNamesVolumeS
 
 var slugInvalid = regexp.MustCompile(`[^A-Za-z0-9]+`)
 
+// canonicalName is a name from the vault stored as the names made from it
+// carry it.
+var canonicalName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
 // Slug is the transform alone, with no fallback: lowercase, every run of
 // non-alphanumerics collapsed to a hyphen, trimmed.
 //
@@ -619,6 +623,15 @@ func ResolveSiteNetwork(cfg *Config, name string) (*SiteNetwork, error) {
 	//
 	// Asserted on the slug rather than on the raw name, because "North Street Office" and
 	// "north-street-office " are different names and the same bucket.
+	// A name from the vault is stored in the form the names made from it
+	// carry, the same rule registry.tf holds it to: the vault's masking hides
+	// a value only as it is stored (#970). Refused, never rewritten, and
+	// said by field so the value is not printed.
+	for _, n := range []string{cfg.Organization.Name, site.Name} {
+		if n != "" && !canonicalName.MatchString(n) {
+			return nil, fmt.Errorf("the name of the organization or of site %q is not stored in the form the names made from it carry. Both are vault values, printed in every machine's, cluster's and bucket's name, and the vault's masking hides a value only as it is stored: store it in lower-case letters, digits and hyphens", name)
+		}
+	}
 	if site.Octet < OctetMin || site.Octet > OctetMax {
 		return nil, fmt.Errorf("octet %d out of range for site '%s'. Use %d-%d; above that, a site's network runs into the estate's pod and service ranges", site.Octet, name, OctetMin, OctetMax)
 	}

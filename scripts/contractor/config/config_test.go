@@ -12,7 +12,7 @@ import (
 
 func validSite() Site {
 	return Site{
-		Name:              "North Street Office",
+		Name:              "north-street-office",
 		Octet:             10,
 		ControlPlaneCount: 3,
 		Hypervisor: Hypervisor{
