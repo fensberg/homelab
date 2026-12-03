@@ -108,8 +108,9 @@ capacity above" or names another criterion, it means epoch 04's.
 
 **Chose:** machines are changed one at a time by an Ansible play run with
 `op run -- ansible-playbook`, one host at a time (`serial: 1`), each step a
-standard tool: `kubernetes.core.k8s_drain`, which honours disruption
-budgets; `talosctl upgrade` or `talosctl reset --graceful`; a health wait
+standard tool: `kubectl drain`, which honours disruption budgets and
+waits on one that says not now (Ansible's `k8s_drain` stopped at the first,
+2026-12-03, #973); `talosctl upgrade` or `talosctl reset --graceful`; a health wait
 before the next. A machine that will not come back is replaced, not
 repaired. OpenTofu declares what the machines should be and never orders
 them; Flux keeps what runs on them safe to move.
@@ -220,10 +221,9 @@ Each is a piece of its own, not a debt of this one.
   job to have passed on the untrusted worker since it was rebuilt, and the
   nightly checks are what usually provide one. A bump merged after them waits
   a night.
-- **Cluster API, again**, when the trigger in "Cluster API evaluated, and
-  not adopted yet" below is met, or a second node is bought (epoch 10). The
-  roll is shaped like Cluster API's model - declared versions, ordered
-  machine replacement, health between - so it could take over.
+- **Cluster API**, adopted when the conditions in "Cluster API evaluated,
+  and not adopted yet" below hold. The roll is a stand-in until then, and
+  frozen at what it does (same decision).
 - **Cross-host placement**, with a second hypervisor (epoch 10).
 - **Runners.** A hot tool - a runner already waiting with everything in it -
   and a waiting runner for every job of a push (the swarm); the lifeline's
@@ -613,6 +613,13 @@ the first worker resized from 8 to 6 GiB shows it.
 
 ### Control planes are replaced by surge, behind a shared address (agreed 2026-12-02)
 
+**Surge withdrawn 2026-12-03; the shared address stays.** The roll is a
+stand-in for Cluster API and gains nothing new (see "Cluster API evaluated,
+and not adopted yet"), so a control plane is replaced by Cluster API when it
+is adopted, and until then only upgraded in place. #316, the shared address,
+is still built: Cluster API needs a control-plane endpoint that is not one
+machine's. What follows is kept as the reasoning for both.
+
 **A Talos or Kubernetes version change is not a replacement:** both are in
 place, one machine at a time, and need no spare room. Replacement is for a
 size change, a move between hypervisors, or a dead host, and for those the
@@ -697,14 +704,22 @@ Talos providers support Talos up to 1.14.
   host has no room for one.
 - **A rewrite** of most of the cluster module, with its controllers inside
   the cluster they manage.
-  **Chose instead:** the same pattern, built with what this epoch already
-  needs. Each machine is built at the class its site chooses
+  **The roll is a stand-in, not the answer (the operator, 2026-12-03):** "It
+  was not my intent to green light a custom solution. My intent was only to
+  approve a work-around while we wait for specific criteria to be met before
+  adopting the proper tool." So the roll is frozen at what it does on
+  2026-12-03: upgrading Talos and Kubernetes in place, replacing a worker
+  behind its pool, and retiring a worker. A change to it fixes one of those
+  or swaps a step for the standard client that does it (`kubectl drain`,
+  `amtool`, `talosctl`); it gains no new capability. What it cannot do waits
+  for Cluster API. Agreed on 2026-12-02 and then read as building the
+  pattern ourselves: Each machine is built at the class its site chooses
   ([#566](https://github.com/fensberg/homelab/issues/566),
   [#615](https://github.com/fensberg/homelab/issues/615)), and a size change
   reaches a machine when it is replaced, one at a time, the old one taken
   down before its replacement is built, as `maxSurge: 0` does. The retire play
   is the replacement's first half and this epoch's acceptance test.
-  **Revisit when all of these hold:**
+  **Adopted, not revisited, when all of these hold:**
 
 1. A Talos control-plane provider has a stable release on the `v1beta2`
    contract.
