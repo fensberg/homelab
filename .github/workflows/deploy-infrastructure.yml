@@ -336,7 +336,8 @@ jobs:
           # path, and a real ignition printed one of them.
           go build -C scripts/contractor -o ../../toolshed/contractor .
           set +e
-          ./toolshed/contractor converge-site -site "$SITE" -record-out "as-built/$SITE" 2>&1 | tee converge.log
+          mkdir -p behind
+          ./toolshed/contractor converge-site -site "$SITE" -record-out "as-built/$SITE" -behind-out "behind/$SITE.json" 2>&1 | tee converge.log
           code=${PIPESTATUS[0]}
           set -e
           # The verdict, not just the failure. contractor exits 2 when the
@@ -376,6 +377,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
+      # The workers still at a size their pool no longer says, which the
+      # roll replaces straight after this converge (epoch 05, "Replacing a
+      # worker that is behind its pool"). Per site, so a second site's list
+      # cannot overwrite the first's.
+      - name: Hand the roll the workers behind their pool
+        if: success()
+        uses: $/.github/workflows/upload-artifact
+        with:
+          name: behind-${{ matrix.site }}
+          path: behind/
+          if-no-files-found: ignore
+          retention-days: 1
+
       - name: Record the verdict
         if: always()
         uses: $/.github/workflows/upload-artifact
@@ -396,8 +410,11 @@ jobs:
   # ---------------------------------------------------------------------
   roll:
     name: Roll ${{ matrix.site }}
-    needs: changes
-    if: github.event_name == 'schedule'
+    # On the timer, and straight after a converge that succeeded: a worker
+    # behind its pool is replaced then, not at the next window. With nothing
+    # to replace and the window shut, the play ends at once.
+    needs: [changes, converge]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (github.event_name == 'schedule' || needs.converge.result == 'success') }}
     runs-on: homelab-${{ matrix.site }}
     environment: management
     permissions:
@@ -405,6 +422,8 @@ jobs:
       # To start the integration tier against the site and read how it went,
       # and to read which jobs passed on the canary.
       actions: write
+      # The contractor fetches the release of the platform the site runs.
+      packages: read
     # Three machines, a soak and two runs of the integration tier, with room.
     timeout-minutes: 180
     strategy:
@@ -427,18 +446,34 @@ jobs:
       - name: Take delivery of the roll's tools
         run: scripts/take-delivery.sh ansible-core ansible kubernetes
 
+      # The contractor builds a replaced worker again (-replace), and the
+      # converge before this said which workers to replace.
+      - name: Setup Go
+        uses: $/.github/workflows/setup-go
+
+      - name: Read the workers behind their pool
+        if: github.event_name != 'schedule'
+        uses: $/.github/workflows/download-artifact
+        with:
+          name: behind-${{ matrix.site }}
+          path: behind
+
       - name: Roll
         id: roll
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
         run: |
+          go build -C scripts/contractor -o ../../toolshed/contractor .
           # The access lives in this directory for the length of the run and
           # no longer; op run hands it to the play and masks it in the log.
           workdir="$(mktemp -d)"
           trap 'rm -rf "$workdir"' EXIT
           printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
+          ROLL_REPLACE_WORKERS="$(cat "behind/$SITE.json" 2>/dev/null || echo '[]')" \
+          CONTRACTOR="$PWD/toolshed/contractor" \
           ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
             ansible-playbook management/roll/talos-upgrade.yml 2>&1 | tee roll.log
 
@@ -470,6 +505,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      packages: read
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -488,16 +524,32 @@ jobs:
       - name: Take delivery of the roll's tools
         run: scripts/take-delivery.sh ansible-core ansible kubernetes
 
+      # The contractor builds a replaced worker again (-replace), and the
+      # converge before this said which workers to replace.
+      - name: Setup Go
+        uses: $/.github/workflows/setup-go
+
+      - name: Read the workers behind their pool
+        if: github.event_name != 'schedule'
+        uses: $/.github/workflows/download-artifact
+        with:
+          name: behind-${{ matrix.site }}
+          path: behind
+
       - name: Roll
         id: roll
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
         run: |
+          go build -C scripts/contractor -o ../../toolshed/contractor .
           workdir="$(mktemp -d)"
           trap 'rm -rf "$workdir"' EXIT
           printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
+          ROLL_REPLACE_WORKERS="$(cat "behind/$SITE.json" 2>/dev/null || echo '[]')" \
+          CONTRACTOR="$PWD/toolshed/contractor" \
           ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
             ansible-playbook management/roll/talos-upgrade.yml 2>&1 | tee roll.log
 

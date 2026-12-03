@@ -1,0 +1,152 @@
+package phases
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"homelab/contractor/steps"
+)
+
+// keepNothing stands in for the vault while a converge runs here.
+func keepNothing(t *testing.T) {
+	t.Helper()
+	keepInVault = func(string, string, map[string]string) ([]string, error) { return nil, nil }
+}
+
+// replaced is every -replace a converge's applies carried, by the step's
+// targets.
+func replaced(tofu []call) map[string][]string {
+	out := map[string][]string{}
+	for _, c := range tofu {
+		if !strings.HasPrefix(c.args, "apply ") {
+			continue
+		}
+		var targets, replaces []string
+		for _, arg := range strings.Fields(c.args) {
+			if t, ok := strings.CutPrefix(arg, "-target="); ok {
+				targets = append(targets, t)
+			}
+			if r, ok := strings.CutPrefix(arg, "-replace="); ok {
+				replaces = append(replaces, r)
+			}
+		}
+		if len(replaces) > 0 {
+			key := strings.Join(targets, " ")
+			out[key] = append(out[key], replaces...)
+		}
+	}
+	return out
+}
+
+// A converge asked to replace a worker builds its machine again where the
+// workers are built, and sends its configuration again where theirs is sent,
+// and replaces nothing else: the step that sends the configuration does not
+// see the machine being made again, so without both the new machine would
+// wait unconfigured.
+func TestAConvergeReplacingAWorkerReplacesItsMachineAndItsConfigurationAndNothingElse(t *testing.T) {
+	f := newVerbFixture(t)
+	f.ctx.Converge = true
+	f.ctx.ReplaceWorker = "200"
+	keepNothing(t)
+	f.run(t, "take-over", "compute", "cluster", "sterilize")
+	tofu, _ := f.calls(t)
+	got := replaced(tofu)
+	machine := steps.Workers + `["200"]`
+	configuration := steps.WorkerConfig + `["200"]`
+	if r := got[steps.Workers]; len(r) != 1 || r[0] != machine {
+		t.Errorf("the workers' step replaced %v, want %s", r, machine)
+	}
+	if r := got[steps.WorkerConfig]; len(r) != 1 || r[0] != configuration {
+		t.Errorf("the workers' configuration step replaced %v, want %s", r, configuration)
+	}
+	for targets, r := range got {
+		if targets == steps.Workers || targets == steps.WorkerConfig {
+			continue
+		}
+		for _, addr := range r {
+			if strings.Contains(addr, "worker") && !strings.Contains(addr, steps.ZoneConfig) {
+				t.Errorf("the step for %q replaced a worker's %s as well", targets, addr)
+			}
+		}
+	}
+}
+
+// Asked to replace a worker the site does not have, a converge refuses
+// before anything is applied.
+func TestAConvergeAskedToReplaceAWorkerTheSiteHasNotIsRefusedBeforeAnythingIsApplied(t *testing.T) {
+	f := newVerbFixture(t)
+	f.ctx.Converge = true
+	f.ctx.ReplaceWorker = "250"
+	keepNothing(t)
+	f.run(t, "take-over")
+	err := Run(f.ctx, "compute")
+	if err == nil || !strings.Contains(err.Error(), "names no worker") {
+		t.Fatalf("a worker the site has not was not refused as that: %v", err)
+	}
+	tofu, _ := f.calls(t)
+	for _, c := range tofu {
+		if strings.HasPrefix(c.args, "apply ") {
+			t.Fatalf("something was applied before the refusal: %s", c.args)
+		}
+	}
+}
+
+// A converge hands the roll the workers still behind their pool, as the
+// cluster root says, once it has applied.
+func TestAConvergeWritesTheWorkersBehindTheirPool(t *testing.T) {
+	f := newVerbFixture(t)
+	f.ctx.Converge = true
+	f.ctx.BehindOut = filepath.Join(t.TempDir(), "behind.json")
+	keepNothing(t)
+	f.run(t, "take-over", "compute", "cluster", "sterilize")
+	body, err := os.ReadFile(f.ctx.BehindOut)
+	if err != nil {
+		t.Fatalf("nothing was written: %v", err)
+	}
+	if got := strings.TrimSpace(string(body)); got != `["201"]` {
+		t.Errorf("wrote %s, want the cluster root's [\"201\"]", got)
+	}
+}
+
+// Without -behind-out nothing is written, and without -replace nothing is
+// replaced: what the roll asks for is all a converge does.
+func TestAConvergeAskedForNeitherReplacesNothingAndWritesNothing(t *testing.T) {
+	f := newVerbFixture(t)
+	f.ctx.Converge = true
+	keepNothing(t)
+	f.run(t, "take-over", "compute", "cluster", "sterilize")
+	tofu, _ := f.calls(t)
+	for targets, r := range replaced(tofu) {
+		for _, addr := range r {
+			if strings.Contains(addr, steps.Workers) || strings.Contains(addr, steps.WorkerConfig) {
+				t.Errorf("the step for %q replaced %s unasked", targets, addr)
+			}
+		}
+	}
+	for _, c := range tofu {
+		if strings.Contains(c.args, "workers_behind_their_pool") {
+			t.Errorf("the workers behind their pool were read unasked: %s", c.args)
+		}
+	}
+}
+
+func TestWorkersBehindIsRefusedWhenTheOutputIsNotAList(t *testing.T) {
+	f := newVerbFixture(t)
+	f.ctx.BehindOut = filepath.Join(t.TempDir(), "behind.json")
+	dir := f.ctx.In(f.ctx.Cluster).Dir
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	notAList := filepath.Join(f.dir, "tofu")
+	if err := os.WriteFile(notAList, []byte("#!/bin/sh\nprintf '{\"a\": 1}'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeWorkersBehind(f.ctx); err == nil || !strings.Contains(err.Error(), "not a list of keys") {
+		t.Errorf("an output that is not a list was written as one: %v", err)
+	}
+	if _, err := os.Stat(f.ctx.BehindOut); err == nil {
+		t.Error("a file was written from an output that is not a list")
+	}
+}

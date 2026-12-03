@@ -1,0 +1,9 @@
+guard: TestEveryOpenTofuCheckIsItsOwnObjectAndHasATest
+file: modules/infrastructure/cluster/registry.tf
+find: "resource \"terraform_data\" \"octet_in_range\" {\n  lifecycle {\n"
+replace: "resource \"terraform_data\" \"octet_in_range\" {\n  lifecycle {\n    precondition {\n      condition     = local.node_count >= 1\n      error_message = \"a second check on the same object\"\n    }\n"
+mentions: "terraform_data.octet_in_range in modules/infrastructure/cluster holds 2 checks"
+why: >
+  A second check on an object that has a test: the test then passes whenever
+  either refuses, and proves neither. Two checks were held by nothing that
+  way until each was turned off by hand.

@@ -735,9 +735,11 @@ egress:
       The machine roll, on the site's own runners: reaches 1Password, the
       Talos and Kubernetes APIs at addresses deliberately not in git, the
       cluster's own Prometheus and Alertmanager through its API, GitHub's API,
-      and PyPI for the roll's tools. Harden-runner does nothing on this runner,
-      as the converge's entry says, so its egress is the cluster's network
-      layer's to control (#411).
+      and PyPI for the roll's tools. And, to build a worker behind its pool
+      again, what the converge reaches: Proxmox, the OpenTofu registry and the
+      platform's release (epoch 05). Harden-runner does nothing on this
+      runner, as the converge's entry says, so its egress is the cluster's
+      network layer's to control (#411).
 
   - job: deploy-infrastructure.yml/roll-handover
     policy: audit
@@ -782,7 +784,8 @@ egress:
       it holds no key, and the engineer reads what the drafter draws. And
       Kubernetes' release server, for the API server and scheduler the
       engineer tries a change with; the tool that starts them and their store
-      come from GitHub's releases, already reached.
+      come from GitHub's releases, already reached, as does Conftest, which
+      judges the plan (#799).
     hosts:
       - api.github.com:443
       - dl.k8s.io:443

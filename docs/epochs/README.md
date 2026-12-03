@@ -62,17 +62,24 @@ earlier epoch whose decisions you are about to touch.
 The one place the order across epochs is written. An epoch's record says what
 its work is and when it is done; it does not say what comes first.
 
-Proposed 2026-11-30, not agreed:
+Agreed 2026-12-02. The operator left the order to the agent, with 05 before
+06:
 
-1. **[17](17-assurance.md), pieces 1 to 4:** recovery, the teardown gate, the
-   owed proofs, and CI refusing what hooks refuse. About three days.
-2. **What was set aside on 2026-10-31 (#873):** the machine roll proved, then
-   03 and 04.
-3. **17, pieces 5 to 12,** beside [16](16-fast-feedback.md)'s remaining pieces,
-   then [15](15-expiring-keys.md).
-4. **06 and 08** stay on hold.
+1. **[05](05-node-lifecycle.md):** a plan restarts one machine at a time
+   (#799), then the roll proved in the wild: the first real roll, v1.13.9 to
+   v1.13.11, and a revert that rolls the machines back. No dry run first (the
+   operator, 2026-12-02). Then the rest of 05: the second play, retiring
+   machines and the acceptance test, the Kubernetes stage, the reserve held
+   again.
+2. **[06](06-consolidation.md), the contractor giving way to standard tools**
+   (criteria 6 to 15), off hold, starting with 10 and 12.
+3. **[04](04-observability.md),** from a fresh audit of its criteria.
+   [17](17-assurance.md)'s pieces 2 and 3, `restore` under test and the
+   estate's teardown gate, go wherever there is room.
+4. **The rest of 17, then [16](16-fast-feedback.md)'s remaining pieces, then
+   [15](15-expiring-keys.md).** 08 stays on hold.
 
-A second site moves 16's signed releases, and Flux following them, ahead of 2.
+A second site moves 16's signed releases, and Flux following them, ahead of 06.
 
 ## Epochs
 

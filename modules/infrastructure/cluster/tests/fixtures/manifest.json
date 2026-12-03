@@ -118,12 +118,52 @@
       "because": "Catches the careless swap, where credentials are pasted in without touching any declaration at all."
     },
     {
-      "name": "negative_worker_count_fails_its_precondition",
-      "fixture": "negative-worker-count.json",
+      "name": "a_worker_pool_with_a_negative_count_fails_its_precondition",
+      "fixture": "worker-pool-negative-count.json",
       "site": "site0",
       "valid": false,
-      "go_error_contains": "worker_count",
-      "because": "Zero workers is a real and common answer - it is the estate epoch 01 shipped - so the count cannot simply be required to be positive. Negative is the one value that is meaningless, and it would otherwise reach range() in variables.tf."
+      "go_error_contains": "worker pool 'workers' has count -1",
+      "because": "A pool of zero is a real answer, a pool being emptied, so a count cannot be required to be positive. Negative is the meaningless value, and range() would read it as counting down."
+    },
+    {
+      "name": "a_worker_pool_outside_its_band_fails_its_precondition",
+      "fixture": "worker-pool-outside-band.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "outside the worker band",
+      "because": "A worker's address, VM id and name come from its octet in the worker band. A pool that runs past 254 would give a machine an address in the next octet's place, or none."
+    },
+    {
+      "name": "worker_pools_that_meet_fail_their_precondition",
+      "fixture": "worker-pools-that-meet.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "share address 201",
+      "because": "Workers are keyed by their octet, and two pools that meet would merge into one machine there, the later pool winning, with no error from anything."
+    },
+    {
+      "name": "a_worker_pool_on_an_unknown_hypervisor_fails_its_precondition",
+      "fixture": "worker-pool-unknown-hypervisor.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "names hypervisor 'node9'",
+      "because": "A pool's machines are placed on the hypervisor it names. One the site does not have would fail at the provider, part-way through a converge."
+    },
+    {
+      "name": "a_worker_pool_in_part_of_a_gibibyte_fails_its_precondition",
+      "fixture": "worker-pool-part-of-a-gibibyte.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "whole gibibytes",
+      "because": "Sizes are whole cores and whole gibibytes, so a machine is never a fraction and every size reads as what it is."
+    },
+    {
+      "name": "a_worker_pool_without_a_core_fails_its_precondition",
+      "fixture": "worker-pool-without-a-core.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "whole cores",
+      "because": "A machine with no processor cannot boot, and a size check that read only memory would pass it."
     },
     {
       "name": "negative_zone_node_count_fails_its_precondition",
@@ -139,6 +179,30 @@
       "site": "site0",
       "valid": true,
       "because": "A site with an untrusted zone is a valid site, and its machine has to be both closed to other work and findable by the work meant for it."
+    },
+    {
+      "name": "buckets_that_share_an_access_key_fail_their_precondition",
+      "fixture": "buckets-share-an-access-key.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "carry the same access_key_id",
+      "because": "Each bucket's key is scoped to that bucket. One key in two fields lets the holder of either reach both."
+    },
+    {
+      "name": "sites_that_share_a_slug_fail_their_precondition",
+      "fixture": "sites-share-a-slug.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "slug",
+      "because": "A site's name becomes the slug its buckets are named by, in one storage account. Two names that slug the same write into each other's state dumps silently."
+    },
+    {
+      "name": "too_many_untrusted_zones_fail_their_precondition",
+      "fixture": "too-many-untrusted-zones.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "untrusted zones; the ceiling is",
+      "because": "The ceiling keeps every zone's subnet inside the band the address plan reserves for them."
     }
   ]
 }

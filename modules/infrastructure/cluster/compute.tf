@@ -462,7 +462,8 @@ resource "proxmox_virtual_environment_vm" "talos_worker" {
   }
 
   cpu {
-    cores = 6
+    # Its pool's size: the site's config says it (worker_pools).
+    cores = each.value.cores
     type  = "x86-64-v2-AES"
   }
 
@@ -476,19 +477,12 @@ resource "proxmox_virtual_environment_vm" "talos_worker" {
     # exists. Overcommit belongs inside Kubernetes, where requests and limits
     # describe it and the kubelet can act on it.
     #
-    # EIGHT, LOWERED FROM TEN TO LEND TWO EACH TO THE UNTRUSTED WORKER.
-    #
-    # A node's Allocatable is its memory minus what Talos, the kubelet and the
-    # Cilium agent reserve - roughly a gigabyte. Ten was chosen so the game
-    # server's 8Gi request fitted on one; it now asks four, which leaves about
-    # three of the seven allocatable for the daemons and everything else.
-    #
-    # What can wait is not owed room, and what cannot reserved about nine
-    # gibibytes across the three when this was measured (2026-10-22), against
-    # about fourteen with any one of them gone. The six this frees is lent to
-    # the untrusted worker, where a pull request's jobs run, and goes back
-    # when the game server is played again.
-    dedicated = 8192
+    # Its pool's size, from the site's config (worker_pools). How much a
+    # worker is given was 10 GiB when the game server's 8Gi request had to
+    # fit on one, then 8 when two each were lent to the untrusted worker
+    # (2026-10-22); the config says what it is now, and why is in its
+    # epoch's record.
+    dedicated = each.value.memory_mib
   }
 
   network_device {
@@ -538,6 +532,17 @@ resource "proxmox_virtual_environment_vm" "talos_worker" {
         gateway = local.node_gateway
       }
     }
+  }
+
+  # A new size reaches a worker when the worker is replaced, never by
+  # restarting it where it stands: the way a cloud's launch template and
+  # Cluster API's machine templates work. Changing a pool's size changes no
+  # running machine, and workers_behind_their_pool names each one still at
+  # its old size until the roll replaces it, one at a time (epoch 05, "Worker
+  # pools"). Without this, a pool's new size restarted every worker in it at
+  # once, which is what took the site down on 2026-10-22 (#799).
+  lifecycle {
+    ignore_changes = [cpu, memory]
   }
 }
 

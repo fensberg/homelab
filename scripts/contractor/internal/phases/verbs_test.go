@@ -132,6 +132,7 @@ echo "tofu|$(basename "$PWD")|$access|$*" >> ` + filepath.Join(f.dir, "calls") +
 case "$1 $2" in
   "output -no-color")
     case "$*" in
+      *workers_behind_their_pool*) printf '["201"]' ;;
       *-json*) cat ` + filepath.Join(f.dir, "outputs") + ` ;;
       *state_conn_str*) cat ` + filepath.Join(f.dir, "connstr") + ` ;;
       *kubeconfig*) printf 'apiVersion: v1\nclusters: []\nusers: []\n' ;;

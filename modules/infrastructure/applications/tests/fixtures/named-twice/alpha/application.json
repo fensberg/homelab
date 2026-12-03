@@ -1,0 +1,10 @@
+{
+  "requires": [],
+  "routes": {
+    "front-door": 7
+  },
+  "names": {
+    "gate": "front-door"
+  },
+  "secrets": {}
+}

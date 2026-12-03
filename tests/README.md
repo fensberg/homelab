@@ -103,6 +103,18 @@ fails the build rather than quietly halving its own coverage.
 a `run` block of the same name to `registry.tftest.hcl`. Leaving out any of
 the three is a failing test with a message telling you which one.
 
+**Every check is an object of its own, and every run names the checks it
+expects to refuse** (#929). Each check in `registry.tf` is a `terraform_data`
+with one precondition, named for what must hold. A run targets
+`terraform_data.every_check`, which plans every check and none of the
+machines, and names in `expect_failures` exactly the checks its fixture
+breaks. OpenTofu then fails the run if one of those passes or another refuses.
+A new check goes into `every_check` too, and needs a case that it refuses;
+`TestEveryOpenTofuCheckIsItsOwnObjectAndHasATest` refuses either missing, in
+every module. A check on what the module makes of a config, which no config
+can break, gets its case in `address_plan_shape.tftest.hcl`, with the address
+plan overridden.
+
 ## test / repo policy, and where gotchas go
 
 `tests/go/repo` checks this repository's own files rather than the

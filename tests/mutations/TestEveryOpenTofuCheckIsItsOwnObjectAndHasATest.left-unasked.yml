@@ -1,0 +1,9 @@
+guard: TestEveryOpenTofuCheckIsItsOwnObjectAndHasATest
+file: modules/infrastructure/cluster/registry.tf
+find: "    terraform_data.untrusted_zones_within_ceiling,\n"
+replace: "    # left out of every_check\n"
+mentions: "which leaves terraform_data.untrusted_zones_within_ceiling unasked"
+why: >
+  A check left out of what the tests target is never asked by them, so a
+  fixture another check refuses could also trip it, and nothing would see.
+  A check added to registry.tf and not to every_check is this.

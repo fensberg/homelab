@@ -1,0 +1,19 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_restarts_one_machine_at_a_time
+file: tests/two-machines-restarted.plan.json
+create: |
+  {"format_version": "1.2", "resource_changes": [
+    {"address": "proxmox_virtual_environment_vm.machine[\"a\"]", "mode": "managed",
+     "type": "proxmox_virtual_environment_vm", "name": "machine",
+     "change": {"actions": ["update"], "before": {"memory": [{"dedicated": 10240}]},
+                "after": {"memory": [{"dedicated": 8192}]}, "after_unknown": {}}},
+    {"address": "proxmox_virtual_environment_vm.machine[\"b\"]", "mode": "managed",
+     "type": "proxmox_virtual_environment_vm", "name": "machine",
+     "change": {"actions": ["update"], "before": {"memory": [{"dedicated": 10240}]},
+                "after": {"memory": [{"dedicated": 8192}]}, "after_unknown": {}}}
+  ]}
+mentions: "takes 2 machines down at once"
+why: >
+  A plan that resizes every worker stops them all together, and with them
+  whatever runs on them. Read as a plan of what a change would do, it is
+  refused by name before it merges (#799).

@@ -1,0 +1,77 @@
+package phases
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// restartRule is the configuration rule a pull request's plan is held to
+// here: a plan restarts at most one machine (#799). The rule is Conftest's,
+// in policy/conftest beside every other; the contractor only hands it the
+// plan, which is the one place a restart can be seen.
+const restartRule = "rules.plan_restarts_one_machine_at_a_time"
+
+// judgeRestarts asks Conftest whether a plan restarts more than one machine.
+//
+// The plan is the one made against the as-built record, which holds keyed
+// fingerprints and no real value, so writing it to a file here writes
+// nothing secret. What comes back is the rule's own words, which name
+// machines by address and say no value. A Conftest that cannot be run, or
+// that answers in a form this cannot read, refuses: a plan nobody judged has
+// not passed.
+func judgeRestarts(repoRoot string) judge {
+	return func(plan []byte) (string, error) {
+		dir, err := os.MkdirTemp("", "plan-judged-")
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = os.RemoveAll(dir) }()
+		file := filepath.Join(dir, "site.plan.json")
+		if err := os.WriteFile(file, plan, 0o600); err != nil {
+			return "", err
+		}
+		cmd := exec.Command("conftest", "test", "--combine", "--no-color", "--output", "json",
+			"--policy", filepath.Join(repoRoot, "policy", "conftest"),
+			"--namespace", restartRule, file)
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		runErr := cmd.Run()
+		var exit *exec.ExitError
+		if runErr != nil && !errors.As(runErr, &exit) {
+			return "", fmt.Errorf("conftest could not be run (%w); take delivery of it: scripts/take-delivery.sh conftest", runErr)
+		}
+		refusals, err := conftestFailures(stdout.Bytes())
+		if err != nil {
+			return "", fmt.Errorf("%w\n%s", err, stderr.String())
+		}
+		if runErr != nil && len(refusals) == 0 {
+			return "", fmt.Errorf("conftest failed and said no refusal (%w):\n%s", runErr, stderr.String())
+		}
+		return strings.Join(refusals, "\n"), nil
+	}
+}
+
+// conftestFailures reads what Conftest's JSON output refused.
+func conftestFailures(out []byte) ([]string, error) {
+	var results []struct {
+		Failures []struct {
+			Msg string `json:"msg"`
+		} `json:"failures"`
+	}
+	if err := json.Unmarshal(out, &results); err != nil {
+		return nil, fmt.Errorf("conftest's answer is not the JSON it writes: %w", err)
+	}
+	var msgs []string
+	for _, r := range results {
+		for _, f := range r.Failures {
+			msgs = append(msgs, f.Msg)
+		}
+	}
+	return msgs, nil
+}

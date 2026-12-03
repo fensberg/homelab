@@ -22,7 +22,20 @@
       "name": "Fixture Site",
       "octet": 10,
       "control_plane_count": 3,
-      "worker_count": -1,
+      "worker_pools": {
+        "workers": {
+          "hypervisor": "node0",
+          "first": 200,
+          "count": 1,
+          "num_cores": 6,
+          "memory_mib": 8192
+        }
+      },
+      "heartbeat": {
+        "provider": "cloudflare",
+        "url": "https://watchman.fixture.invalid/site0",
+        "secret": "fixture-ring"
+      },
       "hypervisor": {
         "provider": "proxmox",
         "vault_provider": "proxmox",
@@ -72,7 +85,7 @@
         },
         "staging": {
           "bucket": "example-site0-staging",
-          "access_key_id": "11112222333344445555666677778888",
+          "access_key_id": "f1e2d3c4b5a697887766554433221100",
           "secret_access_key": "fixture-secret-access-key"
         },
         "production": {
@@ -83,6 +96,15 @@
       },
       "database": {
         "password": "fixture-db-password"
+      },
+      "applications": {
+        "alpha": {
+          "environment": "staging",
+          "vault": {
+            "user": "fixture-user",
+            "backup_key": "fixture-backup-key"
+          }
+        }
       }
     }
   },
