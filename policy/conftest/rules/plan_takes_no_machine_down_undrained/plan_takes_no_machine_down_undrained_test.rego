@@ -1,6 +1,6 @@
-package rules.plan_restarts_one_machine_at_a_time_test
+package rules.plan_takes_no_machine_down_undrained_test
 
-import data.rules.plan_restarts_one_machine_at_a_time as rule
+import data.rules.plan_takes_no_machine_down_undrained as rule
 import rego.v1
 
 plan(changes) := {"path": "site.plan.json", "contents": {"resource_changes": changes}}

@@ -1,5 +1,5 @@
 guard: TestTheConfigurationRulesHold
-rule: plan_restarts_one_machine_at_a_time
+rule: plan_takes_no_machine_down_undrained
 file: tests/two-machines-restarted.plan.json
 create: |
   {"format_version": "1.2", "resource_changes": [

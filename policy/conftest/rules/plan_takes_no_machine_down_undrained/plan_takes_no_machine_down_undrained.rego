@@ -23,7 +23,7 @@
 # FROM NOTHING ALLOWED: every change to a running machine counts as a
 # restart unless each attribute it changes is one named below as applied in
 # place. A template is never running.
-package rules.plan_restarts_one_machine_at_a_time
+package rules.plan_takes_no_machine_down_undrained
 
 import data.lib
 import rego.v1

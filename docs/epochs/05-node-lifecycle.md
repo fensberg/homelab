@@ -466,7 +466,9 @@ second server exists.
 > worker that is behind its pool".
 
 **Chose:** a configuration rule,
-`policy/conftest/rules/plan_restarts_one_machine_at_a_time`, over the plan a
+`policy/conftest/rules/plan_restarts_one_machine_at_a_time` (renamed
+`plan_takes_no_machine_down_undrained` on 2026-12-03, when it stopped counting),
+over the plan a
 pull request makes against the as-built record. It refuses a plan that
 restarts more than one machine, by address (#799). Every change to a running
 machine counts as a restart unless each attribute it changes is one the rule
