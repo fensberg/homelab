@@ -299,10 +299,13 @@ the wheel. I don't like that." So each of its pieces is a criterion here,
 and the epoch does not close until each is replaced or is shown to have no
 standard equivalent.
 
-Each is done the same way: the standard tool does the job, **what the piece
-guaranteed is written down first and still holds afterwards** - by a test,
-a guard or the tool itself - and the Go is deleted. A piece moved without
-its guarantee is not done.
+Each is done the same way, and in this order: **the piece's guarantee moves
+first, then the function.** What the piece guaranteed is written as a test,
+a guard or a rule of the tool, held against the new home, and seen to fail
+there before anything moves. Only then does the standard tool take the job,
+and the Go is deleted. A piece moved without its guarantee is not done, and
+a guarantee written after the move is one nobody saw fail (the operator,
+2026-12-03).
 
 - **6. Secrets are never rendered to disk.** The config's vault values reach
   OpenTofu through its 1Password provider, as ephemeral values that never
@@ -826,6 +829,31 @@ feature, and #964 removes the circle it took part in. Flux following
 Then the converge waits only for its state database (#964), and a merge
 waits until the site has taken the one before it (#965). These are
 criteria 16 to 18 above.
+
+### The guarantee moves first, then the function
+
+Decided 2026-12-03, after two failures on the first roll that touched a
+machine, both of the same kind. The roll was the first piece built outside
+the contractor (epoch 05), and the function moved without the guarantees
+that held it inside.
+
+- **The roll printed a vault value in public.** The contractor's output is
+  held to structure, and the as-built record refuses any vault value that
+  survives its replacing. Neither guarantee applies to Ansible. A machine's
+  name begins with the site's name, which is a vault value, and the roll
+  printed it in its public log and in the title of the issue its aftermath
+  opened (#968, #970). The converge's log of the same run held no
+  occurrence.
+- **The roll's test passed against a world more forgiving than the real
+  one.** Its stand-in kubectl sent a header the real one never sends, so
+  the step that silences a machine's alerts passed in the test and was
+  refused by Alertmanager on the site (#969).
+
+So a guarantee is migrated before the function it guards, and it is shown
+to fail first. The order is visible in the history of the change that does
+it: the test or rule in one commit, red, then the function in the next. A
+note in an agent's memory does not hold any of this. Only code holds it, so
+each lesson is a test, a rule or a mechanism, or it has not been learned.
 
 ## Deferred
 
