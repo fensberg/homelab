@@ -324,10 +324,17 @@ jobs:
         run: |
           workdir="$(mktemp -d)"
           trap 'rm -rf "$workdir"' EXIT
+          # The site's name is a vault value, and every machine's name begins
+          # with it (#970). Until machines are named by their key, it is masked
+          # in this log and taken out of what the play says, which the
+          # aftermath quotes in a public issue.
+          slug="$(op read "op://${SITE}-shared/identity/name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
+          slug="${slug:-$SITE}"
+          echo "::add-mask::$slug"
           printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
           ROLL_RETIRE_ONLY=true \
           ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
-            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | tee roll.log
+            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | sed -u "s/${slug}/site/g" | tee roll.log
 
   retire-handover:
     name: Retire workers on ${{ matrix.site }}, its last machine
@@ -363,10 +370,17 @@ jobs:
         run: |
           workdir="$(mktemp -d)"
           trap 'rm -rf "$workdir"' EXIT
+          # The site's name is a vault value, and every machine's name begins
+          # with it (#970). Until machines are named by their key, it is masked
+          # in this log and taken out of what the play says, which the
+          # aftermath quotes in a public issue.
+          slug="$(op read "op://${SITE}-shared/identity/name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
+          slug="${slug:-$SITE}"
+          echo "::add-mask::$slug"
           printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
           ROLL_RETIRE_ONLY=true \
           ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
-            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | tee roll.log
+            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | sed -u "s/${slug}/site/g" | tee roll.log
 
   converge:
     name: Converge ${{ matrix.site }}
@@ -560,11 +574,18 @@ jobs:
           # no longer; op run hands it to the play and masks it in the log.
           workdir="$(mktemp -d)"
           trap 'rm -rf "$workdir"' EXIT
+          # The site's name is a vault value, and every machine's name begins
+          # with it (#970). Until machines are named by their key, it is masked
+          # in this log and taken out of what the play says, which the
+          # aftermath quotes in a public issue.
+          slug="$(op read "op://${SITE}-shared/identity/name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
+          slug="${slug:-$SITE}"
+          echo "::add-mask::$slug"
           printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
           ROLL_REPLACE_WORKERS="$(cat "behind/$SITE.json" 2>/dev/null || echo '[]')" \
           CONTRACTOR="$PWD/toolshed/contractor" \
           ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
-            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | tee roll.log
+            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | sed -u "s/${slug}/site/g" | tee roll.log
 
       # The play's own words where it stopped, for the issue the aftermath
       # opens. What the play prints is structure: machines, versions, checks.
@@ -636,11 +657,18 @@ jobs:
           go build -C scripts/contractor -o ../../toolshed/contractor .
           workdir="$(mktemp -d)"
           trap 'rm -rf "$workdir"' EXIT
+          # The site's name is a vault value, and every machine's name begins
+          # with it (#970). Until machines are named by their key, it is masked
+          # in this log and taken out of what the play says, which the
+          # aftermath quotes in a public issue.
+          slug="$(op read "op://${SITE}-shared/identity/name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
+          slug="${slug:-$SITE}"
+          echo "::add-mask::$slug"
           printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
           ROLL_REPLACE_WORKERS="$(cat "behind/$SITE.json" 2>/dev/null || echo '[]')" \
           CONTRACTOR="$PWD/toolshed/contractor" \
           ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
-            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | tee roll.log
+            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | sed -u "s/${slug}/site/g" | tee roll.log
 
       - name: Record why it stopped
         if: failure()
