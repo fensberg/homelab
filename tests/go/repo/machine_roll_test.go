@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"homelab/details/applications"
 	"homelab/details/asbuilt"
@@ -71,6 +72,7 @@ type rollCase struct {
 	upgradeFails bool
 	replace      []string // the workers a converge says to replace, by key
 	attached     string   // a node a volume stays attached to
+	guarded      string   // a node with a pod whose disruption budget refuses its eviction at first
 	keeps        int      // how many workers, from 200, the site's config keeps
 	retireOnly   bool     // run as it is before a converge
 	noPools      bool     // the site's config says nothing of its workers
@@ -252,6 +254,7 @@ func (s *rollSite) prepare(t *testing.T, c rollCase) {
 	s.kubectl(t, "delete", "pods", "--all", "-A", "--force", "--grace-period=0")
 	s.kubectl(t, "delete", "events", "--all", "-n", "default")
 	s.kubectl(t, "delete", "volumeattachments", "--all")
+	s.kubectl(t, "delete", "poddisruptionbudgets", "--all", "-A")
 
 	for _, m := range c.machines {
 		labels := map[string]string{capacity.HostnameLabel: m.name}
@@ -281,6 +284,22 @@ func (s *rollSite) prepare(t *testing.T, c rollCase) {
 	if c.attached != "" {
 		s.apply(t, fmt.Sprintf(`{"apiVersion": "storage.k8s.io/v1", "kind": "VolumeAttachment", "metadata": {"name": "held"},
 			"spec": {"attacher": "csi.example.invalid", "nodeName": "%s", "source": {"persistentVolumeName": "held"}}}`, c.attached))
+	}
+	if c.guarded != "" {
+		// The account a pod runs as when it names none, which a controller
+		// would have made.
+		_, _ = s.try("create", "serviceaccount", "default", "-n", "default")
+		s.apply(t, fmt.Sprintf(`{"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "guarded", "namespace": "default", "labels": {"app": "guarded"},
+			"ownerReferences": [{"apiVersion": "apps/v1", "kind": "ReplicaSet", "name": "guarded", "uid": "00000000-0000-0000-0000-000000000001", "controller": true}]},
+			"spec": {"nodeName": "%s", "containers": [{"name": "c", "image": "example.invalid/c"}]}}`, c.guarded))
+		// Running and ready, as the database's instance was: a budget lets a
+		// pod that is not ready be evicted whatever it allows.
+		s.kubectl(t, "patch", "pod", "guarded", "-n", "default", "--subresource=status", "--type=merge", "-p",
+			`{"status": {"phase": "Running", "conditions": [{"type": "Ready", "status": "True"}]}}`)
+		s.apply(t, `{"apiVersion": "policy/v1", "kind": "PodDisruptionBudget", "metadata": {"name": "guarded", "namespace": "default"},
+			"spec": {"minAvailable": 1, "selector": {"matchLabels": {"app": "guarded"}}}}`)
+		s.kubectl(t, "patch", "pdb", "guarded", "-n", "default", "--subresource=status", "--type=merge", "-p",
+			`{"status": {"observedGeneration": 1, "disruptionsAllowed": 0, "currentHealthy": 1, "desiredHealthy": 1, "expectedPods": 1}}`)
 	}
 	data, err := json.Marshal(c.want)
 	if err != nil {
@@ -995,5 +1014,55 @@ func TestARollRefusesToRetireWhatItCannotTellOrCannotSpare(t *testing.T) {
 	}
 	if len(r.shutDown()) > 0 {
 		t.Errorf("a worker was shut down: %v", r.shutDown())
+	}
+}
+
+// A drain a disruption budget holds up is waited on until the budget allows
+// it, as kubectl's own drain waits, and not stopped at the first refusal: an
+// eviction refused by a budget means "not now". On 2026-12-03 the roll
+// stopped on wk-201 the moment the state database's budget refused, and left
+// the machine cordoned.
+//
+// There is no disruption controller and no kubelet here, so the test stands
+// in for both: the budget allows one disruption a few seconds after the
+// machine is cordoned, and a pod being deleted is removed.
+func TestARollWaitsForADisruptionBudgetToAllowTheDrain(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	c := allOnTheVersion()
+	c.hour = "12"
+	c.replace = []string{"200"}
+	c.guarded = "wk-200"
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		var cordoned time.Time
+		allowed := false
+		for {
+			select {
+			case <-done:
+				return
+			case <-time.After(500 * time.Millisecond):
+			}
+			if out, err := s.try("get", "node", "wk-200", "-o", "jsonpath={.spec.unschedulable}"); err == nil && out == "true" && cordoned.IsZero() {
+				cordoned = time.Now()
+			}
+			if !allowed && !cordoned.IsZero() && time.Since(cordoned) > 7*time.Second {
+				if _, err := s.try("patch", "pdb", "guarded", "-n", "default", "--subresource=status", "--type=merge", "-p",
+					`{"status": {"observedGeneration": 1, "disruptionsAllowed": 1, "currentHealthy": 2, "desiredHealthy": 1, "expectedPods": 1}}`); err == nil {
+					allowed = true
+				}
+			}
+			if out, err := s.try("get", "pod", "guarded", "-n", "default", "-o", "jsonpath={.metadata.deletionTimestamp}"); err == nil && out != "" {
+				_, _ = s.try("delete", "pod", "guarded", "-n", "default", "--force", "--grace-period=0")
+			}
+		}
+	}()
+	r := s.roll(t, c)
+	if r.err != nil {
+		t.Fatalf("the roll did not wait for the disruption budget to allow the drain: %v\n%s", r.err, r.out)
+	}
+	if got := strings.Join(r.contractor, ", "); got != "replace 200 absent" {
+		t.Errorf("the converges were %q, want wk-200 replaced once its drain was allowed", got)
 	}
 }

@@ -667,14 +667,23 @@
           loop_control:
             label: "{{ item.name }}"
 
-        - name: Drain it, through the eviction API so disruption budgets hold
-          kubernetes.core.k8s_drain:
-            name: "{{ inventory_hostname }}"
-            state: drain
-            delete_options:
-              ignore_daemonsets: true
-              delete_emptydir_data: true
-              wait_timeout: 900
+        # Drained with kubectl's own drain, through the eviction API so
+        # disruption budgets hold. An eviction a budget refuses means "not
+        # now": kubectl asks again until the timeout, where Ansible's
+        # k8s_drain stops at the first refusal and leaves the machine
+        # cordoned (2026-12-03, wk-201 and the state database).
+        - name: Drain it, waiting on any disruption budget that holds it up
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - drain
+              - "{{ inventory_hostname }}"
+              - --ignore-daemonsets
+              - --delete-emptydir-data
+              - --timeout=900s
+          environment:
+            KUBECONFIG: "{{ kubeconfig }}"
+          changed_when: true
 
         # A worker behind its pool is replaced, not upgraded. Its volumes
         # are left to detach first: a machine destroyed with a disk attached
