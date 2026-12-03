@@ -363,6 +363,22 @@ its guarantee is not done.
   a full one. A piece on that list that turns out to have a standard
   equivalent goes back above.
 
+- **16. Every site's Flux follows Flux's recommended layout** (#961,
+  #962, #963). Each site keeps a directory of its own for as long as it
+  exists, and that is its Flux's path; the shared infrastructure sits in
+  `infrastructure/`; only Flux reads the Flux tree; Flux is installed and
+  given its path by its own mechanism. _Keeps:_ a site with no application
+  still reconciles the core. _Replaces:_ the platform root's read of the
+  tree, `site_directory`, and the sed and kubectl that install Flux.
+- **17. A converge waits for its state database, not for Flux** (#964).
+  _Keeps:_ #690's protection, that nothing is applied against a database
+  being restarted. _Replaces:_ the wait for Flux to have applied the
+  converge's commit, which left the two waiting on each other (#956).
+- **18. A merge waits until the site has taken the one before it** (#965),
+  by Flux's own commit statuses and a required check in the merge queue.
+  _Keeps:_ testing in parallel. _Replaces:_ a queue that knew only whether
+  code fits, not whether the site took it.
+
 Epoch 05's roll of machines is the first piece built the new way: an
 Ansible play, one machine at a time, and not a phase of the contractor
 (the operator, 2026-10-15). #626's Go was closed for it.
@@ -750,6 +766,66 @@ What would have to differ here:
 - Renovate is a new supplier, and its workflow arrives as a patch.
 
 It bears on #334 and #339, and on the third-party half of #375.
+
+### The site's front door is Flux's layout, and a merge waits for the site
+
+Decided 2026-12-03, after a day on which the site took no change for
+three and a half hours and nothing said why.
+
+**What happened.** #921 removed the last application from site0, and with
+it `clusters/site0/`. That directory was not only the site's list of work:
+the platform root chose the site's Flux path by whether it existed. So the
+site's Flux went on reconciling a path that no longer existed and refused
+every commit after it. The converge that would have moved the path waits,
+before anything else, for Flux to have applied its own commit (#690), so
+each waited on the other (#956). Four converges halted (the issues are
+listed in #956), each opening its own issue that said to try again once
+the cluster settled. It never would have, and all four named the same
+stuck revision. Meanwhile the merge queue merged six more pull requests,
+two in the same second, onto a site that took none of them, and they were
+reported as done. The converge of the last one stood down for a newer
+commit that started no converge, and the roll after it failed without
+saying why (#957, #955).
+
+**What it taught.** Two structural mistakes and one missing check:
+
+- _Something long-lived depended on something short-lived._ The site's
+  front door lives as long as the site; its list of work changes whenever
+  an application comes or goes. A thing may depend only on things that
+  last at least as long as it does. This is the same rule as data being
+  valuable for the lifetime of its scope, applied to dependencies.
+- _A circle._ The converge set Flux's path and waited for Flux before
+  setting anything. Of two things that wait on each other, one has to be
+  the foundation.
+- _Merged is not running._ The queue proved that code fits with code. It
+  did not prove that the site took the last change before the next one went
+  in.
+
+**The direction: Flux's own layout, followed rather than designed.**
+Flux's recommended repository structure gives every cluster a permanent
+directory, holds the shared infrastructure apart from the clusters, and
+leaves the Flux tree to Flux. An audit of the tree against it on
+2026-12-03 found:
+
+| Where                                         | What differs from Flux's layout                                                     | Work |
+| --------------------------------------------- | ----------------------------------------------------------------------------------- | ---- |
+| `management/platform/root.tf`                 | The site's Flux path is chosen by whether a directory exists                        | #961 |
+| `clusters/core/flux-system/gotk-sync.yaml`    | One sync object shared by every site, its path put in by sed and applied by kubectl | #963 |
+| `clusters/core/infrastructure/`               | The shared infrastructure sits under `clusters/`, so `core` looks like a cluster    | #962 |
+| `clusters/core/*.json`, `clusters/bootstrap/` | Files in the Flux tree read by OpenTofu and the estate's programs, not by Flux      | #962 |
+
+Kept, deliberately: each application stays one directory under
+`modules/applications/` with its base and its settings per environment.
+That is Flux's base-and-overlay pattern, kept whole with its OpenTofu and
+its tests because an application is removed by removing one directory. The
+site's values still reach Flux by substitution from Secrets the converge
+writes, because some of them are names kept out of git; that is a Flux
+feature, and #964 removes the circle it took part in. Flux following
+`main` rather than each site's pin stays #618's.
+
+Then the converge waits only for its state database (#964), and a merge
+waits until the site has taken the one before it (#965). These are
+criteria 16 to 18 above.
 
 ## Deferred
 
