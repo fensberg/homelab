@@ -1,0 +1,13 @@
+guard: TestARollReplacesEachWorkerBehindItsPoolOneAtATime
+file: management/roll/talos-upgrade.yml
+find: "      when: (hour.stdout | int) not in roll_window_hours and replace_keys
+  | length == 0
+
+  "
+replace: "      when: (hour.stdout | int) not in roll_window_hours
+
+  "
+mentions: want each worker replaced once
+why:
+  A replacement held to the window waits for a night after the merge that asked
+  for it, and a revert merged meanwhile meets workers half replaced.

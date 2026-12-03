@@ -1,0 +1,11 @@
+guard: TestARollRefusesToReplaceAWorkerWhileWorkThatCannotWaitWouldNotFit
+file: management/roll/talos-upgrade.yml
+find: "'MustRunWorkDoesNotFitWithAWorkerGone') | list | length == 0
+
+  "
+replace: "'MustRunWorkDoesNotFitWithAWorkerGone') | list | length >= 0
+
+  "
+mentions: the roll was not refused as that
+why: Taking a worker down while work that cannot wait would not fit on the rest
+  sheds that work, the outage this alert exists to warn of.

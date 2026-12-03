@@ -32,3 +32,12 @@ site: "{{ lookup('ansible.builtin.env', 'SITE') }}"
 github_host: api.github.com
 prometheus: /api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-prometheus:9090/proxy
 alertmanager: /api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-alertmanager:9093/proxy
+
+# Replacing a worker that is behind its pool (epoch 05): the workers a
+# converge says to replace, as a JSON list of keys; the contractor that
+# builds one again; and how long a drained worker's volumes are given to
+# detach before its replacement is refused.
+replace_keys: "{{ lookup('ansible.builtin.env', 'ROLL_REPLACE_WORKERS') | default('[]', true) | from_json }}"
+contractor: "{{ lookup('ansible.builtin.env', 'CONTRACTOR') | default('contractor', true) }}"
+volume_detach_tries: 30
+volume_detach_delay: 10
