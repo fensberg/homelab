@@ -40,8 +40,10 @@
     },
     "HelmRelease/self-hosted": {
       "*": {
-        "kind": "estimate",
-        "basis": "Chosen when the runner was added, for the heaviest job it is given: an integration run or a converge."
+        "kind": "measured",
+        "basis": "The most working memory any runner of the set held, read from Prometheus on 2026-12-03 (max_over_time of container_memory_working_set_bytes for container runner): 399 MiB, most runs near 300 MiB. Reserved 512Mi, with no limit so a heavier job bursts into what is free.",
+        "over": "336h",
+        "load": "Every job the set ran in the window, eleven runners: the jobs that hold the site's keys, its converges among them. Integration runs had moved to the batch set and are not in it."
       }
     },
     "HelmRelease/storage-driver": {
