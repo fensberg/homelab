@@ -217,49 +217,6 @@ run "aws_shaped_access_key_fails_on_a_cloudflare_site" {
   expect_failures = [terraform_data.object_storage_keys_not_aws]
 }
 
-run "negative_worker_count_fails_its_precondition" {
-  command = plan
-
-  plan_options {
-    target = [terraform_data.every_check]
-  }
-
-  variables {
-    config_path = "./tests/fixtures/negative-worker-count.json"
-  }
-
-
-  expect_failures = [terraform_data.worker_count_in_range]
-}
-
-run "a_site_that_still_says_worker_count_plans_cleanly" {
-  command = plan
-
-  plan_options {
-    target = [terraform_data.every_check]
-  }
-
-  variables {
-    config_path = "./tests/fixtures/valid-worker-count.json"
-  }
-
-}
-
-run "a_site_that_says_its_workers_twice_fails_its_precondition" {
-  command = plan
-
-  plan_options {
-    target = [terraform_data.every_check]
-  }
-
-  variables {
-    config_path = "./tests/fixtures/worker-count-and-pools.json"
-  }
-
-
-  expect_failures = [terraform_data.workers_said_once]
-}
-
 run "a_worker_pool_with_a_negative_count_fails_its_precondition" {
   command = plan
 
@@ -405,4 +362,18 @@ run "too_many_untrusted_zones_fail_their_precondition" {
   }
 
   expect_failures = [terraform_data.untrusted_zones_within_ceiling]
+}
+
+run "a_worker_pool_without_a_core_fails_its_precondition" {
+  command = plan
+
+  plan_options {
+    target = [terraform_data.every_check]
+  }
+
+  variables {
+    config_path = "./tests/fixtures/worker-pool-without-a-core.json"
+  }
+
+  expect_failures = [terraform_data.worker_pool_sizes_whole]
 }

@@ -201,9 +201,6 @@ locals {
   worker_pool_addresses = flatten([
     for n, p in local.worker_pools_in : [for i in range(max(try(p.count, 0), 0)) : try(p.first, 0) + i]
   ])
-  # The way a site said its workers before pools, read until every site's
-  # config says worker_pools (epoch 05, "Worker pools").
-  worker_count   = try(local.site.worker_count, 0)
   dmz_zones_in   = try(local.site.dmz_zones, {})
   dmz_zone_names = sort(keys(local.dmz_zones_in))
   dmz_max_zones  = 10

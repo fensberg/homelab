@@ -44,6 +44,21 @@ opentofu:
       What the account's single default device profile routes, kept so a
       change to it replaces that profile. It belongs to the profile, which has
       one caller, so it has one too.
+  - resource: terraform_data.every_plot_has_a_site
+    reason: >-
+      A check on the estate's own config, that every plot in the estate vault has a site in the sites' template. There is one estate root per
+      organisation, so there is no second caller to share it with; it is an
+      object of its own so a test can expect it alone to refuse (#929).
+  - resource: terraform_data.the_workers_name_is_a_name
+    reason: >-
+      A check on the estate's own config, that the account's name under workers.dev is a name and not an address. There is one estate root per
+      organisation, so there is no second caller to share it with; it is an
+      object of its own so a test can expect it alone to refuse (#929).
+  - resource: terraform_data.bucket_names_fit_r2
+    reason: >-
+      A check on the estate's own config, that every site's bucket names fit within R2's limit. There is one estate root per
+      organisation, so there is no second caller to share it with; it is an
+      object of its own so a test can expect it alone to refuse (#929).
   - resource: github_organization_settings.estate
     reason: >-
       An organisation has one set of settings and the estate is one

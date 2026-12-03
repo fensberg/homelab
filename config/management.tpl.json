@@ -44,7 +44,15 @@
       "name": "{{ op://site0-shared/identity/name }}",
       "octet": 10,
       "control_plane_count": 3,
-      "worker_count": 3,
+      "worker_pools": {
+        "workers": {
+          "hypervisor": "node0",
+          "first": 200,
+          "count": 3,
+          "num_cores": 6,
+          "memory_mib": 8192
+        }
+      },
       "timezone": "America/Chicago",
 
       "dmz_zones": {

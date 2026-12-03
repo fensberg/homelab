@@ -516,7 +516,9 @@ had its release, which reads only `worker_count`, plan to delete all three
 workers. So the modules and the contractor read both, `worker_count` as one
 pool dealt round the hypervisors at the size workers were, and refuse a site
 that says both. When every site's pinned release reads pools, the config
-moves to `worker_pools` and `worker_count` goes.
+moves to `worker_pools` and `worker_count` goes. Done on 2026-12-03 (#924),
+once site0 ran v2026.12.1: its plan changed no machine, and the cluster root
+passes `workers_behind_their_pool` up for the replace path (#926).
 **Found on the way, and closed:** the rule that a plan takes one machine down
 at a time (#799) counted restarts and replacements but not deletions, so a
 plan deleting every worker at once passed it. A deletion counts now.

@@ -218,26 +218,6 @@ resource "terraform_data" "control_planes_and_workers_share_no_octet" {
   }
 }
 
-# The way a site said its workers before pools, read until every site's
-# config says worker_pools.
-resource "terraform_data" "worker_count_in_range" {
-  lifecycle {
-    precondition {
-      condition     = local.worker_count >= 0 && local.worker_count <= 55
-      error_message = "worker_count must be between 0 and 55. Zero is valid and means no workers; the ceiling keeps the 200+ band inside a single octet."
-    }
-  }
-}
-
-resource "terraform_data" "workers_said_once" {
-  lifecycle {
-    precondition {
-      condition     = !(can(local.site.worker_count) && can(local.site.worker_pools))
-      error_message = "A site says its workers once: worker_pools, or worker_count while its pinned release reads only that. Not both."
-    }
-  }
-}
-
 # Worker pools: each a count, a size and the hypervisor it runs on, and
 # where its addresses start. No pool at all is valid and means no workers.
 resource "terraform_data" "worker_pool_counts_whole" {
@@ -398,8 +378,6 @@ resource "terraform_data" "every_check" {
     terraform_data.at_least_one_control_plane,
     terraform_data.worker_names_end_in_their_octet,
     terraform_data.control_planes_and_workers_share_no_octet,
-    terraform_data.worker_count_in_range,
-    terraform_data.workers_said_once,
     terraform_data.worker_pool_counts_whole,
     terraform_data.worker_pools_inside_their_band,
     terraform_data.worker_pools_share_no_address,

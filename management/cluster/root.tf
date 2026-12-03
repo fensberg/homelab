@@ -142,6 +142,14 @@ output "site_network" {
   value = module.cluster.site_network
 }
 
+# Each worker still at a size its pool no longer says, by address octet. The
+# replace path reads it to know which workers to replace (#926), and the as-
+# built record carries it. It reaches here only now that every site's pinned
+# release has it (#924).
+output "workers_behind_their_pool" {
+  value = module.cluster.workers_behind_their_pool
+}
+
 # What the hypervisors have, as it was handed in. An output so that the state
 # holds it: the as-built record is taken from the state, and a pull request's
 # plan, which can ask no hypervisor anything, reads the facts from the record.
