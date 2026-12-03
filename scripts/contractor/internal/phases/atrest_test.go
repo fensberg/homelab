@@ -41,10 +41,15 @@ func TestADatabaseBeingRestartedIsNotAtRest(t *testing.T) {
 	}
 }
 
+// holdsTheDatabase is how Flux's inventory lists a state database.
+const holdsTheDatabase = "cnpg-system_state_postgresql.cnpg.io_Cluster"
+
+// kustomizations is a Kustomization at each revision, each holding the state
+// database.
 func kustomizations(revisions ...string) string {
 	var items []string
 	for i, r := range revisions {
-		items = append(items, `{"kind":"Kustomization","metadata":{"name":"k`+string(rune('0'+i))+`"},"status":{"lastAppliedRevision":"`+r+`"}}`)
+		items = append(items, `{"kind":"Kustomization","metadata":{"name":"k`+string(rune('0'+i))+`","namespace":"flux-system"},"status":{"inventory":{"entries":[{"id":"`+holdsTheDatabase+`"}]},"lastAppliedRevision":"`+r+`"}}`)
 	}
 	return `{"items":[` + strings.Join(items, ",") + `]}`
 }
@@ -163,7 +168,7 @@ func TestAConvergeThatGaveUpWaitingSaysWhyAndIsKnownForWhatItIs(t *testing.T) {
 func TestALayerBehindSaysWhatItWasRefusedOrWhatItWaitsOn(t *testing.T) {
 	const commit = "c4e28c649222bb817318477ba8422f2936a6fb02"
 	layer := func(name, reason, message string) string {
-		return `{"kind":"Kustomization","metadata":{"name":"` + name + `"},"status":{"lastAppliedRevision":"main@sha1:6237ef6000000000000000000000000000000000",
+		return `{"kind":"Kustomization","metadata":{"name":"` + name + `"},"status":{"inventory":{"entries":[{"id":"` + holdsTheDatabase + `"}]},"lastAppliedRevision":"main@sha1:6237ef6000000000000000000000000000000000",
 			"conditions":[{"type":"Healthy","reason":"x","message":"not this one"},{"type":"Ready","reason":"` + reason + `","message":` + strconv.Quote(message) + `}]}}`
 	}
 	body := `{"items":[` + strings.Join([]string{
@@ -188,5 +193,57 @@ func TestALayerBehindSaysWhatItWasRefusedOrWhatItWaitsOn(t *testing.T) {
 		if strings.Contains(said, never) {
 			t.Errorf("the converge said %q:\n%s", never, said)
 		}
+	}
+}
+
+// Flux has applied a commit, for a converge, where the state database rests:
+// the layer whose inventory holds it and every layer that one depends on.
+// The layer Flux starts from, whose path the converge itself sets, is not
+// asked. On 2026-12-03 its path had gone, it refused every commit, and every
+// converge waited on it, so nothing could ever give it its path back (#956).
+func TestOnlyTheLayersTheStateDatabaseRestsOnAreWaitedFor(t *testing.T) {
+	const (
+		commit = "c4e28c649222bb817318477ba8422f2936a6fb02"
+		before = "6237ef6000000000000000000000000000000000"
+	)
+	layer := func(name, at, dependsOn string, holds ...string) string {
+		var entries []string
+		for _, h := range holds {
+			entries = append(entries, `{"id":"`+h+`"}`)
+		}
+		deps := ""
+		if dependsOn != "" {
+			deps = `"spec":{"dependsOn":[{"name":"` + dependsOn + `"}]},`
+		}
+		return `{"kind":"Kustomization","metadata":{"name":"` + name + `","namespace":"flux-system"},` + deps +
+			`"status":{"inventory":{"entries":[` + strings.Join(entries, ",") + `]},"lastAppliedRevision":"main@sha1:` + at + `",
+			"conditions":[{"type":"Ready","reason":"ArtifactFailed","message":"kustomization path not found"}]}}`
+	}
+	site := func(frontDoor, controllers, configs string) []byte {
+		return []byte(`{"items":[` + strings.Join([]string{
+			layer("flux-system", frontDoor, "", "flux-system_controllers_kustomize.toolkit.fluxcd.io_Kustomization", "flux-system_configs_kustomize.toolkit.fluxcd.io_Kustomization"),
+			layer("controllers", controllers, "", "cnpg-system_operator_apps_Deployment"),
+			layer("configs", configs, "controllers", holdsTheDatabase),
+		}, ",") + `]}`)
+	}
+
+	if err := fluxBehind(site(before, commit, commit), commit); err != nil {
+		t.Errorf("the layer Flux starts from was behind and the database's layers were not, and the converge was held: %v", err)
+	}
+	for name, s := range map[string][]byte{
+		"configs":     site(commit, commit, before),
+		"controllers": site(commit, before, commit),
+	} {
+		err := fluxBehind(s, commit)
+		if err == nil || !strings.Contains(err.Error(), name+" is at 6237ef60") {
+			t.Errorf("%s, which the state database rests on, was behind and not named: %v", name, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "flux-system") {
+			t.Errorf("the layer Flux starts from was named: %v", err)
+		}
+	}
+	noDatabase := []byte(`{"items":[` + layer("configs", commit, "") + `]}`)
+	if err := fluxBehind(noDatabase, commit); err == nil || !strings.Contains(err.Error(), "holds the state database") {
+		t.Errorf("no layer holding the state database was read as Flux having applied the commit: %v", err)
 	}
 }

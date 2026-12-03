@@ -28,10 +28,14 @@ import (
 // So, once the state has been reached and before anything is applied, two
 // things are asked of the cluster:
 //
-//   - Has Flux applied the commit this converge is of? Asked only where a
-//     converge runs unattended, since that is where it races the merge that
-//     started it. Until Flux has, a restart the commit asks for has not begun,
-//     and a database that looks at rest is only one that has not been told.
+//   - Has Flux applied the commit this converge is of, in the layer that
+//     holds the state database and every layer that one depends on? Asked
+//     only where a converge runs unattended, since that is where it races the
+//     merge that started it. Until Flux has, a restart the commit asks for has
+//     not begun, and a database that looks at rest is only one that has not
+//     been told. No other layer is asked: the converge sets the path of the
+//     layer Flux starts from, so waiting on that one waited on itself, and a
+//     site whose path had gone took no converge at all (#956, #964).
 //   - Is the state database at rest: every instance ready, and nothing being
 //     rolled out? Asked twice, a pause apart, because the operator takes a
 //     moment to act on a change and a single look can land in that moment.
@@ -69,7 +73,7 @@ func awaitRest(ctx *run.Context) error {
 			}
 			return fluxBehind(out, strings.TrimSpace(head))
 		}
-		if err := waitUntil(ctx, kubeconfig, "Flux to have applied this commit", 10*time.Minute, applied, nothingApplied); err != nil {
+		if err := waitUntil(ctx, kubeconfig, "Flux to have applied this commit where the state database rests", 10*time.Minute, applied, nothingApplied); err != nil {
 			return &NotAtRestError{Err: err}
 		}
 	}
@@ -110,21 +114,40 @@ type NotAtRestError struct{ Err error }
 func (e *NotAtRestError) Error() string { return e.Err.Error() }
 func (e *NotAtRestError) Unwrap() error { return e.Err }
 
-// fluxBehind says which of the Kustomizations that follow the repository have
-// not applied a commit, and is nil when all have.
+// stateDatabase is how Flux's inventory names the kind of object the state
+// database is: its API group and kind, after the namespace and the name.
+const stateDatabase = "_postgresql.cnpg.io_Cluster"
+
+// fluxBehind says which of the Kustomizations the state database rests on
+// have not applied a commit, and is nil when all have.
 //
-// One that follows something else - a release of an application, by its
-// digest - says nothing of this commit either way and is left out. None
-// following the repository at all is an error: it would otherwise read as
-// every one of them being up to date.
+// Those are the ones whose inventory holds the database, and every one they
+// depend on, as Flux itself declares it, since that is where the operator
+// that restarts it is. One that follows something else - a release of an
+// application, by its digest - says nothing of this commit either way and is
+// left out. None holding the database, or none of those following the
+// repository, is an error: it would otherwise read as every one of them
+// being up to date.
 func fluxBehind(body []byte, commit string) error {
 	var list struct {
 		Items []struct {
 			Kind     string `json:"kind"`
 			Metadata struct {
-				Name string `json:"name"`
+				Name      string `json:"name"`
+				Namespace string `json:"namespace"`
 			} `json:"metadata"`
+			Spec struct {
+				DependsOn []struct {
+					Name      string `json:"name"`
+					Namespace string `json:"namespace"`
+				} `json:"dependsOn"`
+			} `json:"spec"`
 			Status struct {
+				Inventory struct {
+					Entries []struct {
+						ID string `json:"id"`
+					} `json:"entries"`
+				} `json:"inventory"`
 				LastAppliedRevision string `json:"lastAppliedRevision"`
 				Conditions          []struct {
 					Type    string `json:"type"`
@@ -137,11 +160,46 @@ func fluxBehind(body []byte, commit string) error {
 	if err := json.Unmarshal(body, &list); err != nil {
 		return fmt.Errorf("parsing kubectl output: %w", err)
 	}
+	id := func(namespace, name string) string { return namespace + "/" + name }
+	dependsOn := map[string][]string{}
+	var asked []string
+	for _, k := range list.Items {
+		if k.Kind != flux.Kustomization {
+			continue
+		}
+		self := id(k.Metadata.Namespace, k.Metadata.Name)
+		for _, d := range k.Spec.DependsOn {
+			ns := d.Namespace
+			if ns == "" {
+				ns = k.Metadata.Namespace
+			}
+			dependsOn[self] = append(dependsOn[self], id(ns, d.Name))
+		}
+		for _, e := range k.Status.Inventory.Entries {
+			if strings.HasSuffix(e.ID, stateDatabase) {
+				asked = append(asked, self)
+				break
+			}
+		}
+	}
+	if len(asked) == 0 {
+		return fmt.Errorf("no Kustomization says it holds the state database, so none can be shown to have applied this commit")
+	}
+	restsOn := map[string]bool{}
+	for len(asked) > 0 {
+		k := asked[0]
+		asked = asked[1:]
+		if !restsOn[k] {
+			restsOn[k] = true
+			asked = append(asked, dependsOn[k]...)
+		}
+	}
+
 	const ofACommit = "@sha1:"
 	following := 0
 	var behind []string
 	for _, k := range list.Items {
-		if k.Kind != flux.Kustomization {
+		if k.Kind != flux.Kustomization || !restsOn[id(k.Metadata.Namespace, k.Metadata.Name)] {
 			continue
 		}
 		at := k.Status.LastAppliedRevision
@@ -171,7 +229,7 @@ func fluxBehind(body []byte, commit string) error {
 		}
 	}
 	if following == 0 {
-		return fmt.Errorf("no Kustomization says which commit of the repository it has applied, so none can be shown to have applied this one")
+		return fmt.Errorf("no Kustomization the state database rests on says which commit of the repository it has applied, so none can be shown to have applied this one")
 	}
 	if len(behind) > 0 {
 		return fmt.Errorf("%d Kustomization(s) have not applied %s yet:\n  %s", len(behind), short(commit), strings.Join(behind, "\n  "))

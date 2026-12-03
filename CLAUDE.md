@@ -317,10 +317,13 @@ anything. The state is in a database the estate runs, and a merge that
 changes that database's manifest restarts it and starts a converge from the
 same commit, seconds apart: the converge was mid-apply when the database went
 down under it (#690). So after take-over it asks the cluster two things -
-unattended, whether Flux has applied the commit it is of, and then whether
+unattended, whether Flux has applied the commit it is of in the layer that
+holds the database and the layers that one depends on, and then whether
 the database has every instance ready with nothing being rolled out, looked
 at twice. Take-over's own wait is for a port, which answers while an
-instance is on its way down.
+instance is on its way down. It does not wait on the layer Flux starts
+from: the converge sets that layer's path, and waiting on it once left the
+two waiting on each other (#956).
 
 A converge also never destroys on failure. Ignition's failure path tears down
 what it built because a half-finished ignition leaves VMs nobody tracks; a
