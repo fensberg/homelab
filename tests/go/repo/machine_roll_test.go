@@ -130,6 +130,11 @@ func (w *rollWorld) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/api/v1/query":
 		fmt.Fprintf(rw, `{"status": "success", "data": {"resultType": "vector", "result": %s}}`, w.c.alerts)
+	// Alertmanager takes a silence only as JSON that says it is JSON, and
+	// refuses anything else as kubectl's raw requests are refused, which
+	// say no content type (2026-12-03).
+	case r.URL.Path == "/api/v2/silences" && r.Method == http.MethodPost && r.Header.Get("Content-Type") != "application/json":
+		rw.WriteHeader(http.StatusUnsupportedMediaType)
 	case r.URL.Path == "/api/v2/silences" && r.Method == http.MethodPost:
 		w.silenced++
 		fmt.Fprintf(rw, `{"silenceID": "s-%d"}`, w.silenced)
@@ -421,8 +426,32 @@ kubectl patch node "$name" --subresource=status --type=merge -p "{\"status\": {\
 		// hour no window holds.
 		"date": "#!/bin/sh\n[ \"$TZ\" = \"" + c.zone + "\" ] && echo " + c.hour + " || echo 12\n",
 		// kubectl: a raw request through either monitoring service's proxy
-		// goes to this test's server; anything else to the real kubectl.
+		// goes to this test's server, saying no content type, as kubectl's
+		// raw requests say none; amtool run in Alertmanager's pod asks this
+		// test's server as amtool asks Alertmanager; anything else goes to
+		// the real kubectl.
 		"kubectl": `#!/usr/bin/env bash
+if [ "$1" = exec ]; then
+  pod=""; while [ "$1" != -- ]; do case "$1" in statefulset/*) pod="$1" ;; esac; shift; done; shift
+  [ "$pod" = statefulset/alertmanager-kube-prometheus-stack-alertmanager ] && [ "$1" = amtool ] || { echo "error: only amtool in Alertmanager's pod is run here: $pod $1" >&2; exit 1; }
+  shift; verb="$1 $2"; shift 2; matchers=""; ids=()
+  for a in "$@"; do
+    case "$a" in
+      --alertmanager.url=http://localhost:9093|--author=*|--duration=*|--comment=*) ;;
+      -*) echo "amtool: error: unknown flag $a" >&2; exit 1 ;;
+      *=~\"*\"|*=\"*\") matchers="$matchers{\"name\": \"${a%%=*}\"}," ;;
+      *) ids+=("$a") ;;
+    esac
+  done
+  case "$verb" in
+    "silence add")
+      [ -n "$matchers" ] && [ ${#ids[@]} = 0 ] || { echo "amtool: error: no quoted matcher" >&2; exit 1; }
+      curl -fsS -X POST -H 'Content-Type: application/json' --data-binary "{\"matchers\": [${matchers%,}]}" "` + monitoring.URL + `/api/v2/silences" | sed -E 's/.*"silenceID": *"([^"]*)".*/\1/' ;;
+    "silence expire") exec curl -fsS -X DELETE "` + monitoring.URL + `/api/v2/silence/${ids[0]}" ;;
+    *) echo "amtool: error: $verb" >&2; exit 1 ;;
+  esac
+  exit
+fi
 if [ "$2" = --raw ]; then
   path="$3"
   case "$path" in
@@ -432,7 +461,7 @@ if [ "$2" = --raw ]; then
   esac
   case "$1" in
     get) exec curl -fsS "` + monitoring.URL + `$path" ;;
-    create) exec curl -fsS -X POST -H 'Content-Type: application/json' --data-binary "@$5" "` + monitoring.URL + `$path" ;;
+    create) exec curl -fsS -X POST -H 'Content-Type:' --data-binary "@$5" "` + monitoring.URL + `$path" ;;
     delete) exec curl -fsS -X DELETE "` + monitoring.URL + `$path" ;;
   esac
 fi

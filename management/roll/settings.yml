@@ -31,7 +31,12 @@ site: "{{ lookup('ansible.builtin.env', 'SITE') }}"
 # reached through one of the estate's own.
 github_host: api.github.com
 prometheus: /api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-prometheus:9090/proxy
-alertmanager: /api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-alertmanager:9093/proxy
+# Alertmanager is asked with its own client, amtool, run in its own pod: its
+# API takes a silence only as JSON said to be JSON, and kubectl's raw
+# requests say no content type at all (2026-12-03, the first roll that
+# silenced a machine).
+alertmanager_namespace: monitoring
+alertmanager_pod: statefulset/alertmanager-kube-prometheus-stack-alertmanager
 
 # Replacing a worker that is behind its pool (epoch 05): the workers a
 # converge says to replace, as a JSON list of keys; the contractor that
