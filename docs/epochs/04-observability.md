@@ -1710,6 +1710,22 @@ to look at and no revert, reverts only what a site's converge applies,
 and leads any revert with the converge's own account of what failed
 (#713).
 
+**An alert's links lead somewhere (agreed 2026-12-03, #470).** Every
+Slack alert linked to Alertmanager's own address inside the cluster, which
+nothing a person holds can open: Alertmanager writes its links from its
+external address, and none was set. The `title_link` left empty to hide
+it did not, because Alertmanager reads an empty setting as an unset one
+and puts its default back. So Alertmanager and Prometheus are served by
+name the way Grafana is, each tool's address is written into the
+monitoring layer's own secret by the same expression, and each tool is
+told its address. Neither asks for a login, and anyone who reaches
+Alertmanager can silence an alert. The operator: "it's only me in the
+estate and if that changes we'll fix it. Putting access management in is
+a separate effort." It goes in two steps, because Flux applies main the
+day it merges and a site only writes a new name once it runs a release
+that declares it: the names first, and the listeners, routes and
+addresses once every site's pinned release writes them.
+
 **Not yet answered: what is reached by the public.** Nothing is. A
 website can be given a public name on the same tunnel, handed to the same
 front door, and the third guard is then changed on purpose to allow that
