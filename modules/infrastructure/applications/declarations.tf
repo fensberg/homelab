@@ -103,14 +103,25 @@ output "routes" {
 output "served" {
   description = "Every name a person types for something reached from away, an application's or the core's: name => the route it is reached at. The address plan's served."
   value       = { for name, claims in local.name_claims : name => claims[0].route }
+}
 
-  precondition {
-    condition     = alltrue([for claims in values(local.name_claims) : length(claims) == 1])
-    error_message = "A name is declared twice, by two applications or by one and the core, so one address in a browser would be two things: ${join(", ", [for name, claims in local.name_claims : name if length(claims) > 1])}."
+# The checks served is held to, one to an object, so a test that expects one
+# to refuse names it alone (#929).
+resource "terraform_data" "every_name_is_declared_once" {
+  lifecycle {
+    precondition {
+      condition     = alltrue([for claims in values(local.name_claims) : length(claims) == 1])
+      error_message = "A name is declared twice, by two applications or by one and the core, so one address in a browser would be two things: ${join(", ", [for name, claims in local.name_claims : name if length(claims) > 1])}."
+    }
   }
-  precondition {
-    condition     = alltrue([for claims in values(local.name_claims) : contains(keys(local.route_claims), claims[0].route)])
-    error_message = "A name is declared at a route nothing declares, so it would be reached nowhere: ${join(", ", [for name, claims in local.name_claims : "${name} at ${claims[0].route}" if !contains(keys(local.route_claims), claims[0].route)])}."
+}
+
+resource "terraform_data" "every_name_reaches_a_declared_route" {
+  lifecycle {
+    precondition {
+      condition     = alltrue([for claims in values(local.name_claims) : contains(keys(local.route_claims), claims[0].route)])
+      error_message = "A name is declared at a route nothing declares, so it would be reached nowhere: ${join(", ", [for name, claims in local.name_claims : "${name} at ${claims[0].route}" if !contains(keys(local.route_claims), claims[0].route)])}."
+    }
   }
 }
 

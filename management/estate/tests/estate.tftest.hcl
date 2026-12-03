@@ -60,7 +60,7 @@ run "a_plot_with_no_site_is_refused" {
     sites_path = "./tests/fixtures/no-sites.json"
   }
 
-  expect_failures = [output.grants]
+  expect_failures = [terraform_data.every_plot_has_a_site]
 }
 
 # What a site is granted, end to end: named <estate>-<site>-<purpose> from the
@@ -121,7 +121,7 @@ run "a_bucket_name_too_long_for_r2_fails_before_anything_is_created" {
     config_path = "./tests/fixtures/long-site-name.json"
   }
 
-  expect_failures = [output.grants]
+  expect_failures = [terraform_data.bucket_names_fit_r2]
 }
 
 run "a_site_name_with_nothing_to_name_a_bucket_by_fails" {
@@ -131,7 +131,7 @@ run "a_site_name_with_nothing_to_name_a_bucket_by_fails" {
     config_path = "./tests/fixtures/unnameable-site.json"
   }
 
-  expect_failures = [output.grants]
+  expect_failures = [terraform_data.bucket_names_fit_r2]
 }
 
 # The workstation has a tunnel of its own with one route - itself - and an
@@ -283,7 +283,7 @@ run "an_accounts_name_written_as_an_address_is_refused" {
     config_path = "./tests/fixtures/workers-name-is-an-address.json"
   }
 
-  expect_failures = [output.grants]
+  expect_failures = [terraform_data.the_workers_name_is_a_name]
 }
 
 # What a person types is answered for an enrolled device by a rule at the

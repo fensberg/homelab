@@ -117,3 +117,16 @@ locals {
     ]...)
   }
 }
+
+# No two fixed addresses share a host number, or two Services would claim one
+# address. Its own object and not a second validation on the variable, so a
+# test that expects it to refuse names it alone (#929); the variable keeps the
+# one about the band.
+resource "terraform_data" "fixed_addresses_share_no_host" {
+  lifecycle {
+    precondition {
+      condition     = length(distinct(values(var.fixed_addresses))) == length(var.fixed_addresses)
+      error_message = "Two fixed addresses share a host number, so two Services would claim one address."
+    }
+  }
+}

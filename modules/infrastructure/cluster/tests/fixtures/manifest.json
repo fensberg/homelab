@@ -194,6 +194,30 @@
       "site": "site0",
       "valid": true,
       "because": "A site with an untrusted zone is a valid site, and its machine has to be both closed to other work and findable by the work meant for it."
+    },
+    {
+      "name": "buckets_that_share_an_access_key_fail_their_precondition",
+      "fixture": "buckets-share-an-access-key.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "carry the same access_key_id",
+      "because": "Each bucket's key is scoped to that bucket. One key in two fields lets the holder of either reach both."
+    },
+    {
+      "name": "sites_that_share_a_slug_fail_their_precondition",
+      "fixture": "sites-share-a-slug.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "slug",
+      "because": "A site's name becomes the slug its buckets are named by, in one storage account. Two names that slug the same write into each other's state dumps silently."
+    },
+    {
+      "name": "too_many_untrusted_zones_fail_their_precondition",
+      "fixture": "too-many-untrusted-zones.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "untrusted zones; the ceiling is",
+      "because": "The ceiling keeps every zone's subnet inside the band the address plan reserves for them."
     }
   ]
 }

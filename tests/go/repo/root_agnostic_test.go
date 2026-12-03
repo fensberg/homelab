@@ -174,7 +174,7 @@ var (
 	declClusterHealth = []string{"data", "talos_cluster_health"}
 	declMachines      = []string{"resource", steps.MachineResource, "talos_cp"}
 	declPools         = []string{"resource", "proxmox_virtual_environment_pool", "control_plane"}
-	declInvariants    = []string{"resource", "terraform_data", "invariants"}
+	declInvariants    = []string{"resource", "terraform_data", "every_check"}
 )
 
 // declaring is the one block a declaration names, through the repository's

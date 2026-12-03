@@ -115,7 +115,7 @@ run "two_fixed_addresses_cannot_share_a_host" {
     fixed_addresses = { game-server = 46, dashboard = 46 }
   }
 
-  expect_failures = [var.fixed_addresses]
+  expect_failures = [terraform_data.fixed_addresses_share_no_host]
 }
 
 run "names_wait_for_a_domain" {

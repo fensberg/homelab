@@ -101,5 +101,18 @@ run "a_name_at_a_route_nothing_declares_is_refused" {
     core      = "./tests/fixtures/core/named-nowhere.json"
   }
 
-  expect_failures = [output.served]
+  expect_failures = [terraform_data.every_name_reaches_a_declared_route]
+}
+
+# A name an application and the core both declare would be two things at one
+# address in a browser.
+run "a_name_declared_twice_is_refused" {
+  command = plan
+
+  variables {
+    directory = "./tests/fixtures/named-twice"
+    core      = "./tests/fixtures/core/named.json"
+  }
+
+  expect_failures = [terraform_data.every_name_is_declared_once]
 }

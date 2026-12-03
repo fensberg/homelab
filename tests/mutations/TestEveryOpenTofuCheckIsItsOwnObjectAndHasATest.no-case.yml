@@ -1,0 +1,8 @@
+guard: TestEveryOpenTofuCheckIsItsOwnObjectAndHasATest
+file: modules/infrastructure/cluster/tests/registry.tftest.hcl
+find: "  expect_failures = [terraform_data.octet_in_range]\n"
+replace: "  # names no check\n"
+mentions: "terraform_data.octet_in_range in modules/infrastructure/cluster holds a check no test names"
+why: >
+  A check with no case is a check nothing shows refuses anything. Seven of the
+  cluster's had none when this guard was written.

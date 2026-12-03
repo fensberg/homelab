@@ -121,7 +121,15 @@ Each is agreed before it is built, names the criterion it moves, and reaches
 9. **A Go mutation tool.** Nightly it reports. On a pull request it fails only
    for a survivor on a changed line of a package that destroys or publishes.
    Nothing is recorded as debt. Then `tests/logic-mutations.yml` and its guard
-   go. Criterion 9. 3 to 4.
+   go. Criteria 9 and 13. 3 to 4.
+
+   It is the backstop for what one language's structure cannot hold. OpenTofu
+   has no standard mutation tool, so there the structure holds it: one check
+   to an object, and a guard that every check has a case and every case names
+   only what it means (#929, 2026-12-03). That was built after a test that
+   named an object of 26 checks was found passing because a check it did not
+   mean refused.
+
 10. **The remaining lists.** Each entry of `tests/coverage-blocklist.yml` becomes
     a criterion of its epoch or is done, and the file goes with the escape it
     gives `TestEveryLocalGuardIsAlsoEnforcedInCI`. A refusal of "read nothing"
@@ -172,6 +180,13 @@ break, finding by finding. Only question 4 can end the last of these otherwise.
     `tests/`.
 12. Every silencing names the guard that proves it, whether it is a mark in a
     file, a tool's configuration, a flag on a command, or an entry in a list.
+13. **A test that expects a refusal fails when the check it names is broken,
+    and passes for no other reason, in every language with such tests.** Go
+    by mutation of changed lines (piece 9); OpenTofu by one check to an
+    object, held by `TestEveryOpenTofuCheckIsItsOwnObjectAndHasATest`; Rego
+    by each rule's tests at full coverage. A language whose refusal tests
+    have none of these fails a pull request. Added by the operator on
+    2026-12-03.
 
 ## Open questions
 
