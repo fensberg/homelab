@@ -81,6 +81,65 @@ Owned elsewhere, and not restated here:
 | Renovate, no shell, standard tools in place of the contractor | 06, criteria 1, 2, 6 and 8–15 |
 | The site's keys                                               | [15](15-expiring-keys.md)     |
 
+## Guardrails for every kind of file, shifted left
+
+Agreed in direction with the operator on 2026-12-03, on #929. Each layer is
+agreed before it is built.
+
+**Why.** A test that expected OpenTofu to refuse a config named an object
+holding 26 checks. It passed whenever any of them refused, so two checks were
+held by nothing, and seven had no case at all. Neither the author nor the
+reviewer saw it; turning each check off by hand did. #929 closes that one
+class for OpenTofu, by structure. This is the system that closes such classes
+for every kind of file, mechanically, trusting neither who writes a change nor
+who reviews it.
+
+**What it builds on.** `tests/languages.yml` declares every kind of tracked
+file, and `languages_test.go` refuses a file of a kind nobody declared: that
+is what makes "every directory, every past file, every future file"
+reachable. What it records per kind is prose ("read by"), not a mechanism
+checked to run, and every gap found on #925 to #929 was inside a declared
+kind.
+
+1. **Every kind declares a mechanism for each question, and a guard checks the
+   mechanism runs on those files in CI.**
+   - **Format and lint:** the tool.
+   - **Parse:** what the guards read it with.
+   - **Test:** what exercises its behaviour.
+   - **Proof:** how a test of it is shown to fail when the behaviour breaks: a
+     mutation tool, a structure guard like #929's, or a rule's own tests at
+     full coverage.
+
+   A missing field is written down, and the count of them may only fall.
+   Closes #405, where the guards stop at the Go boundary.
+
+2. **Every changed line is run by a test, and its tests are shown to fail, on
+   the pull request.**
+   - Diff coverage, in every language that writes a coverage report.
+   - Mutation testing of changed lines.
+   - Structure where no mutation tool exists: #929 for OpenTofu, the same
+     next for Ansible plays.
+
+   Pieces 8 and 9.
+
+3. **Acceptance criteria live as code.** A criterion is a test that states it
+   and proves it. A guard can then list every epoch's criteria, say which
+   hold, and refuse an epoch closed while one is missing or red. The records
+   keep the narrative and link to the criteria. A finished epoch's record is
+   not rewritten: this holds for criteria from here on. The operator: "the AC
+   should live as code."
+4. **Everything runs as far left as it can, and whatever a hook refuses, CI
+   refuses.**
+   - Fast checks at commit and push, inside ten seconds.
+   - Heavy ones on the pull request.
+   - What only a real site shows, by a monitor.
+
+   Piece 4 holds the second half.
+
+**Not covered by any of these:** inputs nobody imagined. Fuzzing (built into
+Go) for the config readers, and monitors on the site, are the standard answer,
+and each is a piece of its own.
+
 ## Pieces
 
 Each is agreed before it is built, names the criterion it moves, and reaches
@@ -215,6 +274,15 @@ The operator's to answer. Each has a recommendation, and none is decided.
    restore of the state dump and the database, and #529 for the game world.
    Recommend the state dump by hand, since nothing automatic may hold the
    break-glass key, the database nightly, and #529 left until somebody plays.
+
+10. **How is an acceptance criterion written as code?** A test that opens by
+    stating its criterion and its epoch, which a guard finds? Or a declaration
+    per epoch, each entry naming its test? Recommend reusing a standard form if
+    one fits, such as Go test naming or Gherkin feature files with a runner,
+    over inventing one. Criterion 13 moves into code in whichever form is
+    chosen.
+11. **Which mutation tools,** for Go and for Rego and Ansible if any exists,
+    checked against the suppliers list?
 
 ## Decisions
 
