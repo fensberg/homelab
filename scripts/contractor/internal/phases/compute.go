@@ -79,6 +79,11 @@ func Compute(ctx *run.Context) error {
 	if err != nil {
 		return err
 	}
+	// A worker asked to be replaced is one the site has, refused before
+	// anything is written, on the hypervisor or in the state.
+	if err := refuseAWorkerTheSiteHasNot(ctx, net); err != nil {
+		return err
+	}
 
 	// What vouches for the hypervisor's API. Read here, like the SSH
 	// credential above and for the same reason: the Hypervisor phase is what

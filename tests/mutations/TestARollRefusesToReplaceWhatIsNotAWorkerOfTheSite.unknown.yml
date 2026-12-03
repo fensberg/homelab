@@ -1,0 +1,16 @@
+guard: TestARollRefusesToReplaceWhatIsNotAWorkerOfTheSite
+file: management/roll/talos-upgrade.yml
+find:
+  "        that: replace_keys | difference(replacing | map(attribute='address')
+  | map('split', '.') | map('last') | list) | length == 0
+
+  "
+replace:
+  "        that: replace_keys | difference(replacing | map(attribute='address')
+  | map('split', '.') | map('last') | list) | length >= 0
+
+  "
+mentions: was not refused as that
+why:
+  A key that names no worker replaces nothing and the roll says it is done; one
+  that names a control plane would take a member of etcd's quorum down with no surge.

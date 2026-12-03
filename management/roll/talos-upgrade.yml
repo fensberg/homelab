@@ -15,6 +15,14 @@
 # behind, and is rolled. A run that finds none behind changes nothing, so the
 # timer can fire every hour.
 #
+# AND A WORKER BEHIND ITS POOL. A converge names the workers still at a size
+# their pool no longer says (ROLL_REPLACE_WORKERS), and each is replaced, not
+# upgraded: drained, its volumes detached, built again by the converge's
+# -replace, and held to the site's health before the next (epoch 05,
+# "Replacing a worker that is behind its pool"). Run straight after the
+# converge that found them, so the window does not apply; the version's
+# refusals and canary apply only when something is being upgraded.
+#
 # WHAT IT REFUSES, before touching anything (#626's refusals, and the canary):
 #   - outside the window;
 #   - a node not Ready;
@@ -89,9 +97,11 @@
       register: hour
       changed_when: false
 
+    # A worker behind its pool is replaced straight after the converge that
+    # found it, which a merge started: it does not wait for the window.
     - name: Stop outside the window
       ansible.builtin.meta: end_play
-      when: (hour.stdout | int) not in roll_window_hours
+      when: (hour.stdout | int) not in roll_window_hours and replace_keys | length == 0
 
     - name: Write the Talos client configuration for the length of the run
       ansible.builtin.copy:
@@ -162,9 +172,35 @@
           {%- endfor -%}
           {{ out }}
 
+    # A worker the converge names is replaced; any other machine not on the
+    # version is upgraded. A replaced worker is built at the version, so it
+    # is not upgraded as well.
     - name: Find the machines that are behind
       ansible.builtin.set_fact:
-        behind: "{{ machines | rejectattr('version', 'equalto', want.talos_version) | list }}"
+        behind: >-
+          {%- set out = [] -%}
+          {%- for m in machines -%}
+          {%- if not m.control_plane and not m.untrusted and (m.address.split('.') | last) in replace_keys -%}
+          {%- set _ = out.append(m | combine({'action': 'replace'})) -%}
+          {%- elif m.version != want.talos_version -%}
+          {%- set _ = out.append(m | combine({'action': 'upgrade'})) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Tell what is upgraded from what is replaced
+      ansible.builtin.set_fact:
+        upgrading: "{{ behind | selectattr('action', 'equalto', 'upgrade') | list }}"
+        replacing: "{{ behind | selectattr('action', 'equalto', 'replace') | list }}"
+
+    - name: Refuse a worker to replace that the site does not have
+      ansible.builtin.assert:
+        that: replace_keys | difference(replacing | map(attribute='address') | map('split', '.') | map('last') | list) | length == 0
+        fail_msg: >-
+          The converge named {{ replace_keys | difference(replacing | map(attribute='address') | map('split', '.') | map('last') | list) | join(', ') }}
+          to replace, and no worker of the site has that address. Only a
+          worker is replaced, by the last number of its address.
+        quiet: true
 
     - name: Stop when nothing is behind
       ansible.builtin.meta: end_play
@@ -184,11 +220,13 @@
     # a time, forward only. A bump across a minor says so, by naming the minor
     # it comes from.
     - name: Read the minor versions the bump moves between
+      when: upgrading | length > 0
       ansible.builtin.set_fact:
         to_minor: "{{ want.talos_version | regex_replace('^v([0-9]+)\\.([0-9]+)\\..*$', '\\1 \\2') | split(' ') | map('int') | list }}"
         from_minor: "{{ want.talos_upgrades_from | default('') | regex_replace('^v([0-9]+)\\.([0-9]+)$', '\\1 \\2') | split(' ') | map('int', default=-1) | list }}"
 
     - name: Refuse a bump that says it crosses more than one minor version
+      when: upgrading | length > 0
       ansible.builtin.assert:
         that: >-
           from_minor == to_minor
@@ -200,13 +238,15 @@
         quiet: true
 
     - name: Work out which machines are at a version Talos will not move from
+      when: upgrading | length > 0
       ansible.builtin.set_fact:
         unmovable: >-
           {%- set to = want.talos_version | regex_replace('^v([0-9]+\.[0-9]+)\..*$', '\1') -%}
           {%- set from = want.talos_upgrades_from | regex_replace('^v', '') -%}
-          {{ behind | rejectattr('version', 'match', '^v(' ~ (to | regex_escape) ~ '|' ~ (from | regex_escape) ~ ')\.') | list }}
+          {{ upgrading | rejectattr('version', 'match', '^v(' ~ (to | regex_escape) ~ '|' ~ (from | regex_escape) ~ ')\.') | list }}
 
     - name: Refuse a move Talos does not make
+      when: upgrading | length > 0
       ansible.builtin.assert:
         that: unmovable | length == 0
         fail_msg: >-
@@ -240,11 +280,42 @@
       loop_control:
         label: "{{ item.metadata.namespace }}/{{ item.metadata.name }}"
 
+    # A worker is taken down only if what it ran has somewhere to go: the
+    # alert that compares work that cannot wait with the workers less one.
+    - name: Ask whether work that cannot wait would fit with a worker gone
+      when: replacing | length > 0
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - --raw
+          - "{{ prometheus }}/api/v1/query?query={{ query | urlencode }}"
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      vars:
+        query: ALERTS{alertname="MustRunWorkDoesNotFitWithAWorkerGone",alertstate="firing"}
+      register: must_run
+      changed_when: false
+
+    - name: Refuse to take a worker down while that work would have nowhere to run
+      when: replacing | length > 0
+      ansible.builtin.assert:
+        that: >-
+          (must_run.stdout | from_json).data.result
+          | selectattr('metric.alertname', 'equalto', 'MustRunWorkDoesNotFitWithAWorkerGone') | list | length == 0
+        fail_msg: >-
+          MustRunWorkDoesNotFitWithAWorkerGone is firing: work that cannot
+          wait would not fit on the workers left while one is replaced.
+          Nothing has been touched.
+        quiet: true
+
     - name: Find the canary
+      when: upgrading | length > 0
       ansible.builtin.set_fact:
         canaries: "{{ machines | selectattr('untrusted') | list }}"
 
     - name: Refuse a canary that is not on the new version
+      when: upgrading | length > 0
       ansible.builtin.assert:
         that:
           - canaries | length > 0
@@ -257,6 +328,7 @@
         quiet: true
 
     - name: Ask what has alerted since the canary was built
+      when: upgrading | length > 0
       ansible.builtin.command:
         argv:
           - kubectl
@@ -277,6 +349,7 @@
     # An alert names a machine by its name or by its address, so either one
     # among an alert's labels counts.
     - name: Work out which canaries something has alerted about
+      when: upgrading | length > 0
       ansible.builtin.set_fact:
         alerted: >-
           {%- set out = [] -%}
@@ -289,12 +362,14 @@
           {{ out }}
 
     - name: Refuse a canary something has alerted about
+      when: upgrading | length > 0
       ansible.builtin.assert:
         that: alerted | length == 0
         fail_msg: "An alert has fired for {{ alerted | join(', ') }} since it was built on the new version."
         quiet: true
 
     - name: Ask which runs have passed since the canary was built
+      when: upgrading | length > 0
       ansible.builtin.uri:
         url: "https://{{ github_host }}/repos/{{ repository }}/actions/runs?status=success&per_page=50&created=%3E%3D{{ canaries | map(attribute='created') | max }}"
         ca_path: "{{ github_ca | default(omit) }}"
@@ -304,6 +379,7 @@
       register: runs_since
 
     - name: Ask which runners their jobs ran on
+      when: upgrading | length > 0
       ansible.builtin.uri:
         url: "https://{{ github_host }}/repos/{{ repository }}/actions/runs/{{ item.id }}/jobs?per_page=100"
         ca_path: "{{ github_ca | default(omit) }}"
@@ -318,6 +394,7 @@
     # A pull request's jobs run on runners named for their pool, pr-<pool>-...,
     # and those run on the untrusted worker and nowhere else.
     - name: Count the pull-request jobs that have passed since
+      when: upgrading | length > 0
       ansible.builtin.set_fact:
         passed_on_canary: >-
           {{ jobs_since.results | map(attribute='json.jobs') | flatten
@@ -326,6 +403,7 @@
              | selectattr('runner_name', 'match', 'pr-') | list | length }}
 
     - name: Refuse a canary no job has passed on
+      when: upgrading | length > 0
       ansible.builtin.assert:
         that: passed_on_canary | int > 0
         fail_msg: >-
@@ -435,7 +513,8 @@
         address: "{{ item.address }}"
         control_plane: "{{ item.control_plane }}"
         own: "{{ item.name == runner_node }}"
-        canary: "{{ index == 0 and not item.control_plane and item.name != runner_node }}"
+        canary: "{{ index == 0 and not item.control_plane and item.name != runner_node and item.action == 'upgrade' }}"
+        action: "{{ item.action }}"
       loop: "{{ order }}"
       loop_control:
         index_var: index
@@ -513,7 +592,10 @@
           ansible.builtin.include_tasks: tasks/event.yml
           vars:
             reason: MachineRollStarted
-            message: "Moving to Talos {{ want.talos_version }}: drained, upgraded, and held to the site's health before the next."
+            message: >-
+              {{ 'Replacing it at its pool\'s size: drained, built again, and held to the site\'s health before the next.'
+                 if action == 'replace' else
+                 'Moving to Talos ' ~ want.talos_version ~ ': drained, upgraded, and held to the site\'s health before the next.' }}
 
         # The alerts a machine raises while it is down are the roll's own
         # doing. Silenced for this machine alone, by name and by address, and
@@ -565,7 +647,54 @@
               delete_emptydir_data: true
               wait_timeout: 900
 
+        # A worker behind its pool is replaced, not upgraded. Its volumes
+        # are left to detach first: a machine destroyed with a disk attached
+        # takes the disk with it.
+        - name: Wait until no volume is attached to it
+          kubernetes.core.k8s_info:
+            api_version: storage.k8s.io/v1
+            kind: VolumeAttachment
+          register: attachments
+          until: attachments.resources | selectattr('spec.nodeName', 'equalto', inventory_hostname) | list | length == 0
+          retries: "{{ volume_detach_tries }}"
+          delay: "{{ volume_detach_delay }}"
+          failed_when: false
+          when: action == 'replace'
+
+        - name: Refuse to replace it while a volume is still attached
+          ansible.builtin.assert:
+            that: attachments.resources | selectattr('spec.nodeName', 'equalto', inventory_hostname) | list | length == 0
+            fail_msg: >-
+              {{ inventory_hostname }} still has a volume attached after its
+              drain. A machine destroyed with a disk attached takes the disk
+              with it, so it is not replaced, and stays cordoned.
+            quiet: true
+          when: action == 'replace'
+
+        # The node it was goes, as Cluster API deletes a machine's node: the
+        # machine built in its place registers afresh under the same name.
+        - name: Remove the node it was
+          kubernetes.core.k8s:
+            kind: Node
+            name: "{{ inventory_hostname }}"
+            state: absent
+            wait: true
+          when: action == 'replace'
+
+        - name: Build it again, at its pool's size
+          ansible.builtin.command:
+            argv:
+              - "{{ contractor }}"
+              - converge-site
+              - -site
+              - "{{ site }}"
+              - -replace
+              - "{{ address.split('.') | last }}"
+          changed_when: true
+          when: action == 'replace'
+
         - name: Upgrade it in place
+          when: action == 'upgrade'
           ansible.builtin.command:
             argv:
               - talosctl

@@ -81,6 +81,16 @@ type Context struct {
 	// body. Empty means write nothing, which is every case but CI.
 	CommentOut string
 
+	// ReplaceWorker, when set, is the one worker a converge builds again,
+	// by its key in the address plan (its host octet): OpenTofu's own
+	// -replace, of its machine and of its configuration. The roll drains the
+	// worker first (epoch 05, "Replacing a worker that is behind its pool").
+	ReplaceWorker string
+
+	// BehindOut, when set, is where a converge writes the workers still at a
+	// size their pool no longer says, as a JSON list of keys, for the roll.
+	BehindOut string
+
 	// Written only by `task kubeconfig`, for a human who wants to look at the
 	// cluster. Nothing in the ignition sequence creates it - the Health phase
 	// uses a temporary file it removes itself - but Sterilize owns it, because

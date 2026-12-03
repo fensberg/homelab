@@ -1,0 +1,9 @@
+guard: TestARollReplacesEachWorkerBehindItsPoolOneAtATime
+file: management/roll/talos-upgrade.yml
+find: "            wait: true\n          when: action == 'replace'\n"
+replace: "            wait: true\n          when: false\n"
+mentions: want each worker replaced once
+why:
+  A worker built again while its node is still registered comes back to a node
+  that holds the old machine's state, and the drain is the only thing between its
+  work and the destroy.
