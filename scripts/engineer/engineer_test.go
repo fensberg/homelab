@@ -948,3 +948,45 @@ func TestAChangeTheClusterWouldRefuseIsRefused(t *testing.T) {
 		t.Errorf("a change the cluster refuses was not refused, or not said (%d):\n%s", code, said)
 	}
 }
+
+// Work that can wait is shed when a machine is short, by its class, and
+// that is what the class is for: it runs in what is free. So a pod of that
+// class left waiting is not held against a change, and work that cannot
+// wait still is. A batch runner put off its machine once refused the
+// workers being made smaller (#939).
+func TestWorkThatCanWaitLeftWaitingIsNotHeldAgainstAChange(t *testing.T) {
+	runner := func(name, class string) pod {
+		return pod{Namespace: "runners", Workload: "HelmRelease/" + name, Spec: capacity.Object{
+			capacity.PriorityClassKey: class,
+			"containers": []any{capacity.Object{"name": "runner", "image": "x",
+				"resources": capacity.Object{"requests": capacity.Object{"memory": "512Mi"}}}}}}
+	}
+	now := asks{Pods: []pod{runner("nightly", capacity.CanWait), runner("converge", "critical")}}
+	trials := 0
+	// The site before the change places everything; with it, every runner
+	// is put off its machine.
+	place := func(tr trial) (map[string]string, error) {
+		trials++
+		waiting := map[string]string{}
+		if trials%2 == 1 {
+			return waiting, nil
+		}
+		for _, o := range tr.Objects {
+			if o["kind"] == capacity.KindPod && dig(o, "metadata", "namespace") == "runners" {
+				waiting["runners/"+dig(o, "metadata", "name").(string)] = evicted
+			}
+		}
+		return waiting, nil
+	}
+	held, err := held(north(t), asks{}, now, place)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := strings.Join(held, "\n")
+	if strings.Contains(said, "nightly") {
+		t.Errorf("work that can wait, left waiting, was held against the change:\n%s", said)
+	}
+	if !strings.Contains(said, "HelmRelease/converge") {
+		t.Errorf("work that cannot wait, left waiting, was not held against the change:\n%s", said)
+	}
+}

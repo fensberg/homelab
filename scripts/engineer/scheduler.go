@@ -281,9 +281,18 @@ func heldOn(s capacity.Snapshot, left machinesLeft, before, now asks, place judg
 		if err != nil {
 			return nil, err
 		}
+		canWait := map[string]bool{}
+		for _, o := range trial.Objects {
+			if o["kind"] == capacity.KindPod && dig(o, "spec", capacity.PriorityClassKey) == capacity.CanWait {
+				canWait[fmt.Sprint(dig(o, "metadata", "namespace"), "/", dig(o, "metadata", "name"))] = true
+			}
+		}
 		var lines []string
 		for id, why := range is {
-			if _, waited := was[id]; waited {
+			// Work that can wait is shed by its class when a machine is
+			// short, which is what the class is for: it runs in what is
+			// free. Only work that cannot wait is held against a change.
+			if _, waited := was[id]; waited || canWait[id] {
 				continue
 			}
 			called := trial.Called[id]
