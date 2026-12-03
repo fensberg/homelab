@@ -20,7 +20,7 @@
     "@commitlint/lint": "21.2.4",
     "@commitlint/load": "21.2.4",
     "@playwright/test": "1.65.1",
-    "@types/node": "26.6.10",
+    "@types/node": "26.6.11",
     "@vitest/coverage-v8": "4.1.11",
     "typescript": "7.0.2",
     "vitest": "4.1.11"
