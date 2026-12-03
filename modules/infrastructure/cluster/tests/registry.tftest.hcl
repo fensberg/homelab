@@ -377,3 +377,31 @@ run "a_worker_pool_without_a_core_fails_its_precondition" {
 
   expect_failures = [terraform_data.worker_pool_sizes_whole]
 }
+
+run "a_site_name_not_stored_as_its_names_fails_its_precondition" {
+  command = plan
+
+  plan_options {
+    target = [terraform_data.every_check]
+  }
+
+  variables {
+    config_path = "./tests/fixtures/site-name-not-canonical.json"
+  }
+
+  expect_failures = [terraform_data.vault_names_are_stored_as_the_names_carry_them]
+}
+
+run "an_organization_name_not_stored_as_its_names_fails_its_precondition" {
+  command = plan
+
+  plan_options {
+    target = [terraform_data.every_check]
+  }
+
+  variables {
+    config_path = "./tests/fixtures/organization-name-not-canonical.json"
+  }
+
+  expect_failures = [terraform_data.vault_names_are_stored_as_the_names_carry_them]
+}

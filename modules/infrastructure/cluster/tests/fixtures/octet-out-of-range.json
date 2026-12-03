@@ -1,6 +1,6 @@
 {
   "organization": {
-    "name": "Fixture Org",
+    "name": "fixture-org",
     "domain": "example.invalid",
     "aliases": {
       "proxmox": "site0"
@@ -19,7 +19,7 @@
   },
   "sites": {
     "site0": {
-      "name": "Fixture Site",
+      "name": "fixture-site",
       "octet": 100,
       "control_plane_count": 3,
       "hypervisor": {

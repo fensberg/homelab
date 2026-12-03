@@ -203,6 +203,22 @@
       "valid": false,
       "go_error_contains": "untrusted zones; the ceiling is",
       "because": "The ceiling keeps every zone's subnet inside the band the address plan reserves for them."
+    },
+    {
+      "name": "a_site_name_not_stored_as_its_names_fails_its_precondition",
+      "fixture": "site-name-not-canonical.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "is not stored in the form the names made from it carry",
+      "because": "A name made from a vault value is printed by every tool that shows the thing it names, and the vault's masking hides a value only as it is stored. So the value is stored in the form the names carry - lower-case letters, digits and hyphens - and a value in any other form is refused rather than rewritten, since a rewritten form is a string the masking never saw (#970)."
+    },
+    {
+      "name": "an_organization_name_not_stored_as_its_names_fails_its_precondition",
+      "fixture": "organization-name-not-canonical.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "is not stored in the form the names made from it carry",
+      "because": "A name made from a vault value is printed by every tool that shows the thing it names, and the vault's masking hides a value only as it is stored. So the value is stored in the form the names carry - lower-case letters, digits and hyphens - and a value in any other form is refused rather than rewritten, since a rewritten form is a string the masking never saw (#970)."
     }
   ]
 }

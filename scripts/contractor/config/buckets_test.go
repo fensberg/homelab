@@ -170,7 +170,12 @@ func TestTwoSitesCannotCollapseToOneSlug(t *testing.T) {
 	// Each pair collapses by a different mechanism: trailing whitespace, a
 	// different separator, and case. All three are things somebody types into a
 	// vault field without thinking of them as the same value.
+	//
+	// Since #970 a name is stored as the names made from it carry it, so the
+	// three are refused before their slugs are compared; two names stored the
+	// same way are what reaches the slug check now.
 	for _, tc := range []struct{ a, b string }{
+		{"north-street-office", "north-street-office"},
 		{"north-street-office", "north-street-office "},
 		{"north street office", "north_street_office"},
 		{"north-street-office", "North-Street-Office"},
@@ -184,7 +189,7 @@ func TestTwoSitesCannotCollapseToOneSlug(t *testing.T) {
 				"so they share every bucket", tc.a, tc.b)
 			continue
 		}
-		if !strings.Contains(err.Error(), "slug") {
+		if !strings.Contains(err.Error(), "slug") && !strings.Contains(err.Error(), "is not stored in the form") {
 			t.Errorf("names %q and %q were refused, but not for the slug collision: %v",
 				tc.a, tc.b, err)
 		}
