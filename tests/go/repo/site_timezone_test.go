@@ -25,7 +25,7 @@ func TestEverySiteSaysWhichClockItKeeps(t *testing.T) {
 	// values are put in, and every value it holds outside the vault is
 	// already of the type the config reads.
 	var template config.Config
-	repository(t).JSONInto(t, "config/management.tpl.json", &template)
+	repository(t).JSONInto(t, config.TemplateRel, &template)
 	if len(template.Sites) == 0 {
 		t.Fatal("the config template declares no sites, so no site's clock was checked")
 	}

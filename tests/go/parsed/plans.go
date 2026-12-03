@@ -45,7 +45,7 @@ import (
 // same plan again.
 func (r *Tree) UnbuiltPlans(t testing.TB) []string {
 	t.Helper()
-	sites, err := config.DeclaredSites(r.path("config/management.tpl.json"))
+	sites, err := config.DeclaredSites(r.path(config.TemplateRel))
 	if err != nil {
 		t.Fatalf("reading which sites the config template declares: %v", err)
 	}

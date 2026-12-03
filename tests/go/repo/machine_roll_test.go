@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"homelab/contractor/config"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -347,7 +348,7 @@ func (s *rollSite) roll(t *testing.T, c rollCase) rollResult {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tree.Write(t, "config/management.tpl.json", string(template))
+	tree.Write(t, config.TemplateRel, string(template))
 
 	scratch := t.TempDir()
 	bin := filepath.Join(scratch, "bin")

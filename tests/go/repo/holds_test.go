@@ -148,7 +148,7 @@ func TestASecondHypervisorReopensHowIdleCapacityIsLent(t *testing.T) {
 	// Read as the program reads it, so this is not a second idea of what
 	// the config holds.
 	var template config.Config
-	repository(t).JSONInto(t, "config/management.tpl.json", &template)
+	repository(t).JSONInto(t, config.TemplateRel, &template)
 	if len(template.Sites) == 0 {
 		t.Fatal("the config template declares no site, so this looked at nothing")
 	}

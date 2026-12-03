@@ -57,3 +57,34 @@ func ResolveSite(named, templatePath string) (string, error) {
 	}
 	return sites[0], nil
 }
+
+// TemplateRel is where the config template is, from the repository's root:
+// one name for it, for every program that reads it.
+const TemplateRel = "config/management.tpl.json"
+
+// WorkerPoolsOf is the worker pools a site's config declares, read from a
+// config template as it stands in a tree: what a change leaves a site's
+// workers as, for a program that holds a change to what a site can carry.
+// Absent means none.
+func WorkerPoolsOf(templatePath, site string) (map[string]WorkerPool, error) {
+	raw, err := os.ReadFile(templatePath)
+	if err != nil {
+		return nil, err
+	}
+	var tpl struct {
+		Sites map[string]struct {
+			WorkerPools map[string]WorkerPool `json:"worker_pools"`
+		} `json:"sites"`
+	}
+	if err := json.Unmarshal(raw, &tpl); err != nil {
+		return nil, fmt.Errorf("the config template is not JSON: %w", err)
+	}
+	s, ok := tpl.Sites[site]
+	if !ok {
+		return nil, fmt.Errorf("the config template declares no site %q", site)
+	}
+	if s.WorkerPools == nil {
+		return map[string]WorkerPool{}, nil
+	}
+	return s.WorkerPools, nil
+}

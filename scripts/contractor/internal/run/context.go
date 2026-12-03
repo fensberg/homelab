@@ -129,7 +129,7 @@ func NewContext(repoRoot, site string) *Context {
 		Cluster:            cluster,
 		Platform:           newRoot(repoRoot, config.PlatformRoot),
 		RepoRoot:           repoRoot,
-		ConfigTpl:          filepath.Join(repoRoot, "config", "management.tpl.json"),
+		ConfigTpl:          filepath.Join(repoRoot, filepath.FromSlash(config.TemplateRel)),
 		ConfigRendered:     filepath.Join(repoRoot, "config", "management.rendered.json"),
 		HypervisorDir:      hypervisorDir,
 		InventoryOut:       filepath.Join(hypervisorDir, "inventory.yml"),

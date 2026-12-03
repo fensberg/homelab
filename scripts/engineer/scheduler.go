@@ -255,8 +255,15 @@ func placedSomewhere(standing trial, waiting map[string]string) error {
 // doing and is left out: a site already short is not made safer by stopping
 // a change that asks for no more.
 func held(s capacity.Snapshot, before, now asks, place judge) ([]string, error) {
+	return heldOn(s, unchanged(s), before, now, place)
+}
+
+// heldOn is held, with the change's own machines: the workers it takes away
+// are gone in every trial, each it resizes is at its new size, and each it
+// leaves is taken away in turn.
+func heldOn(s capacity.Snapshot, left machinesLeft, before, now asks, place judge) ([]string, error) {
 	var out []string
-	for _, gone := range append([]string{""}, s.Workers()...) {
+	for _, gone := range append([]string{""}, left.remaining()...) {
 		// The site before the change, with a pod asking for nothing wherever
 		// the change raises something that runs on every machine: a machine
 		// that workload does not run on leaves its pod waiting in both.
@@ -269,7 +276,7 @@ func held(s capacity.Snapshot, before, now asks, place judge) ([]string, error) 
 		if err := placedSomewhere(standing, was); err != nil {
 			return nil, err
 		}
-		trial := scenario(s, gone, before, now)
+		trial := scenarioWithout(left.after, append(append([]string{}, left.removed...), gone), before, now)
 		is, err := place(trial)
 		if err != nil {
 			return nil, err
@@ -290,6 +297,9 @@ func held(s capacity.Snapshot, before, now asks, place judge) ([]string, error) 
 		}
 		sort.Strings(lines)
 		when := "With every machine running"
+		if len(left.removed) > 0 {
+			when = "With every machine this change leaves running"
+		}
 		if gone != "" {
 			when = "With " + gone + " gone"
 		}
