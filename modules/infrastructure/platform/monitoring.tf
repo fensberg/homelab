@@ -102,14 +102,17 @@ resource "kubernetes_secret" "monitoring_vars" {
     namespace = "flux-system"
   }
 
-  data = {
+  # Where a person opens each part of the monitoring stack, for the links it
+  # writes out: an alert links to Alertmanager, and from there to the rule in
+  # Prometheus and the dashboard in Grafana. Each is the name the site serves
+  # it under, which is in the secret the layer after this one reads and not
+  # in this one's. Nothing, where a site serves no such name.
+  data = merge({
     ETCD_ENDPOINTS = jsonencode(local.node_ips)
-    # Where a person opens Grafana, for what the monitoring stack writes out
-    # as a link: the name the site serves it under, which is in the secret
-    # the layer after this one reads and not in this one's. Nothing, where a
-    # site serves no such name.
-    GRAFANA_URL = try("https://${local.net.served["grafana"].hostname}", "")
-  }
+    }, {
+    for name in ["alertmanager", "grafana", "prometheus"] :
+    "${upper(name)}_URL" => try("https://${local.net.served[name].hostname}", "")
+  })
 }
 
 # The host under the machines, as something Prometheus can scrape.

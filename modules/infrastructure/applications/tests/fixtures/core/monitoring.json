@@ -1,0 +1,8 @@
+{
+  "routes": { "the-yard": 5 },
+  "names": {
+    "alertmanager": "the-yard",
+    "grafana": "the-yard",
+    "prometheus": "the-yard"
+  }
+}

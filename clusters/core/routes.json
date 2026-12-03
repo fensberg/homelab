@@ -23,6 +23,8 @@
     "private-access": 45
   },
   "names": {
-    "grafana": "private-access"
+    "alertmanager": "private-access",
+    "grafana": "private-access",
+    "prometheus": "private-access"
   }
 }
