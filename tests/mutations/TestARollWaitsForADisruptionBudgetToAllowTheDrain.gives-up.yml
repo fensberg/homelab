@@ -1,0 +1,8 @@
+guard: TestARollWaitsForADisruptionBudgetToAllowTheDrain
+file: management/roll/talos-upgrade.yml
+find: "              - --timeout=900s\n"
+replace: "              - --timeout=1s\n"
+mentions: disruption budget
+why: A drain that gives up at the first eviction a disruption budget refuses
+  ends the roll with the machine left cordoned, as it did on wk-201 on
+  2026-12-03.
