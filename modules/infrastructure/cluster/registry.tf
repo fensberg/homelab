@@ -174,7 +174,10 @@ resource "terraform_data" "invariants" {
     }
 
     precondition {
-      condition     = sum(concat([0], [for n, p in local.worker_pools_in : try(p.count, 0)])) == length(local.workers)
+      # Asked of the addresses the pools declare, and nothing else: a count or
+      # a band that is wrong is its own check's to refuse, and this one
+      # answering for them would leave theirs proved by nothing.
+      condition     = length(local.worker_pool_addresses) == length(distinct(local.worker_pool_addresses))
       error_message = "Two worker pools share an address. Each pool's addresses run from its first for its count, and no two may meet."
     }
 

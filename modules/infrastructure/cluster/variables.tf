@@ -197,9 +197,13 @@ locals {
   # Read from the config for registry.tf's checks. The ceiling keeps the
   # zones' subnets inside the band the address plan reserves for them.
   worker_pools_in = try(local.site.worker_pools, {})
-  dmz_zones_in    = try(local.site.dmz_zones, {})
-  dmz_zone_names  = sort(keys(local.dmz_zones_in))
-  dmz_max_zones   = 10
+  # Every address the pools declare, a negative count declaring none.
+  worker_pool_addresses = flatten([
+    for n, p in local.worker_pools_in : [for i in range(max(try(p.count, 0), 0)) : try(p.first, 0) + i]
+  ])
+  dmz_zones_in   = try(local.site.dmz_zones, {})
+  dmz_zone_names = sort(keys(local.dmz_zones_in))
+  dmz_max_zones  = 10
 
   control_plane = local.net.control_planes
   workers       = local.net.workers

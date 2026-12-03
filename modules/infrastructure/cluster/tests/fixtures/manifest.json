@@ -158,6 +158,14 @@
       "because": "Sizes are whole cores and whole gibibytes, so a machine is never a fraction and every size reads as what it is."
     },
     {
+      "name": "a_worker_pool_without_a_core_fails_its_precondition",
+      "fixture": "worker-pool-without-a-core.json",
+      "site": "site0",
+      "valid": false,
+      "go_error_contains": "whole cores",
+      "because": "A machine with no processor cannot boot, and a size check that read only memory would pass it."
+    },
+    {
       "name": "negative_zone_node_count_fails_its_precondition",
       "fixture": "negative-zone-node-count.json",
       "site": "site0",

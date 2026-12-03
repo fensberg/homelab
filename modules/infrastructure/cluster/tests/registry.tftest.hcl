@@ -272,6 +272,20 @@ run "a_worker_pool_in_part_of_a_gibibyte_fails_its_precondition" {
   expect_failures = [terraform_data.invariants]
 }
 
+run "a_worker_pool_without_a_core_fails_its_precondition" {
+  command = plan
+
+  variables {
+    config_path = "./tests/fixtures/worker-pool-without-a-core.json"
+  }
+
+  plan_options {
+    target = [terraform_data.invariants]
+  }
+
+  expect_failures = [terraform_data.invariants]
+}
+
 run "negative_zone_node_count_fails_its_precondition" {
   command = plan
 
