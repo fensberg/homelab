@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: runner_requests
 file: clusters/core/infrastructure/configs/runner-scale-set.yaml
-find: "memory: 2Gi"
-replace: "ephemeral-storage: 1Gi"
+find: "cpu: 500m\n                memory: "
+replace: "cpu: 500m\n                ephemeral-storage: "
 mentions: "requests no memory"
 why: >
   A runner with no memory request is BestEffort, which is the first cgroup
