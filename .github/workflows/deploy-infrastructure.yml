@@ -294,9 +294,10 @@ jobs:
     if: needs.changes.outputs.management == 'true'
     runs-on: homelab-${{ matrix.site }}
     environment: management
+    # Contents only: a retire starts no other run and reads no job's result,
+    # which is what the roll's actions: write is for.
     permissions:
       contents: read
-      actions: write
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -334,9 +335,10 @@ jobs:
     if: needs.retire.outputs.handed_over == 'true'
     runs-on: homelab-${{ matrix.site }}
     environment: management
+    # Contents only: a retire starts no other run and reads no job's result,
+    # which is what the roll's actions: write is for.
     permissions:
       contents: read
-      actions: write
     timeout-minutes: 90
     strategy:
       fail-fast: false
