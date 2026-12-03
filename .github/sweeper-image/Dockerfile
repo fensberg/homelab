@@ -14,7 +14,7 @@ ARG GO_VERSION
 # /Dockerfile pins the same one; see that file for how to move it. The build
 # asks it what version it is, so a digest left behind by its version stops
 # the build rather than compiling with the old one under the new name.
-FROM golang:${GO_VERSION}-bookworm@sha256:e8c859f5632dcfde7b32d2012b4351728f6437930887c2f6a91ea242459e5514 AS build
+FROM golang:${GO_VERSION}-bookworm@sha256:5de7c99eb78ca5e515a4c340235d0955ec5964a5071c492c15503d7c267da473 AS build
 ARG GO_VERSION
 
 # A pipe's failure is the build's failure.
