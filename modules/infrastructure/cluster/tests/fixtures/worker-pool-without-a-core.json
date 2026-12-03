@@ -27,11 +27,10 @@
           "hypervisor": "node0",
           "first": 200,
           "count": 1,
-          "num_cores": 6,
+          "num_cores": 0,
           "memory_mib": 8192
         }
       },
-      "worker_count": 1,
       "heartbeat": {
         "provider": "cloudflare",
         "url": "https://watchman.fixture.invalid/site0",

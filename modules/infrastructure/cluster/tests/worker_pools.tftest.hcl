@@ -50,3 +50,26 @@ run "a_pools_new_size_changes_no_running_worker" {
     error_message = "a worker still at its old size is not named as behind its pool"
   }
 }
+
+# The same for a pool given more cores: a worker behind on its processors is
+# behind as surely as one behind on its memory.
+run "a_pools_new_core_count_changes_no_running_worker" {
+  command = plan
+
+  variables {
+    config_path = "./tests/worker-pools/more-cores.json"
+  }
+
+  plan_options {
+    target = [proxmox_virtual_environment_vm.talos_worker]
+  }
+
+  assert {
+    condition     = proxmox_virtual_environment_vm.talos_worker["200"].cpu[0].cores == 6
+    error_message = "a pool's new core count reached a running worker, which restarts it where it stands"
+  }
+  assert {
+    condition     = output.workers_behind_their_pool == tolist(["200"])
+    error_message = "a worker still at its old core count is not named as behind its pool"
+  }
+}

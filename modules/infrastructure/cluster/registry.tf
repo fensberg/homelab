@@ -161,18 +161,6 @@ resource "terraform_data" "invariants" {
       error_message = "A control plane and a worker share a host octet. The bands are 100+ for control planes and 200+ for workers; they must not overlap."
     }
 
-    # The way a site said its workers before pools, read until every site's
-    # config says worker_pools.
-    precondition {
-      condition     = local.worker_count >= 0 && local.worker_count <= 55
-      error_message = "worker_count must be between 0 and 55. Zero is valid and means no workers; the ceiling keeps the 200+ band inside a single octet."
-    }
-
-    precondition {
-      condition     = !(can(local.site.worker_count) && can(local.site.worker_pools))
-      error_message = "A site says its workers once: worker_pools, or worker_count while its pinned release reads only that. Not both."
-    }
-
     # Worker pools: each a count, a size and the hypervisor it runs on, and
     # where its addresses start. No pool at all is valid and means no workers.
     precondition {
@@ -186,7 +174,10 @@ resource "terraform_data" "invariants" {
     }
 
     precondition {
-      condition     = sum(concat([local.worker_count], [for n, p in local.worker_pools_in : try(p.count, 0)])) == length(local.workers)
+      # Asked of the addresses the pools declare, and nothing else: a count or
+      # a band that is wrong is its own check's to refuse, and this one
+      # answering for them would leave theirs proved by nothing.
+      condition     = length(local.worker_pool_addresses) == length(distinct(local.worker_pool_addresses))
       error_message = "Two worker pools share an address. Each pool's addresses run from its first for its count, and no two may meet."
     }
 

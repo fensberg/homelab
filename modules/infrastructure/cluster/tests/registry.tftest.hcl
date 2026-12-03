@@ -202,46 +202,6 @@ run "aws_shaped_access_key_fails_on_a_cloudflare_site" {
   expect_failures = [terraform_data.invariants]
 }
 
-run "negative_worker_count_fails_its_precondition" {
-  command = plan
-
-  variables {
-    config_path = "./tests/fixtures/negative-worker-count.json"
-  }
-
-  plan_options {
-    target = [terraform_data.invariants]
-  }
-
-  expect_failures = [terraform_data.invariants]
-}
-
-run "a_site_that_still_says_worker_count_plans_cleanly" {
-  command = plan
-
-  variables {
-    config_path = "./tests/fixtures/valid-worker-count.json"
-  }
-
-  plan_options {
-    target = [terraform_data.invariants]
-  }
-}
-
-run "a_site_that_says_its_workers_twice_fails_its_precondition" {
-  command = plan
-
-  variables {
-    config_path = "./tests/fixtures/worker-count-and-pools.json"
-  }
-
-  plan_options {
-    target = [terraform_data.invariants]
-  }
-
-  expect_failures = [terraform_data.invariants]
-}
-
 run "a_worker_pool_with_a_negative_count_fails_its_precondition" {
   command = plan
 
@@ -303,6 +263,20 @@ run "a_worker_pool_in_part_of_a_gibibyte_fails_its_precondition" {
 
   variables {
     config_path = "./tests/fixtures/worker-pool-part-of-a-gibibyte.json"
+  }
+
+  plan_options {
+    target = [terraform_data.invariants]
+  }
+
+  expect_failures = [terraform_data.invariants]
+}
+
+run "a_worker_pool_without_a_core_fails_its_precondition" {
+  command = plan
+
+  variables {
+    config_path = "./tests/fixtures/worker-pool-without-a-core.json"
   }
 
   plan_options {
