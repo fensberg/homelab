@@ -741,6 +741,18 @@ egress:
       runner, as the converge's entry says, so its egress is the cluster's
       network layer's to control (#411).
 
+  - job: deploy-infrastructure.yml/retire
+    policy: audit
+    reason: >-
+      The machine roll, run before a converge to retire the workers the config
+      no longer has. The same reaches as the roll's, for the same reason.
+
+  - job: deploy-infrastructure.yml/retire-handover
+    policy: audit
+    reason: >-
+      The retire's second job, which finishes the machine the first ran on.
+      The same reaches as the roll's.
+
   - job: deploy-infrastructure.yml/roll-handover
     policy: audit
     reason: >-
@@ -1809,6 +1821,15 @@ work:
   - job: deploy-infrastructure.yml/roll-handover
     kind: cannot-wait
     takes: 30m
+
+  # Most runs find no worker to retire and are over in a minute.
+  - job: deploy-infrastructure.yml/retire
+    kind: cannot-wait
+    takes: 2m
+
+  - job: deploy-infrastructure.yml/retire-handover
+    kind: cannot-wait
+    takes: 10m
 
   - job: converge-estate.yml/converge
     kind: cannot-wait

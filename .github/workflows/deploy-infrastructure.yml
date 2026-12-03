@@ -281,10 +281,97 @@ jobs:
   # own apply. If that becomes routine, add required reviewers to the
   # environment below - the merge stops being the only gate.
   # ---------------------------------------------------------------------
-  converge:
-    name: Converge ${{ matrix.site }}
+  # ---------------------------------------------------------------------
+  # RETIRE, BEFORE THE CONVERGE - each worker the config no longer has is
+  # drained, shut down and its node removed, one at a time, so the converge
+  # deletes machines already empty; the converge refuses to delete one the
+  # cluster still runs (epoch 05, decision 5). A worker this job runs on is
+  # handed to the job after it, as the roll's own machine is.
+  # ---------------------------------------------------------------------
+  retire:
+    name: Retire workers on ${{ matrix.site }}
     needs: changes
     if: needs.changes.outputs.management == 'true'
+    runs-on: homelab-${{ matrix.site }}
+    environment: management
+    permissions:
+      contents: read
+      actions: write
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(needs.changes.outputs.sites) }}
+    outputs:
+      handed_over: ${{ steps.roll.outputs.handed_over }}
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+
+      - name: Read pinned versions
+        uses: $/.github/actions/versions
+
+      - name: Take delivery of the roll's tools
+        run: scripts/take-delivery.sh ansible-core ansible kubernetes
+
+      - name: Retire the workers the config no longer has
+        id: roll
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          SITE: ${{ matrix.site }}
+        run: |
+          workdir="$(mktemp -d)"
+          trap 'rm -rf "$workdir"' EXIT
+          printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
+          ROLL_RETIRE_ONLY=true \
+          ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
+            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | tee roll.log
+
+  retire-handover:
+    name: Retire workers on ${{ matrix.site }}, its last machine
+    needs: [changes, retire]
+    if: needs.retire.outputs.handed_over == 'true'
+    runs-on: homelab-${{ matrix.site }}
+    environment: management
+    permissions:
+      contents: read
+      actions: write
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(needs.changes.outputs.sites) }}
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+
+      - name: Read pinned versions
+        uses: $/.github/actions/versions
+
+      - name: Take delivery of the roll's tools
+        run: scripts/take-delivery.sh ansible-core ansible kubernetes
+
+      - name: Retire the workers the config no longer has
+        id: roll
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          SITE: ${{ matrix.site }}
+        run: |
+          workdir="$(mktemp -d)"
+          trap 'rm -rf "$workdir"' EXIT
+          printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
+          ROLL_RETIRE_ONLY=true \
+          ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
+            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | tee roll.log
+
+  converge:
+    name: Converge ${{ matrix.site }}
+    # After the workers the config no longer has are retired, and only if
+    # that went well: a converge would refuse to delete one still running.
+    needs: [changes, retire, retire-handover]
+    if: ${{ !cancelled() && needs.changes.outputs.management == 'true' && needs.retire.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.retire-handover.result) }}
     # Each site's converge runs on that site's own runners: the scale set is
     # named for the site it is in (clusters/core, runner-scale-set.yaml).
     runs-on: homelab-${{ matrix.site }}
