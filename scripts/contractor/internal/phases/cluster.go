@@ -77,6 +77,7 @@ func applySteps(ctx *run.Context, phase string, has siteHas) error {
 				return err
 			}
 		}
+		replace = append(replace, replacing(ctx, st)...)
 		run.Info(st.Say)
 		if err := run.TofuApplyReplacing(in, "tofu apply ("+st.Label+")", replace, st.Targets...); err != nil {
 			return err
@@ -87,6 +88,10 @@ func applySteps(ctx *run.Context, phase string, has siteHas) error {
 			// The cluster is finished: what rolls its machines is given
 			// the access to do it, in the vault.
 			if err := keepTalosAccess(ctx, func() (string, error) { return run.TofuOutputRaw(ctx.In(ctx.Cluster), "talosconfig") }, keepInVault); err != nil {
+				return err
+			}
+			// And which workers are behind their pool, for the roll.
+			if err := writeWorkersBehind(ctx); err != nil {
 				return err
 			}
 		}
