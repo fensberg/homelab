@@ -855,6 +855,35 @@ it: the test or rule in one commit, red, then the function in the next. A
 note in an agent's memory does not hold any of this. Only code holds it, so
 each lesson is a test, a rule or a mechanism, or it has not been learned.
 
+### A vault value is stopped at the boundary, not kept out of names
+
+Decided 2026-12-03, after the roll printed the site's name in a public log
+and in the titles of two issues (#968, #972).
+
+The September design stands. The site's human name is a vault value, so it
+never reaches git, and the machines and the cluster carry it, so the people
+running the estate see names they know. What failed was a public channel
+with nothing in front of it: the roll's log, and the issue built from it.
+The converge's log of the same run held no occurrence, because its output
+passes through the as-built record's replacing.
+
+So the protection is at the boundary, once, and not in each program:
+
+- **One way for a job to hold the vault.** A shared action runs a command
+  with the vault and sends everything it prints through 1Password's own
+  masking (`op run`), with every vault reference of the site, before it
+  reaches the log or anything built from the log. A rule refuses the
+  vault's token anywhere else, so a new job cannot hold the vault without
+  the mask in front of it.
+- **No new program of ours.** The masking is the vault vendor's. The open
+  question is a value printed in a derived form, such as a name as its
+  lower-case slug, which `op run` masks only if its matching covers it.
+- **Coverage first.** The rule, and a test that a derived form is caught,
+  land red before any job moves onto the action.
+
+Renaming machines by key was considered and rejected: it trades away the
+operators' names to fix a missing boundary.
+
 ## Deferred
 
 - **One schema for the config (#567).** The config's shape is implemented
