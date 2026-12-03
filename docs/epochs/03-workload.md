@@ -283,6 +283,23 @@ See also #315, which is the security half of the same component.
 
 ## Decisions
 
+### The game server leaves the estate (2026-12-02)
+
+**Chose:** remove the Valheim server: its directory under
+`modules/applications/` and its block, which was site0's only work, so
+`clusters/site0/` goes with it and the site reconciles the core alone.
+**Because:** nobody plays it any more (the operator, 2026-12-02). It held
+three workers at a size chosen so its 4 GiB would fit on any of them, and its
+build pulled in a supplier (Valve) and a tool (SteamCMD) for nothing else.
+**What happens on merge:** Flux, which applies `main`, prunes the
+application's objects, its volume with them. The converge the merge starts
+removes the namespace and the secrets OpenTofu wrote for it. The world's
+backups in the production bucket are not touched, and are what is left of it.
+**What it changes here:** the game server was one of this epoch's two named
+success criteria. A workload that needs inbound UDP and keeps state is still
+the hard case this tier must carry; with the server gone, nothing proves it
+until another workload does.
+
 _Record as made._
 
 ### Superseded: isolation is proportional to exposure and blast radius
@@ -1474,6 +1491,14 @@ tries the client's local address as well, and hotspots hand out private
 addresses too. The hotspot join failing was therefore read as ruling the LAN out
 when it did not. Recorded because the error was in the design of the experiment,
 not its result, and that kind is the easiest to repeat.
+
+> **Corrected 2026-12-02 (#446): no hotspot join happened.** The one remote
+> join attempted came from a `192.168.x` LAN in another house, not a phone
+> hotspot, and the operator owns no iOS device. Its cause was never found:
+> that path was already allowed. The `172.16.0.0/12` egress opened on the
+> strength of the hotspot claim had no evidence behind it, and went with the
+> game server. Left in place above because it is a fact the repository once
+> stated as a finding, which is the failure this paragraph describes.
 
 ### One name, because two names for one thing become two things
 

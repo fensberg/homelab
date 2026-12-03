@@ -64,7 +64,8 @@ type rollCase struct {
 	alerts       string // Prometheus's result array
 	jobs         string // the jobs array of the run that passed
 	backup       bool   // a workload declares a backup and has a pod
-	noApps       bool   // no application's declaration is there to read
+	noApps       bool   // nowhere the applications are kept is there to read
+	noneGiven    bool   // the applications are kept, and there are none
 	zone         string // the site's timezone in the config template
 	upgradeFails bool
 	replace      []string // the workers a converge says to replace, by key
@@ -343,7 +344,11 @@ func (s *rollSite) roll(t *testing.T, c rollCase) rollResult {
 	if c.backup {
 		declaration = `{"before_teardown": {"what": "the data", "selector": "app=given", "container": "saver", "command": ["save", "now"]}}`
 	}
-	if !c.noApps {
+	switch {
+	case c.noApps:
+	case c.noneGiven:
+		tree.Write(t, path.Join(applications.Dir, "README.md"), "none yet\n")
+	default:
 		tree.Write(t, path.Join(applications.Dir, "given", applications.Declaration), declaration)
 	}
 
@@ -662,7 +667,7 @@ func TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing(t *testing.T) {
 		}, "An alert has fired for dmz-100"},
 		"a canary no job has passed on":                 {func(c *rollCase) { c.jobs = `[{"conclusion": "failure", "runner_name": "pr-source-north-abcde"}]` }, "No pull-request job has passed"},
 		"a site that does not say which clock it keeps": {func(c *rollCase) { c.zone = "" }, "has no timezone"},
-		"no application's declaration to read":          {func(c *rollCase) { c.noApps = true }, "No application.json was found"},
+		"nowhere the applications are kept":             {func(c *rollCase) { c.noApps = true }, "modules/applications was not found"},
 		"a backup that cannot be taken":                 {func(c *rollCase) { c.backup = true }, "Have every workload take a backup before the first machine goes"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -726,6 +731,23 @@ func TestARollAcrossAMinorVersionThatSaysSoGoesAhead(t *testing.T) {
 	}
 	if got := strings.Join(r.upgraded(), " "); got != "10.0.0.200 10.0.0.201 10.0.0.100" {
 		t.Errorf("the roll upgraded %q", got)
+	}
+}
+
+// A site may run no application: the place they are kept is there and holds
+// none. The roll takes no backup, because there is nothing to back up, and
+// goes ahead.
+func TestARollOfASiteThatRunsNoApplicationGoesAhead(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	c := baseRollCase()
+	c.noneGiven = true
+	r := s.roll(t, c)
+	if r.err != nil {
+		t.Fatalf("a site with no application was refused a roll: %v\n%s", r.err, r.out)
+	}
+	if len(r.upgraded()) == 0 {
+		t.Errorf("nothing was upgraded:\n%s", r.out)
 	}
 }
 
