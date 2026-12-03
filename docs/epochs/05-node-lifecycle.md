@@ -726,7 +726,13 @@ Talos providers support Talos up to 1.14.
 2. That provider has clear ownership: a foundation's home, or the fork with
    three months of releases and no broken one.
 3. The Proxmox provider states support for the Proxmox VE major version the
-   hypervisor runs.
+   hypervisor runs. Found open on 2026-12-03: deleting a machine hangs on
+   Proxmox VE 9.2.31 and later
+   ([ionos-cloud/cluster-api-provider-proxmox#972](https://github.com/ionos-cloud/cluster-api-provider-proxmox/issues/972)),
+   and deleting machines is the core of replacing them.
+   [#974](https://github.com/fensberg/homelab/issues/974) tracks the
+   adoption and is marked blocked by it; the first two conditions are looked
+   at again once it is unblocked (the operator, 2026-12-03).
    Then the credential is epoch 15's question: the Proxmox provider holds a lease,
    not a standing token.
    **Addresses move to IPAM with it, not before (the operator, 2026-12-02).** A
