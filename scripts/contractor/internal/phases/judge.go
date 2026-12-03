@@ -12,12 +12,14 @@ import (
 )
 
 // restartRule is the configuration rule a pull request's plan is held to
-// here: a plan restarts at most one machine (#799). The rule is Conftest's,
+// here: a plan takes no running machine down with its work still on it
+// (#799). The rule is Conftest's,
 // in policy/conftest beside every other; the contractor only hands it the
 // plan, which is the one place a restart can be seen.
 const restartRule = "rules.plan_takes_no_machine_down_undrained"
 
-// judgeRestarts asks Conftest whether a plan restarts more than one machine.
+// judgeRestarts asks Conftest whether a plan takes a running machine down
+// undrained.
 //
 // The plan is the one made against the as-built record, which holds keyed
 // fingerprints and no real value, so writing it to a file here writes

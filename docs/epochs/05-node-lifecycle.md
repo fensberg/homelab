@@ -643,6 +643,21 @@ held only while etcd is healthy. Then control planes become members listed
 like pools, so a surged replacement has a free address, and the reserve is
 taken back from the untrusted worker first.
 
+### site0's workers at 6 GiB (2026-12-03)
+
+**Chose:** site0's worker pool from 8192 to 6144 MiB, the first size change
+the replace path carries.
+**Because:** the game server, which the workers were sized to hold (4 GiB on
+any one of them), left the estate (#921). It frees 6 GiB of the host's memory,
+which the devbox is to take (declared 16 GiB, given 4; it goes to 10).
+**What it rests on, and what it does not:** the engineer's trial with the
+site's own scheduler, against the record of 2026-12-03: with every worker at
+6 GiB and each in turn gone, what cannot wait still fits. Refused while the
+game server's 4 GiB was still counted, stamped once it was not. That is what
+is requested, not what was used under load: the record's requests were 0.9,
+2.4 and 2.0 GiB a worker without the game server. If use under load proves
+larger, the size goes back up the same way.
+
 ### Cluster API evaluated, and not adopted yet (2026-12-02)
 
 **Asked:** the operator, for a resize of the workers: "This shouldn't be a

@@ -50,7 +50,7 @@
           "first": 200,
           "count": 3,
           "num_cores": 6,
-          "memory_mib": 8192
+          "memory_mib": 6144
         }
       },
       "timezone": "America/Chicago",
