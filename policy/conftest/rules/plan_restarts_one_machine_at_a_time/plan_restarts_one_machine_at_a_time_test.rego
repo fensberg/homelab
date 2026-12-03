@@ -5,89 +5,82 @@ import rego.v1
 
 plan(changes) := {"path": "site.plan.json", "contents": {"resource_changes": changes}}
 
-vm(name, actions, before, after) := {
-	"address": $"module.cluster.proxmox_virtual_environment_vm.talos_worker[\"{name}\"]",
+vm(kind, key, actions, before, after) := {
+	"address": $"module.cluster.proxmox_virtual_environment_vm.{kind}[\"{key}\"]",
 	"type": "proxmox_virtual_environment_vm",
+	"name": kind,
 	"mode": "managed",
 	"change": {"actions": actions, "before": before, "after": after, "after_unknown": {}},
 }
 
-resized(name) := vm(name, ["update"], {"memory": [{"dedicated": 10240}]}, {"memory": [{"dedicated": 8192}]})
+resized(kind, key) := vm(kind, key, ["update"], {"memory": [{"dedicated": 10240}]}, {"memory": [{"dedicated": 8192}]})
 
-tagged(name) := vm(name, ["update"], {"tags": ["x"], "description": "a"}, {"tags": ["y"], "description": "b"})
+rebuilt(kind, key) := vm(kind, key, ["delete", "create"], {"memory": 1}, {"memory": 1})
 
-moved(name) := vm(name, ["update"], {"something_new": 1}, {"something_new": 2})
+deleted(kind, key) := vm(kind, key, ["delete"], {"memory": 1}, null)
 
-unknown(name) := object.union(vm(name, ["update"], {}, {}), {"change": {"after_unknown": {"cpu": true}}})
+tagged(key) := vm("talos_worker", key, ["update"], {"tags": ["x"], "description": "a"}, {"tags": ["y"], "description": "b"})
 
-was_template(name) := vm(name, ["update"], {"template": true, "memory": 1}, {"memory": 2})
+unknown(key) := object.union(vm("talos_worker", key, ["update"], {}, {}), {"change": {"after_unknown": {"cpu": true}}})
 
-becomes_template(name) := vm(name, ["update"], {"memory": 1}, {"template": true, "memory": 2})
+was_template(key) := vm("talos_template", key, ["update"], {"template": true, "memory": 1}, {"memory": 2})
 
-deleted(name) := vm(name, ["delete"], {"memory": 1}, null)
+becomes_template(key) := vm("talos_template", key, ["update"], {"memory": 1}, {"template": true, "memory": 2})
 
 denies(msgs, words) if {
 	some msg in msgs
 	contains(msg, words)
 }
 
-test_one_machine_restarted_passes if {
-	count(rule.deny) == 0 with input as [plan([resized("a")])]
-}
-
-test_two_machines_restarted_together_are_refused_by_name if {
-	msgs := rule.deny with input as [plan([resized("a"), resized("b")])]
-	denies(msgs, "takes 2 machines down at once")
-	denies(msgs, "talos_worker[\"a\"]")
-	denies(msgs, "talos_worker[\"b\"]")
-}
-
-test_the_restarts_are_counted_across_every_plan_handed_over if {
-	denies(rule.deny, "takes 2 machines down") with input as [plan([resized("a")]), plan([resized("b")])]
+test_one_machine_restarted_in_place_is_refused if {
+	denies(rule.deny, "restarts module.cluster.proxmox_virtual_environment_vm.talos_worker[\"200\"] where it stands") with input as [plan([resized("talos_worker", "200")])]
 }
 
 test_a_change_applied_in_place_restarts_nothing if {
-	count(rule.deny) == 0 with input as [plan([tagged("a"), tagged("b")])]
-}
-
-test_an_attribute_named_nowhere_counts_as_a_restart if {
-	denies(rule.deny, "takes 2 machines down") with input as [plan([moved("a"), moved("b")])]
+	count(rule.deny) == 0 with input as [plan([tagged("200"), tagged("201")])]
 }
 
 test_an_attribute_known_only_after_apply_counts_as_a_restart if {
-	denies(rule.deny, "takes 2 machines down") with input as [plan([unknown("a"), unknown("b")])]
+	denies(rule.deny, "where it stands") with input as [plan([unknown("200")])]
 }
 
-test_a_replacement_takes_the_machine_down_and_counts if {
-	replaced := vm("b", ["delete", "create"], {}, {})
-	denies(rule.deny, "takes 2 machines down") with input as [plan([resized("a"), replaced])]
+test_workers_deleted_are_the_rolls_at_any_count if {
+	count(rule.deny) == 0 with input as [plan([deleted("talos_worker", "201"), deleted("talos_worker", "202")])]
+}
+
+test_a_control_plane_deleted_is_refused if {
+	denies(rule.deny, "deletes module.cluster.proxmox_virtual_environment_vm.talos_cp[\"102\"]") with input as [plan([deleted("talos_cp", "102")])]
+}
+
+test_a_machine_of_a_kind_not_known_is_held_like_a_control_plane if {
+	denies(rule.deny, "deletes") with input as [plan([deleted("something_new", "1")])]
+}
+
+test_a_worker_rebuilt_in_the_plan_is_refused if {
+	denies(rule.deny, "rebuilds module.cluster.proxmox_virtual_environment_vm.talos_worker[\"200\"]") with input as [plan([rebuilt("talos_worker", "200")])]
+}
+
+test_an_untrusted_machine_is_rebuilt_or_deleted_with_nothing_to_drain if {
+	count(rule.deny) == 0 with input as [plan([rebuilt("dmz", "zone0-100"), deleted("dmz", "zone1-100")])]
 }
 
 test_new_machines_restart_nothing if {
-	count(rule.deny) == 0 with input as [plan([vm("a", ["create"], null, {}), vm("b", ["create"], null, {})])]
+	count(rule.deny) == 0 with input as [plan([vm("talos_worker", "203", ["create"], null, {}), vm("talos_cp", "103", ["create"], null, {})])]
 }
 
 test_a_template_before_the_change_is_never_running if {
-	count(rule.deny) == 0 with input as [plan([was_template("a"), was_template("b")])]
+	count(rule.deny) == 0 with input as [plan([was_template("node0")])]
 }
 
 test_a_template_after_the_change_is_never_running if {
-	count(rule.deny) == 0 with input as [plan([becomes_template("a"), becomes_template("b")])]
+	count(rule.deny) == 0 with input as [plan([becomes_template("node0")])]
 }
 
 test_another_kind_of_resource_is_not_a_machine if {
-	other := object.union(resized("b"), {"type": "proxmox_virtual_environment_pool"})
-	count(rule.deny) == 0 with input as [plan([resized("a"), other])]
+	other := object.union(deleted("talos_cp", "100"), {"type": "proxmox_virtual_environment_pool"})
+	count(rule.deny) == 0 with input as [plan([other])]
 }
 
 test_a_plan_with_nothing_said_of_its_changes_is_refused if {
 	denies(rule.deny, "checked nothing") with input as [{"path": "site.plan.json", "contents": {"planned_values": {}}}]
-}
-
-test_machines_deleted_together_are_refused if {
-	denies(rule.deny, "takes 2 machines down") with input as [plan([deleted("a"), deleted("b")])]
-}
-
-test_one_machine_deleted_passes if {
-	count(rule.deny) == 0 with input as [plan([deleted("a")])]
 }

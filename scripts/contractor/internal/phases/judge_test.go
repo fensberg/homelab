@@ -132,9 +132,9 @@ func TestAPlanThatCannotBeJudgedIsNotPassed(t *testing.T) {
 	}
 }
 
-// The real judge, with the real rule: two machines restarted together are
-// refused by name, and one is not.
-func TestTheRealJudgeRefusesTwoRestartsAndPassesOne(t *testing.T) {
+// The real judge, with the real rule: a machine restarted where it stands
+// is refused by name, even one, and a plan that takes nothing down passes.
+func TestTheRealJudgeRefusesAMachineRestartedWhereItStands(t *testing.T) {
 	if _, err := exec.LookPath("conftest"); err != nil {
 		t.Skip("conftest is not installed: take delivery of it with scripts/take-delivery.sh conftest")
 	}
@@ -143,15 +143,15 @@ func TestTheRealJudgeRefusesTwoRestartsAndPassesOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	judged := judgeRestarts(repo)
-	refused, err := judged(restartedWorkers("a", "b"))
+	refused, err := judged(restartedWorkers("a"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(refused, "takes 2 machines down at once") || !strings.Contains(refused, `machine["b"]`) {
-		t.Errorf("two workers restarted together were not refused by name: %q", refused)
+	if !strings.Contains(refused, "where it stands") || !strings.Contains(refused, `machine["a"]`) {
+		t.Errorf("a machine restarted where it stands was not refused by name: %q", refused)
 	}
-	if refused, err := judged(restartedWorkers("a")); err != nil || refused != "" {
-		t.Errorf("one worker restarted was refused: %q, %v", refused, err)
+	if refused, err := judged([]byte(`{"resource_changes": [], "format_version": "1.2"}`)); err != nil || refused != "" {
+		t.Errorf("a plan that takes nothing down was refused: %q, %v", refused, err)
 	}
 	if _, err := judged([]byte("not a plan")); err == nil {
 		t.Error("what is not a plan was judged as passing")
