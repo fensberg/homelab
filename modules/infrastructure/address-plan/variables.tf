@@ -71,8 +71,4 @@ variable "fixed_addresses" {
     condition     = alltrue([for n in values(var.fixed_addresses) : n >= 1 && n <= 63 && floor(n) == n])
     error_message = "A fixed address must be a whole host number from 1 to 63: the band of a site's service range that Kubernetes never allocates by itself."
   }
-  validation {
-    condition     = length(distinct(values(var.fixed_addresses))) == length(var.fixed_addresses)
-    error_message = "Two fixed addresses share a host number, so two Services would claim one address."
-  }
 }

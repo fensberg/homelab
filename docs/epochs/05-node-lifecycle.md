@@ -523,6 +523,81 @@ passes `workers_behind_their_pool` up for the replace path (#926).
 at a time (#799) counted restarts and replacements but not deletions, so a
 plan deleting every worker at once passed it. A deletion counts now.
 
+### Replacing a worker that is behind its pool (agreed 2026-12-02)
+
+Tracked as #926. Blocked until the cluster root reads
+`workers_behind_their_pool`, which it does since #928.
+
+**The standard it copies:** one step of a Cluster API `MachineDeployment`
+rollout with `maxSurge: 0`, which is also a cloud node pool's surge-free
+upgrade.
+
+| Cluster API's step                                  | Here                                                                                                                |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| The next outdated machine                           | `workers_behind_their_pool`, lowest address first                                                                   |
+| Check before touching anything                      | The roll's refusals, and refuse while `MustRunWorkDoesNotFitWithAWorkerGone` fires                                  |
+| Cordon and drain inside disruption budgets          | The roll's `k8s_drain`                                                                                              |
+| Wait for volumes to detach                          | No `VolumeAttachment` names the node, or refuse: a Proxmox VM destroyed with a disk attached takes the disk with it |
+| Delete the machine, build one from the new template | OpenTofu's `-replace` of that worker's VM, and its Talos configuration with it (`replace_triggered_by`)             |
+| Ready and healthy before the next                   | The roll's wait and health checks                                                                                   |
+
+**Decided by the operator:**
+
+1. **The roll drains; OpenTofu's `-replace` rebuilds.** For now the roll runs
+   `contractor converge-site -replace <worker>`, one flag passed straight to
+   OpenTofu, as a **bridge**. When epoch 06's criterion 8 lands, the roll calls
+   `op run -- terragrunt apply -replace=…` and the flag is deleted.
+2. **It runs right after the converge of the merge that changed a size,** and
+   only if that converge succeeded, so a failed converge's revert comes first
+   and no machine is touched. A failed replacement offers a revert of the
+   merge, as a failed Talos bump does. Merging it puts the workers behind the
+   old size, and the same path replaces them back. When epoch 16's piece 14
+   makes the revert automatic, nothing here changes.
+3. **One roll:** a machine is behind on its Talos version or its size, and gets
+   `talosctl upgrade` or a replacement, under one set of refusals, silences,
+   events and health checks.
+4. **Workers only.** Control planes are replaced by surge (below).
+5. **Lowering a pool's `count` goes through the same path,** drained before the
+   converge deletes the machine. Today it deletes one without draining.
+
+**Proof:** the roll's test harness, with `kubectl` and `talosctl` faked on
+PATH and a fake `contractor`. It shows the drain comes before the replace, and
+that the replace is refused while a volume is attached, while the must-run
+alert fires, and for a second machine before the first is Ready. On the site,
+the first worker resized from 8 to 6 GiB shows it.
+
+### Control planes are replaced by surge, behind a shared address (agreed 2026-12-02)
+
+**A Talos or Kubernetes version change is not a replacement:** both are in
+place, one machine at a time, and need no spare room. Replacement is for a
+size change, a move between hypervisors, or a dead host, and for those the
+standard is surge (`maxSurge: 1`, Cluster API's control-plane default). A new
+control plane joins etcd and must vote before the old one leaves, so quorum
+never falls to two of three. The host reserve kept for control planes is that
+one spare.
+
+**First comes #316: Talos's shared virtual IP carries the cluster endpoint.**
+A surged replacement cannot take over from `cp-100` while every kubeconfig and
+machine configuration names it. KubePrism (port 7445) already gives every
+node's pods a local endpoint to every control plane; this is the half outside
+it. When it is built:
+
+1. **The address must be in the control planes' own subnet**
+   (`10.<octet>.10.0/24`), because the address is announced at layer 2. The
+   pool reserved in `10.<octet>.20.0/24` is another subnet and cannot carry it.
+2. **Changing `cluster_endpoint` changes every node's machine configuration,**
+   so the roll applies it one node at a time (rolling machine configuration,
+   under "Not built" above), never in one apply to every node.
+3. **The site's machines are on a Proxmox SDN zone,** so the address moving
+   between machines is shown on the site by one failover before anything
+   relies on it.
+
+The talosconfig keeps listing every control plane's own address: Talos's
+documentation says not to use the shared address for its API, since it is
+held only while etcd is healthy. Then control planes become members listed
+like pools, so a surged replacement has a free address, and the reserve is
+taken back from the untrusted worker first.
+
 ### Cluster API evaluated, and not adopted yet (2026-12-02)
 
 **Asked:** the operator, for a resize of the workers: "This shouldn't be a

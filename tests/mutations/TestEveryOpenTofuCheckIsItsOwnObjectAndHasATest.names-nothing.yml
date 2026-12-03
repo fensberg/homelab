@@ -1,0 +1,8 @@
+guard: TestEveryOpenTofuCheckIsItsOwnObjectAndHasATest
+file: modules/infrastructure/cluster/tests/registry.tftest.hcl
+find: "  expect_failures = [terraform_data.octet_in_range]\n"
+replace: "  expect_failures = [terraform_data.octet_in_range, terraform_data.no_such_check]\n"
+mentions: "expects terraform_data.no_such_check to refuse, and nothing in modules/infrastructure/cluster holds a check by that name"
+why: >
+  A test naming an object that holds no check proves nothing about it, and
+  reads as if it did.

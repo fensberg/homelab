@@ -6,7 +6,7 @@ variable "site" {
     only - the site's identity comes from the octet it declares. Set by the
     start button via TF_VAR_site.
   EOT
-  # Checked here rather than as a precondition on terraform_data.invariants,
+  # Checked here rather than as a precondition in registry.tf,
   # where it used to live and could never actually fire: local.site indexes
   # sites[var.site] directly, so a mistyped -site failed on a raw "Invalid
   # index" against this file's own line 25 long before any precondition was
