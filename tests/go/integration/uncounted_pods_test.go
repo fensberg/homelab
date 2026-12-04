@@ -52,6 +52,25 @@ func TestTheClusterRefusesAPodItCannotCount(t *testing.T) {
 	require.NoError(t, err, "a pod with a reservation and a class was refused: %s", said)
 }
 
+// The volume provisioner's helper pod is admitted on the site, as the
+// provisioner's own account. tests/go/repo shows the policy that fills it in
+// works; this is whether the account it names is the one the site's
+// provisioner runs as. If not, no new volume can be made.
+func TestTheSiteAdmitsTheVolumeProvisionersHelper(t *testing.T) {
+	t.Parallel()
+	pod := `{"apiVersion": "v1", "kind": "Pod",
+	"metadata": {"name": "init-pvc-offered", "namespace": "openebs"},
+	"spec": {"restartPolicy": "Never", "serviceAccountName": "openebs-localpv-provisioner",
+		"containers": [{"name": "local-path-offered", "image": "registry.invalid/nothing:0",
+			"securityContext": {"privileged": true}}]}}`
+	file := filepath.Join(t.TempDir(), "pod.json")
+	require.NoError(t, os.WriteFile(file, []byte(pod), 0o600))
+	said, err := k8s.RunKubectlAndGetOutputE(t, k8s.NewKubectlOptions("", kubeconfig(t), "openebs"),
+		"create", capacity.DryRunOnServer, "-f", file,
+		"--as=system:serviceaccount:openebs:openebs-localpv-provisioner")
+	require.NoError(t, err, "the provisioner's helper pod was refused, so no new volume can be made: %s", said)
+}
+
 // The rule judges a pod as it is made, and one already running is not
 // touched. So a pod that would be refused today goes on running until the
 // day it is made again, which is the day it matters: a machine restarted, a

@@ -1,0 +1,76 @@
+---
+# The volume provisioner's helper pods are counted.
+#
+# OpenEBS makes and removes a volume's directory with a short-lived helper pod,
+# and builds that pod with no memory request and no priority class, with no
+# setting for either (provisioner-localpv v4.6.0, launchPod). uncounted-pods
+# refused every one, so no new volume could be made: on 2026-12-04 the state
+# database could not rebuild the instance a replaced machine took with it.
+#
+# This fills in both, on pods the provisioner's own account creates and no
+# other. uncounted-pods still judges them, and still refuses anyone else's.
+# The class is the provisioner's own: it makes the state database's volumes.
+# Its number and preemption come from the class too: Kubernetes gives a pod
+# with no class priority 0 before this runs, and refuses it afterwards if the
+# number does not match the class it now names.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: volume-helpers-are-counted
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: Never
+  paramKind:
+    apiVersion: scheduling.k8s.io/v1
+    kind: PriorityClass
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: made-by-the-volume-provisioner
+      expression: >-
+        request.userInfo.username
+        == 'system:serviceaccount:openebs:openebs-localpv-provisioner'
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          has(object.spec.priorityClassName) && object.spec.priorityClassName != ''
+          ? Object{}
+          : Object{
+              spec: Object.spec{
+                priorityClassName: params.metadata.name,
+                priority: params.value,
+                preemptionPolicy: params.preemptionPolicy
+              }
+            }
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        # The helper runs mkdir and rm, and holds almost nothing.
+        expression: >-
+          Object{
+            spec: Object.spec{
+              containers: object.spec.containers.filter(c,
+                !has(c.resources) || !has(c.resources.requests)
+                || !('memory' in c.resources.requests)
+              ).map(c, Object.spec.containers{
+                name: c.name,
+                resources: Object.spec.containers.resources{
+                  requests: {'memory': '16Mi'}
+                }
+              })
+            }
+          }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: volume-helpers-are-counted
+spec:
+  policyName: volume-helpers-are-counted
+  paramRef:
+    name: critical
+    parameterNotFoundAction: Deny

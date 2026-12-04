@@ -9,6 +9,9 @@ resources:
   # After the classes it tells a refused pod to choose from. Everything
   # below is held to it from the moment it is made.
   - uncounted-pods.yaml
+  # Fills in what the volume provisioner's helper pods lack, so uncounted-pods
+  # admits them. Names the critical class.
+  - volume-helpers.yaml
   - cloudnative-pg.yaml
   - openebs.yaml
   # Needs its namespace, token and authority from
