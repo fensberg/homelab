@@ -298,7 +298,7 @@ jobs:
       matrix:
         site: ${{ fromJSON(needs.changes.outputs.sites) }}
     outputs:
-      handed_over: ${{ steps.roll.outputs.handed_over }}
+      handed_over: ${{ fromJSON(steps.roll.outputs.said || '{}').handed_over }}
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
@@ -311,24 +311,21 @@ jobs:
 
       - name: Retire the workers the config no longer has
         id: roll
+        uses: $/.github/workflows/masked
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
-        run: |
-          workdir="$(mktemp -d)"
-          trap 'rm -rf "$workdir"' EXIT
-          # The site's name is a vault value, and every machine's name begins
-          # with it (#970). Until machines are named by their key, it is masked
-          # in this log and taken out of what the play says, which the
-          # aftermath quotes in a public issue.
-          slug="$(op read "op://${SITE}-shared/identity/name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
-          slug="${slug:-$SITE}"
-          echo "::add-mask::$slug"
-          printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
-          ROLL_RETIRE_ONLY=true \
-          ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
-            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | sed -u "s/${slug}/site/g" | tee roll.log
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          # What the play says, masked, for the aftermath to quote.
+          record: roll.log
+          run: |
+            workdir="$(mktemp -d)"
+            trap 'rm -rf "$workdir"' EXIT
+            printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
+            ROLL_RETIRE_ONLY=true \
+            ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
+              ansible-playbook management/roll/talos-upgrade.yml
 
   retire-handover:
     name: Retire workers on ${{ matrix.site }}, its last machine
@@ -357,24 +354,21 @@ jobs:
 
       - name: Retire the workers the config no longer has
         id: roll
+        uses: $/.github/workflows/masked
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
-        run: |
-          workdir="$(mktemp -d)"
-          trap 'rm -rf "$workdir"' EXIT
-          # The site's name is a vault value, and every machine's name begins
-          # with it (#970). Until machines are named by their key, it is masked
-          # in this log and taken out of what the play says, which the
-          # aftermath quotes in a public issue.
-          slug="$(op read "op://${SITE}-shared/identity/name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
-          slug="${slug:-$SITE}"
-          echo "::add-mask::$slug"
-          printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
-          ROLL_RETIRE_ONLY=true \
-          ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
-            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | sed -u "s/${slug}/site/g" | tee roll.log
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          # What the play says, masked, for the aftermath to quote.
+          record: roll.log
+          run: |
+            workdir="$(mktemp -d)"
+            trap 'rm -rf "$workdir"' EXIT
+            printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
+            ROLL_RETIRE_ONLY=true \
+            ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
+              ansible-playbook management/roll/talos-upgrade.yml
 
   converge:
     name: Converge ${{ matrix.site }}
@@ -417,49 +411,62 @@ jobs:
       # Built and run directly, not through `task`: task does not proxy SIGINT
       # to the process it supervises (go-task/task#1408).
       - name: Converge
+        id: converge
+        uses: $/.github/workflows/masked
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           # For the registry: the roots fetch the release the site's line
           # names (management/versions.json).
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          # What the converge says, masked, for the verdict to quote.
+          record: converge.log
+          run: |
+            # toolshed/, like everything else that builds here.
+            #
+            # This built to scripts/contractor/contractor while the taskfile built
+            # to toolshed/contractor, so one program had two build outputs
+            # depending on who was building it (#215). Both worked; together they
+            # meant the program printed CI's path to somebody standing at a
+            # workstation, in the message telling them how to recover from a total
+            # loss. Four Go messages and three documents had drifted onto the CI
+            # path, and a real ignition printed one of them.
+            go build -C scripts/contractor -o ../../toolshed/contractor .
+            set +e
+            mkdir -p behind
+            ./toolshed/contractor converge-site -site "$SITE" -record-out "as-built/$SITE" -behind-out "behind/$SITE.json"
+            code=$?
+            set -e
+            # The verdict, not just the failure. contractor exits 2 when the
+            # estate is provably untouched and 1 when something was written or
+            # it could not tell - see reportPreexistingFailure in main.go. The
+            # aftermath job below can only be exact about a revert if it knows
+            # which of those happened, and an exit code is the only channel that
+            # survives without parsing prose out of a log.
+            mkdir -p verdict
+            echo "$code" > "verdict/$SITE"
+            # 3 is a converge main had already moved past: nothing applied and
+            # nothing failed, so the run is not red. The verdict still says so,
+            # for the aftermath of a matrix where another site did fail (#557).
+            if [ "$code" = 3 ]; then
+              exit 0
+            fi
+            exit "$code"
+
+      - name: Say why the converge halted
+        if: always() && steps.converge.outcome != 'skipped'
+        env:
+          SITE: ${{ matrix.site }}
         run: |
-          # toolshed/, like everything else that builds here.
-          #
-          # This built to scripts/contractor/contractor while the taskfile built
-          # to toolshed/contractor, so one program had two build outputs
-          # depending on who was building it (#215). Both worked; together they
-          # meant the program printed CI's path to somebody standing at a
-          # workstation, in the message telling them how to recover from a total
-          # loss. Four Go messages and three documents had drifted onto the CI
-          # path, and a real ignition printed one of them.
-          go build -C scripts/contractor -o ../../toolshed/contractor .
-          set +e
-          mkdir -p behind
-          ./toolshed/contractor converge-site -site "$SITE" -record-out "as-built/$SITE" -behind-out "behind/$SITE.json" 2>&1 | tee converge.log
-          code=${PIPESTATUS[0]}
-          set -e
-          # The verdict, not just the failure. contractor exits 2 when the
-          # estate is provably untouched and 1 when something was written or
-          # it could not tell - see reportPreexistingFailure in main.go. The
-          # aftermath job below can only be exact about a revert if it knows
-          # which of those happened, and an exit code is the only channel that
-          # survives without parsing prose out of a log.
-          mkdir -p verdict
-          echo "$code" > "verdict/$SITE"
           # And why, in the converge's own words: from where it halted to its
           # end. A revert that is opened leads with this, so that whoever is
           # asked to merge it reads what failed before being told what to do
           # (#713). It is what the log above already says and nothing more.
+          mkdir -p verdict
+          [ -f converge.log ] || exit 0
           sed -n '/HALTED:/,$p' converge.log | sed 's/\x1b\[[0-9;]*m//g' | head -30 > "verdict/$SITE.why" || true
-          # 3 is a converge main had already moved past: nothing applied and
-          # nothing failed, so the run is not red. The verdict still says so,
-          # for the aftermath of a matrix where another site did fail (#557).
-          if [ "$code" = 3 ]; then
-            exit 0
-          fi
-          exit "$code"
 
       # Written even on success, so a missing file means the job died rather
       # than that everything was fine. Absent and "exit 0" must not look the
@@ -531,9 +538,9 @@ jobs:
       matrix:
         site: ${{ fromJSON(needs.changes.outputs.sites) }}
     outputs:
-      handed_over: ${{ steps.roll.outputs.handed_over }}
-      touched: ${{ steps.roll.outputs.touched }}
-      machine: ${{ steps.roll.outputs.machine }}
+      handed_over: ${{ fromJSON(steps.roll.outputs.said || '{}').handed_over }}
+      touched: ${{ fromJSON(steps.roll.outputs.said || '{}').touched }}
+      machine: ${{ fromJSON(steps.roll.outputs.said || '{}').machine }}
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
@@ -563,29 +570,26 @@ jobs:
 
       - name: Roll
         id: roll
+        uses: $/.github/workflows/masked
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
-        run: |
-          go build -C scripts/contractor -o ../../toolshed/contractor .
-          # The access lives in this directory for the length of the run and
-          # no longer; op run hands it to the play and masks it in the log.
-          workdir="$(mktemp -d)"
-          trap 'rm -rf "$workdir"' EXIT
-          # The site's name is a vault value, and every machine's name begins
-          # with it (#970). Until machines are named by their key, it is masked
-          # in this log and taken out of what the play says, which the
-          # aftermath quotes in a public issue.
-          slug="$(op read "op://${SITE}-shared/identity/name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
-          slug="${slug:-$SITE}"
-          echo "::add-mask::$slug"
-          printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
-          ROLL_REPLACE_WORKERS="$(cat "behind/$SITE.json" 2>/dev/null || echo '[]')" \
-          CONTRACTOR="$PWD/toolshed/contractor" \
-          ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
-            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | sed -u "s/${slug}/site/g" | tee roll.log
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          # What the play says, masked, for the aftermath to quote.
+          record: roll.log
+          run: |
+            go build -C scripts/contractor -o ../../toolshed/contractor .
+            # The access lives in this directory for the length of the run and
+            # no longer; op run hands it to the play and masks it in the log.
+            workdir="$(mktemp -d)"
+            trap 'rm -rf "$workdir"' EXIT
+            printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
+            ROLL_REPLACE_WORKERS="$(cat "behind/$SITE.json" 2>/dev/null || echo '[]')" \
+            CONTRACTOR="$PWD/toolshed/contractor" \
+            ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
+              ansible-playbook management/roll/talos-upgrade.yml
 
       # The play's own words where it stopped, for the issue the aftermath
       # opens. What the play prints is structure: machines, versions, checks.
@@ -626,8 +630,8 @@ jobs:
       matrix:
         site: ${{ fromJSON(needs.changes.outputs.sites) }}
     outputs:
-      touched: ${{ steps.roll.outputs.touched }}
-      machine: ${{ steps.roll.outputs.machine }}
+      touched: ${{ fromJSON(steps.roll.outputs.said || '{}').touched }}
+      machine: ${{ fromJSON(steps.roll.outputs.said || '{}').machine }}
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
@@ -655,27 +659,24 @@ jobs:
 
       - name: Roll
         id: roll
+        uses: $/.github/workflows/masked
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
-        run: |
-          go build -C scripts/contractor -o ../../toolshed/contractor .
-          workdir="$(mktemp -d)"
-          trap 'rm -rf "$workdir"' EXIT
-          # The site's name is a vault value, and every machine's name begins
-          # with it (#970). Until machines are named by their key, it is masked
-          # in this log and taken out of what the play says, which the
-          # aftermath quotes in a public issue.
-          slug="$(op read "op://${SITE}-shared/identity/name" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')"
-          slug="${slug:-$SITE}"
-          echo "::add-mask::$slug"
-          printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
-          ROLL_REPLACE_WORKERS="$(cat "behind/$SITE.json" 2>/dev/null || echo '[]')" \
-          CONTRACTOR="$PWD/toolshed/contractor" \
-          ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
-            ansible-playbook management/roll/talos-upgrade.yml 2>&1 | sed -u "s/${slug}/site/g" | tee roll.log
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          # What the play says, masked, for the aftermath to quote.
+          record: roll.log
+          run: |
+            go build -C scripts/contractor -o ../../toolshed/contractor .
+            workdir="$(mktemp -d)"
+            trap 'rm -rf "$workdir"' EXIT
+            printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" > "$workdir/vault.env"
+            ROLL_REPLACE_WORKERS="$(cat "behind/$SITE.json" 2>/dev/null || echo '[]')" \
+            CONTRACTOR="$PWD/toolshed/contractor" \
+            ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
+              ansible-playbook management/roll/talos-upgrade.yml
 
       - name: Record why it stopped
         if: failure()

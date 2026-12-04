@@ -151,3 +151,11 @@ test_a_plans_changes_are_read_from_a_plan_made_against_a_state if {
 	plans := lib.change_plans with input as [plan, none, other]
 	plans == {"site.plan.json", "empty.plan.json"}
 }
+
+test_a_steps_command_is_its_run_or_the_run_it_hands_one_of_our_actions if {
+	lib.command({"run": "x"}) == "x"
+	lib.command({"uses": "$/.github/workflows/masked", "with": {"run": "y"}}) == "y"
+	lib.command({"uses": "./.github/actions/a", "with": {"run": "z"}}) == "z"
+	lib.command({"uses": "actions/checkout@0", "with": {"run": "w"}}) == ""
+	lib.command({"uses": "$/.github/workflows/masked"}) == ""
+}

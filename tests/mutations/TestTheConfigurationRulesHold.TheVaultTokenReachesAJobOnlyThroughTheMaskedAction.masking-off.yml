@@ -1,0 +1,22 @@
+guard: TestTheConfigurationRulesHold
+rule: vault_token
+file: .github/workflows/vault-masking-turned-off.yml
+create: |
+  name: "Vault masking turned off"
+  on: workflow_dispatch
+  permissions:
+    contents: read
+  jobs:
+    render:
+      runs-on: ubuntu-24.04
+      timeout-minutes: 5
+      steps:
+        - name: Render
+          uses: $/.github/workflows/masked
+          with:
+            token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+            run: op run --no-masking --env-file vault.env -- ./render
+mentions: "turns 1Password's masking off with --no-masking"
+why: >
+  Inside the masked action, a command of its own can still run op with the
+  masking off, and what it prints reaches the log as it is (#970).

@@ -7,7 +7,7 @@ import rego.v1
 
 contractor_runs contains [file, where, step, args, envs] if {
 	some [file, where, step, envs] in lib.steps_with_env
-	some m in regex.find_all_string_submatch_n(`(?m)toolshed/contractor[ \t]+([a-z][^\n]*)`, object.get(step, "run", ""), -1)
+	some m in regex.find_all_string_submatch_n(`(?m)toolshed/contractor[ \t]+([a-z][^\n]*)`, lib.command(step), -1)
 	args := m[1]
 }
 

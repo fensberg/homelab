@@ -1,0 +1,138 @@
+# How a job runs a command that reaches the vault (#970).
+#
+#   - uses: $/.github/workflows/masked
+#     with:
+#       token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+#       run: ./toolshed/contractor converge-site -site "$SITE"
+#       record: converge.log
+#
+# A value from the vault never reaches the record: no log, no issue, no
+# output a later job reads. A name that holds one, or a word built from it -
+# a machine named for its site - is no exception. So the value is stopped at
+# the boundary, not kept out of names.
+#
+# EVERY VALUE THE TOKEN CAN READ. Every field of every item in every vault
+# the token reaches, by reference: the token is the scope, and what it can
+# read is what a command could print. The config template is not the list:
+# the roll and the playbooks read references it does not hold.
+#
+# MASKED BY 1PASSWORD. The command runs under `op run` with every one of
+# them, so 1Password replaces each value wherever it appears in what the
+# command prints, before the runner sees it. The command's outputs pass
+# through the same masking before they become this step's, and `record`
+# keeps the masked stream, so what a later step quotes is what the log said.
+#
+# PROVED ON EVERY USE. Before the command runs, each value is printed inside
+# a longer word under the same `op run`, and every line must come back as
+# the mask alone. A value 1Password left showing, or left partly showing,
+# and the command does not run. Which values failed is said by position;
+# the lines themselves are never printed.
+#
+# The token reaches the command too: what it runs renders from the vault
+# itself. It is nowhere else in any job; policy/conftest/rules/vault_token
+# refuses it anywhere but this action's `token`.
+#
+# WHY IT LIVES UNDER .github/workflows. It decides what a job's log may
+# carry, so it sits behind the same `workflows` permission Mobilize does,
+# and the agent does not hold.
+name: "Masked"
+description: >-
+  Run a command with every vault value the token can read masked in what it
+  prints, records and outputs, once 1Password is proved to mask them.
+
+inputs:
+  token:
+    description: The 1Password service account token of the job's environment.
+    required: true
+  run:
+    description: >-
+      The command, run by bash with -e and pipefail, as a step's run is. What
+      it writes to GITHUB_OUTPUT becomes this step's output `said`, masked.
+    required: true
+  record:
+    description: >-
+      A file to keep what the command printed in, masked, for a later step to
+      quote. Empty keeps nothing.
+    required: false
+    default: ""
+
+outputs:
+  said:
+    description: >-
+      What the command wrote to GITHUB_OUTPUT, masked, as one JSON object;
+      read a value with fromJSON(steps.<id>.outputs.said || '{}').<name>.
+    value: ${{ steps.masked.outputs.said }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run it with every vault value masked
+      id: masked
+      shell: bash
+      env:
+        OP_SERVICE_ACCOUNT_TOKEN: ${{ inputs.token }}
+        MASKED_RUN: ${{ inputs.run }}
+        MASKED_RECORD: ${{ inputs.record }}
+      run: |
+        set -euo pipefail
+        if [ -z "$OP_SERVICE_ACCOUNT_TOKEN" ]; then
+          echo "::error::No token: hand this action the environment's OP_SERVICE_ACCOUNT_TOKEN as its token."
+          exit 1
+        fi
+        here="$(mktemp -d "${RUNNER_TEMP:-/tmp}/masked.XXXXXX")"
+        trap 'rm -rf "$here"' EXIT
+        refs="$here/vault.env"
+
+        # Every field with a value, by the ids of its vault, item and field:
+        # a reference that names nothing a reader could take for a value.
+        op vault list --format json | jq -r '.[].id' | while read -r vault; do
+          op item list --vault "$vault" --format json | jq -r '.[].id' | while read -r item; do
+            op item get "$item" --vault "$vault" --format json |
+              jq -r --arg vault "$vault" '.id as $item | .fields[]? | select((.value // "") != "") | "op://\($vault)/\($item)/\(.id)"'
+          done
+        done | awk '{ printf "MASKED_%d=%s\n", NR, $0 }' > "$refs"
+        count="$(wc -l < "$refs")"
+        if [ "$count" -eq 0 ]; then
+          echo "::error::The token reads no value in any vault, so there is nothing to mask and nothing proves the masking. Refusing to run."
+          exit 1
+        fi
+
+        # The proof. Each value inside a longer word, one line each; held in
+        # memory, never printed and never written down.
+        mask='<concealed by 1Password>'
+        if ! said="$(op run --env-file "$refs" -- bash -c 'for ((i = 1; i <= $1; i++)); do n="MASKED_$i"; printf "x%sx\n" "${!n}"; done' probe "$count" 2>&1)"; then
+          echo "::error::1Password could not resolve the vault's values to prove they are masked. Refusing to run."
+          exit 1
+        fi
+        mapfile -t lines <<< "$said"
+        unset said
+        failed=()
+        for ((i = 0; i < count; i++)); do
+          [ "${lines[$i]:-}" = "x${mask}x" ] || failed+=("$((i + 1))")
+        done
+        if [ "${#lines[@]}" -ne "$count" ] || [ "${#failed[@]}" -gt 0 ]; then
+          unset lines
+          echo "::error::1Password did not mask every vault value inside a longer word (${#failed[@]} of $count failed: ${failed[*]:-the lines did not line up}), so a name built from one would reach the log. Refusing to run."
+          exit 1
+        fi
+        unset lines
+        echo "1Password masks all $count vault values this token reads, inside a longer word."
+
+        # The command, masked. Its outputs go to a file of its own and come
+        # through the masking before they are this step's. The step summary
+        # and the job's environment are not handed to it: nothing it writes
+        # reaches the record except through 1Password.
+        outputs="$here/outputs"
+        : > "$outputs"
+        set +e
+        env -u GITHUB_STEP_SUMMARY -u GITHUB_ENV -u GITHUB_PATH GITHUB_OUTPUT="$outputs" op run --env-file "$refs" -- \
+          bash --noprofile --norc -eo pipefail -c "$MASKED_RUN" 2>&1 | tee "${MASKED_RECORD:-/dev/null}"
+        code="${PIPESTATUS[0]}"
+        set -e
+        if ! op run --env-file "$refs" -- cat "$outputs" |
+          jq -R -s -c 'split("\n") | map(select(length > 0) | if test("^[A-Za-z_][A-Za-z0-9_-]*=") then capture("^(?<key>[^=]+)=(?<value>.*)$") else error("not name=value") end) | from_entries' > "$here/said"; then
+          echo "::error::The command wrote an output this action cannot carry: one name=value per line is what it passes on."
+          exit 1
+        fi
+        echo "said=$(cat "$here/said")" >> "$GITHUB_OUTPUT"
+        exit "$code"
