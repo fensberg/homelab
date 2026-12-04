@@ -1,0 +1,6 @@
+guard: TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs
+file: clusters/core/infrastructure/controllers/volume-helpers.yaml
+find: "                  requests: {'memory': '16Mi'}\n"
+replace: "                  requests: {}\n"
+mentions: so no volume can be made
+why: A helper still reserving nothing is refused, and every new volume waits for it forever, as the state database did on 2026-12-04.

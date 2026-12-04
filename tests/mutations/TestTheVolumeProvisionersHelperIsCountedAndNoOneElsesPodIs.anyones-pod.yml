@@ -1,0 +1,6 @@
+guard: TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs
+file: clusters/core/infrastructure/controllers/volume-helpers.yaml
+find: "        request.userInfo.username\n        == 'system:serviceaccount:openebs:openebs-localpv-provisioner'\n"
+replace: "        true\n"
+mentions: way round uncounted-pods
+why: A condition every request meets gives every pod a reservation and a class it never chose, and uncounted-pods refuses nothing.

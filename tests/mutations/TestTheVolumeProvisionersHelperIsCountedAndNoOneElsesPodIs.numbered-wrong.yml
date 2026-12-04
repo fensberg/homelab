@@ -1,0 +1,6 @@
+guard: TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs
+file: clusters/core/infrastructure/controllers/volume-helpers.yaml
+find: "                priority: params.value,\n"
+replace: "                priority: 0,\n"
+mentions: so no volume can be made
+why: Kubernetes numbers a pod with no class 0 before this policy runs and refuses one whose number does not match its class afterwards, so a helper named critical and not numbered from it is refused.
