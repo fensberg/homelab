@@ -99,7 +99,7 @@
       "overlay_network": {
         "provider": "tailscale",
         "vault_provider": "{{ op://site0-shared/overlay_network/provider }}",
-        "domain": "{{ op://site0-shared/overlay_network/domain }}",
+        "domain": "-",
         "client_id": "{{ op://site0-shared/overlay_network/client_id }}",
         "client_secret": "{{ op://site0-shared/overlay_network/client_secret }}"
       },
