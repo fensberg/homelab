@@ -3,6 +3,8 @@ package phases
 import (
 	"fmt"
 	"homelab/details/console"
+	"os"
+	"strconv"
 	"strings"
 
 	"homelab/contractor/internal/run"
@@ -93,8 +95,44 @@ and "I could not tell" must not behave like "yes". Underlying error: %w`, err)
 	if strings.TrimSpace(head) == tip[0] {
 		return nil
 	}
+	newer, err := newerConvergeComing()
+	if err != nil {
+		return fmt.Errorf("main has moved past this converge, and GitHub could not be asked whether a newer converge is coming: %w", err)
+	}
+	if newer {
+		return &SupersededError{Head: short(head), Tip: short(tip[0])}
+	}
+	// Nothing newer starts a converge, so nothing else will apply this commit (#957).
+	run.Info("main has moved on with nothing that starts a converge, so this converge goes ahead")
+	return nil
+}
 
-	return &SupersededError{Head: short(head), Tip: short(tip[0])}
+// newerConvergeComing is whether the converge workflow has a push run on
+// main numbered after this one.
+func newerConvergeComing() (bool, error) {
+	ours, err := strconv.Atoi(os.Getenv("GITHUB_RUN_NUMBER"))
+	if err != nil {
+		return false, fmt.Errorf("this run's number: %w", err)
+	}
+	slug, err := repoSlug()
+	if err != nil {
+		return false, err
+	}
+	var listing struct {
+		Runs []struct {
+			Number int `json:"run_number"`
+		} `json:"workflow_runs"`
+	}
+	if err := getJSON(fmt.Sprintf("%s/repos/%s/actions/workflows/%s/runs?branch=main&event=push&per_page=20",
+		githubAPI, slug, deployWorkflow), &listing); err != nil {
+		return false, err
+	}
+	for _, r := range listing.Runs {
+		if r.Number > ours {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // SupersededError is a converge that is no longer the change anybody asked
@@ -117,9 +155,9 @@ pod inside the cluster it converges, so tearing the estate down leaves every
 converge queued - and a runner has since appeared. Applying now would converge
 the estate to a commit that has been superseded, which nobody asked for.
 
-Nothing was applied, and nothing needs undoing. The newer commit converges
-when a merge touching management/ lands; re-running this run cannot help,
-because a re-run is never the tip of main either`, e.Head, e.Tip)
+Nothing was applied, and nothing needs undoing. A newer converge is coming
+and applies it; re-running this run cannot help, because a re-run is never
+the tip of main either`, e.Head, e.Tip)
 }
 
 func short(sha string) string {
