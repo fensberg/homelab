@@ -1,0 +1,9 @@
+guard: TestAVaultValueInsideAMachinesNameIsMaskedEverywhereTheActionWrites
+file: .github/workflows/masked/action.yml
+find: 'if ! op run --env-file "$refs" -- cat "$outputs" |'
+replace: 'if ! cat "$outputs" |'
+mentions: "a vault value reached the outputs"
+why: >
+  `op run` masks what the command prints, not what it writes. An output
+  read straight from its file carries a machine's name as it is into the
+  job's outputs, and from there into the issue a stopped roll opens (#970).

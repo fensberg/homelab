@@ -1,0 +1,22 @@
+guard: TestTheConfigurationRulesHold
+rule: vault_token
+file: .github/workflows/vault-token-handed-straight-to-a-step.yml
+create: |
+  name: "Vault token handed straight to a step"
+  on: workflow_dispatch
+  permissions:
+    contents: read
+  jobs:
+    render:
+      runs-on: ubuntu-24.04
+      timeout-minutes: 5
+      steps:
+        - name: Render
+          env:
+            OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          run: op inject -i config.tpl.json
+mentions: "names the vault's token at jobs.render.steps.0.env.OP_SERVICE_ACCOUNT_TOKEN"
+why: >
+  A step that holds the token can print any value it reads, and nothing
+  masks it: the site's name reached a public issue inside a machine's name
+  that way (#970).

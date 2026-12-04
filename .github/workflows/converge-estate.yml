@@ -90,9 +90,10 @@ jobs:
       # The lawyer knows this log is public and shows nothing tofu prints:
       # each thing by its address and what is done to it, and never a value.
       - name: Converge
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-        run: go run -C scripts/lawyer . converge-estate
+        uses: $/.github/workflows/masked
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          run: go run -C scripts/lawyer . converge-estate
 
   # Whether the allowed-actions setting the converge just applied lets
   # through every action the approved suppliers list allows (#882).

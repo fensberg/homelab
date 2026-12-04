@@ -29,7 +29,7 @@ deny contains msg if {
 	some [file, doc] in privileged
 	some name, job in object.get(doc, "jobs", {})
 	some step in object.get(job, "steps", [])
-	run := object.get(step, "run", "")
+	run := lib.command(step)
 	m := regex.find_n(moves_workspace, run, 1)[0]
 	msg := $"{file} job \"{name}\" step \"{object.get(step, "name", "")}\" runs \"{trim_space(m)}\". This workflow runs with secrets on a trigger that anybody's pull request can reach, and that command replaces what is in the workspace - where every later step, and every ./ action, executes from. A pull request's code belongs in its own worktree, read and never run."
 }
@@ -38,7 +38,7 @@ deny contains msg if {
 	some [file, doc] in privileged
 	some name, job in object.get(doc, "jobs", {})
 	some step in object.get(job, "steps", [])
-	run := object.get(step, "run", "")
+	run := lib.command(step)
 	regex.match(`refs/pull/|pull_request\.head`, run)
 	not contains(run, "git worktree add")
 	msg := $"{file} job \"{name}\" step \"{object.get(step, "name", "")}\" fetches a pull request's code without its own worktree. In a run holding secrets, a pull request is data. Fetch it into a worktree of its own - `git worktree add --detach <dir> <commit>` - so nothing that executes from the workspace can be reached by it."

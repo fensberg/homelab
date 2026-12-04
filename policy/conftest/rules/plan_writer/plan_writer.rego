@@ -13,7 +13,7 @@ writable(job) := sort([scope | some scope, level in object.get(job, "permissions
 
 runs_the_contractor(job) if {
 	some step in object.get(job, "steps", [])
-	contains(object.get(step, "run", ""), "scripts/contractor")
+	contains(lib.command(step), "scripts/contractor")
 }
 
 plan_jobs contains [name, job] if {
@@ -41,7 +41,7 @@ deny contains msg if {
 deny contains msg if {
 	some [name, job] in writer_jobs
 	some step in job.steps
-	object.get(step, "run", "") != ""
+	lib.command(step) != ""
 	msg := $"the job {name} can write {concat(", ", writable(job))} and runs a command of its own (\"{object.get(step, "name", "")}\"). The job that writes runs only the scripts beside the github-script action."
 }
 
