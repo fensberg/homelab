@@ -1077,6 +1077,24 @@ delivery job and procurement's `deliver`.
 Not designed beyond this. It adds a tool and a workflow, so the design is
 agreed before either is built.
 
+### Under consideration: the operator's terminal is masked too
+
+The agent holds no vault access (the privilege wall), and still reads vault
+values: what the operator runs and pastes into a session. On 2026-12-04 a
+node list pasted to diagnose a converge carried the site's name in every
+machine's name. The wall keeps the agent from reaching the vault, and the
+paste walks the value past it.
+
+The masked action that holds a job's vault values (#970,
+`.github/workflows/masked`) answers this at the source. `task kubectl`,
+`task talosctl` and `task plan` run their command under `op run` with every
+value the site's token reads, so what the operator sees, and pastes, is
+already masked. The operator's own tools keep the unmasked form for when a
+value is the point.
+
+The operator likes it (2026-12-04). Not designed beyond this: it changes
+verbs every operator uses, so the design is agreed before it is built.
+
 ## Acceptance tests
 
 1. **The planner finds a trigger that has genuinely fired**, and the issue it
