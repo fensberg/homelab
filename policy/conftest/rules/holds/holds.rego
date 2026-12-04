@@ -55,7 +55,7 @@ owner(path) := core if not startswith(path, "modules/applications/")
 # a claim, a database cluster that says where its data goes, and anything
 # carrying a claim template at any depth - a StatefulSet, or a chart's values
 # asking for one.
-keepers contains [f.path, owner(f.path), $"{f.contents.kind}/{f.contents.metadata.name}", classes_of(f.contents)] if {
+keepers contains [f.path, owner(f.path), $"{f.contents.kind}/{f.contents.metadata.name}", lib.classes_of(f.contents)] if {
 	some f in lib.objects
 	is_string(f.contents.metadata.name)
 	keeps(f.contents)
@@ -73,27 +73,6 @@ keeps(doc) if {
 	count(path) > 0
 	path[count(path) - 1] in {"volumeClaimTemplate", "volumeClaimTemplates"}
 }
-
-classes_of(doc) := {v |
-	walk(doc, [path, v])
-	count(path) > 0
-	path[count(path) - 1] in {"storageClassName", "storageClass"}
-	is_string(v)
-	v != ""
-}
-
-# The classes the storage driver provides, by its release: the chart it
-# installs, and the classes its values declare.
-outlive_a_machine contains c.name if {
-	some f in lib.objects
-	f.contents.kind == "HelmRelease"
-	f.contents.spec.chart.spec.chart == "proxmox-csi-plugin"
-	some c in f.contents.spec.values.storageClass
-}
-
-lives_on(class) := "node" if class in outlive_a_machine
-
-lives_on(class) := "machine" if not class in outlive_a_machine
 
 deny contains msg if {
 	some [path, who, held, _] in keepers
@@ -113,8 +92,8 @@ deny contains msg if {
 	who_declared == who
 	entry.held_by == held
 	some class in classes
-	lives_on(class) != entry.lives_on
-	msg := $"{path} keeps {held} on the class \"{class}\", which lives on a {lives_on(class)}, and {who} declares it lives on a {entry.lives_on}. The safety officer decides whether destroying a machine endangers it from that declaration: said to live on a node when it is on a machine's disk, it is cleared for a retirement that takes it; the other way round, a retirement is refused over something that was never at risk."
+	lib.lives_on(class) != entry.lives_on
+	msg := $"{path} keeps {held} on the class \"{class}\", which lives on a {lib.lives_on(class)}, and {who} declares it lives on a {entry.lives_on}. The safety officer decides whether destroying a machine endangers it from that declaration: said to live on a node when it is on a machine's disk, it is cleared for a retirement that takes it; the other way round, a retirement is refused over something that was never at risk."
 }
 
 deny contains msg if {
@@ -132,6 +111,6 @@ deny contains msg if {
 }
 
 deny contains msg if {
-	count(outlive_a_machine) == 0
+	count(lib.outlive_a_machine) == 0
 	msg := "the storage driver's release declares no class, so nothing could be said to outlive a machine"
 }
