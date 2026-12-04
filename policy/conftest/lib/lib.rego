@@ -400,6 +400,6 @@ outlive_a_machine contains c.name if {
 	some c in f.contents.spec.values.storageClass
 }
 
-lives_on(class) := "node" if class in outlive_a_machine
-
-lives_on(class) := "machine" if not class in outlive_a_machine
+# lives_on is where a volume on a class is kept: "node" on the storage
+# driver's classes, "machine" on any other.
+lives_on(class) := object.get({c: "node" | some c in outlive_a_machine}, class, "machine")

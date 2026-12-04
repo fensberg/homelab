@@ -1,0 +1,11 @@
+guard: TestTheConfigurationRulesHold
+rule: database_instances_move
+file: clusters/core/infrastructure/configs/state-database.yaml
+find: "    reusePVC: false"
+replace: "    reusePVC: true"
+mentions: "waits for it forever"
+why: >
+  The state database waits for a lost machine to return instead of
+  rebuilding its instance on another, and a replaced machine never
+  returns: every converge then waits on a database short one instance,
+  as on 2026-12-04.
