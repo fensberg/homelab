@@ -3,6 +3,8 @@ package phases
 import (
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,17 +79,56 @@ func TestACheckoutAtTheTipOfMainIsCurrent(t *testing.T) {
 	}
 }
 
-// Main moved on while this converge waited for a runner. It is not a failure
-// and must not be reported as one: nothing is applied, and the newer commit
-// converges on its own.
+// runsOfTheConverge stands in for GitHub's list of the converge workflow's
+// push runs on main, as this run, number 7, sees it.
+func runsOfTheConverge(t *testing.T, listing string) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/actions/workflows/"+deployWorkflow+"/runs") ||
+			r.URL.Query().Get("event") != "push" || r.URL.Query().Get("branch") != "main" {
+			http.NotFound(w, r)
+			return
+		}
+		if listing == "" {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte(listing))
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(pointAt(t, srv.URL, "example/yard"))
+	t.Setenv("GITHUB_RUN_NUMBER", "7")
+}
+
+// Main moved on, and a newer converge is coming: this one stands down.
 func TestACheckoutMainHasMovedPastIsSuperseded(t *testing.T) {
 	gitSaying(t, "aaaa111122223333\n", "bbbb444455556666\trefs/heads/main\n")
+	runsOfTheConverge(t, `{"workflow_runs":[{"run_number":8},{"run_number":7}]}`)
 	var superseded *SupersededError
 	if err := checkoutIsCurrent(); !errors.As(err, &superseded) {
 		t.Fatalf("got %v, want a converge that was superseded", err)
 	}
 	if !strings.HasPrefix("aaaa111122223333", superseded.Head) || !strings.HasPrefix("bbbb444455556666", superseded.Tip) {
 		t.Errorf("it names %q and %q, which are not the two commits", superseded.Head, superseded.Tip)
+	}
+}
+
+// Main moved on with a commit that starts no converge (#957): standing down
+// would leave this commit unapplied until some later merge.
+func TestAConvergeMainMovedPastWithNoNewerConvergeGoesAhead(t *testing.T) {
+	gitSaying(t, "aaaa111122223333\n", "bbbb444455556666\trefs/heads/main\n")
+	runsOfTheConverge(t, `{"workflow_runs":[{"run_number":7},{"run_number":6}]}`)
+	if err := checkoutIsCurrent(); err != nil {
+		t.Fatalf("no newer converge is coming, and this one stood down: %v", err)
+	}
+}
+
+func TestAConvergeThatCannotAskWhetherANewerOneIsComingIsRefused(t *testing.T) {
+	gitSaying(t, "aaaa111122223333\n", "bbbb444455556666\trefs/heads/main\n")
+	runsOfTheConverge(t, "")
+	var superseded *SupersededError
+	if err := checkoutIsCurrent(); err == nil || errors.As(err, &superseded) {
+		t.Fatalf("got %v, want a refusal", err)
 	}
 }
 
