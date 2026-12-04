@@ -783,6 +783,11 @@ a node dies. All acceptable - CNPG rebuilds a replica from the primary, and
 the age-encrypted backup in object storage answers the case where more than
 one node is lost. A workload that genuinely needs RWX wants OpenEBS Replicated
 PV (Mayastor), which can be enabled alongside this later.
+**Corrected 2026-12-04:** CNPG rebuilds a replica only when told to. By
+default it waits for the lost machine to return, which stalled every converge
+once the roll replaced a worker. The state database now declares
+`nodeMaintenanceWindow` with `reusePVC: false`, and
+`policy/conftest/rules/database_instances_move` refuses its removal.
 
 ### The agent's boundary is enforced, not agreed
 

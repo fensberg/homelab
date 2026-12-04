@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: holds
+file: clusters/core/infrastructure/controllers/storage-driver.yaml
+find: "      - name: outlives-a-machine"
+replace: "      - name: renamed-class"
+mentions: "which lives on a machine, and core declares it lives on a node"
+why: >
+  The storage driver stops providing the class a volume asks for, so the
+  volume is no longer on storage that outlives a machine while its
+  declaration still says it is.

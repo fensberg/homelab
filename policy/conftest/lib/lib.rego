@@ -381,3 +381,25 @@ steps_with_env contains [file, "", step, [object.get(doc, "env", {}), object.get
 	some file, doc in runnable
 	some step in object.get(object.get(doc, "runs", {}), "steps", [])
 }
+
+# classes_of is every storage class a document names, at any depth.
+classes_of(doc) := {v |
+	walk(doc, [path, v])
+	count(path) > 0
+	path[count(path) - 1] in {"storageClassName", "storageClass"}
+	is_string(v)
+	v != ""
+}
+
+# outlive_a_machine is the classes the storage driver provides, by its
+# release: the chart it installs, and the classes its values declare.
+outlive_a_machine contains c.name if {
+	some f in objects
+	f.contents.kind == "HelmRelease"
+	f.contents.spec.chart.spec.chart == "proxmox-csi-plugin"
+	some c in f.contents.spec.values.storageClass
+}
+
+# lives_on is where a volume on a class is kept: "node" on the storage
+# driver's classes, "machine" on any other.
+lives_on(class) := object.get({c: "node" | some c in outlive_a_machine}, class, "machine")
