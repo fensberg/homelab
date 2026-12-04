@@ -90,11 +90,14 @@ module "platform" {
   config_path = var.config_path
   kubeconfig  = var.kubeconfig
 
-  # Whether this site has been given work: a directory of its own in the
-  # Flux tree. Read here, from the repository as it is, and not by the
-  # module, which is read as it was released - so giving a site work is the
-  # commit that adds the directory, and needs no release.
-  site_directory = fileexists("${path.module}/../../clusters/${var.site}/kustomization.yaml")
+  # Every site's Flux reconciles the site's own directory, which the site
+  # keeps for as long as it exists, as Flux's recommended layout has it.
+  # This used to be read from the tree - whether the directory existed - so
+  # removing a site's last application moved its Flux's path, and the site
+  # took no change until the directory came back (#956). The guard that every
+  # declared site has its directory is TestTheFluxCoreIsSharedAndASiteDirectoryIsItsWork;
+  # the module's variable goes in a release (#961).
+  site_directory = true
 }
 
 output "state_db_endpoint" {

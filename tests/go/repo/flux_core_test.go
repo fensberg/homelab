@@ -28,6 +28,9 @@ import (
 //
 //   - every directory in the tree is the core, a declared site's, or the
 //     CNI's bootstrap, so a directory nobody can place is refused;
+//   - every declared site has its directory, for as long as it exists: it is
+//     the path the site's Flux reconciles, and a site with no work keeps it
+//     with the core as its only resource (#956);
 //   - a site's directory builds on the core, so a site never runs its work
 //     without the core beneath it;
 //   - the core names no site and assigns no work, so bringing a site online
@@ -113,13 +116,18 @@ func (l fluxLayout) problems(files map[string][]any) []string {
 	for rel := range files {
 		dirs[topOf(rel)] = true
 	}
+	for _, s := range l.sites {
+		if !dirs[s] {
+			out = append(out, fmt.Sprintf("the config declares %s and %s/%s/ does not exist. It is the path %s's Flux reconciles, kept for as long as the site exists; a site with no work keeps it, with ../%s as its only resource. Removing it left a site taking no change (#956).", s, fluxTree, s, s, l.core))
+		}
+	}
 	for dir := range dirs {
 		switch {
 		case dir == l.core, dir == l.bootstrap:
 		case isSite[dir]:
 			entry, ok := files[fluxTree+"/"+dir+"/kustomization.yaml"]
 			if !ok {
-				out = append(out, fmt.Sprintf("%s/%s has no kustomization.yaml. Flux would generate one that flattens in everything beneath it, and the platform root only points a site's Flux at a directory that has one.", fluxTree, dir))
+				out = append(out, fmt.Sprintf("%s/%s has no kustomization.yaml. Flux would generate one that flattens in everything beneath it, and the site's Flux reconciles this directory.", fluxTree, dir))
 				continue
 			}
 			builds := false
@@ -184,6 +192,7 @@ func TestFluxLayoutRefusesWhatIsNotCoreOrASitesOwn(t *testing.T) {
 		fluxTree + "/first/rendered.yaml":          "kind: DaemonSet\n",
 		fluxTree + "/alpha/kustomization.yaml":     "resources:\n  - ../shared\n  - work.yaml\n",
 		fluxTree + "/alpha/work.yaml":              "path: ./" + applications.Dir + "/x/production\n",
+		fluxTree + "/beta/kustomization.yaml":      "resources: [../shared]\n",
 	}
 	documents := func(files map[string]string) map[string][]any {
 		out := map[string][]any{}
@@ -195,17 +204,21 @@ func TestFluxLayoutRefusesWhatIsNotCoreOrASitesOwn(t *testing.T) {
 	if got := l.problems(documents(good)); len(got) != 0 {
 		t.Fatalf("a core and one site's work were refused: %v", got)
 	}
-	for name, tc := range map[string]struct{ file, body, want string }{
-		"a directory nobody can place":     {fluxTree + "/gamma/kustomization.yaml", "resources: [../shared]\n", "is not the core"},
-		"a site's directory with no entry": {fluxTree + "/beta/work.yaml", "path: ./x\n", "has no kustomization.yaml"},
-		"a site that leaves the core out":  {fluxTree + "/beta/kustomization.yaml", "resources: [work.yaml]\n", "does not build on ../shared"},
-		"the core naming a site":           {fluxTree + "/shared/extra.yaml", "name: runners-alpha\n", "names alpha"},
-		"the core's sync naming a site":    {fluxTree + "/shared/engine/gotk-sync.yaml", "path: ./" + fluxTree + "/beta\n", "names beta"},
-		"the core assigning work":          {fluxTree + "/shared/extra.yaml", "  path: ./" + applications.Dir + "/x/production\n", "points Flux at a workload"},
+	for name, tc := range map[string]struct{ file, body, want, drop string }{
+		"a directory nobody can place":     {fluxTree + "/gamma/kustomization.yaml", "resources: [../shared]\n", "is not the core", ""},
+		"a site's directory with no entry": {fluxTree + "/beta/work.yaml", "path: ./x\n", "has no kustomization.yaml", fluxTree + "/beta/kustomization.yaml"},
+		"a site with no directory":         {"", "", "beta/ does not exist", fluxTree + "/beta/kustomization.yaml"},
+		"a site that leaves the core out":  {fluxTree + "/beta/kustomization.yaml", "resources: [work.yaml]\n", "does not build on ../shared", ""},
+		"the core naming a site":           {fluxTree + "/shared/extra.yaml", "name: runners-alpha\n", "names alpha", ""},
+		"the core's sync naming a site":    {fluxTree + "/shared/engine/gotk-sync.yaml", "path: ./" + fluxTree + "/beta\n", "names beta", ""},
+		"the core assigning work":          {fluxTree + "/shared/extra.yaml", "  path: ./" + applications.Dir + "/x/production\n", "points Flux at a workload", ""},
 	} {
-		bad := map[string]string{tc.file: tc.body}
+		bad := map[string]string{}
+		if tc.file != "" {
+			bad[tc.file] = tc.body
+		}
 		for k, v := range good {
-			if _, replaced := bad[k]; !replaced {
+			if _, replaced := bad[k]; !replaced && k != tc.drop {
 				bad[k] = v
 			}
 		}
