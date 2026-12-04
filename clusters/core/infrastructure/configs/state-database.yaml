@@ -57,6 +57,15 @@ spec:
     size: 4Gi
     storageClass: openebs-hostpath
 
+  # An instance whose machine is gone is built again from the primary on
+  # another machine, rather than waited for. Its volume is on that machine's
+  # disk, and a replaced machine never returns (2026-12-04, wk-201).
+  # Epoch 01's storage decision relies on this;
+  # policy/conftest/rules/database_instances_move refuses its removal.
+  nodeMaintenanceWindow:
+    inProgress: true
+    reusePVC: false
+
   bootstrap:
     initdb:
       database: ${STATE_DB_NAME}
