@@ -29,6 +29,10 @@ on:
       # exists; it never ignites one. See CLAUDE.md, "Ignition is local-only;
       # convergence is not".
       - "management/**"
+      # The estate's root is the lawyer's, and no site's converge. Every run
+      # this trigger starts converges, which a converge standing down for a
+      # newer run relies on (#957).
+      - "!management/estate/**"
       - "config/management.tpl.json"
       - "environments/**/infrastructure/**"
       - "modules/infrastructure/**"
@@ -167,18 +171,8 @@ jobs:
           fi
 
           echo "changed files:"; echo "${files}"
-          mgmt=false; work=false
-          # The estate's root is the lawyer's, and converging a site does not
-          # touch it, so a change only there is no site's work. Filtered into
-          # a variable rather than piped: under pipefail, grep -q exiting at
-          # its first match can fail the writer with SIGPIPE and turn a match
-          # into a miss.
-          site_files="$(grep -vE '^management/estate/' <<<"${files}" || true)"
-          # clusters/ is here for the record a converge ends with, not for
-          # anything it applies: see the trigger's paths above.
-          # scripts/contractor and scripts/details are the program the
-          # converge runs, as the trigger's paths above say.
-          grep -qE '^(management/|clusters/|config/management\.tpl\.json$|scripts/(contractor|details)/)' <<<"${site_files}" && mgmt=true
+          # The trigger's paths decide whether a push converges (#957).
+          mgmt=true; work=false
           # The same paths the trigger filters on, not a broader guess at them.
           # This used to match any file under environments/ or modules/, so a
           # change to an application module - the game server's Deployment -
@@ -397,6 +391,8 @@ jobs:
       # To fetch the release of the platform the site runs. The package is
       # public; the registry wants a token all the same.
       packages: read
+      # To ask whether a newer converge is coming before standing down (#957).
+      actions: read
     timeout-minutes: 60
     strategy:
       # Each site has its own state database and its own lock, so two sites
@@ -426,6 +422,7 @@ jobs:
           # For the registry: the roots fetch the release the site's line
           # names (management/versions.json).
           GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
         run: |
           # toolshed/, like everything else that builds here.
@@ -554,12 +551,15 @@ jobs:
       - name: Setup Go
         uses: $/.github/workflows/setup-go
 
+      # By pattern: a converge that stood down hands over no list, which
+      # reads as nothing to replace, as on the timer (#957).
       - name: Read the workers behind their pool
         if: github.event_name != 'schedule'
         uses: $/.github/workflows/download-artifact
         with:
-          name: behind-${{ matrix.site }}
+          pattern: behind-${{ matrix.site }}
           path: behind
+          merge-multiple: "true"
 
       - name: Roll
         id: roll
@@ -592,6 +592,10 @@ jobs:
       - name: Record why it stopped
         if: failure()
         run: |
+          if [ ! -f roll.log ]; then
+            echo "The roll stopped before its play started: see the run's failed step." > roll-why.txt
+            exit 0
+          fi
           grep -m1 '^fatal:' roll.log | sed 's/^[^{]*//' | jq -r '.msg // "The roll stopped without saying why."' > roll-why.txt || echo "The roll stopped without saying why." > roll-why.txt
 
       - name: Keep why it stopped
@@ -639,12 +643,15 @@ jobs:
       - name: Setup Go
         uses: $/.github/workflows/setup-go
 
+      # By pattern: a converge that stood down hands over no list, which
+      # reads as nothing to replace, as on the timer (#957).
       - name: Read the workers behind their pool
         if: github.event_name != 'schedule'
         uses: $/.github/workflows/download-artifact
         with:
-          name: behind-${{ matrix.site }}
+          pattern: behind-${{ matrix.site }}
           path: behind
+          merge-multiple: "true"
 
       - name: Roll
         id: roll
@@ -673,6 +680,10 @@ jobs:
       - name: Record why it stopped
         if: failure()
         run: |
+          if [ ! -f roll.log ]; then
+            echo "The roll stopped before its play started: see the run's failed step." > roll-why.txt
+            exit 0
+          fi
           grep -m1 '^fatal:' roll.log | sed 's/^[^{]*//' | jq -r '.msg // "The roll stopped without saying why."' > roll-why.txt || echo "The roll stopped without saying why." > roll-why.txt
 
       - name: Keep why it stopped
