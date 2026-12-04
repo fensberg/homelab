@@ -128,15 +128,13 @@ func workflowCommands(t *testing.T) []parsed.Command {
 		}
 		var wf struct {
 			Jobs map[string]struct {
-				Steps []struct {
-					Run string `yaml:"run"`
-				} `yaml:"steps"`
+				Steps []stepOf `yaml:"steps"`
 			} `yaml:"jobs"`
 		}
 		tree.YAMLInto(t, rel, &wf)
 		for _, job := range wf.Jobs {
 			for _, step := range job.Steps {
-				commands, err := parsed.WorkflowCommands(rel, step.Run)
+				commands, err := parsed.WorkflowCommands(rel, step.command())
 				if err != nil {
 					t.Fatalf("a step of %s is not shell that can be read: %v", rel, err)
 				}

@@ -28,6 +28,37 @@ func runnable(rel string) bool {
 		(strings.HasSuffix(base, ".yml") || strings.HasSuffix(base, ".yaml"))
 }
 
+// stepOf is a step as a guard reads what it runs.
+type stepOf struct {
+	Run  string         `yaml:"run"`
+	Uses string         `yaml:"uses"`
+	With map[string]any `yaml:"with"`
+}
+
+// command is what a step runs: its own run, or the run it hands one of this
+// repository's own actions - masked, offline - to run for it. The rules read
+// it the same way (lib.command in policy/conftest/lib). A guard that read only
+// `run` stopped seeing the estate's converge build the lawyer once the step
+// moved into the masked action (#970).
+func (s stepOf) command() string {
+	if s.Run != "" {
+		return s.Run
+	}
+	if strings.HasPrefix(s.Uses, "$/") || strings.HasPrefix(s.Uses, "./") {
+		run, _ := s.With["run"].(string)
+		return run
+	}
+	return ""
+}
+
+// commandOf is command for a step read as a plain map.
+func commandOf(step map[string]any) string {
+	run, _ := step["run"].(string)
+	uses, _ := step["uses"].(string)
+	with, _ := step["with"].(map[string]any)
+	return stepOf{Run: run, Uses: uses, With: with}.command()
+}
+
 // jobsOf is a workflow's jobs, with what these tests ask of each.
 type jobOf struct {
 	Permissions map[string]string `yaml:"permissions"`

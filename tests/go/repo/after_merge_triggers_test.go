@@ -28,8 +28,9 @@ import (
 // filter's paths. A program named in a way this cannot read is refused
 // rather than passed by.
 //
-// Scope: what a workflow's steps run in themselves. A program a composite
-// action builds is not followed here.
+// Scope: what a workflow's steps run, in themselves or through one of our
+// actions that runs the command it is handed. A program a composite action
+// builds of its own accord is not followed here.
 func TestEveryRunOnMainStartsOnWhatItIsBuiltFrom(t *testing.T) {
 	light(t)
 	tree := repository(t)
@@ -92,7 +93,7 @@ func programsBuilt(t *testing.T, rel string, doc map[string]any) []string {
 		steps, _ := job["steps"].([]any)
 		for _, s := range steps {
 			step, _ := s.(map[string]any)
-			run, _ := step["run"].(string)
+			run := commandOf(step)
 			if run == "" {
 				continue
 			}

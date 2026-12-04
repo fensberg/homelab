@@ -170,10 +170,7 @@ func findLedgerJob(t *testing.T) ledgerJob {
 		for name, job := range wf.Jobs {
 			runs := false
 			for _, step := range job.Steps {
-				run, _ := step["run"].(string)
-				if with, ok := step["with"].(map[string]any); ok && run == "" {
-					run, _ = with["run"].(string)
-				}
+				run := commandOf(step)
 				m := laneRunsVariable.FindStringSubmatch(strings.TrimSpace(run))
 				if m == nil {
 					continue

@@ -70,25 +70,21 @@ func filesThatInvokeGo(t *testing.T) []writtenCommands {
 		case (ext == ".yml" || ext == ".yaml") && (under(".github/workflows") || under(".github/actions")):
 			var doc struct {
 				Jobs map[string]struct {
-					Steps []struct {
-						Run string `yaml:"run"`
-					} `yaml:"steps"`
+					Steps []stepOf `yaml:"steps"`
 				} `yaml:"jobs"`
 				Runs struct {
-					Steps []struct {
-						Run string `yaml:"run"`
-					} `yaml:"steps"`
+					Steps []stepOf `yaml:"steps"`
 				} `yaml:"runs"`
 			}
 			tree.YAMLInto(t, rel, &doc)
 			var commands []parsed.Command
 			for _, job := range doc.Jobs {
 				for _, step := range job.Steps {
-					commands = append(commands, shell(rel, step.Run)...)
+					commands = append(commands, shell(rel, step.command())...)
 				}
 			}
 			for _, step := range doc.Runs.Steps {
-				commands = append(commands, shell(rel, step.Run)...)
+				commands = append(commands, shell(rel, step.command())...)
 			}
 			out = append(out, writtenCommands{rel, commands})
 		}
