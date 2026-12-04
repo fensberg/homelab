@@ -894,6 +894,23 @@ operators' names to fix a missing boundary.
   unique octets, stays in code as the stated exception. It is the same goal as
   the "two config-contract implementations" entry in `docs/ideas.md`. Found in
   epoch 02's abstraction review, 2026-09-27.
+- **One mask for everything a job publishes (#970).** Today each published
+  file keeps vault values out its own way: the as-built record refuses one
+  that "holds anything real", the converge and the roll quote their logs
+  through the masked action's `record`, and the action passes its outputs
+  through `op run`. One mechanism should do it: every file a job uploads or
+  quotes passes through the same masking before it leaves the runner. Agreed
+  with the operator 2026-12-04 as a consolidation candidate.
+
+  Two limits bound it. 1Password masks a value only as it is stored, so a
+  value base64-encoded or escaped gets through. The next step is the masked
+  action also registering each value with `::add-mask::`, so the runner masks
+  its base64 (at all three alignments), JSON, URL and XML forms in the job
+  log (actions/runner, `src/Runner.Common/HostContext.cs`). That covers the
+  log only, not files. And tofu's state holds secrets the vault never sees:
+  the Talos cluster secrets, the kubeconfig's key, the tailnet keys and a
+  generated password. So the contractor still prints tofu's errors only as
+  summaries. Masking makes that unnecessary only for values the vault holds.
 
 ## Outcome
 
