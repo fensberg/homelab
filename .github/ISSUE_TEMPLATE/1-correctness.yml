@@ -1,0 +1,49 @@
+name: Correctness
+description: Produces a wrong answer or a wrong action
+type: Correctness
+body:
+  - type: textarea
+    id: happens
+    attributes:
+      label: What happens
+      description: What you saw, with the evidence - a log line, a run, a file and line.
+    validations:
+      required: true
+  - type: textarea
+    id: should
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: When is it resolved
+      description: Each line is a test that fails now and passes after, or a fact someone can check.
+      value: "- [ ] "
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: The worst outcome if it is not fixed.
+      options:
+        - "Critical: a secret exposed, data lost, or the estate compromised"
+        - "High: a site is down, or no change can reach it"
+        - "Medium: a guarantee does not hold, but nothing is broken yet"
+        - "Low: friction, noise or slowness"
+    validations:
+      required: true
+  - type: dropdown
+    id: reach
+    attributes:
+      label: Reach
+      description: What it touches today.
+      options:
+        - "Estate: every site, or anyone on the internet"
+        - "Site: one site's running workloads"
+        - "Delivery: no running service, but changes cannot reach the sites, or reach them slowly"
+        - "Nobody yet: nothing, until something else happens first"
+    validations:
+      required: true
