@@ -494,7 +494,7 @@ const gibibyte = int64(1) << 30
 // plan as the cluster module reads it.
 var MemoryOf = map[MachineRole]int64{
 	ControlPlane: 4 * gibibyte,
-	Untrusted:    14 * gibibyte,
+	Untrusted:    8 * gibibyte,
 }
 
 // memoryOf is what a planned machine of a role is given.
