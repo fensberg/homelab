@@ -36,17 +36,17 @@ spec:
     runnerScaleSetName: pr-builds-${SITE}
 
     minRunners: 0
-    # Three, at two gibibytes each: the lanes that compile and test Go. With
-    # the other pools', and one left for what runs on every machine, of the
-    # untrusted worker's fourteen. A job past three waits for one to finish.
-    # The ledger and the removal check were here and on a pool of their own,
-    # and starved the machine of processors and memory (#855); they run on
-    # GitHub's runners now.
+    # One, at 3.75 GiB: the lanes that compile and test Go. One at its most
+    # used 3.56. The ledger and the removal check were here and on a pool of
+    # their own, and starved the machine of processors and memory (#855);
+    # they run on GitHub's runners now.
     #
-    # Chosen from what the machine holds, not from what the jobs use: none
-    # had run here in full when this was set (2026-10-22). Corrected from
-    # what they are read using once they have.
-    maxRunners: 3
+    # The untrusted worker holds one builds runner, one packages runner and
+    # two source runners at once, each asking for what one was read using
+    # at its most over fifteen days of pull requests (2026-12-04), and
+    # nothing else (modules/infrastructure/cluster/compute.tf says why it is
+    # eight). A job past them waits for one to finish.
+    maxRunners: 1
 
     listenerTemplate:
       spec:
@@ -112,7 +112,7 @@ spec:
             resources:
               requests:
                 cpu: "1"
-                memory: 2Gi
+                memory: 3840Mi
 ---
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

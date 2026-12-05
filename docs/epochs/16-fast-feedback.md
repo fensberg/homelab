@@ -661,7 +661,7 @@ layer, unverified and with no network.
 | What comes in            | Whatever an allowed host served                                       | What the lockfiles name, hash for hash           |
 | A key                    | Stored, held by an agent that failed to start on 2 in 136 jobs (#791) | Not stored: an hour's token, by trust policy     |
 | A leaked key in a change | Found after it landed                                                 | Refused at the push                              |
-| The untrusted worker     | 14 GiB of the site, and the sweeper's wipe that keeps it clean        | Gone                                             |
+| The untrusted worker     | 8 GiB of the site, and the sweeper's wipe that keeps it clean         | Gone                                             |
 
 **Rejected.**
 

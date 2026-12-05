@@ -363,7 +363,7 @@ func TestAPlanRefusesAChangeItsHypervisorCannotHold(t *testing.T) {
 		"what stands":                   {1, nil, false},
 		"one more worker, which fits":   {2, nil, false},
 		"more than the host can give":   {6, nil, true},
-		"a zone's machine that tips it": {4, []string{"example"}, true},
+		"a zone's machine that tips it": {5, []string{"example"}, true},
 	} {
 		ctx := recordContext(t)
 		ctx.CommentOut = filepath.Join(t.TempDir(), "comment.md")

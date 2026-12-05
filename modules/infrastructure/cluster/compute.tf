@@ -24,27 +24,25 @@ locals {
     # a node deflated afterwards keeps scheduling against memory that is gone.
     # That makes this a hard allocation and the estate's scarcest resource.
     #
-    # FOURTEEN, AND TEN OF IT IS BORROWED.
+    # EIGHT, FROM WHAT THE JOBS WERE READ USING.
     #
-    # What a zone hosts is a pull request's jobs, and at four the whole of
-    # them had about three gibibytes: fewer runners than the pools allow,
-    # with every lane of a push queued behind them. Ten more are lent from
-    # two places, measured on the host on 2026-10-22:
+    # It was fourteen from 2026-10-22, ten of them lent by the workers and by
+    # the reserve to replace a control plane with, chosen from what the host
+    # could give before any job had run here. Fifteen days of them, read on
+    # 2026-12-04 under a pull request's full load: the machine at its busiest
+    # used 4.25 GiB of its 12.65, and under 0.5 for 95% of the time. One
+    # runner at its most used 3.56 GiB in builds, 1.57 in packages and 0.18
+    # in source.
     #
-    #   six from the workers, two each, while the game server asks for the
-    #   least it runs in rather than for a world that is being played;
+    # Eight holds one runner of each pool at what it was read using, with
+    # source's second beside them, and what runs on every machine. The pools
+    # ask for those readings and run no more than that at once
+    # (clusters/core/infrastructure/configs/pull-requests-*.yaml); a job
+    # past them waits for one to finish. Corrected from the readings again
+    # when they move.
     #
-    #   four held to replace a control plane with, while no machine is
-    #   replaced one at a time (docs/epochs/05-node-lifecycle.md says when
-    #   it is held again).
-    #
-    # That is the hypervisor's whole budget, with tens of mebibytes to
-    # spare; the contractor's budget check refuses a plan that is any more.
-    #
-    # The size is the host's to give, not what the jobs were seen to use:
-    # nothing has run here at this size yet, and the pools' requests are
-    # corrected from what the jobs are read using once they do.
-    memory = 14336
+    # Epoch 16 retires this machine altogether, and the pools with it.
+    memory = 8192
 
     disk = 64
   }
