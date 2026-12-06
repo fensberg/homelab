@@ -31,7 +31,13 @@
     name: devbox
 
     cores: 6
-    memory: 16384
+    # Measured under load on 2026-12-06 (#776), at 10 GiB: the light guards,
+    # the contractor's tests, an eighth of the mutation ledger and a cold
+    # compile of the integration tier, all at once, peaked at 7.25 GiB used
+    # with no memory pressure. At 4 GiB the kernel had killed processes 12
+    # times in 38 days. CPU only sets how long that takes, not whether it
+    # finishes, so the cores stay.
+    memory: 10240
     disk: 200G
 
     # The hypervisor's LAN bridge. Not the SDN: a development machine should
