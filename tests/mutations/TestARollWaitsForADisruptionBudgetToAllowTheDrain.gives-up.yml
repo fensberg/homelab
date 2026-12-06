@@ -1,6 +1,6 @@
 guard: TestARollWaitsForADisruptionBudgetToAllowTheDrain
 file: management/roll/talos-upgrade.yml
-find: "              - --timeout=900s\n"
+find: "              - --timeout={{ drain_timeout }}\n"
 replace: "              - --timeout=1s\n"
 mentions: disruption budget
 why: A drain that gives up at the first eviction a disruption budget refuses

@@ -166,7 +166,13 @@ and 06:00 on the site's own clock, its `timezone` in the config template.
   an event. Workers first, then control planes.
 - **Its own machine** last: cordoned, and a second job, placed elsewhere,
   finishes it.
-- **A failure** stops it with the machine left cordoned. The aftermath opens
+- **A failure** stops it with the machine left cordoned, unless the failure
+  was its drain being refused: then nothing on the machine changed, and it is
+  given its work back first. A cordon left behind means the machine is
+  broken; one left on a healthy machine failed every converge after it (#980,
+  wk-201 on 2026-12-03, agreed with the operator 2026-12-04). A volume that
+  will not detach after the drain is the machine's own, and keeps the cordon.
+  The aftermath opens
   one issue (a refusal that repeats each hour is a comment on it) and, when
   the bump was a patch release and a machine was touched, a draft revert of
   the module; merged, the next window rolls the moved machines back. Across a

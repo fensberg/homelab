@@ -1,0 +1,8 @@
+guard: TestARollDoesNotReplaceAWorkerWhoseVolumeStaysAttached
+file: management/roll/talos-upgrade.yml
+find: "            drained: true\n"
+replace: "            drained: false\n"
+mentions: did not stay cordoned
+why: >
+  A roll that counts a drained machine as refused gives back one whose volume
+  will not detach, which is the machine's own storage and not a refusal.
