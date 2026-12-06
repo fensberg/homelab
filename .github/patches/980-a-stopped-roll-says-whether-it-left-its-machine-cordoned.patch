@@ -1,0 +1,322 @@
+diff --git a/.github/workflows/deploy-infrastructure.yml b/.github/workflows/deploy-infrastructure.yml
+index 0c80b593..b72aa087 100644
+--- a/.github/workflows/deploy-infrastructure.yml
++++ b/.github/workflows/deploy-infrastructure.yml
+@@ -541,6 +541,7 @@ jobs:
+       handed_over: ${{ fromJSON(steps.roll.outputs.said || '{}').handed_over }}
+       touched: ${{ fromJSON(steps.roll.outputs.said || '{}').touched }}
+       machine: ${{ fromJSON(steps.roll.outputs.said || '{}').machine }}
++      cordoned: ${{ fromJSON(steps.roll.outputs.said || '{}').cordoned }}
+     steps:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+@@ -632,6 +633,7 @@ jobs:
+     outputs:
+       touched: ${{ fromJSON(steps.roll.outputs.said || '{}').touched }}
+       machine: ${{ fromJSON(steps.roll.outputs.said || '{}').machine }}
++      cordoned: ${{ fromJSON(steps.roll.outputs.said || '{}').cordoned }}
+     steps:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+@@ -794,6 +796,9 @@ jobs:
+           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+           TOUCHED: ${{ needs.roll-handover.outputs.touched || needs.roll.outputs.touched }}
+           MACHINE: ${{ needs.roll-handover.outputs.machine || needs.roll.outputs.machine }}
++          # false when the roll's drain was refused and it gave the machine
++          # its work back (#980); anything else is a machine left cordoned.
++          CORDONED: ${{ needs.roll-handover.outputs.cordoned || needs.roll.outputs.cordoned }}
+           VERSION: ${{ steps.bump.outputs.version }}
+           REVERT: ${{ steps.revert.outputs.url }}
+           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+@@ -801,7 +806,11 @@ jobs:
+           why="$(cat why/roll-why.txt 2>/dev/null || echo 'The roll left no account of why it stopped. Read the run.')"
+           if [ "$TOUCHED" = true ]; then
+             title="The machine roll to Talos $VERSION stopped on $MACHINE"
+-            what="**$MACHINE is left cordoned**, deliberately: nothing is retried, and a machine that will not come back is replaced rather than repaired. The machines before it are on $VERSION."
++            if [ "$CORDONED" = false ]; then
++              what="**$MACHINE was given its work back**: its drain was refused, so nothing on it changed. Nothing is retried; the next window asks again. The machines before it are on $VERSION."
++            else
++              what="**$MACHINE is left cordoned**, deliberately: nothing is retried, and a machine that will not come back is replaced rather than repaired. The machines before it are on $VERSION."
++            fi
+             if [ -n "$REVERT" ]; then
+               what="$what A revert of the bump is open, unmerged: $REVERT"
+             else
+diff --git a/docs/epochs/05-node-lifecycle.md b/docs/epochs/05-node-lifecycle.md
+index ed4cf1c6..68e8170c 100644
+--- a/docs/epochs/05-node-lifecycle.md
++++ b/docs/epochs/05-node-lifecycle.md
+@@ -166,7 +166,13 @@ and 06:00 on the site's own clock, its `timezone` in the config template.
+   an event. Workers first, then control planes.
+ - **Its own machine** last: cordoned, and a second job, placed elsewhere,
+   finishes it.
+-- **A failure** stops it with the machine left cordoned. The aftermath opens
++- **A failure** stops it with the machine left cordoned, unless the failure
++  was its drain being refused: then nothing on the machine changed, and it is
++  given its work back first. A cordon left behind means the machine is
++  broken; one left on a healthy machine failed every converge after it (#980,
++  wk-201 on 2026-12-03, agreed with the operator 2026-12-04). A volume that
++  will not detach after the drain is the machine's own, and keeps the cordon.
++  The aftermath opens
+   one issue (a refusal that repeats each hour is a comment on it) and, when
+   the bump was a patch release and a machine was touched, a draft revert of
+   the module; merged, the next window rolls the moved machines back. Across a
+diff --git a/management/roll/settings.yml b/management/roll/settings.yml
+index dc0d0ca2..a80af7eb 100644
+--- a/management/roll/settings.yml
++++ b/management/roll/settings.yml
+@@ -46,6 +46,9 @@ replace_keys: "{{ lookup('ansible.builtin.env', 'ROLL_REPLACE_WORKERS') | defaul
+ contractor: "{{ lookup('ansible.builtin.env', 'CONTRACTOR') | default('contractor', true) }}"
+ volume_detach_tries: 30
+ volume_detach_delay: 10
++# How long a drain waits on the disruption budgets that hold it up before
++# the roll is refused, and gives the machine its work back (#980).
++drain_timeout: 900s
+ # Run before a converge, to retire the workers the config no longer has
+ # and nothing else: drained, shut down and their nodes removed, so the
+ # converge deletes machines already empty (epoch 05, decision 5).
+diff --git a/management/roll/talos-upgrade.yml b/management/roll/talos-upgrade.yml
+index d5ccb489..0815015f 100644
+--- a/management/roll/talos-upgrade.yml
++++ b/management/roll/talos-upgrade.yml
+@@ -43,9 +43,14 @@
+ # worker is the second canary: fifteen minutes' soak with the integration tier
+ # run against the site, which must pass, before anything else is touched.
+ #
+-# A FAILURE STOPS IT, and leaves the machine cordoned. Nothing is retried: the
+-# workflow opens an issue and offers a revert, and a machine that will not
+-# come back is replaced rather than repaired.
++# A FAILURE STOPS IT. Nothing is retried: the workflow opens an issue and
++# offers a revert, and a machine that will not come back is replaced rather
++# than repaired. A machine the roll has begun to change is left cordoned,
++# because a cordon left behind means the machine is broken. One whose drain
++# was refused - a disruption budget that held it up past its timeout - is
++# given its work back first: it is not broken, and a cordon on it fails every
++# converge (#980). A volume that will not detach after the drain is the
++# machine's own storage, and stays cordoned.
+ #
+ # ITS OWN MACHINE is never drained under it. The job cordons the machine it
+ # runs on, last, and says it handed over; a second job, placed elsewhere
+@@ -611,9 +616,13 @@
+ 
+     - name: Move the machine
+       block:
++        - name: Its drain is not through yet
++          ansible.builtin.set_fact:
++            drained: false
++
+         # For the workflow, which answers a failure by what it touched: a
+         # roll that stopped before its first machine changed nothing, and one
+-        # that stopped part-way left this machine cordoned.
++        # that stopped part-way says whether it left this machine cordoned.
+         - name: Say which machine the roll is on
+           ansible.builtin.lineinfile:
+             path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+@@ -680,11 +689,18 @@
+               - "{{ inventory_hostname }}"
+               - --ignore-daemonsets
+               - --delete-emptydir-data
+-              - --timeout=900s
++              - --timeout={{ drain_timeout }}
+           environment:
+             KUBECONFIG: "{{ kubeconfig }}"
+           changed_when: true
+ 
++        # Up to here a stop is a refusal, with the machine as it was, and it
++        # is given its work back. From here a stop is the machine's, and it
++        # stays cordoned.
++        - name: Its drain is through
++          ansible.builtin.set_fact:
++            drained: true
++
+         # A worker behind its pool is replaced, not upgraded. Its volumes
+         # are left to detach first: a machine destroyed with a disk attached
+         # takes the disk with it.
+@@ -850,18 +866,47 @@
+             reason: MachineRollFinished
+             message: "On Talos {{ want.talos_version }}, and the site held its health."
+ 
+-      # Nothing is retried and nothing is undone: the machine stays cordoned,
+-      # and says so on itself, where whoever looks at it next will read it.
++      # Nothing is retried. A machine whose drain was refused is given its
++      # work back; one the roll got past the drain of stays cordoned. Either
++      # way it says so on itself, where whoever looks at it next will read it.
+       rescue:
++        - name: Give it its work back, since its drain was refused
++          when: not (drained | default(false))
++          kubernetes.core.k8s_drain:
++            name: "{{ inventory_hostname }}"
++            state: uncordon
++          register: given_back
++          failed_when: false
++
++        - name: Decide whether it is left cordoned
++          ansible.builtin.set_fact:
++            left_cordoned: "{{ (drained | default(false)) or (given_back.failed | default(true)) }}"
++
++        - name: Say whether the machine is left cordoned
++          ansible.builtin.lineinfile:
++            path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
++            line: "cordoned={{ left_cordoned | bool | lower }}"
++            create: true
++            mode: "0600"
++          when: lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
++
+         - name: Record on the machine that the roll stopped there
+           ansible.builtin.include_tasks: tasks/event.yml
+           vars:
+             reason: MachineRollStopped
+-            message: "The roll to Talos {{ want.talos_version }} stopped here, and left this machine cordoned. Nothing was retried."
++            message: >-
++              {{ 'The roll to Talos ' ~ want.talos_version ~ ' stopped here, and left this machine cordoned. Nothing was retried.'
++                 if left_cordoned | bool else
++                 'The roll to Talos ' ~ want.talos_version ~ " was refused at this machine's drain, and gave it its work back. Nothing was retried." }}
+ 
+         - name: Stop the roll
+           ansible.builtin.fail:
+-            msg: "The roll stopped on {{ inventory_hostname }}, which is left cordoned. What stopped it is said above."
++            msg: >-
++              {{ 'The roll stopped on ' ~ inventory_hostname ~ ', which is left cordoned. What stopped it is said above.'
++                 if drained | default(false) else
++                 'The roll was refused at the drain of ' ~ inventory_hostname ~ ', and could not give it its work back, so it is left cordoned: ' ~ (given_back.msg | default('no reason given')) ~ '. What refused it is said above.'
++                 if left_cordoned | bool else
++                 'The roll was refused at the drain of ' ~ inventory_hostname ~ ', and gave it its work back. What refused it is said above.' }}
+ 
+ - name: Prove the site whole once every machine has moved
+   hosts: localhost
+diff --git a/tests/go/repo/machine_roll_test.go b/tests/go/repo/machine_roll_test.go
+index 8b0046f1..945e1f44 100644
+--- a/tests/go/repo/machine_roll_test.go
++++ b/tests/go/repo/machine_roll_test.go
+@@ -73,6 +73,7 @@ type rollCase struct {
+ 	replace      []string // the workers a converge says to replace, by key
+ 	attached     string   // a node a volume stays attached to
+ 	guarded      string   // a node with a pod whose disruption budget refuses its eviction at first
++	drainTimeout string   // how long a drain waits on a budget; empty is the play's own
+ 	keeps        int      // how many workers, from 200, the site's config keeps
+ 	retireOnly   bool     // run as it is before a converge
+ 	noPools      bool     // the site's config says nothing of its workers
+@@ -538,9 +539,9 @@ esac
+ 		"ANSIBLE_NOCOLOR=1",
+ 		"ANSIBLE_LOCALHOST_WARNING=False",
+ 		"ANSIBLE_INVENTORY_UNPARSED_WARNING=False",
+-	}}, "ansible-playbook", "talos-upgrade.yml",
+-		"-e", "github_host="+strings.TrimPrefix(github.URL, "https://"), "-e", "github_ca="+ca,
+-		"-e", "soak_round_minutes=0", "-e", "volume_detach_tries=2", "-e", "volume_detach_delay=0")
++	}}, "ansible-playbook", append([]string{"talos-upgrade.yml",
++		"-e", "github_host=" + strings.TrimPrefix(github.URL, "https://"), "-e", "github_ca=" + ca,
++		"-e", "soak_round_minutes=0", "-e", "volume_detach_tries=2", "-e", "volume_detach_delay=0"}, drainTimeout(c)...)...)
+ 	out := append(stdout, stderr...)
+ 	body, _ := os.ReadFile(calls)
+ 	gh, _ := os.ReadFile(output)
+@@ -561,6 +562,14 @@ esac
+ 	return rollResult{string(out), string(gh), err, talos, world, replaced}
+ }
+ 
++// drainTimeout is the play's drain timeout as the case sets it, or nothing.
++func drainTimeout(c rollCase) []string {
++	if c.drainTimeout == "" {
++		return nil
++	}
++	return []string{"-e", "drain_timeout=" + c.drainTimeout}
++}
++
+ // copyRollPlay is a scratch copy of the directory the roll's play is in, found
+ // by its name wherever it is, and that directory's place in the copy.
+ func copyRollPlay(t *testing.T) (*parsed.Tree, string) {
+@@ -687,6 +696,40 @@ func TestAMachineThatWillNotUpgradeStopsTheRollAndStaysCordoned(t *testing.T) {
+ 	if !strings.Contains(r.output, "touched=true") || !strings.Contains(r.output, "machine=wk-200") {
+ 		t.Errorf("the run did not say it had touched wk-200, so the workflow would answer it as a refusal: %q", r.output)
+ 	}
++	if !strings.Contains(r.output, "cordoned=true") {
++		t.Errorf("the run did not say it left wk-200 cordoned, so the workflow would report a broken machine as given back: %q", r.output)
++	}
++}
++
++// A roll whose drain is refused stops, and gives the machine its work back:
++// nothing on it was changed, and a cordon left on a healthy machine fails
++// every converge after it (#980, wk-201 on 2026-12-03).
++func TestARollWhoseDrainIsRefusedGivesTheMachineBack(t *testing.T) {
++	heavy(t, rollIsHeavy)
++	s := startRollSite(t)
++	c := allOnTheVersion()
++	c.hour = "12"
++	c.replace = []string{"200"}
++	// A budget that never allows the eviction, and a drain that waits on it
++	// only briefly.
++	c.guarded = "wk-200"
++	c.drainTimeout = "3s"
++	r := s.roll(t, c)
++	if r.err == nil {
++		t.Fatalf("a drain the disruption budget refused did not stop the roll:\n%s", r.out)
++	}
++	if len(r.contractor) > 0 {
++		t.Errorf("a worker whose drain was refused was replaced: %v", r.contractor)
++	}
++	if state := s.nodeState(t)["wk-200"]; strings.HasSuffix(state, "/true") {
++		t.Errorf("wk-200 ended as %q, left cordoned although its drain was refused and nothing on it changed", state)
++	}
++	if !strings.Contains(r.output, "touched=true") || !strings.Contains(r.output, "cordoned=false") {
++		t.Errorf("the run did not say it gave wk-200 back, so the workflow would report it left cordoned: %q", r.output)
++	}
++	if !strings.Contains(r.out, "gave it its work back") {
++		t.Errorf("the roll did not say it gave wk-200 its work back:\n%s", r.out)
++	}
+ }
+ 
+ // Every way a site can be unfit to roll, and the roll touches nothing.
+diff --git a/tests/mutations/TestAMachineThatWillNotUpgradeStopsTheRollAndStaysCordoned.said-given-back.yml b/tests/mutations/TestAMachineThatWillNotUpgradeStopsTheRollAndStaysCordoned.said-given-back.yml
+new file mode 100644
+index 00000000..e956e1d3
+--- /dev/null
++++ b/tests/mutations/TestAMachineThatWillNotUpgradeStopsTheRollAndStaysCordoned.said-given-back.yml
+@@ -0,0 +1,9 @@
++guard: TestAMachineThatWillNotUpgradeStopsTheRollAndStaysCordoned
++file: management/roll/talos-upgrade.yml
++find: '            line: "cordoned={{ left_cordoned | bool | lower }}"'
++replace: '            line: "cordoned=false"'
++mentions: report a broken machine as given back
++why: >
++  The aftermath says whether a stopped roll left its machine cordoned. One
++  that says a machine it could not bring back was given back hides a broken
++  machine behind a refusal.
+diff --git a/tests/mutations/TestARollDoesNotReplaceAWorkerWhoseVolumeStaysAttached.given-back.yml b/tests/mutations/TestARollDoesNotReplaceAWorkerWhoseVolumeStaysAttached.given-back.yml
+new file mode 100644
+index 00000000..8e6c1b8b
+--- /dev/null
++++ b/tests/mutations/TestARollDoesNotReplaceAWorkerWhoseVolumeStaysAttached.given-back.yml
+@@ -0,0 +1,8 @@
++guard: TestARollDoesNotReplaceAWorkerWhoseVolumeStaysAttached
++file: management/roll/talos-upgrade.yml
++find: "            drained: true\n"
++replace: "            drained: false\n"
++mentions: did not stay cordoned
++why: >
++  A roll that counts a drained machine as refused gives back one whose volume
++  will not detach, which is the machine's own storage and not a refusal.
+diff --git a/tests/mutations/TestARollWaitsForADisruptionBudgetToAllowTheDrain.gives-up.yml b/tests/mutations/TestARollWaitsForADisruptionBudgetToAllowTheDrain.gives-up.yml
+index d6731209..bd4e78d0 100644
+--- a/tests/mutations/TestARollWaitsForADisruptionBudgetToAllowTheDrain.gives-up.yml
++++ b/tests/mutations/TestARollWaitsForADisruptionBudgetToAllowTheDrain.gives-up.yml
+@@ -1,6 +1,6 @@
+ guard: TestARollWaitsForADisruptionBudgetToAllowTheDrain
+ file: management/roll/talos-upgrade.yml
+-find: "              - --timeout=900s\n"
++find: "              - --timeout={{ drain_timeout }}\n"
+ replace: "              - --timeout=1s\n"
+ mentions: disruption budget
+ why: A drain that gives up at the first eviction a disruption budget refuses
+diff --git a/tests/mutations/TestARollWhoseDrainIsRefusedGivesTheMachineBack.kept-cordoned.yml b/tests/mutations/TestARollWhoseDrainIsRefusedGivesTheMachineBack.kept-cordoned.yml
+new file mode 100644
+index 00000000..69d32742
+--- /dev/null
++++ b/tests/mutations/TestARollWhoseDrainIsRefusedGivesTheMachineBack.kept-cordoned.yml
+@@ -0,0 +1,9 @@
++guard: TestARollWhoseDrainIsRefusedGivesTheMachineBack
++file: management/roll/talos-upgrade.yml
++find: "          when: not (drained | default(false))\n"
++replace: "          when: false\n"
++mentions: left cordoned although its drain was refused
++why: >
++  A roll that does not give back a machine whose drain was refused leaves a
++  healthy machine cordoned, and every converge after it fails Talos's health
++  check, as it did on wk-201 on 2026-12-03 (#980).
