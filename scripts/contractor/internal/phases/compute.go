@@ -160,6 +160,9 @@ Nothing has been changed. (%w)`, hypervisorapi.AuthorityRef(ctx.Site), ctx.Site,
 		return err
 	}
 	run.Ok("VMs created")
+	if err := handOverHardwareAsBuilt(ctx); err != nil {
+		return err
+	}
 
 	// The provider returns as soon as Proxmox defines the VM. Talos still
 	// has to boot. Poll its API port rather than guessing at a sleep.

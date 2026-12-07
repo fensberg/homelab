@@ -1,12 +1,16 @@
 package phases
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"homelab/contractor/config"
+	"homelab/contractor/internal/run"
 	"homelab/contractor/steps"
+	"homelab/details/hypervisorapi"
 )
 
 // keepNothing stands in for the vault while a converge runs here.
@@ -209,4 +213,67 @@ func TestAConvergeDeletesAWorkerTheRollHasDrained(t *testing.T) {
 	keepNothing(t)
 	leaving(t, f, false)
 	f.run(t, "take-over", "compute")
+}
+
+// A converge that makes a worker again at a new size leaves the cluster root
+// holding the hypervisor as the converge left it, so the record taken straight
+// after it is not refused for its own hardware (#1000). The hypervisor says
+// the worker's old size until the machines are built and its new size after;
+// the apply that finishes the cluster root is the one the state keeps, and it
+// must be handed the new.
+func TestAConvergeReplacingAWorkerRecordsTheHypervisorAsItLeftIt(t *testing.T) {
+	f := newVerbFixture(t)
+	f.ctx.Converge = true
+	f.ctx.ReplaceWorker = "200"
+	keepNothing(t)
+	const before, after = 8 << 30, 10 << 30
+	asked(t, func(ctx *run.Context) (map[string]hypervisorapi.Host, *config.SiteNetwork, error) {
+		hosts, site, err := aSiteWithOneHost(ctx)
+		size := int64(before)
+		if built(t, f) {
+			size = after
+		}
+		host := hosts["node0"]
+		host.Machines = append(host.Machines, hypervisorapi.Machine{ID: 10200, MemoryBytes: size, Cores: 2})
+		hosts["node0"] = host
+		return hosts, site, err
+	})
+	f.run(t, "take-over", "compute", "cluster", "sterilize")
+
+	body, err := os.ReadFile(filepath.Join(f.dir, "handed"))
+	if err != nil {
+		t.Fatalf("nothing was applied: %v", err)
+	}
+	var finishing string
+	for _, line := range strings.Split(strings.TrimSpace(string(body)), "\n") {
+		parts := strings.SplitN(line, "|", 3)
+		if parts[0] == filepath.Base(f.ctx.Cluster.Dir) && !strings.Contains(parts[1], "-target=") {
+			finishing = parts[2]
+		}
+	}
+	if finishing == "" {
+		t.Fatalf("the cluster root was never applied whole, so nothing it was handed is kept:\n%s", body)
+	}
+	var handed struct {
+		Nodes map[string]hypervisorapi.Host `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(finishing), &handed); err != nil {
+		t.Fatalf("the apply that finishes the cluster root was handed no hardware it can take: %v", err)
+	}
+	for _, m := range handed.Nodes["node0"].Machines {
+		if m.ID == 10200 && m.MemoryBytes != after {
+			t.Errorf("the apply that finishes the cluster root recorded the replaced worker at %d GiB, its size before the converge made it again; the hypervisor holds it at %d GiB, so the record taken next is refused for change output.hardware",
+				m.MemoryBytes>>30, after>>30)
+		}
+	}
+}
+
+// built says whether the converge has applied the workers' machines yet.
+func built(t *testing.T, f *verbFixture) bool {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(f.dir, "handed"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return strings.Contains(string(body), "-target="+steps.Workers)
 }

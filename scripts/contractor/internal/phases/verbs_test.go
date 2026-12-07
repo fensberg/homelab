@@ -129,6 +129,7 @@ case "$1" in console) exec ` + real + ` "$@" ;; esac
 access=no
 [ -n "${TF_VAR_cluster_access:-}" ] && [ -n "${TF_VAR_kubeconfig:-}" ] && access=yes
 echo "tofu|$(basename "$PWD")|$access|$*" >> ` + filepath.Join(f.dir, "calls") + `
+case "$1" in apply) echo "$(basename "$PWD")|$*|${TF_VAR_hardware:-}" >> ` + filepath.Join(f.dir, "handed") + ` ;; esac
 case "$1 $2" in
   "output -no-color")
     case "$*" in
