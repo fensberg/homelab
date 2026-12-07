@@ -49,8 +49,34 @@ Nothing has been changed`, err)
 	if err := budget.Refusal(lines); err != nil {
 		return fmt.Errorf("%w.\n\nNothing has been changed", err)
 	}
+	return handOver(ctx, hosts)
+}
+
+// handOverHardwareAsBuilt asks the site's hypervisors again once the
+// machines are built, and hands the root what they hold now.
+//
+// The first asking is from before the run built anything, and the machines
+// on a host are part of what the root records. A run that made a machine
+// again at a new size, or made one at all, recorded the host as it was
+// before, so the record taken straight after it was refused for its own
+// hardware (#1000). Asked again here, the untargeted apply that finishes the
+// cluster root records the host as the run left it.
+//
+// Not held against the budget again: the machines are already there, and a
+// refusal now would fail a converge that landed.
+func handOverHardwareAsBuilt(ctx *run.Context) error {
+	hosts, _, err := surveySite(ctx)
+	if err != nil {
+		return fmt.Errorf("the machines are built, and the hypervisor could not be asked again what it holds, so they cannot be recorded as built: %w", err)
+	}
+	return handOver(ctx, hosts)
+}
+
+// handOver puts what the hypervisors have where every tofu run in the
+// cluster root will find it, and marks the run as having asked.
+func handOver(ctx *run.Context, hosts map[string]hypervisorapi.Host) error {
 	// The root records what it is handed, so it is handed only what holds
-	// still. The budget above read the whole answer.
+	// still.
 	recorded := make(map[string]hypervisorapi.Host, len(hosts))
 	for key, host := range hosts {
 		recorded[key] = host.Recorded()

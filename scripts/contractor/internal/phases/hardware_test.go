@@ -217,3 +217,27 @@ func TestASiteItsHypervisorCannotHoldIsRefusedBeforeAnythingIsWritten(t *testing
 		}
 	}
 }
+
+// A hypervisor that answers before the machines are built and not after
+// stops the converge, and does not say that nothing has been changed: the
+// machines were built, and the cluster root left unapplied would record the
+// host as it was before them.
+func TestAHypervisorThatCannotBeAskedAgainOnceTheMachinesAreBuiltStopsTheConverge(t *testing.T) {
+	f := newVerbFixture(t)
+	f.ctx.Converge = true
+	n := 0
+	asked(t, func(ctx *run.Context) (map[string]hypervisorapi.Host, *config.SiteNetwork, error) {
+		if n++; n > 1 {
+			return nil, nil, errors.New("no answer")
+		}
+		return aSiteWithOneHost(ctx)
+	})
+	f.run(t, "take-over")
+	err := Run(f.ctx, "compute")
+	if err == nil || !strings.Contains(err.Error(), "the machines are built") {
+		t.Fatalf("a hypervisor that could not be asked again let the converge go on to record the host as it was: %v", err)
+	}
+	if strings.Contains(err.Error(), "Nothing has been changed") {
+		t.Errorf("the converge said nothing had been changed after building the machines: %v", err)
+	}
+}
