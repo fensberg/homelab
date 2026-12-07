@@ -1,0 +1,9 @@
+guard: TestARollWhoseDrainIsRefusedGivesTheMachineBack
+file: management/roll/talos-upgrade.yml
+find: "          when: not (drained | default(false))\n"
+replace: "          when: false\n"
+mentions: left cordoned although its drain was refused
+why: >
+  A roll that does not give back a machine whose drain was refused leaves a
+  healthy machine cordoned, and every converge after it fails Talos's health
+  check, as it did on wk-201 on 2026-12-03 (#980).

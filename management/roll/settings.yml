@@ -46,6 +46,9 @@ replace_keys: "{{ lookup('ansible.builtin.env', 'ROLL_REPLACE_WORKERS') | defaul
 contractor: "{{ lookup('ansible.builtin.env', 'CONTRACTOR') | default('contractor', true) }}"
 volume_detach_tries: 30
 volume_detach_delay: 10
+# How long a drain waits on the disruption budgets that hold it up before
+# the roll is refused, and gives the machine its work back (#980).
+drain_timeout: 900s
 # Run before a converge, to retire the workers the config no longer has
 # and nothing else: drained, shut down and their nodes removed, so the
 # converge deletes machines already empty (epoch 05, decision 5).

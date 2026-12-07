@@ -43,9 +43,14 @@
 # worker is the second canary: fifteen minutes' soak with the integration tier
 # run against the site, which must pass, before anything else is touched.
 #
-# A FAILURE STOPS IT, and leaves the machine cordoned. Nothing is retried: the
-# workflow opens an issue and offers a revert, and a machine that will not
-# come back is replaced rather than repaired.
+# A FAILURE STOPS IT. Nothing is retried: the workflow opens an issue and
+# offers a revert, and a machine that will not come back is replaced rather
+# than repaired. A machine the roll has begun to change is left cordoned,
+# because a cordon left behind means the machine is broken. One whose drain
+# was refused - a disruption budget that held it up past its timeout - is
+# given its work back first: it is not broken, and a cordon on it fails every
+# converge (#980). A volume that will not detach after the drain is the
+# machine's own storage, and stays cordoned.
 #
 # ITS OWN MACHINE is never drained under it. The job cordons the machine it
 # runs on, last, and says it handed over; a second job, placed elsewhere
@@ -611,9 +616,13 @@
 
     - name: Move the machine
       block:
+        - name: Its drain is not through yet
+          ansible.builtin.set_fact:
+            drained: false
+
         # For the workflow, which answers a failure by what it touched: a
         # roll that stopped before its first machine changed nothing, and one
-        # that stopped part-way left this machine cordoned.
+        # that stopped part-way says whether it left this machine cordoned.
         - name: Say which machine the roll is on
           ansible.builtin.lineinfile:
             path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
@@ -680,10 +689,17 @@
               - "{{ inventory_hostname }}"
               - --ignore-daemonsets
               - --delete-emptydir-data
-              - --timeout=900s
+              - --timeout={{ drain_timeout }}
           environment:
             KUBECONFIG: "{{ kubeconfig }}"
           changed_when: true
+
+        # Up to here a stop is a refusal, with the machine as it was, and it
+        # is given its work back. From here a stop is the machine's, and it
+        # stays cordoned.
+        - name: Its drain is through
+          ansible.builtin.set_fact:
+            drained: true
 
         # A worker behind its pool is replaced, not upgraded. Its volumes
         # are left to detach first: a machine destroyed with a disk attached
@@ -850,18 +866,47 @@
             reason: MachineRollFinished
             message: "On Talos {{ want.talos_version }}, and the site held its health."
 
-      # Nothing is retried and nothing is undone: the machine stays cordoned,
-      # and says so on itself, where whoever looks at it next will read it.
+      # Nothing is retried. A machine whose drain was refused is given its
+      # work back; one the roll got past the drain of stays cordoned. Either
+      # way it says so on itself, where whoever looks at it next will read it.
       rescue:
+        - name: Give it its work back, since its drain was refused
+          when: not (drained | default(false))
+          kubernetes.core.k8s_drain:
+            name: "{{ inventory_hostname }}"
+            state: uncordon
+          register: given_back
+          failed_when: false
+
+        - name: Decide whether it is left cordoned
+          ansible.builtin.set_fact:
+            left_cordoned: "{{ (drained | default(false)) or (given_back.failed | default(true)) }}"
+
+        - name: Say whether the machine is left cordoned
+          ansible.builtin.lineinfile:
+            path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+            line: "cordoned={{ left_cordoned | bool | lower }}"
+            create: true
+            mode: "0600"
+          when: lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
+
         - name: Record on the machine that the roll stopped there
           ansible.builtin.include_tasks: tasks/event.yml
           vars:
             reason: MachineRollStopped
-            message: "The roll to Talos {{ want.talos_version }} stopped here, and left this machine cordoned. Nothing was retried."
+            message: >-
+              {{ 'The roll to Talos ' ~ want.talos_version ~ ' stopped here, and left this machine cordoned. Nothing was retried.'
+                 if left_cordoned | bool else
+                 'The roll to Talos ' ~ want.talos_version ~ " was refused at this machine's drain, and gave it its work back. Nothing was retried." }}
 
         - name: Stop the roll
           ansible.builtin.fail:
-            msg: "The roll stopped on {{ inventory_hostname }}, which is left cordoned. What stopped it is said above."
+            msg: >-
+              {{ 'The roll stopped on ' ~ inventory_hostname ~ ', which is left cordoned. What stopped it is said above.'
+                 if drained | default(false) else
+                 'The roll was refused at the drain of ' ~ inventory_hostname ~ ', and could not give it its work back, so it is left cordoned: ' ~ (given_back.msg | default('no reason given')) ~ '. What refused it is said above.'
+                 if left_cordoned | bool else
+                 'The roll was refused at the drain of ' ~ inventory_hostname ~ ', and gave it its work back. What refused it is said above.' }}
 
 - name: Prove the site whole once every machine has moved
   hosts: localhost

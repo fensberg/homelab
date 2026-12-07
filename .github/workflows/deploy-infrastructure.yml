@@ -541,6 +541,7 @@ jobs:
       handed_over: ${{ fromJSON(steps.roll.outputs.said || '{}').handed_over }}
       touched: ${{ fromJSON(steps.roll.outputs.said || '{}').touched }}
       machine: ${{ fromJSON(steps.roll.outputs.said || '{}').machine }}
+      cordoned: ${{ fromJSON(steps.roll.outputs.said || '{}').cordoned }}
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
@@ -632,6 +633,7 @@ jobs:
     outputs:
       touched: ${{ fromJSON(steps.roll.outputs.said || '{}').touched }}
       machine: ${{ fromJSON(steps.roll.outputs.said || '{}').machine }}
+      cordoned: ${{ fromJSON(steps.roll.outputs.said || '{}').cordoned }}
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
@@ -794,6 +796,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TOUCHED: ${{ needs.roll-handover.outputs.touched || needs.roll.outputs.touched }}
           MACHINE: ${{ needs.roll-handover.outputs.machine || needs.roll.outputs.machine }}
+          # false when the roll's drain was refused and it gave the machine
+          # its work back (#980); anything else is a machine left cordoned.
+          CORDONED: ${{ needs.roll-handover.outputs.cordoned || needs.roll.outputs.cordoned }}
           VERSION: ${{ steps.bump.outputs.version }}
           REVERT: ${{ steps.revert.outputs.url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -801,7 +806,11 @@ jobs:
           why="$(cat why/roll-why.txt 2>/dev/null || echo 'The roll left no account of why it stopped. Read the run.')"
           if [ "$TOUCHED" = true ]; then
             title="The machine roll to Talos $VERSION stopped on $MACHINE"
-            what="**$MACHINE is left cordoned**, deliberately: nothing is retried, and a machine that will not come back is replaced rather than repaired. The machines before it are on $VERSION."
+            if [ "$CORDONED" = false ]; then
+              what="**$MACHINE was given its work back**: its drain was refused, so nothing on it changed. Nothing is retried; the next window asks again. The machines before it are on $VERSION."
+            else
+              what="**$MACHINE is left cordoned**, deliberately: nothing is retried, and a machine that will not come back is replaced rather than repaired. The machines before it are on $VERSION."
+            fi
             if [ -n "$REVERT" ]; then
               what="$what A revert of the bump is open, unmerged: $REVERT"
             else
