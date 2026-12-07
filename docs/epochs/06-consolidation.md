@@ -958,6 +958,20 @@ built:
   the masking as one JSON object, `said`, and withholds the step summary and
   the job's environment from the command.
 
+**The past record is kept (the operator, 2026-12-07).** The site's name stays
+where it is: in the edit history of #968 and #972, in the logs of runs
+47209122148 and 47213451440, and in three commit messages on `main`. The
+name is a dumb secret: it is kept out of public view, but its real value is
+as a canary. If it can leak, a token or a password could leak the same way,
+and those are the secrets that matter. So the leak is kept as the lesson,
+and the work goes into the boundary rather than into scrubbing.
+
+The canary is only as good as its coverage. The proof the action runs before
+each command prints each value as it is stored. A machine's name carries the
+site's name in lower case (`modules/infrastructure/address-plan/machines.tf`),
+and no run since the action went in has printed a machine's name. So whether
+`op run` masks that form is not yet shown either way.
+
 ## Deferred
 
 - **One schema for the config (#567).** The config's shape is implemented
