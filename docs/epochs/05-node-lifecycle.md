@@ -671,6 +671,57 @@ is requested, not what was used under load: the record's requests were 0.9,
 2.4 and 2.0 GiB a worker without the game server. If use under load proves
 larger, the size goes back up the same way.
 
+### The roll's window waits for the site to run its own work (2026-12-07)
+
+**The trouble (#940).** The roll acts only between 02:00 and 05:00 on the
+site's clock. GitHub's scheduler is what wakes it, and GitHub does not wake
+it then. Measured from 2026-11-20 to 2026-12-07:
+
+- The hourly `deploy-infrastructure` schedule ran 1 to 4 times a day, at
+  hours of GitHub's choosing.
+- Even the daily `0 4 * * *` integration run, which GitHub starts every
+  day, started 8 to 10 hours late on most days, between 12:00 and 15:00
+  UTC.
+
+So asking at fewer, fixed hours does not help either. Upgrades have mostly
+not happened, and expedite's 4am release has the same trouble.
+
+**What was settled first.** The site does not need a clock of its own:
+Talos keeps every machine on standard time by NTP. What it lacks is an
+alarm, something running that starts the work at an hour. The standard
+alarm is a Kubernetes CronJob, whose `timeZone` names where the site is.
+A homelab running self-hosted applications needs one: machine upgrades,
+applications moving to their supplier's builds, and nightly passes all
+want an hour when nobody is using them. So the question was when, not
+whether.
+
+**Expedite stays.** Dropping its schedule was offered, since no
+application declares an `upstream` since #921. The operator kept it: it
+is the general way a third party's application is kept on its supplier's
+build with nobody involved, and the site's alarm is for it as much as for
+the roll.
+
+**Weighed:**
+
+- _Drop the window_, rolling on whichever of GitHub's runs comes first.
+  Rejected as arguing about details of a stopgap.
+- _A bridge_: CronJobs on the site that ask GitHub to start the workflow
+  (`workflow_dispatch`), with a GitHub App holding only _Actions: write_ on
+  the site. Small, and removable. Rejected because it is a half measure
+  that the end state makes obsolete.
+- _The end state_: the site runs the roll and expedite itself, as Jobs on
+  its own CronJobs. That needs the keys the work uses (Talos's, the
+  vault's, GitHub's for expedite) on the site. Today that would be the
+  standing admin key Tuppr was rejected for.
+  [Epoch 15](15-expiring-keys.md) is where the site comes to hold keys that
+  expire.
+
+**Chose** to wait for the end state (the operator: "Why build a half
+measure when we know what we need as an end goal and that makes the bridge
+obsolete"). The alarm is in epoch 15. Until then the roll acts only when
+one of GitHub's runs happens to fall in the window. #940 stays open
+against it.
+
 ### Cluster API evaluated, and not adopted yet (2026-12-02)
 
 **Asked:** the operator, for a resize of the workers: "This shouldn't be a

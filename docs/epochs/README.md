@@ -67,21 +67,23 @@ progress"); 05 still comes before the rest of 06, except where 06 below
 holds up everything else:
 
 1. **The site takes changes again** (#956), then **[06](06-consolidation.md)'s
-   criteria 16 to 18**: every site keeps a permanent entry in the Flux tree
-   (#961), the converge waits for its state database and not for Flux (#964),
-   and a merge waits until the site has taken the one before it (#965). Then
-   the rest of Flux's layout (#962, #963), and a converge that stands down
-   only for a converge that is coming (#957).
-2. **[05](05-node-lifecycle.md):** the site keeps its own clock (#940), so
-   the roll's window is not left to GitHub's schedule. Then the
-   reservations follow measured use, by the autoscaler (criterion 9, with
-   #946 and #958), because every capacity decision after it is judged
-   against those numbers. Then the roll proved in the wild: the first real
-   roll, v1.13.9 to v1.13.11, and a revert that rolls the machines back. No
-   dry run first (the operator, 2026-12-02). Then the shared address for
-   the control planes (#316) and replacing a control plane by surge, then
-   the rest of 05: retiring machines and the acceptance test, the
-   Kubernetes stage, the descheduler.
+   criteria 16 and 17**: every site keeps a permanent entry in the Flux
+   tree (#961), and the converge waits for its state database and not for
+   Flux (#964). Criterion 18, a merge waiting for the site, was withdrawn
+   on 2026-12-07: the existing alert says when a site is behind (#965).
+   Then the rest of Flux's layout (#962, #963), and a converge that stands
+   down only for a converge that is coming (#957).
+2. **[05](05-node-lifecycle.md):** the reservations follow measured use, by
+   the autoscaler (criterion 9, with #946 and #958), because every capacity
+   decision after it is judged against those numbers. Then the roll proved
+   in the wild: the first real roll, v1.13.9 to v1.13.11, and a revert that
+   rolls the machines back. No dry run first (the operator, 2026-12-02).
+   The roll's window is still left to GitHub's schedule, which mostly
+   misses it (#940). The site's own alarm comes with the site running its
+   own work, in [15](15-expiring-keys.md), and not as a bridge before it
+   (2026-12-07). Then the shared address for the control planes (#316) and
+   replacing a control plane by surge, then the rest of 05: retiring
+   machines and the acceptance test, the Kubernetes stage, the descheduler.
 3. **The rest of [06](06-consolidation.md), the contractor giving way to
    standard tools** (criteria 6 to 15), starting with 10 and 12.
 4. **[04](04-observability.md),** from a fresh audit of its criteria.

@@ -377,10 +377,10 @@ a guarantee written after the move is one nobody saw fail (the operator,
   _Keeps:_ #690's protection, that nothing is applied against a database
   being restarted. _Replaces:_ the wait for Flux to have applied the
   converge's commit, which left the two waiting on each other (#956).
-- **18. A merge waits until the site has taken the one before it** (#965),
-  by Flux's own commit statuses and a required check in the merge queue.
-  _Keeps:_ testing in parallel. _Replaces:_ a queue that knew only whether
-  code fits, not whether the site took it.
+- ~~**18. A merge waits until the site has taken the one before it**~~
+  (#965). **Withdrawn 2026-12-07:** the signal it was for already exists, and
+  a gate costs more than it buys. See
+  [A stuck site is told, not gated](#a-stuck-site-is-told-not-gated).
 
 Epoch 05's roll of machines is the first piece built the new way: an
 Ansible play, one machine at a time, and not a phase of the contractor
@@ -828,7 +828,58 @@ feature, and #964 removes the circle it took part in. Flux following
 
 Then the converge waits only for its state database (#964), and a merge
 waits until the site has taken the one before it (#965). These are
-criteria 16 to 18 above.
+criteria 16 to 18 above. The last was withdrawn on 2026-12-07, below.
+
+### A stuck site is told, not gated
+
+Decided 2026-12-07, withdrawing criterion 18 (#965, closed).
+
+**What was designed.** Each site would post a commit status for every commit
+Flux applied, and the merge queue would require one more check: the commit
+the queue is built on carries "applied" from every site. Two ways to post
+the status were weighed. Flux's notification-controller can post it
+itself, but needs a GitHub credential on the site. The operator refused
+that: "We don't need an external app to tell an external party what the
+internal state is." A job on the site's own runner, posting with the
+workflow's token, needed a read-only identity for the runner pods, two new
+verbs, a new workflow and a required check.
+
+**Why it was not built.** Asked of it, in the operator's words: does this
+have a standard tool, is it brittle custom code, where can it go wrong, and
+what is actually necessary.
+
+- _No standard tool does the gate._ GitHub's queue checks the commit it is
+  about to merge, not whether main is running anywhere. Its "required
+  deployments" rule asks the opposite question. Every version is glue at
+  both ends.
+- _It can go wrong in ways worse than what it prevents._ The report would
+  share the site's runners with converges, so the queue stalls behind a
+  converge while the site is fine. Any layer not Ready, whether an
+  application's health check or a machine mid-roll, freezes every merge,
+  documentation included. The pull request that repairs a broken site cannot
+  merge without the bypass, and a bypass used routinely gates nothing.
+  Merges become one at a time, each waiting minutes.
+- _What was necessary was the signal, and it existed._ The harm on
+  2026-12-03 was not the six merges: nothing was pruned and nothing lost.
+  It was that the site took no change for three and a half hours. The cause
+  is gone (#961, #964), and a halted converge now says why (#1008).
+  `ALayerOfTheSiteHasNotBeenApplied`
+  (`clusters/core/infrastructure/configs/running.yaml`, #721) fires when
+  any Kustomization has not been Ready for ten minutes, read from Flux's own
+  objects by kube-state-metrics, as Flux's documentation sets it up. It
+  fired to the estate's alerts on 2026-12-03 with reason `ArtifactFailed`.
+  It was easy to miss beside four converge issues; it was not missing.
+
+**So:** merged still does not mean running, and the queue goes on merging
+onto a site that is behind. The operator is told within ten minutes that it
+is behind, and the converge's issue says why. If a second site makes a
+stuck site cost more than a missed alert, the gate is to be weighed again,
+starting from this record.
+
+An earlier draft of this review said nothing alerted when Flux stopped
+applying. That came from a search for the word "flux" in alert names, which
+the existing alert's name does not contain. A claim that something is
+missing is checked against what the alert rules say, not against a name.
 
 ### The guarantee moves first, then the function
 

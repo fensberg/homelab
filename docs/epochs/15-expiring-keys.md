@@ -217,6 +217,20 @@ credentials.
 **Recommend deciding at the Postgres piece, on what a real lease needs.** Jobs
 call OpenBao directly and need neither.
 
+### 8. The site's alarm comes with the site running its own work (agreed 2026-12-07)
+
+The site's scheduled duties - the machine roll in its night window, and
+expedite's release - are started by CronJobs on the site, in the site's
+own time zone, and run there as Jobs. They are not started by GitHub's
+scheduler, which mostly does not start them at the hour asked (#940,
+measured in [05](05-node-lifecycle.md)).
+
+It belongs here and not before, because running the work on the site means
+the site holds the keys that work uses. Here those keys expire. Before
+this epoch they would be standing ones. A bridge, CronJobs asking GitHub to
+start the workflows with an App that can only start them, was offered and
+refused as a half measure the end state makes obsolete.
+
 ## Recovery
 
 - **A leaked lease:** expires. Revoke early if needed.
