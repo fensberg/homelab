@@ -214,7 +214,9 @@ func fluxBehind(body []byte, commit string) error {
 			// object, the field and the rule (flux.Refusal), since this is
 			// read in a public log; or which layer it waits behind. Without
 			// it the converge said only that it waited, and finding why
-			// took a person and kubectl (#766).
+			// took a person and kubectl (#766). Flux's reason goes with it,
+			// one of its own words, so a refusal the reader cannot say is
+			// still said as the kind of thing it was (#956).
 			for _, c := range k.Status.Conditions {
 				if c.Type != "Ready" || c.Message == "" {
 					continue
@@ -222,7 +224,11 @@ func fluxBehind(body []byte, commit string) error {
 				if m := waitsOn.FindStringSubmatch(c.Message); m != nil {
 					line += ", waiting on " + m[1]
 				} else if c.Reason != "Progressing" {
-					line += ", refused: " + flux.Refusal(c.Message)
+					line += ", refused"
+					if fluxReason.MatchString(c.Reason) {
+						line += " (" + c.Reason + ")"
+					}
+					line += ": " + flux.Refusal(c.Message)
 				}
 			}
 			behind = append(behind, line)
@@ -266,4 +272,8 @@ func databaseMoving(body []byte) error {
 }
 
 // waitsOn is the layer a Kustomization says it waits behind.
+// fluxReason is a reason as Flux words one: a single word in its own case,
+// such as ArtifactFailed. Anything else is not said.
+var fluxReason = regexp.MustCompile(`^[A-Z][A-Za-z]{1,63}$`)
+
 var waitsOn = regexp.MustCompile(`dependency '[a-z0-9-]+/([a-z0-9-]+)' is not ready`)
