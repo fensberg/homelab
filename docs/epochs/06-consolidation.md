@@ -966,11 +966,11 @@ as a canary. If it can leak, a token or a password could leak the same way,
 and those are the secrets that matter. So the leak is kept as the lesson,
 and the work goes into the boundary rather than into scrubbing.
 
-The canary is only as good as its coverage. The proof the action runs before
-each command prints each value as it is stored. A machine's name carries the
-site's name in lower case (`modules/infrastructure/address-plan/machines.tf`),
-and no run since the action went in has printed a machine's name. So whether
-`op run` masks that form is not yet shown either way.
+The case question is settled. On the devbox (2026-12-03), `op run` printed
+the name as stored, in lower case and in upper case. The first two came back
+concealed, and only the upper-case form showed, which nothing in the estate
+prints. The action's own proof then showed a machine's name as
+`<concealed by 1Password>-wk-201` (2026-12-04).
 
 ## Deferred
 
