@@ -1,0 +1,9 @@
+guard: TestAStoppedRollsIssueNamesOnlyAMachineItStoppedOn
+file: .github/workflows/deploy-infrastructure.yml
+find: '            if [ -z "$MACHINE" ]; then'
+replace: "            if false; then"
+mentions: stopped after its machines
+why: >
+  A roll that stops after its last machine has none to name. Without its
+  own words the issue is titled "stopped on " with nothing after it and
+  says a nameless machine is left cordoned, as #998 did (#1001).

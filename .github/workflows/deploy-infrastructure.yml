@@ -806,7 +806,13 @@ jobs:
           why="$(cat why/roll-why.txt 2>/dev/null || echo 'The roll left no account of why it stopped. Read the run.')"
           if [ "$TOUCHED" = true ]; then
             title="The machine roll to Talos $VERSION stopped on $MACHINE"
-            if [ "$CORDONED" = false ]; then
+            # No machine: the roll stopped between machines or after its
+            # last one, at the checks that follow them, and none is mid-roll
+            # (#1001).
+            if [ -z "$MACHINE" ]; then
+              title="The machine roll to Talos $VERSION stopped after its machines"
+              what="**No machine is mid-roll.** The roll stopped at the checks that follow the machines it moved - the site's health or the integration tier - and nothing is retried. The machines it moved are on $VERSION."
+            elif [ "$CORDONED" = false ]; then
               what="**$MACHINE was given its work back**: its drain was refused, so nothing on it changed. Nothing is retried; the next window asks again. The machines before it are on $VERSION."
             else
               what="**$MACHINE is left cordoned**, deliberately: nothing is retried, and a machine that will not come back is replaced rather than repaired. The machines before it are on $VERSION."

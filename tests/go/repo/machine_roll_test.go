@@ -570,6 +570,18 @@ func drainTimeout(c rollCase) []string {
 	return []string{"-e", "drain_timeout=" + c.drainTimeout}
 }
 
+// outputValue is the last value the run gave an output of this name, as
+// the workflow reads it.
+func outputValue(output, name string) string {
+	value := ""
+	for _, l := range strings.Split(output, "\n") {
+		if v, ok := strings.CutPrefix(l, name+"="); ok {
+			value = v
+		}
+	}
+	return value
+}
+
 // copyRollPlay is a scratch copy of the directory the roll's play is in, found
 // by its name wherever it is, and that directory's place in the copy.
 func copyRollPlay(t *testing.T) (*parsed.Tree, string) {
@@ -641,6 +653,11 @@ func TestTheRollMovesEveryMachineInOrderAndHoldsTheSiteToItsHealth(t *testing.T)
 	// The integration tier during the canary's soak, and once at the end.
 	if r.world.dispatched != 2 {
 		t.Errorf("the integration tier was run %d times, want 2: during the soak and after the roll", r.world.dispatched)
+	}
+	// A roll past its last machine is on none, so a stop after it names
+	// none (#1001).
+	if got := outputValue(r.output, "machine"); got != "" {
+		t.Errorf("the roll moved every machine and still said it was on %q, so a stop after them would name a machine as left cordoned: %q", got, r.output)
 	}
 	if r.world.silenced != 6 || r.world.unsilenced != 6 {
 		t.Errorf("%d silences were made and %d lifted, want two for each of three machines, all lifted", r.world.silenced, r.world.unsilenced)
