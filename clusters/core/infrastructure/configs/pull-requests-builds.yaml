@@ -103,7 +103,7 @@ spec:
             type: RuntimeDefault
         containers:
           - name: runner
-            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:c6d68f3ea915c35c779943f85c07c02a720c3776221d64d39719c2d04380f8fc
+            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:2dc54822e8230066833b3a9579e79bb282b0bd6cf69f55e3cca0ef5afa78eee0
             command: ["/home/runner/run.sh"]
             securityContext:
               allowPrivilegeEscalation: false
