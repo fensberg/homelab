@@ -15,11 +15,18 @@ import (
 // structure, rather than cut down from the message: anything it does not
 // recognise is left out, and an object it cannot name is said as such.
 //
+// A Kustomization whose path is not in the commit it was given says so in
+// the path's place on the controller's own disk; that is said as the path
+// being missing, and nothing of where (#956).
+//
 // The two shapes it reads are Flux's, "PriorityClass/interactive dry-run
 // failed (Invalid): ...", and the API server's own, "The PriorityClass
 // "interactive" is invalid: ...". After either, each refused field is
 // "field: Kind of error[: "value"]: what was wrong", separated by commas.
 func Refusal(message string) string {
+	if strings.HasPrefix(message, PathNotFound) {
+		return "the path it reconciles is not in the commit it was given"
+	}
 	object := ""
 	if m := fluxObject.FindStringSubmatch(message); m != nil {
 		object = m[1]
@@ -41,6 +48,10 @@ func Refusal(message string) string {
 	}
 	return object + ": " + strings.Join(fields, "; ")
 }
+
+// PathNotFound is how kustomize-controller begins a Kustomization's Ready
+// message when its spec.path is not in the artifact it fetched.
+const PathNotFound = "kustomization path not found:"
 
 var (
 	// An object as Flux names it: Kind/name, or Kind/namespace/name.
