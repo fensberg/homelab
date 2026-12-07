@@ -30,11 +30,17 @@ func TestARefusalIsSaidWithoutTheValuesItQuotes(t *testing.T) {
 		"an object and no field it can read":     {`PriorityClass/batch dry-run failed (Conflict): the object has been modified`, "PriorityClass/batch: refused"},
 		"nothing it can read":                    {`connection reset by peer while talking to 10.1.2.3`, "a refusal this does not read; the cluster's own message says what it was"},
 		"a value with a quote escaped inside it": {`The Secret "s" is invalid: data: Invalid value: "a\"b,c": too long`, "Secret/s: data: too long"},
+		// As kustomize-controller v1.9.4 says it, when a site's directory had
+		// gone from the commit (#956).
+		"a path not in the commit": {
+			`kustomization path not found: stat /tmp/kustomization-1234567890/clusters/north: no such file or directory`,
+			"the path it reconciles is not in the commit it was given",
+		},
 	} {
 		if got := Refusal(c.message); got != c.want {
 			t.Errorf("%s:\n got  %q\n want %q", name, got, c.want)
 		}
-		for _, secret := range []string{capacity.PreemptsLower, "a-quoted-secret-looking-value", "10.1.2.3", `a\"b`, "100"} {
+		for _, secret := range []string{capacity.PreemptsLower, "a-quoted-secret-looking-value", "10.1.2.3", `a\"b`, "100", "/tmp/kustomization-1234567890"} {
 			if strings.Contains(c.message, secret) && strings.Contains(Refusal(c.message), secret) {
 				t.Errorf("%s: the value %q was said", name, secret)
 			}

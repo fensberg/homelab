@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"homelab/details/capacity"
 	"homelab/details/console"
+	"homelab/details/flux"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,6 +176,8 @@ func TestALayerBehindSaysWhatItWasRefusedOrWhatItWaitsOn(t *testing.T) {
 		layer("controllers", "ReconciliationFailed", `StorageClass/kept dry-run failed (Invalid): StorageClass.storage.k8s.io "kept" is invalid: parameters: Forbidden: updates to parameters are forbidden, provisioner: Invalid value: "a-provisioner-never-said": field is immutable`),
 		layer("configs", "DependencyNotReady", `dependency 'flux-system/controllers' is not ready`),
 		layer("apps", "Progressing", `Reconciliation in progress`),
+		layer("sources", "ArtifactFailed", flux.PathNotFound+" stat /tmp/kustomization-42/clusters/south: no such file or directory"),
+		layer("odd", "not a reason", `connection reset by peer`),
 	}, ",") + `]}`
 	err := fluxBehind([]byte(body), commit)
 	if err == nil {
@@ -182,14 +185,17 @@ func TestALayerBehindSaysWhatItWasRefusedOrWhatItWaitsOn(t *testing.T) {
 	}
 	said := err.Error()
 	for _, want := range []string{
-		"controllers is at 6237ef60, refused: StorageClass/kept: parameters: updates to parameters are forbidden; provisioner: field is immutable",
+		"controllers is at 6237ef60, refused (ReconciliationFailed): StorageClass/kept: parameters: updates to parameters are forbidden; provisioner: field is immutable",
 		"configs is at 6237ef60, waiting on controllers",
+		// The halt of #956, named.
+		"sources is at 6237ef60, refused (ArtifactFailed): the path it reconciles is not in the commit it was given",
+		"odd is at 6237ef60, refused: a refusal this does not read",
 	} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the converge did not say %q:\n%s", want, said)
 		}
 	}
-	for _, never := range []string{"a-provisioner-never-said", "not this one", "in progress"} {
+	for _, never := range []string{"a-provisioner-never-said", "not this one", "in progress", "/tmp/kustomization", "not a reason"} {
 		if strings.Contains(said, never) {
 			t.Errorf("the converge said %q:\n%s", never, said)
 		}
