@@ -16,7 +16,7 @@ steps contains step if {
 	some step in object.get(job, "steps", [])
 }
 
-run(step) := object.get(step, "run", "")
+run(step) := lib.command(step)
 
 asks_a_person(step) if regex.match(`(?m)^\s*go run -C scripts/attestation \.`, run(step))
 

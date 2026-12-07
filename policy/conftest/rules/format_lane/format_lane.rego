@@ -23,10 +23,10 @@ gate := "guard-deliveries -before-install"
 lanes contains [file, name, job] if {
 	some [file, name, job] in lib.jobs
 	some step in object.get(job, "steps", [])
-	contains(object.get(step, "run", ""), "pre-commit run --all-files")
+	contains(lib.command(step), "pre-commit run --all-files")
 }
 
-first(job, words) := min({i | some i, step in job.steps; contains(object.get(step, "run", ""), words)})
+first(job, words) := min({i | some i, step in job.steps; contains(lib.command(step), words)})
 
 deny contains msg if {
 	count(lanes) == 0

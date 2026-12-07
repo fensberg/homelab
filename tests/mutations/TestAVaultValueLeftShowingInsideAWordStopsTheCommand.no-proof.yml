@@ -1,0 +1,9 @@
+guard: TestAVaultValueLeftShowingInsideAWordStopsTheCommand
+file: .github/workflows/masked/action.yml
+find: 'if [ "${#lines[@]}" -ne "$count" ] || [ "${#failed[@]}" -gt 0 ]; then'
+replace: "if false; then"
+mentions: "the command ran though 1Password left a value showing inside a longer word"
+why: >
+  The proof printed and never acted on is a check that passes every time.
+  1Password masking only whole words would leave a machine named for the
+  site showing in the log, and the command would run regardless (#970).

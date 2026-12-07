@@ -276,6 +276,16 @@ is_yml(path) if endswith(path, ".yml")
 
 is_yml(path) if endswith(path, ".yaml")
 
+# command is what a step runs: its own run, or the run it hands one of this
+# repository's actions to run for it - masked, offline - so a rule that reads
+# a step's command reads it wherever the step says it.
+command(step) := step.run if {
+	is_string(step.run)
+} else := step.with.run if {
+	same_repo_action(step.uses)
+	is_string(step.with.run)
+} else := ""
+
 # same_repo_action is the directory a step's uses names, when it names one of
 # this repository's own actions: `$/` is GitHub's reference to the repository
 # itself, and `./` a path in the checkout.

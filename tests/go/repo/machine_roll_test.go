@@ -73,6 +73,7 @@ type rollCase struct {
 	replace      []string // the workers a converge says to replace, by key
 	attached     string   // a node a volume stays attached to
 	guarded      string   // a node with a pod whose disruption budget refuses its eviction at first
+	drainTimeout string   // how long a drain waits on a budget; empty is the play's own
 	keeps        int      // how many workers, from 200, the site's config keeps
 	retireOnly   bool     // run as it is before a converge
 	noPools      bool     // the site's config says nothing of its workers
@@ -538,9 +539,9 @@ esac
 		"ANSIBLE_NOCOLOR=1",
 		"ANSIBLE_LOCALHOST_WARNING=False",
 		"ANSIBLE_INVENTORY_UNPARSED_WARNING=False",
-	}}, "ansible-playbook", "talos-upgrade.yml",
-		"-e", "github_host="+strings.TrimPrefix(github.URL, "https://"), "-e", "github_ca="+ca,
-		"-e", "soak_round_minutes=0", "-e", "volume_detach_tries=2", "-e", "volume_detach_delay=0")
+	}}, "ansible-playbook", append([]string{"talos-upgrade.yml",
+		"-e", "github_host=" + strings.TrimPrefix(github.URL, "https://"), "-e", "github_ca=" + ca,
+		"-e", "soak_round_minutes=0", "-e", "volume_detach_tries=2", "-e", "volume_detach_delay=0"}, drainTimeout(c)...)...)
 	out := append(stdout, stderr...)
 	body, _ := os.ReadFile(calls)
 	gh, _ := os.ReadFile(output)
@@ -559,6 +560,14 @@ esac
 		}
 	}
 	return rollResult{string(out), string(gh), err, talos, world, replaced}
+}
+
+// drainTimeout is the play's drain timeout as the case sets it, or nothing.
+func drainTimeout(c rollCase) []string {
+	if c.drainTimeout == "" {
+		return nil
+	}
+	return []string{"-e", "drain_timeout=" + c.drainTimeout}
 }
 
 // copyRollPlay is a scratch copy of the directory the roll's play is in, found
@@ -686,6 +695,40 @@ func TestAMachineThatWillNotUpgradeStopsTheRollAndStaysCordoned(t *testing.T) {
 	}
 	if !strings.Contains(r.output, "touched=true") || !strings.Contains(r.output, "machine=wk-200") {
 		t.Errorf("the run did not say it had touched wk-200, so the workflow would answer it as a refusal: %q", r.output)
+	}
+	if !strings.Contains(r.output, "cordoned=true") {
+		t.Errorf("the run did not say it left wk-200 cordoned, so the workflow would report a broken machine as given back: %q", r.output)
+	}
+}
+
+// A roll whose drain is refused stops, and gives the machine its work back:
+// nothing on it was changed, and a cordon left on a healthy machine fails
+// every converge after it (#980, wk-201 on 2026-12-03).
+func TestARollWhoseDrainIsRefusedGivesTheMachineBack(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	c := allOnTheVersion()
+	c.hour = "12"
+	c.replace = []string{"200"}
+	// A budget that never allows the eviction, and a drain that waits on it
+	// only briefly.
+	c.guarded = "wk-200"
+	c.drainTimeout = "3s"
+	r := s.roll(t, c)
+	if r.err == nil {
+		t.Fatalf("a drain the disruption budget refused did not stop the roll:\n%s", r.out)
+	}
+	if len(r.contractor) > 0 {
+		t.Errorf("a worker whose drain was refused was replaced: %v", r.contractor)
+	}
+	if state := s.nodeState(t)["wk-200"]; strings.HasSuffix(state, "/true") {
+		t.Errorf("wk-200 ended as %q, left cordoned although its drain was refused and nothing on it changed", state)
+	}
+	if !strings.Contains(r.output, "touched=true") || !strings.Contains(r.output, "cordoned=false") {
+		t.Errorf("the run did not say it gave wk-200 back, so the workflow would report it left cordoned: %q", r.output)
+	}
+	if !strings.Contains(r.out, "gave it its work back") {
+		t.Errorf("the roll did not say it gave wk-200 its work back:\n%s", r.out)
 	}
 }
 

@@ -1,0 +1,8 @@
+guard: TestATokenThatReadsNoValueRunsNothing
+file: .github/workflows/masked/action.yml
+find: 'if [ "$count" -eq 0 ]; then'
+replace: "if false; then"
+mentions: "the action did not refuse for having nothing to mask"
+why: >
+  A token that reads no vault proves nothing about masking: the action
+  would go on to compare an empty proof, and say nothing of why.

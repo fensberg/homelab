@@ -147,13 +147,15 @@ jobs:
       # (management/versions.json), and every verb below that renders again
       # carries it for the same reason.
       - name: Render the config from 1Password
+        uses: $/.github/workflows/masked
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
-        run: |
-          go build -C scripts/contractor -o ../../toolshed/contractor .
-          ./toolshed/contractor build-site -site "$SITE" -phase render -keep-on-failure
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          run: |
+            go build -C scripts/contractor -o ../../toolshed/contractor .
+            ./toolshed/contractor build-site -site "$SITE" -phase render -keep-on-failure
 
       - name: API contract tests
         if: ${{ inputs.tier == 'api' || inputs.tier == 'both' }}
@@ -190,14 +192,16 @@ jobs:
       # workflow hoping for it (#219). Least privilege per step, not per job.
       - name: Take a fresh backup
         if: ${{ github.event_name == 'schedule' || inputs.tier == 'integration' || inputs.tier == 'both' }}
+        uses: $/.github/workflows/masked
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           # A backup renders first, and rendering fetches the release the site
           # runs. Without this the step is refused at Render, which it was,
           # every night for five nights.
           GH_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
-        run: ./toolshed/contractor build-site -site "$SITE" -phase backup -keep-on-failure
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          run: ./toolshed/contractor build-site -site "$SITE" -phase backup -keep-on-failure
 
       # Run through the contractor, not beside it.
       #
@@ -220,14 +224,16 @@ jobs:
       # including a signal.
       - name: Integration tests
         if: ${{ github.event_name == 'schedule' || inputs.tier == 'integration' || inputs.tier == 'both' }}
+        uses: $/.github/workflows/masked
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           HOMELAB_TEST_SITE: ${{ matrix.site }}
           SITE: ${{ matrix.site }}
-        run: >-
-          ./toolshed/contractor kubeconfig -site "$SITE" --
-          go test -C tests/go -tags=integration -timeout 20m -v ./integration/...
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          run: >-
+            ./toolshed/contractor kubeconfig -site "$SITE" --
+            go test -C tests/go -tags=integration -timeout 20m -v ./integration/...
 
       # The as-built record every pull request's plan is compared with (#554).
       # The converge takes one after each merge that changes the estate; this
@@ -237,11 +243,13 @@ jobs:
       # or still holds a real value, is not saved, and the step says why.
       - name: Take the as-built record
         if: ${{ github.event_name == 'schedule' || inputs.tier == 'integration' || inputs.tier == 'both' }}
+        uses: $/.github/workflows/masked
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GH_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
-        run: ./toolshed/contractor record-as-built -site "$SITE" -record-out "as-built/$SITE"
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          run: ./toolshed/contractor record-as-built -site "$SITE" -record-out "as-built/$SITE"
 
       - name: Publish the as-built record
         if: ${{ github.event_name == 'schedule' || inputs.tier == 'integration' || inputs.tier == 'both' }}

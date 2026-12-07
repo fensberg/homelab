@@ -1,8 +1,8 @@
 guard: TestAMachinesMemoryIsTheSameWhereItIsMadeAndWhereItIsBudgeted
 file: modules/infrastructure/cluster/compute.tf
-find: "    memory = 14336"
-replace: "    memory = 12288"
-mentions: "a untrusted is made with 12288 MiB and budgeted at 14336 MiB"
+find: "    memory = 8192"
+replace: "    memory = 6144"
+mentions: "a untrusted is made with 6144 MiB and budgeted at 8192 MiB"
 why: >
   The untrusted worker's size is written in a local that the machine and
   what rebuilds it both read, not in the machine's own block. Shrunk there,

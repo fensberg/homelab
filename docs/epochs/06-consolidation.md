@@ -884,6 +884,29 @@ So the protection is at the boundary, once, and not in each program:
 Renaming machines by key was considered and rejected: it trades away the
 operators' names to fix a missing boundary.
 
+**As built, 2026-12-04.** The action is `.github/workflows/masked`, and
+`policy/conftest/rules/vault_token` refuses the token anywhere but its
+`token`. It also refuses `--no-masking` and every secret taken at once,
+which would carry the token past it. Three points were settled while it was
+built:
+
+- **Every value the token can read, not the template's references.** The
+  roll and the playbooks read references the config template does not hold,
+  the cluster's access and the hypervisor's key among them. So the action
+  masks every field of every item in every vault the token reaches. The
+  token is the scope.
+- **The proof runs on every use.** Before the command, each value is printed
+  inside a longer word under the same `op run`, and every line must come
+  back as the mask alone. If one does not, the command does not run. The
+  open question above is answered by the first run, and by every one after,
+  rather than by reading 1Password's matching.
+- **What the command writes is masked too, not only what it prints.**
+  `op run` masks the stream. The step's outputs and the log a later step
+  quotes (`roll.log`, `converge.log`) are written by the command. So the
+  action keeps the masked stream as `record`, passes the outputs through
+  the masking as one JSON object, `said`, and withholds the step summary and
+  the job's environment from the command.
+
 ## Deferred
 
 - **One schema for the config (#567).** The config's shape is implemented

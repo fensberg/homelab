@@ -16,7 +16,7 @@ steps contains step if {
 	some step in object.get(job, "steps", [])
 }
 
-run(step) := object.get(step, "run", "")
+run(step) := lib.command(step)
 
 digest contains step if {
 	some step in steps

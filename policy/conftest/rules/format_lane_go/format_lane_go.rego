@@ -12,7 +12,7 @@ import rego.v1
 lanes contains [file, name, job] if {
 	some [file, name, job] in lib.jobs
 	some step in object.get(job, "steps", [])
-	contains(object.get(step, "run", ""), "pre-commit run --all-files")
+	contains(lib.command(step), "pre-commit run --all-files")
 }
 
 reads_the_pin(job) if {

@@ -358,7 +358,7 @@ secret below.
 terminal or a shell history:
 
 ```sh
-op read "op://homelab-automation/OP_SERVICE_ACCOUNT_TOKEN/credential" \
+op read "op://site0/service-account/token" \
   | gh secret set OP_SERVICE_ACCOUNT_TOKEN --env integration --repo <owner>/homelab
 ```
 
@@ -370,7 +370,7 @@ op read "op://homelab-automation/OP_SERVICE_ACCOUNT_TOKEN/credential" \
 > before dispatching:
 >
 > ```sh
-> OP_SERVICE_ACCOUNT_TOKEN="$(op read 'op://homelab-automation/OP_SERVICE_ACCOUNT_TOKEN/credential')" \
+> OP_SERVICE_ACCOUNT_TOKEN="$(op read 'op://site0/service-account/token')" \
 >   op vault list
 > ```
 >

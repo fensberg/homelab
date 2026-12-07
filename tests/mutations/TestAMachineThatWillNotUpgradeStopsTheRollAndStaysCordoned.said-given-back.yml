@@ -1,0 +1,9 @@
+guard: TestAMachineThatWillNotUpgradeStopsTheRollAndStaysCordoned
+file: management/roll/talos-upgrade.yml
+find: '            line: "cordoned={{ left_cordoned | bool | lower }}"'
+replace: '            line: "cordoned=false"'
+mentions: report a broken machine as given back
+why: >
+  The aftermath says whether a stopped roll left its machine cordoned. One
+  that says a machine it could not bring back was given back hides a broken
+  machine behind a refusal.

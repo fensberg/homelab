@@ -97,7 +97,6 @@ Put them wherever that engagement's secrets live, matching the paths in
 
 ```text
 overlay_network/provider        tailscale
-overlay_network/domain          -
 overlay_network/client_id
 overlay_network/client_secret
 ```
@@ -113,11 +112,15 @@ The admin console shows it at the top, and it looks like one of:
 | `example.com`       | a custom domain or Google Workspace tailnet |
 | `someuser.github`   | a GitHub-backed account                     |
 
-**Use `-` and do not think about it again.** The API accepts `-` as "whichever
-tailnet the credential belongs to", and an OAuth client belongs to exactly one
-tailnet by construction, so `-` is always correct here. Naming the tailnet
-explicitly only matters for a personal API key with access to several, which
-this project does not use.
+**It is `-`, written in `config/management.tpl.json`, not in the vault.** The
+API accepts `-` as "whichever tailnet the credential belongs to", and an OAuth
+client belongs to exactly one tailnet by construction, so `-` is always correct
+here. Naming the tailnet explicitly only matters for a personal API key with
+access to several, which this project does not use.
+
+It is not a secret, and it may not be a vault value: a job's commands run with
+every value the vault holds masked in what they print (#970), and a value of
+`-` would hide every hyphen in every log.
 
 Ignition takes it from there.
 `modules/infrastructure/cluster/overlay-network.tf` mints a tagged key per run;
