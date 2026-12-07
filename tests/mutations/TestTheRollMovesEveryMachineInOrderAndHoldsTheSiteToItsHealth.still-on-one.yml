@@ -1,0 +1,9 @@
+guard: TestTheRollMovesEveryMachineInOrderAndHoldsTheSiteToItsHealth
+file: management/roll/talos-upgrade.yml
+find: "            line: \"machine=\"\n"
+replace: "            line: \"machine={{ inventory_hostname }}\"\n"
+mentions: would name a machine as left cordoned
+why: >
+  A roll that does not say it is on no machine once one is done goes on
+  naming its last, so a stop after every machine is reported as that
+  machine left cordoned (#1001).

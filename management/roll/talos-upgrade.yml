@@ -623,13 +623,24 @@
         # For the workflow, which answers a failure by what it touched: a
         # roll that stopped before its first machine changed nothing, and one
         # that stopped part-way says whether it left this machine cordoned.
+        # `machine` is the one the roll is on, and empty between machines, so
+        # a roll that stops after its last one names none (#1001). One line,
+        # replaced in place: the workflow reads the last value of each name.
+        - name: Say the roll has touched the site
+          ansible.builtin.lineinfile:
+            path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+            line: touched=true
+            create: true
+            mode: "0600"
+          when: lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
+
         - name: Say which machine the roll is on
           ansible.builtin.lineinfile:
             path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
-            line: "{{ item }}"
+            regexp: "^machine="
+            line: "machine={{ inventory_hostname }}"
             create: true
             mode: "0600"
-          loop: [touched=true, "machine={{ inventory_hostname }}"]
           when: lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
 
         - name: Record that the machine's roll has begun
@@ -865,6 +876,13 @@
           vars:
             reason: MachineRollFinished
             message: "On Talos {{ want.talos_version }}, and the site held its health."
+
+        - name: Say the roll is on no machine
+          ansible.builtin.lineinfile:
+            path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+            regexp: "^machine="
+            line: "machine="
+          when: lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
 
       # Nothing is retried. A machine whose drain was refused is given its
       # work back; one the roll got past the drain of stays cordoned. Either
