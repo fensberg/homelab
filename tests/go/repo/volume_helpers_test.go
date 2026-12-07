@@ -107,23 +107,32 @@ func TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs(t *testing.T) {
 		return create(helper, append([]string{capacity.DryRunOnServer, "-o", "json"}, as...)...)
 	}
 
-	// A policy is enforced a moment after it is made, so the provisioner's
-	// pod is offered until it is admitted.
-	var said string
+	// A policy is enforced a moment after it is made, and until both are, a
+	// pod is admitted just as it was offered. So the provisioner's pod is
+	// offered until it comes back filled in: admitted as offered is the
+	// policies not yet in force, and says nothing either way.
+	var (
+		said     string
+		admitted corev1.Pod
+	)
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		said, err = offer("--as=" + volumeProvisioner)
-		if err == nil || time.Now().After(deadline) {
+		if err == nil {
+			if err := json.Unmarshal([]byte(said), &admitted); err != nil {
+				t.Fatalf("reading the admitted pod: %v\n%s", err, said)
+			}
+			if admitted.Spec.PriorityClassName != "" {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
 			break
 		}
 		time.Sleep(2 * time.Second)
 	}
 	if err != nil {
 		t.Fatalf("the provisioner's helper pod was refused, so no volume can be made: %v\n%s", err, said)
-	}
-	var admitted corev1.Pod
-	if err := json.Unmarshal([]byte(said), &admitted); err != nil {
-		t.Fatalf("reading the admitted pod: %v\n%s", err, said)
 	}
 	if admitted.Spec.PriorityClassName != "critical" {
 		t.Errorf("the helper pod was admitted in class %q, not critical", admitted.Spec.PriorityClassName)
@@ -134,7 +143,14 @@ func TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs(t *testing.T) {
 		}
 	}
 
+	// And the same pod from anyone else, until it is refused: the refusing
+	// policy may come into force after the filling-in one.
+	deadline = time.Now().Add(60 * time.Second)
 	said, err = offer()
+	for err == nil && time.Now().Before(deadline) {
+		time.Sleep(2 * time.Second)
+		said, err = offer()
+	}
 	if err == nil {
 		t.Errorf("the same pod made by someone other than the provisioner was admitted, so filling it in is a way round uncounted-pods:\n%s", said)
 	} else if !strings.Contains(said, "reserves no memory") {
