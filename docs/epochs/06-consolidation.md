@@ -830,6 +830,96 @@ Then the converge waits only for its state database (#964), and a merge
 waits until the site has taken the one before it (#965). These are
 criteria 16 to 18 above. The last was withdrawn on 2026-12-07, below.
 
+### Flux is installed by the Flux Operator (#963)
+
+Agreed with the operator 2026-12-08. #963 comes before #962, because the
+platform module reading Flux's install files is the one reader of the Flux
+tree that only #963 removes.
+
+**Rejected: `flux bootstrap` and the provider's `flux_bootstrap_git`.** Both
+push to the repository (fluxcd.io/flux/installation: "the bootstrap command
+pushes the Flux manifests to the Git repository"). `gitops.tf` already
+refuses that, and nothing at the site writes to the repository.
+
+**Chosen: the Flux Operator and a `FluxInstance`.** The Flux docs offer it as
+the alternative to bootstrap, and its migration guide covers a cluster
+installed as this one was. Each point below was checked against the
+operator's source (v0.64.1), not only its docs:
+
+- **No credential.** The sync is a `GitRepository` with the public HTTPS
+  address, `refs/heads/main` and `clusters/<site>`. `pullSecret` is only for
+  a private repository.
+- **The patches carry over unchanged.** `spec.kustomize.patches` is Flux's
+  own `kustomize.Patch` (`api/v1/fluxinstance_types.go`), the `patch` and
+  `target` form `flux-system/kustomization.yaml` uses today. Flux's
+  controllers stay off the control planes, and the notification controller
+  keeps its priority class.
+- **The controllers' images are pinned by digest.** With an exact
+  `distribution.version` and no `artifact`, the operator takes each digest
+  from data built into its own image (`internal/builder/images.go`), and
+  pulls nothing at runtime to choose a version. The operator's own image is
+  pinned by digest in its chart's values.
+- **Gone:** the sed and kubectl step, `GITOPS_PATH`, `site_directory`, and
+  `clusters/core/flux-system/`.
+
+**Where the instance lives: Flux's documented layout.** Each site's
+directory holds `flux-system/flux-instance.yaml` and the operator's chart
+values, as the operator's Terraform guide lays it out. The install reads
+those two files once, and Flux owns them after that. So #962's rule is that
+nothing but Flux and Flux's own install reads the Flux tree.
+
+**A new site from nothing:**
+
+1. Compute and cluster are unchanged: the machines, Talos, etcd, and Cilium
+   applied by OpenTofu, until every node is Ready.
+2. The platform root writes the Secrets Flux substitutes from, as today, then
+   calls the operator's install module (`flux-operator-bootstrap`). It runs one
+   Job in the cluster, which installs the operator's chart, applies the
+   `FluxInstance` if it is missing, waits for it to be Ready, and cleans up
+   after itself.
+3. The operator installs Flux's controllers and creates the `flux-system`
+   source and Kustomization on `clusters/<site>`.
+4. Flux reconciles `clusters/<site>`. It adopts the `FluxInstance` and the
+   operator's HelmRelease, and the install never touches either again once
+   it carries Flux's ownership label. Then it applies the infrastructure,
+   the state database among it.
+5. Health, migrate, backup and sterilize are unchanged.
+
+A later converge leaves all of this alone: the install's Job runs again only
+when its inputs change. Flux and the operator are upgraded by an edit to the
+site's `flux-system/` on `main`, which Flux applies, as Flux's components are
+upgraded today.
+
+**The move on a running site takes two pull requests.** Flux reads `main`.
+Deleting `flux-system/` before the operator has taken over would let today's
+self-managing Kustomization (`prune: true`) delete Flux's own controllers and
+custom resource definitions, and with the definitions every object of those
+kinds, every HelmRelease among them. So:
+
+- The first installs the operator and the instance, with the same sync.
+  Taking over, the operator marks every Flux object
+  `kustomize.toolkit.fluxcd.io/prune: Disabled` and `ssa: Ignore`
+  (`internal/builder/templates.go`). After that the old Kustomization can
+  neither delete nor overwrite them.
+- The second deletes `flux-system/` and the sed and kubectl step, merged only
+  once the site shows the instance Ready. Merged is not running.
+
+Then #962's move and its rule follow.
+
+**New suppliers:** the Flux Operator, its install module and the install
+Job's image (ControlPlane, AGPL-3.0), and the `hashicorp/helm` provider the
+module needs. Egress is unchanged: the site already pulls Flux from the same
+registry.
+
+**What the supplier rule does not see.** The install's chart names its Job's
+image as `repository:<chart version>`
+(`charts/flux-operator-bootstrap/templates/job.yaml`), with no way to give a
+digest. `supplier_images` reads only image references under `clusters/`, so
+it would pass the image without ever having seen it. Whether to accept the
+tag on a Job that runs only at install, or to install with `helm_release`
+and a create-once instance (the operator's earlier documented route), is a
+box on #963.
+
 ### A stuck site is told, not gated
 
 Decided 2026-12-07, withdrawing criterion 18 (#965, closed).
