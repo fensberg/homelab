@@ -94,6 +94,9 @@ holds up everything else:
 
 A second site moves 16's signed releases, and Flux following them, ahead of 06.
 
+16's test site (Decision 17, agreed 2026-12-08) follows Flux following the
+release, and comes before any client's estate (11).
+
 ## Epochs
 
 | #   | Name                   | Tier / path                                            | Status      | Record                                                     |

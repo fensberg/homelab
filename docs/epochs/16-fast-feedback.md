@@ -248,6 +248,10 @@ and the second is checks on checks.
 15. **The bake.** Decisions 9, 10 and 11: the post-merge stage, the required
     check, and Flux following the release.
 
+16. **The test site.** Decision 17: a core upgrade is tried on a
+    smallest-shape site, built and demolished for each move of the pin. It
+    waits on pieces 14 and 15 and on 06's move to standard tools.
+
 **Order:** 0, then 2, 1 and 3, because those stop the bleeding and make the rest
 measurable. Then 4 to 7, which take the most time off, and 8 and 9. 13 and 14
 own the headline number, and can run beside any of these once the roll is
@@ -687,6 +691,54 @@ layer, unverified and with no network.
    `harden-runner`. With epoch 15.
 6. What is left on `harden-runner` is GitHub's own actions, each named.
 
+### 17. A core upgrade is tried on a smallest-shape site first (agreed 2026-12-08)
+
+**The gap.** Decision 15 restores a site by moving its pin back, and with
+Decision 11 Flux carries the manifests back. Both need Flux running and the
+pod network up. A release that breaks Flux or Cilium cuts off its own revert:
+the fix cannot travel along the road the release broke. Today Flux follows
+`main`, so such a release reaches every site at the moment it merges. With
+clients (11), that means every client at once, on hardware the operator
+cannot easily reach.
+
+**Chose:** before any site's pin moves to a release that changes the core,
+the release is tried on a test site built for that move and then
+demolished:
+
+1. Build the test site from nothing at the release site0 pins today. This
+   also proves a rebuild.
+2. Move its pin to the new release. Flux upgrades itself and Cilium rolls
+   out.
+3. Check the road. Flux is Ready on the new revision, and every
+   Kustomization is Ready. Then Flux fetches a later commit, which proves
+   the network and Flux both survived the upgrade.
+4. If the check passes, the real sites' pins move as in Decision 7. If it
+   fails, nothing moves, and the pin latches for a person as Decision 15
+   does.
+5. Demolish the test site.
+
+**Its shape is a site's, at the smallest size:** one control plane and one
+worker. One machine is not enough, because Flux's controllers are kept off
+control planes, so on a one-machine site Flux never starts. Dropping that
+rule for the test site would mean testing a different file. The size scales
+down; the shape does not.
+
+**Built for each move of the pin, not kept running.** Nothing runs all the
+time for a rare payoff, and each move exercises both roads: the build from
+nothing and the upgrade.
+
+**It is one layer, not the whole defence.** It checks the core only: apps,
+stateful data and behaviour under load are other tests' work, at other
+times.
+
+**Before it is built:** Flux follows the release (Decision 11), the pin moves
+itself with a revert and a latch (Decision 7, piece 14), and it is built on
+the standard tool the contractor gives way to (06, Cluster API), not on new
+contractor code. Flux's own guidance on staged clusters, and promotion tools
+such as Kargo, are read before anything is designed, so a standard tool is
+not rebuilt. It reuses #963's per-site `flux-system/`. It comes before any
+client's estate (11).
+
 ## Depends on
 
 - **#772's follow-ups:** the roll proved on site0, for piece 14, which depends
@@ -718,6 +770,8 @@ layer, unverified and with no network.
     by a drill on a schedule.
 16. Nothing unattended happens unless its plan is wholly on the declared list.
 17. Security posture has not gone backwards at any piece, stated in each.
+18. A release that changes the core reaches no site until it has been taken,
+    as an upgrade, by a smallest-shape site built from nothing (Decision 17).
 
 ## What stays ours
 

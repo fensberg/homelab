@@ -846,28 +846,68 @@ It is what `flux bootstrap` leaves behind, and it stays.
 - Each site's directory holds its own `flux-system/`: Flux's components and
   a sync whose path is that site's directory, written literally. No sed and
   no substituted path.
-- The platform root creates both once, through the provider, in two steps:
-  the components, then the sync, because the sync's kinds do not exist until
-  the components' definitions do. Both are created with
-  `ignore_changes = all`. A build or a rebuild starts from empty state and
-  creates them; a converge plans nothing for them.
+- Talos creates both once, as the cluster's inline manifests. They are
+  attached as a patch on the control planes' configuration data source in
+  the cluster root, so the build plans with no cluster running. Talos
+  v1.13.9's `manifest_apply.go` was read for this: it applies namespaces
+  first, then custom resource definitions, then the rest. It sets aside a
+  kind that is not defined yet and tries it again, and skips any object that
+  already exists. It never updates or deletes one. That is "create once"
+  without anything of ours doing it.
+- Talos applies plain YAML and does not run kustomize. So the patches that
+  are in `flux-system/kustomization.yaml` today are baked into the generated
+  components by the existing regenerate task, and Talos and Flux read the
+  same file. These patches keep the controllers off the control planes, give
+  the notification controller its priority class, and pin images by digest.
 - Flux's path includes `flux-system/`, so from its first reconcile Flux
   manages its own install. Upgrading Flux stays as it is today: regenerate
   the components with the existing task, merge, and Flux applies it.
 - Gone: the sed and kubectl step, `GITOPS_PATH`, `site_directory`, and the
   shared `clusters/core/flux-system/`.
 
-Nothing runs beside Flux, nothing new holds a privilege, and no supplier is
-added. The site writes nothing to the repository, and the sync needs no
-credential because the repository is public. The controllers stay off the
-control planes, the notification controller keeps its priority class, and
-images stay pinned by digest, all through the patches in each site's
-`flux-system/kustomization.yaml`.
+Nothing runs beside Flux, nothing new holds a privilege, no supplier is
+added, and no shell and no contractor code is added. The site writes nothing
+to the repository, and the sync needs no credential because the repository
+is public.
+
+**What it costs.** Reviewing the change is the same as today: a Flux upgrade
+is a diff of Kubernetes objects in the pull request. The control planes'
+machine configuration grows by about 290 KB. The provider marks it
+sensitive, so the plan of a Flux upgrade shows one `(sensitive value)`
+change for each control plane and not the manifest. The converge then sends
+the control planes a configuration whose only effect is that Talos finds
+every object already there.
+
+**Checked before building:** that Flux's apply takes over objects Talos
+created without a field-manager conflict, and that a change to the inline
+manifests alone applies without a reboot. The answers are written here
+before the first pull request.
+
+**How it got here (2026-12-08).** The first version had the platform root
+create both through the Kubernetes provider. The step check on #963 showed
+that `kubernetes_manifest` asks the API server for each kind's schema when it
+plans, so it cannot plan from nothing, and `steps.PlanUnbuilt` would go red.
+The provider has no typed resource for a custom resource definition or a
+custom resource. `alekc/kubectl` plans one with no cluster, but it is a new
+third-party supplier. The pinned kubectl binary run from Go by the
+contractor would be new contractor code while the contractor is giving way
+to standard tools. Both were set aside.
+
+**Why Cilium does not move the same way.** 03 rejected inline manifests for
+Cilium because "Talos only creates missing resources". That holds only
+because Cilium is not in Flux's path. If Flux kept it up to date after
+Talos created it, it would be reconciled. What stops that is a different
+reason: Flux fetches the repository over Cilium's network. A bad Cilium
+release applied by Flux would cut off the revert by the same route, while
+the current step applies Cilium from outside the cluster. That is a separate
+decision, and #963 does not change it.
 
 **Considered and set aside the same day:**
 
 - `flux bootstrap` and the provider's `flux_bootstrap_git`. Both push to the
   repository.
+- `kubernetes_manifest`, `alekc/kubectl`, and the contractor running kubectl
+  from Go. See "How it got here" above.
 - The Flux Operator and a `FluxInstance`, installed either by the operator's
   install module (a Job whose image can be pinned only by tag) or by our own
   `helm_release`. Either way the operator is one more privileged controller
@@ -883,7 +923,8 @@ Flux's controllers and custom resource definitions, and with the
 definitions every object of those kinds. So the first pull request adds the
 site's own `flux-system/` with the same objects, and the second removes the
 shared one and the sed and kubectl step, merged only once the site shows
-Flux reconciling from its own copy. Then #962's move and its rule follow:
+Flux reconciling from its own copy. On a running site, Talos finds every
+inline object already there and skips it. Then #962's move and its rule follow:
 nothing but Flux and the build's one-time install reads the Flux tree.
 
 ### A stuck site is told, not gated
