@@ -83,8 +83,8 @@ skip-path:
   # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead and TestTheConfigurationRulesHold
   # (policy/conftest/rules/flux_controllers/flux_controllers.rego)
   - clusters/core/flux-system/gotk-components\.yaml
-  # The same install rendered for Talos to create once at a build (#963), held
-  # to the overlay by TestTheBuildsCopyOfFluxsInstallIsTheOverlayAsItRenders.
+  # The same install rendered for Talos to create once at a build (#963).
+  # proved by TestTheBuildsCopyOfFluxsInstallIsTheOverlayAsItRenders
   - clusters/core/flux-system/installed-once\.yaml
   # clusters/bootstrap/ is Cilium's own chart output, committed verbatim for
   # the same reason flux-system is: a version bump should be a reviewable diff
