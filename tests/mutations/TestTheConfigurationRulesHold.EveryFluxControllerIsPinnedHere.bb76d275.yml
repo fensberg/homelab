@@ -1,14 +1,11 @@
 guard: TestTheConfigurationRulesHold
 rule: flux_controllers
-file: clusters/core/flux-system/kustomization.yaml
-find: "  - name: ghcr.io/fluxcd/source-controller"
-replace: "  - name: ghcr.io/fluxcd/source-controller-was-here"
-mentions: "does not pin it"
+file: clusters/core/flux-system/gotk-components.yaml
+find: "          image: ghcr.io/fluxcd/source-controller@sha256:8a8ed0a57b8b86f561d5a4309a69f65e62f0cebe4de8801593c5ff35a3bc3c23\n"
+replace: "          image: ghcr.io/fluxcd/source-controller:v1.9.4\n"
+mentions: "runs ghcr.io/fluxcd/source-controller by tag, not by digest"
 why: >
-  kustomize's image transformer matches on image NAME, so a controller the
-  overlay does not name keeps the mutable tag the generated manifest carries
-  - on the component that applies everything else in the cluster. The
-  overlay still builds, `task validate` still passes, and nothing else
-  objects. gotk-components.yaml is rewritten wholesale by `flux bootstrap`,
-  so a controller added or renamed upstream arrives without anybody editing
-  this file, which is exactly when a hand-maintained list stops matching.
+  The render's image transformer matches on image NAME, so a controller it
+  does not name keeps the mutable tag Flux's output carries - on the
+  component that applies everything else in the cluster. The rule reads the
+  images as they are deployed, in the rendered file.

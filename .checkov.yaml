@@ -79,13 +79,10 @@ skip-path:
   # so absent from CI's scan and present on a machine that has run the check.
   # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
   - \.unreleased
-  # Flux's own install, committed as Flux published it.
+  # Flux's own install, rendered from Flux's output (task render-flux-digests).
   # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead and TestTheConfigurationRulesHold
   # (policy/conftest/rules/flux_controllers/flux_controllers.rego)
   - clusters/core/flux-system/gotk-components\.yaml
-  # The same install rendered for Talos to create once at a build (#963).
-  # proved by TestTheBuildsCopyOfFluxsInstallIsTheOverlayAsItRenders
-  - clusters/core/flux-system/installed-once\.yaml
   # clusters/bootstrap/ is Cilium's own chart output, committed verbatim for
   # the same reason flux-system is: a version bump should be a reviewable diff
   # of what actually changes in the cluster, not a one-line version bump nobody

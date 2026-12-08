@@ -269,10 +269,6 @@ func fluxObject(t *testing.T, kind, name string) (path string, docs []any) {
 	return repository(t).FluxObject(t, kind, name)
 }
 
-// beside is a file in the same directory as a manifest found by what it
-// declares.
-func beside(manifest, name string) string { return harness.Beside(manifest, name) }
-
 func TestRootsNamedRefusesEachWayOfNamingARoot(t *testing.T) {
 	light(t)
 	roots := []string{"ground/alpha", "ground/beta"}

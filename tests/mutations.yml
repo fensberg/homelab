@@ -266,8 +266,6 @@ unprovable:
     reason: table
   - test: TestFluxLayoutRefusesWhatIsNotCoreOrASitesOwn
     reason: table
-  - test: TestTheBuildsCopyOfFluxsInstallIsRefusedWhenItIsNotTheOverlay
-    reason: table
   - test: TestOwnerOutsideItsAddressFindsTheNameAndNotTheAddress
     reason: table
   - test: TestLockFaultsFindsEachWayALockDoesNotHold

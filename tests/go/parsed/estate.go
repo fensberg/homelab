@@ -3,7 +3,6 @@ package parsed
 import (
 	"fmt"
 	"homelab/details/deliveries"
-	"path"
 	"strings"
 	"sync"
 	"testing"
@@ -123,64 +122,16 @@ func (r *Tree) fluxIndex(t testing.TB) map[string][]string {
 
 // FluxObjectPath is the one manifest in the Flux tree declaring an object,
 // found by what it declares, or why there is not one.
-//
-// One object may be declared twice: once where Flux reads it, and once in a
-// copy the build hands to something else, as Flux's own install is handed to
-// Talos (#963). The file Flux reads is the one a kustomization lists, so when
-// more than one file declares the object, that is the one returned; a copy
-// is reached through FluxObjectPaths.
 func (r *Tree) FluxObjectPath(t testing.TB, kind, name string) (string, error) {
 	t.Helper()
-	found := r.FluxObjectPaths(t, kind, name)
-	if len(found) > 1 {
-		listed := r.kustomizationResources(t)
-		var read []string
-		for _, rel := range found {
-			if listed[rel] {
-				read = append(read, rel)
-			}
-		}
-		if len(read) == 1 {
-			return read[0], nil
-		}
-	}
-	switch len(found) {
+	switch found := r.fluxIndex(t)[kind+"/"+name]; len(found) {
 	case 1:
 		return found[0], nil
 	case 0:
 		return "", fmt.Errorf("no manifest under %s declares a %s named %q. If it was renamed or removed, the check that reads it has nothing to read", harness.FluxTree, kind, name)
 	default:
-		return "", fmt.Errorf("%s %q is declared in %d manifests (%s), and not exactly one of them is listed by a kustomization, so there is no one file Flux reads", kind, name, len(found), strings.Join(found, ", "))
+		return "", fmt.Errorf("%s %q is declared in %d manifests (%s), so there is no one file to read", kind, name, len(found), strings.Join(found, ", "))
 	}
-}
-
-// FluxObjectPaths is every manifest under the Flux tree that declares the
-// object, whether Flux reads it or not.
-func (r *Tree) FluxObjectPaths(t testing.TB, kind, name string) []string {
-	t.Helper()
-	return r.fluxIndex(t)[kind+"/"+name]
-}
-
-// kustomizationResources is every file a kustomization.yaml under the Flux
-// tree lists as a resource, by its path from the top of the tree.
-func (r *Tree) kustomizationResources(t testing.TB) map[string]bool {
-	t.Helper()
-	out := map[string]bool{}
-	for _, rel := range r.Files(t) {
-		if !strings.HasPrefix(rel, harness.FluxTree+"/") || path.Base(rel) != applications.Kustomization {
-			continue
-		}
-		for _, doc := range r.YAMLDocuments(t, rel) {
-			m, _ := doc.(map[string]any)
-			resources, _ := m["resources"].([]any)
-			for _, res := range resources {
-				if s, ok := res.(string); ok {
-					out[path.Join(path.Dir(rel), s)] = true
-				}
-			}
-		}
-	}
-	return out
 }
 
 // FluxObject is that manifest, and every document it holds, decoded. The test

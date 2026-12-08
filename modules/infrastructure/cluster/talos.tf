@@ -402,7 +402,7 @@ data "talos_machine_configuration" "controlplane" {
     yamlencode({
       cluster = {
         inlineManifests = [
-          { name = "flux-components", contents = file(local.flux_installed_once) },
+          { name = "flux-components", contents = file(local.flux_components) },
           { name = "flux-sync", contents = file(replace(local.flux_site_syncs, "*", var.site)) },
         ]
       }
@@ -411,11 +411,11 @@ data "talos_machine_configuration" "controlplane" {
 }
 
 locals {
-  # Flux's components as Talos creates them: the overlay Flux reconciles,
-  # rendered without the Namespace by `task render-flux-digests`. OpenTofu's
-  # platform root creates the namespace and the secrets in it, so Talos must
-  # not create it too; it retries the rest until the namespace exists.
-  flux_installed_once = "${path.module}/../../../clusters/core/flux-system/installed-once.yaml"
+  # Flux's components: the one rendered file Flux reconciles too, without its
+  # namespace (`task render-flux-digests`). OpenTofu's platform root creates
+  # the namespace and the secrets in it, so Talos must not create it too; it
+  # retries the rest until the namespace exists.
+  flux_components = "${path.module}/../../../clusters/core/flux-system/gotk-components.yaml"
 
   # Each site's sync, which points its Flux at the site's own directory.
   # Written as every site's, so the release holds them all

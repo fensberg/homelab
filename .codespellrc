@@ -64,4 +64,4 @@
 # proved by TestAWordCodespellAcceptsIsOnlyEverWrittenAsCode
 ignore-words-list = iif
 # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
-skip = ./.git,./.unreleased,./coverage,./node_modules,./clusters/core/flux-system/gotk-components.yaml,./clusters/core/flux-system/installed-once.yaml,./clusters/bootstrap/cilium.yaml,./clusters/core/infrastructure/controllers/gateway-api.yaml,./pnpm-lock.yaml,*/go.sum,*/node_modules
+skip = ./.git,./.unreleased,./coverage,./node_modules,./clusters/core/flux-system/gotk-components.yaml,./clusters/bootstrap/cilium.yaml,./clusters/core/infrastructure/controllers/gateway-api.yaml,./pnpm-lock.yaml,*/go.sum,*/node_modules
