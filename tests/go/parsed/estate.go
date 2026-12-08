@@ -3,6 +3,7 @@ package parsed
 import (
 	"fmt"
 	"homelab/details/deliveries"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -118,6 +119,14 @@ func (r *Tree) fluxIndex(t testing.TB) map[string][]string {
 	}
 	fluxIndexes.Store(r.root, index)
 	return index
+}
+
+// FluxObjectPaths is every manifest in the Flux tree declaring an object,
+// found by what it declares: an object each site declares for itself, such
+// as its own sync, is declared once per site.
+func (r *Tree) FluxObjectPaths(t testing.TB, kind, name string) []string {
+	t.Helper()
+	return slices.Clone(r.fluxIndex(t)[kind+"/"+name])
 }
 
 // FluxObjectPath is the one manifest in the Flux tree declaring an object,

@@ -217,13 +217,24 @@ func ownAddress(t *testing.T) string {
 
 func ownOwnerAndName(t *testing.T) (owner, name string) {
 	t.Helper()
-	path, docs := fluxObject(t, "GitRepository", "flux-system")
-	url, _ := scalarAt(docs, "url")
-	m := ownURL.FindStringSubmatch(url)
-	if m == nil {
-		t.Fatalf("%s names no repository on GitHub, so the owner whose name this looks for is unknown", path)
+	// Each site holds its own sync, so the repository's address is written
+	// once per site (#963); they must all name the same one.
+	paths := repository(t).FluxObjectPaths(t, "GitRepository", "flux-system")
+	if len(paths) == 0 {
+		t.Fatal("no manifest declares the GitRepository flux-system, so the owner whose name this looks for is unknown")
 	}
-	return m[1], m[2]
+	for _, path := range paths {
+		url, _ := scalarAt(repository(t).YAMLDocuments(t, path), "url")
+		m := ownURL.FindStringSubmatch(url)
+		if m == nil {
+			t.Fatalf("%s names no repository on GitHub, so the owner whose name this looks for is unknown", path)
+		}
+		if owner != "" && (m[1] != owner || m[2] != name) {
+			t.Fatalf("the GitRepository flux-system names more than one repository (%s/%s, and %s/%s in %s): Flux is pointed at one repository, and a fork changes every one of these", owner, name, m[1], m[2], path)
+		}
+		owner, name = m[1], m[2]
+	}
+	return owner, name
 }
 
 // The owner's name is in the repository only as part of the repository's own

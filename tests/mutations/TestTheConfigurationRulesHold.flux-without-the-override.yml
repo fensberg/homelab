@@ -1,0 +1,11 @@
+guard: TestTheConfigurationRulesHold
+rule: flux_controllers
+file: clusters/core/flux-system/gotk-components.yaml
+find: "            - --enable-leader-election\n            - --override-manager=talos\n"
+replace: "            - --enable-leader-election\n"
+mentions: "runs without --override-manager=talos"
+why: >
+  Talos creates Flux's install and Flux takes it over with forced ownership,
+  but a field both set stays owned by both (#963). Without the flag a field a
+  later Flux release drops survives on every site Talos built, and nothing
+  running shows it.

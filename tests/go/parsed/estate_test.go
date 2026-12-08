@@ -2,6 +2,7 @@ package parsed
 
 import (
 	"path"
+	"slices"
 	"testing"
 
 	"homelab/tests/harness"
@@ -22,6 +23,12 @@ func TestAFluxObjectIsFoundByWhatItDeclaresAndOnlyWhenOneDoes(t *testing.T) {
 	}
 	if _, err := tree.FluxObjectPath(t, "Secret", "twice"); err == nil {
 		t.Error("an object two manifests declare was given one file")
+	}
+	if got := tree.FluxObjectPaths(t, "Secret", "twice"); len(got) != 2 || !slices.Contains(got, first) || !slices.Contains(got, second) {
+		t.Errorf("an object two manifests declare was found in %v", got)
+	}
+	if got := tree.FluxObjectPaths(t, "ConfigMap", "outside"); len(got) != 0 {
+		t.Errorf("an object outside the Flux tree was found in it, in %v", got)
 	}
 	if _, err := tree.FluxObjectPath(t, "ConfigMap", "outside"); err == nil {
 		t.Error("an object outside the Flux tree was found in it")

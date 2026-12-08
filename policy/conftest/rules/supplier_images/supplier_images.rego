@@ -4,14 +4,17 @@
 # the same name resolves to different software over time and git records
 # nothing when it moves, so a tagged image from an approved registry is still
 # an unreviewed change waiting to happen.
+#
+# The digest is in the file that deploys. A tag once passed when the
+# kustomization beside it pinned the image by name, which was how Flux's
+# install was pinned until it was rendered with its digests in it (#963).
+# Nothing pins that way now, so nothing may.
 package rules.supplier_images
 
 import data.lib
 import rego.v1
 
 list := [f.contents | some f in lib.at("scripts/approved-suppliers.yml")][0]
-
-dir(path) := concat("/", array.slice(parts, 0, count(parts) - 1)) if parts := split(path, "/")
 
 flux contains f if {
 	some f in lib.under("clusters/")
@@ -44,14 +47,6 @@ remote contains [path, ref] if {
 	contains(ref, "/")
 }
 
-overlay_pins(at, name) if {
-	some k in lib.named("kustomization.yaml")
-	k.path == $"{at}/kustomization.yaml"
-	some image in object.get(k.contents, "images", [])
-	image.name == name
-	startswith(object.get(image, "digest", ""), "sha256:")
-}
-
 approved_registries contains r.host if {
 	some r in object.get(list, "registries", [])
 }
@@ -64,8 +59,6 @@ exempt contains e.path if {
 unpinned contains [path, ref] if {
 	some [path, ref] in remote
 	not contains(ref, "@sha256:")
-	name := split(ref, ":")[0]
-	not overlay_pins(dir(path), name)
 }
 
 deny contains msg if {
