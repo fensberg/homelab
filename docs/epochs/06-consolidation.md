@@ -854,27 +854,40 @@ It is what `flux bootstrap` leaves behind, and it stays.
   kind that is not defined yet and tries it again, and skips any object that
   already exists. It never updates or deletes one. That is "create once"
   without anything of ours doing it.
-- Talos applies plain YAML and does not run kustomize. So
-  `task render-flux-digests` also renders the overlay Flux reconciles, with
-  its patches and digests and without the Namespace, into one committed copy
-  beside it, `installed-once.yaml`. Flux's components stay shared, one copy
-  for every site; each site's `flux-system/` holds only its own sync.
+- Talos applies plain YAML and does not run kustomize, so there is one
+  rendered install that both read. `task render-flux-digests` runs the pinned
+  `flux install --export`, resolves a digest for each controller, applies the
+  patches in `clusters/core/flux-system/render/` and writes
+  `gotk-components.yaml`, with the patches and digests in it and without the
+  Namespace. Flux's raw output is not committed. Flux's components stay
+  shared, one copy for every site; each site's `flux-system/` holds only its
+  own sync.
 - **OpenTofu keeps creating the namespace** (the operator, 2026-12-08). The
   platform root puts the site's secrets in it, so Talos must not create it
   too, or the platform root's create fails on a build. Talos retries what
-  fails until the namespace exists. That is why the copy leaves the
-  Namespace out.
+  fails until the namespace exists. The Namespace is its own file,
+  `namespace.yaml`, which Flux reads and Talos does not.
 - **The guards follow the design** (the operator, 2026-12-08: "we can update
-  the guards to look at the NEW correct design"). Two manifests now declare
-  Flux's controllers. The one Flux reads is the one a kustomization lists,
-  and a guard holds the copy to the overlay as it renders, object by object.
-  An earlier proposal bent the design to keep one file instead, and was
-  withdrawn.
+  the guards to look at the NEW correct design"). They read the rendered
+  file, which is what deploys: placement and priority from its Deployments,
+  the digests from its images, and each site must hold exactly one sync whose
+  path is its own directory.
+- **One rendered file, not a copy** (the operator, 2026-12-08). The first
+  build committed a second, rendered copy beside the overlay Flux reconciled,
+  with a guard holding the two together. It was large, and it was a copy of a
+  fact; rendering the one file Flux and Talos both read removed the copy and
+  its guard. An earlier proposal had bent the design to avoid the copy by
+  other means, and was withdrawn.
+- **`--override-manager=talos` on kustomize-controller.** A field Talos and
+  Flux both set is owned by both, so a field a later Flux release drops would
+  survive Flux's forced apply. The flag removes Talos's ownership before each
+  apply.
 - Flux's path includes `flux-system/`, so from its first reconcile Flux
   manages its own install. Upgrading Flux stays as it is today: regenerate
   the components with the existing task, merge, and Flux applies it.
 - Gone: the sed and kubectl step, `GITOPS_PATH`, `site_directory`, and the
-  shared `clusters/core/flux-system/`.
+  core's `gotk-sync.yaml` (the second pull request, after site0 shows Flux
+  reconciling from its own sync).
 
 Nothing runs beside Flux, nothing new holds a privilege, no supplier is
 added, and no shell and no contractor code is added. The site writes nothing
