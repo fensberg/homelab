@@ -878,10 +878,22 @@ change for each control plane and not the manifest. The converge then sends
 the control planes a configuration whose only effect is that Talos finds
 every object already there.
 
-**Checked before building:** that Flux's apply takes over objects Talos
-created without a field-manager conflict, and that a change to the inline
-manifests alone applies without a reboot. The answers are written here
-before the first pull request.
+**Checked before building, 2026-12-08, in the pinned sources:**
+
+- **No reboot.** Talos v1.13.9's `CanApplyImmediate` lists `.cluster` among
+  the changes applied at once, and the inline manifests are under
+  `.cluster`. A Flux upgrade's change to the control planes' configuration
+  needs no reboot.
+- **Flux takes the objects over, with one catch.** Talos applies them by
+  server-side apply as field manager `talos`. kustomize-controller v1.9.4,
+  on fluxcd/pkg `ssa` v0.76.1, applies with `ForceOwnership`, so it never
+  hits a conflict. But where both set the same value, both own the field,
+  and server-side apply keeps a field while any manager still owns it. A
+  field that a later Flux release drops would stay, because `talos` still
+  owns it. The cure is kustomize-controller's own flag,
+  `--override-manager=talos`. Flux then removes `talos`'s entries before
+  each apply, and Flux alone owns its install. The flag is one more patch
+  baked into the generated components, with the others.
 
 **How it got here (2026-12-08).** The first version had the platform root
 create both through the Kubernetes provider. The step check on #963 showed
