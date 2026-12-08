@@ -4,6 +4,7 @@ import (
 	"path"
 	"testing"
 
+	"homelab/details/applications"
 	"homelab/tests/harness"
 )
 
@@ -39,7 +40,7 @@ func TestAFluxObjectDeclaredTwiceIsFoundWhereAKustomizationListsIt(t *testing.T)
 	tree := Empty(t)
 	dir := path.Join(harness.FluxTree, "layer")
 	read, copied := path.Join(dir, "read.yaml"), path.Join(dir, "copied.yaml")
-	tree.Write(t, path.Join(dir, "kustomization.yaml"), "resources:\n  - read.yaml\n")
+	tree.Write(t, path.Join(dir, applications.Kustomization), "resources:\n  - read.yaml\n")
 	tree.Write(t, read, "kind: Deployment\nmetadata:\n  name: engine\n")
 	tree.Write(t, copied, "kind: Deployment\nmetadata:\n  name: engine\n")
 	tree.Index(t)
@@ -52,7 +53,7 @@ func TestAFluxObjectDeclaredTwiceIsFoundWhereAKustomizationListsIt(t *testing.T)
 	}
 
 	both := Empty(t)
-	both.Write(t, path.Join(dir, "kustomization.yaml"), "resources: [read.yaml, copied.yaml]\n")
+	both.Write(t, path.Join(dir, applications.Kustomization), "resources: [read.yaml, copied.yaml]\n")
 	both.Write(t, read, "kind: Deployment\nmetadata:\n  name: engine\n")
 	both.Write(t, copied, "kind: Deployment\nmetadata:\n  name: engine\n")
 	both.Index(t)

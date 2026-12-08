@@ -12,6 +12,7 @@ import (
 
 	"homelab/contractor/config"
 	"homelab/details/applications"
+	"homelab/details/flux"
 	"homelab/tests/parsed"
 )
 
@@ -184,7 +185,7 @@ func siteSyncs(files map[string][]any, dir string) int {
 			api, _ := m["apiVersion"].(string)
 			spec, _ := m["spec"].(map[string]any)
 			p, _ := spec["path"].(string)
-			if m["kind"] == "Kustomization" && strings.HasPrefix(api, "kustomize.toolkit.fluxcd.io/") && p != "" && path.Clean(p) == dir {
+			if m["kind"] == flux.Kustomization && strings.HasPrefix(api, "kustomize.toolkit.fluxcd.io/") && p != "" && path.Clean(p) == dir {
 				n++
 			}
 		}

@@ -167,7 +167,7 @@ func (r *Tree) kustomizationResources(t testing.TB) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
 	for _, rel := range r.Files(t) {
-		if !strings.HasPrefix(rel, harness.FluxTree+"/") || path.Base(rel) != "kustomization.yaml" {
+		if !strings.HasPrefix(rel, harness.FluxTree+"/") || path.Base(rel) != applications.Kustomization {
 			continue
 		}
 		for _, doc := range r.YAMLDocuments(t, rel) {

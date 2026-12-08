@@ -1,0 +1,10 @@
+guard: TestTheBuildsCopyOfFluxsInstallIsTheOverlayAsItRenders
+file: clusters/core/flux-system/installed-once.yaml
+find: "ghcr.io/fluxcd/source-controller@sha256:8a8ed0a5"
+replace: "ghcr.io/fluxcd/source-controller@sha256:0a8ed0a5"
+mentions: "is not what Flux's overlay renders"
+why: >
+  The build hands Talos this copy to create Flux once (#963). A copy left
+  behind the overlay, here by one digest, would have a build start Flux's
+  controllers from an image the overlay no longer pins, so the copy is held
+  to the overlay as it renders today.
