@@ -49,10 +49,10 @@ index c2e51b10..4a8e81e5 100644
            # Go's default of ten minutes is not a budget anybody set, and the
 diff --git a/tests/go/repo/flux_render_test.go b/tests/go/repo/flux_render_test.go
 new file mode 100644
-index 00000000..ad22dfc9
+index 00000000..75c4f9d9
 --- /dev/null
 +++ b/tests/go/repo/flux_render_test.go
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,154 @@
 +package repo
 +
 +import (
@@ -89,13 +89,13 @@ index 00000000..ad22dfc9
 +	install, committed := fluxObject(t, fluxInstallKind, fluxInstallName)
 +	render := fluxRender(t, tree, install)
 +
-+	want := "v" + versionsPinned(t)["FLUX_VERSION"]
++	want := installVersion(t, install, committed)
 +	out, errs, err := tree.Invoke(parsed.Run{}, "flux", "version", "--client")
 +	if err != nil {
 +		t.Fatalf("flux version: %v\n%s", err, errs)
 +	}
 +	if got := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(out)), "flux:")); got != want {
-+		t.Fatalf("the flux CLI here is %s and scripts/versions.env pins %s, so its output is not the install's. Install the pinned one: ./scripts/install-dependencies.sh", got, want)
++		t.Fatalf("the flux CLI here is %s and %s is Flux %s. Either the pin moved and the install was not rendered (Run: task render-flux-digests), or this CLI is not the pinned one (./scripts/install-dependencies.sh)", got, install, want)
 +	}
 +
 +	exported, errs, err := tree.Invoke(parsed.Run{}, "flux", "install", "--export")
@@ -122,6 +122,28 @@ index 00000000..ad22dfc9
 +
 +Run: task render-flux-digests`, install, render, want, firstDifference(remade, committed))
 +	}
++}
++
++// installVersion is the one Flux version the install's objects say they are
++// of, by the label Flux puts on each.
++func installVersion(t *testing.T, install string, docs []any) string {
++	t.Helper()
++	versions := map[string]bool{}
++	for _, d := range docs {
++		m, _ := d.(map[string]any)
++		meta, _ := m["metadata"].(map[string]any)
++		labels, _ := meta["labels"].(map[string]any)
++		if v, ok := labels["app.kubernetes.io/version"].(string); ok {
++			versions[v] = true
++		}
++	}
++	if len(versions) != 1 {
++		t.Fatalf("%s's objects say they are of %d Flux versions (%v), and an install is of one", install, len(versions), versions)
++	}
++	for v := range versions {
++		return v
++	}
++	return ""
 +}
 +
 +// fluxRender is the kustomization that renders Flux's install: the one that
