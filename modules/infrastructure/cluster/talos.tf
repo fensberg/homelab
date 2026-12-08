@@ -386,7 +386,42 @@ data "talos_machine_configuration" "controlplane" {
     }),
 
     local.cluster_network_patch,
+
+    # Flux, created once (#963). Talos applies a cluster's inline manifests
+    # after bootstrap: namespaces, then custom resource definitions, then the
+    # rest, setting aside a kind not yet defined and trying it again. It skips
+    # any object that already exists and never updates or deletes one, so this
+    # is a create-once install with nothing of ours doing it. Flux's own path
+    # holds the same objects, so from its first reconcile Flux manages them.
+    #
+    # On this data source, whose output the provider marks sensitive, so a
+    # Flux upgrade shows in a plan as one changed configuration per control
+    # plane rather than as the manifest. A change to `.cluster` applies with
+    # no reboot (Talos v1.13.9, CanApplyImmediate). Read in Talos v1.13.9's
+    # manifest_apply.go; epoch 06 records the design.
+    yamlencode({
+      cluster = {
+        inlineManifests = [
+          { name = "flux-components", contents = file(local.flux_installed_once) },
+          { name = "flux-sync", contents = file(replace(local.flux_site_syncs, "*", var.site)) },
+        ]
+      }
+    }),
   ], local.machine_patches[each.key])
+}
+
+locals {
+  # Flux's components as Talos creates them: the overlay Flux reconciles,
+  # rendered without the Namespace by `task render-flux-digests`. OpenTofu's
+  # platform root creates the namespace and the secrets in it, so Talos must
+  # not create it too; it retries the rest until the namespace exists.
+  flux_installed_once = "${path.module}/../../../clusters/core/flux-system/installed-once.yaml"
+
+  # Each site's sync, which points its Flux at the site's own directory.
+  # Written as every site's, so the release holds them all
+  # (homelab/details/platform); the site's own is picked by name, and a site
+  # whose directory has none fails here, at plan, rather than at a build.
+  flux_site_syncs = "${path.module}/../../../clusters/*/flux-system/gotk-sync.yaml"
 }
 
 # The cluster's network, in every machine's config - control plane, worker and

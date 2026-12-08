@@ -1,8 +1,11 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+# Flux's components, and only those. Each site's own flux-system/ adds the
+# sync that points its Flux at its own directory (#963). gotk-sync.yaml beside
+# this is read only by the platform module's one-time install, until the
+# second pull request of #963 removes both.
 resources:
   - gotk-components.yaml
-  - gotk-sync.yaml
 
 # Pin Flux's own controllers by digest.
 #
@@ -128,3 +131,18 @@ patches:
         template:
           spec:
             priorityClassName: critical
+  # Talos creates this install once, at a build, by server-side apply as field
+  # manager `talos`; Flux then applies the same objects with ForceOwnership.
+  # Where both set the same value, both own the field, and server-side apply
+  # keeps a field while any manager owns it, so a field a later Flux release
+  # drops would survive. This flag makes kustomize-controller remove `talos`'s
+  # entries before each apply, so Flux alone owns its install. Read in
+  # kustomize-controller v1.9.4 (--override-manager) and Talos v1.13.9's
+  # manifest_apply.go (field manager "talos"); epoch 06 records it (#963).
+  - target:
+      kind: Deployment
+      name: kustomize-controller
+    patch: |
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --override-manager=talos

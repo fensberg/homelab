@@ -31,6 +31,36 @@ func TestAFluxObjectIsFoundByWhatItDeclaresAndOnlyWhenOneDoes(t *testing.T) {
 	}
 }
 
+// An object declared in the file Flux reads and again in a copy the build
+// hands elsewhere is found in the file a kustomization lists; both are
+// reached through FluxObjectPaths. With neither or both listed, there is no
+// one file.
+func TestAFluxObjectDeclaredTwiceIsFoundWhereAKustomizationListsIt(t *testing.T) {
+	tree := Empty(t)
+	dir := path.Join(harness.FluxTree, "layer")
+	read, copied := path.Join(dir, "read.yaml"), path.Join(dir, "copied.yaml")
+	tree.Write(t, path.Join(dir, "kustomization.yaml"), "resources:\n  - read.yaml\n")
+	tree.Write(t, read, "kind: Deployment\nmetadata:\n  name: engine\n")
+	tree.Write(t, copied, "kind: Deployment\nmetadata:\n  name: engine\n")
+	tree.Index(t)
+
+	if got, err := tree.FluxObjectPath(t, "Deployment", "engine"); err != nil || got != read {
+		t.Errorf("the object Flux reads was found in %q (%v), want %s", got, err, read)
+	}
+	if got := tree.FluxObjectPaths(t, "Deployment", "engine"); len(got) != 2 {
+		t.Errorf("every manifest declaring the object should be reached, got %v", got)
+	}
+
+	both := Empty(t)
+	both.Write(t, path.Join(dir, "kustomization.yaml"), "resources: [read.yaml, copied.yaml]\n")
+	both.Write(t, read, "kind: Deployment\nmetadata:\n  name: engine\n")
+	both.Write(t, copied, "kind: Deployment\nmetadata:\n  name: engine\n")
+	both.Index(t)
+	if _, err := both.FluxObjectPath(t, "Deployment", "engine"); err == nil {
+		t.Error("an object two listed manifests declare was given one file")
+	}
+}
+
 // The suppliers list and the deliveries lock are read as the estate's own
 // readers read them, and one that does not read fails the test asking.
 func TestTheSuppliersListAndTheLockAreReadAsTheirOwnReadersReadThem(t *testing.T) {

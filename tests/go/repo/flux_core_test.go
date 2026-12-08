@@ -2,6 +2,7 @@ package repo
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -118,7 +119,7 @@ func (l fluxLayout) problems(files map[string][]any) []string {
 	}
 	for _, s := range l.sites {
 		if !dirs[s] {
-			out = append(out, fmt.Sprintf("the config declares %s and %s/%s/ does not exist. It is the path %s's Flux reconciles, kept for as long as the site exists; a site with no work keeps it, with ../%s as its only resource. Removing it left a site taking no change (#956).", s, fluxTree, s, s, l.core))
+			out = append(out, fmt.Sprintf("the config declares %s and %s/%s/ does not exist. It is the path %s's Flux reconciles, kept for as long as the site exists; a site with no work keeps it, with ../%s and its own sync as its only resources. Removing it left a site taking no change (#956).", s, fluxTree, s, s, l.core))
 		}
 	}
 	for dir := range dirs {
@@ -138,6 +139,9 @@ func (l fluxLayout) problems(files map[string][]any) []string {
 			}
 			if !builds {
 				out = append(out, fmt.Sprintf("%s/%s/kustomization.yaml does not build on ../%s. A site's Flux is pointed at its own directory, so a site whose directory leaves the core out runs its work with nothing beneath it - no storage, no database, no runners.", fluxTree, dir, l.core))
+			}
+			if syncs := siteSyncs(files, fluxTree+"/"+dir); syncs != 1 {
+				out = append(out, fmt.Sprintf("%s/%s holds %d Flux Kustomizations whose path is ./%s/%s, and a site holds exactly one: its own sync, which Talos creates at a build and Flux reconciles after (#963). Without it the site's Flux has nothing pointing it here.", fluxTree, dir, syncs, fluxTree, dir))
 			}
 		default:
 			out = append(out, fmt.Sprintf("%s/%s is not the core, the CNI's bootstrap, or the directory of a site the config declares (%s). Nothing reconciles it, or a site that does not exist has been given work.", fluxTree, dir, strings.Join(l.sites, ", ")))
@@ -167,6 +171,27 @@ func (l fluxLayout) problems(files map[string][]any) []string {
 	return out
 }
 
+// siteSyncs counts the Flux Kustomizations under a site's directory that
+// point Flux at that directory: the site's own sync.
+func siteSyncs(files map[string][]any, dir string) int {
+	n := 0
+	for rel, docs := range files {
+		if !strings.HasPrefix(rel, dir+"/") {
+			continue
+		}
+		for _, d := range docs {
+			m, _ := d.(map[string]any)
+			api, _ := m["apiVersion"].(string)
+			spec, _ := m["spec"].(map[string]any)
+			p, _ := spec["path"].(string)
+			if m["kind"] == "Kustomization" && strings.HasPrefix(api, "kustomize.toolkit.fluxcd.io/") && p != "" && path.Clean(p) == dir {
+				n++
+			}
+		}
+	}
+	return n
+}
+
 // resourcesOf is what a kustomization's documents list under resources.
 func resourcesOf(docs []any) []string {
 	var out []string
@@ -192,7 +217,9 @@ func TestFluxLayoutRefusesWhatIsNotCoreOrASitesOwn(t *testing.T) {
 		fluxTree + "/first/rendered.yaml":          "kind: DaemonSet\n",
 		fluxTree + "/alpha/kustomization.yaml":     "resources:\n  - ../shared\n  - work.yaml\n",
 		fluxTree + "/alpha/work.yaml":              "path: ./" + applications.Dir + "/x/production\n",
-		fluxTree + "/beta/kustomization.yaml":      "resources: [../shared]\n",
+		fluxTree + "/beta/kustomization.yaml":      "resources: [../shared, flux-system]\n",
+		fluxTree + "/alpha/flux-system/sync.yaml":  syncFixture(fluxTree + "/alpha"),
+		fluxTree + "/beta/flux-system/sync.yaml":   syncFixture(fluxTree + "/beta"),
 	}
 	documents := func(files map[string]string) map[string][]any {
 		out := map[string][]any{}
@@ -207,10 +234,12 @@ func TestFluxLayoutRefusesWhatIsNotCoreOrASitesOwn(t *testing.T) {
 	for name, tc := range map[string]struct{ file, body, want, drop string }{
 		"a directory nobody can place":     {fluxTree + "/gamma/kustomization.yaml", "resources: [../shared]\n", "is not the core", ""},
 		"a site's directory with no entry": {fluxTree + "/beta/work.yaml", "path: ./x\n", "has no kustomization.yaml", fluxTree + "/beta/kustomization.yaml"},
-		"a site with no directory":         {"", "", "beta/ does not exist", fluxTree + "/beta/kustomization.yaml"},
+		"a site with no directory":         {"", "", "beta/ does not exist", fluxTree + "/beta"},
 		"a site that leaves the core out":  {fluxTree + "/beta/kustomization.yaml", "resources: [work.yaml]\n", "does not build on ../shared", ""},
 		"the core naming a site":           {fluxTree + "/shared/extra.yaml", "name: runners-alpha\n", "names alpha", ""},
 		"the core's sync naming a site":    {fluxTree + "/shared/engine/gotk-sync.yaml", "path: ./" + fluxTree + "/beta\n", "names beta", ""},
+		"a site with no sync of its own":   {"", "", "holds 0 Flux Kustomizations", fluxTree + "/beta/flux-system/sync.yaml"},
+		"a site's sync pointing elsewhere": {fluxTree + "/beta/flux-system/sync.yaml", syncFixture(fluxTree + "/alpha"), "holds 0 Flux Kustomizations", ""},
 		"the core assigning work":          {fluxTree + "/shared/extra.yaml", "  path: ./" + applications.Dir + "/x/production\n", "points Flux at a workload", ""},
 	} {
 		bad := map[string]string{}
@@ -218,7 +247,7 @@ func TestFluxLayoutRefusesWhatIsNotCoreOrASitesOwn(t *testing.T) {
 			bad[tc.file] = tc.body
 		}
 		for k, v := range good {
-			if _, replaced := bad[k]; !replaced && k != tc.drop {
+			if _, replaced := bad[k]; !replaced && k != tc.drop && !strings.HasPrefix(k, tc.drop+"/") {
 				bad[k] = v
 			}
 		}
@@ -227,4 +256,9 @@ func TestFluxLayoutRefusesWhatIsNotCoreOrASitesOwn(t *testing.T) {
 			t.Errorf("%s: got %v, want one problem saying %q", name, got, tc.want)
 		}
 	}
+}
+
+// syncFixture is a site's sync, pointing Flux at dir.
+func syncFixture(dir string) string {
+	return "apiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\nmetadata:\n  name: flux-system\nspec:\n  path: ./" + dir + "\n"
 }

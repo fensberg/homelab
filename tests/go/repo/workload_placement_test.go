@@ -762,6 +762,23 @@ func TestEveryFluxControllerIsPlacedAndGivenAPriority(t *testing.T) {
 		if p.Target.Kind != "Deployment" {
 			continue
 		}
+		// A JSON patch (a list of operations) is read for what it reaches.
+		// The overlay sets placement and priority by strategic merge, which
+		// is what this reads; a JSON patch reaching either would set them
+		// where this guard cannot see, so it is refused rather than passed.
+		var ops []struct {
+			Path string `yaml:"path"`
+		}
+		if yaml.Unmarshal([]byte(p.Patch), &ops) == nil {
+			for _, op := range ops {
+				for _, judged := range []string{"affinity", capacity.PriorityClassKey} {
+					if op.Path == "/spec/template/spec/"+judged || strings.HasPrefix(op.Path, "/spec/template/spec/"+judged+"/") {
+						t.Errorf("%s sets %s by a JSON patch, which this guard cannot read. Write it as a strategic-merge patch, as the overlay's placement and priority are.", overlay, op.Path)
+					}
+				}
+			}
+			continue
+		}
 		var body struct {
 			Spec struct {
 				Template struct {
