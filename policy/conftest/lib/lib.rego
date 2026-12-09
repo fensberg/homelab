@@ -210,10 +210,6 @@ dockerfiles contains f if {
 # at is every document of the file at a path, from the repository's top.
 at(path) := [f | some f in input; f.path == path]
 
-# under is every document of every file beneath a directory, given with its
-# trailing slash.
-under(prefix) := [f | some f in input; startswith(f.path, prefix)]
-
 # named is every document of every file of one name, in whatever directory.
 named(name) := [f | some f in input; endswith(f.path, $"/{name}")]
 

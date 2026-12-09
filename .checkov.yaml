@@ -121,6 +121,10 @@ skip-path:
   # And the one that assembles Flux's own install, a directory further down.
   # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
   - clusters/\w+/flux-system/kustomization\.yaml
+  # And the one that assembles Flux's install where every site shares it,
+  # beside the sites rather than under them (#962).
+  # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
+  - infrastructure/flux-system/kustomization\.yaml
   # tofu test fixtures - deliberately fake values, some deliberately shaped
   # like a real credential (aws-shaped-key.json exists specifically to
   # trigger the AKIA/ASIA check). Checkov's secrets scanner can't tell fake
