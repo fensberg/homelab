@@ -85,11 +85,9 @@ resource "kubernetes_secret" "cluster_vars" {
     }, {
     for name, s in local.net.served : "NAME_${upper(replace(name, "-", "_"))}" => s.hostname
     }, {
-    # Which site this is, by its key, and which directory its Flux
-    # reconciles. The shared core is written once for every site, so anything
-    # in it that differs by site is one of these.
-    SITE        = var.site
-    GITOPS_PATH = local.gitops_path
+    # Which site this is, by its key. The shared core is written once for
+    # every site, so anything in it that differs by site is one of these.
+    SITE = var.site
 
     # The key a machine in an untrusted zone is labelled and tainted by, for
     # the queries that tell such a machine from the estate's own.

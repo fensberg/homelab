@@ -90,13 +90,9 @@ module "platform" {
   config_path = var.config_path
   kubeconfig  = var.kubeconfig
 
-  # Every site's Flux reconciles the site's own directory, which the site
-  # keeps for as long as it exists, as Flux's recommended layout has it.
-  # This used to be read from the tree - whether the directory existed - so
-  # removing a site's last application moved its Flux's path, and the site
-  # took no change until the directory came back (#956). The guard that every
-  # declared site has its directory is TestTheFluxCoreIsSharedAndASiteDirectoryIsItsWork;
-  # the module's variable goes in a release (#961).
+  # Read by nothing now: each site's own sync names its path (#963). Passed
+  # because the release a site runs before the one that defaults it requires
+  # it; it goes, here and in the module, once every site runs that release.
   site_directory = true
 }
 
@@ -107,8 +103,4 @@ output "state_db_endpoint" {
 output "state_conn_str" {
   value     = module.platform.state_conn_str
   sensitive = true
-}
-
-output "gitops_path" {
-  value = module.platform.gitops_path
 }
