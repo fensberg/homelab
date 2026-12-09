@@ -952,6 +952,19 @@ decision, and #963 does not change it.
   was agreed and then withdrawn within the hour, once the question was asked
   of everything it would leave running: what is it for after the build?
 
+  Asked again on 2026-12-09 for a larger role than installing Flux, and set
+  aside again. Following a release is plain Flux: a site's entry names its
+  release by digest, and the pin moves by pull request, so the input
+  providers and their schedules have nothing to do. Managing many clusters
+  from a hub does not apply, because this estate is a model of one client's,
+  and its sites each pull their own. Previews of a pull request in the
+  cluster are refused while the untrusted worker holds what a public
+  repository's pull requests run. What remains is `ResourceSet` generating a
+  site's application blocks from a list, which saves a few lines per
+  application, while the parts that vary still come from inputs and from
+  OpenTofu. That is not worth a privileged controller from a single vendor
+  running all the time.
+
 **The move on a running site takes two pull requests.** Flux reads `main`,
 and the self-managing Kustomization prunes. Deleting the shared
 `flux-system/` before the site's own copy is in Flux's path would delete
