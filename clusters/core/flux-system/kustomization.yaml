@@ -1,9 +1,7 @@
 # Flux's install, as Flux reconciles it: its components, rendered with this
 # estate's patches and digests by `task render-flux-digests` from render/
 # (#963), and its namespace. Each site's own flux-system/ adds the sync that
-# points its Flux at the site's directory. gotk-sync.yaml beside this is read
-# only by the platform module's one-time install, until the second pull
-# request of #963 removes both.
+# points its Flux at the site's directory.
 #
 # Explicit, because without this file Flux generates one that flattens in
 # everything beneath it, render/ included.

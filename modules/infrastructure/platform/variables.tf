@@ -80,12 +80,13 @@ variable "core_routes_path" {
 
 variable "site_directory" {
   type        = bool
+  default     = true
   description = <<-EOT
-    Whether the repository has a directory of this site's own in the Flux
-    tree, which is how a site is given work. With one, the site's Flux
-    reconciles that directory, which builds on the core; with none it
-    reconciles the core alone. The root says, because the root reads the
-    repository as it is, and this module is read as it was at the site's pin.
+    Read by nothing. A site's root passes it, and the release a site runs
+    before this one requires it, so it stays declared with a default until
+    every site runs a release that has the default; then the root stops
+    passing it and it goes (#963). Flux's path is the site's own sync's now,
+    written out in clusters/<site>/flux-system/gotk-sync.yaml.
   EOT
 }
 
@@ -170,18 +171,6 @@ locals {
     url      = ""
     secret   = ""
   })
-
-  # --- what the site's Flux reconciles --------------------------------------
-  # The core is what every site runs, and holds Flux's own install. A site
-  # that has been given work has a directory named for it beside the core.
-  #
-  # Flux's own install is in the core, and is what this module applies to
-  # start Flux. Its path is written whole, from the repository's top, because
-  # that is what puts these manifests in a release of the platform
-  # (homelab/details/platform reads what a module reaches for off this code).
-  flux_core    = "clusters/core"
-  flux_install = "${path.module}/../../../clusters/core/flux-system"
-  gitops_path  = var.site_directory ? "clusters/${var.site}" : local.flux_core
 
   # --- state database ------------------------------------------------------
   state_db_namespace = "database"
