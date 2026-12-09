@@ -912,10 +912,9 @@ func databaseInstances(body []byte) (ready, want int, err error) {
 //
 // kubectl, unlike the kubernetes and talos providers used everywhere else
 // here, cannot authenticate from in-memory values - it needs a file. So this
-// is the same shape gitops.tf's local-exec already uses: a 0600 file that is
-// removed when the caller is done, never a kubeconfig left in the home
-// directory. Sterilize would not catch that one, because it is not in the
-// workspace.
+// is a 0600 file that is removed when the caller is done, never a kubeconfig
+// left in the home directory. Sterilize would not catch that one, because it
+// is not in the workspace.
 func writeKubeconfig(ctx *run.Context) (path string, cleanup func(), err error) {
 	raw, err := run.TofuOutputRaw(ctx, "kubeconfig")
 	if err != nil {

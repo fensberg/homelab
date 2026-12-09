@@ -12,7 +12,7 @@
   "holds": [
     "clusters/*/flux-system/gotk-sync.yaml",
     "clusters/bootstrap/cilium.yaml",
-    "clusters/core/flux-system",
+    "clusters/core/flux-system/gotk-components.yaml",
     "clusters/core/routes.json",
     "config/facts/control-plane-listeners.json",
     "config/facts/dns-resolvers.json",
