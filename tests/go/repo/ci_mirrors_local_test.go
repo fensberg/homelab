@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"fmt"
 	"homelab/tests/parsed"
 	"path/filepath"
 	"regexp"
@@ -197,4 +198,162 @@ If it genuinely cannot run in CI yet, add it to tests/coverage-blocklist.yml
 and raise the ceiling, which makes the gap visible instead of invisible.`,
 			len(unenforced), strings.Join(unenforced, "\n  "))
 	}
+}
+
+// A push hook that runs something other than a task runs what CI runs.
+//
+// The guard above follows tasks, which is most of what the hooks run. The rest
+// call a program directly, and a hook may run a check early - to answer at
+// push what CI would answer half an hour later - only if CI still runs that
+// same check whatever happened on the workstation. Nothing done locally lets
+// CI skip anything: a hook is advice, and the record of whether it ran lives
+// on a machine CI cannot see.
+//
+// Two shapes, each held to what makes it true:
+//
+//   - the guards themselves, by name (`go test -C tests/go ./repo -run
+//     '^(<guard>|<guard>)$'`). CI's full run of tests/go covers every guard, which
+//     TestHeavyGuardsRunOnEveryPullRequest holds; what is left to hold here is
+//     that each name is a guard. `-run` with no match passes with "no tests to
+//     run", so a misspelt or renamed guard would turn the hook into a green
+//     no-op, and the hook would still look like it was checking;
+//   - any other program, which a workflow must run as the same program and
+//     verb: the words before the first flag, with `-C <dir>` kept because it
+//     says which program it is.
+func TestEveryPushHookRunsWhatCIRuns(t *testing.T) {
+	light(t)
+	cfg := parsePreCommitConfig(t)
+	stagesOf := func(stages []string) []string {
+		if len(stages) == 0 {
+			return cfg.DefaultStages
+		}
+		return stages
+	}
+
+	guards := map[string]bool{}
+	for _, name := range repoTestFuncs(t) {
+		guards[name] = true
+	}
+	var ciRuns [][]string
+	formatLaneRunsTheConfig := false
+	for _, c := range workflowCommands(t) {
+		ciRuns = append(ciRuns, invocation(c.Words))
+		formatLaneRunsTheConfig = formatLaneRunsTheConfig ||
+			len(c.Words) >= 3 && slices.Equal(c.Words[:3], []string{"pre-commit", "run", "--all-files"})
+	}
+	// What the Format lane leaves out of its run of this file, which
+	// TestEverySystemHookIsSkippedInTheFormatLane holds to an owner each.
+	skipped := map[string]bool{}
+	if skip, ok := scalarAt(repository(t).YAMLDocuments(t, workflowPath("pr-validation.yml")), "SKIP"); ok {
+		for _, id := range strings.Split(skip, ",") {
+			skipped[strings.TrimSpace(id)] = true
+		}
+	}
+
+	pushHooks := 0
+	for _, repo := range cfg.Repos {
+		for _, hook := range repo.Hooks {
+			stages := stagesOf(hook.Stages)
+			if !slices.Contains(stages, "pre-push") || hook.Entry == "" {
+				continue
+			}
+			pushHooks++
+			// Also a commit hook, so the Format lane runs it from this same
+			// file, unless the lane skips it.
+			if slices.Contains(stages, "pre-commit") && formatLaneRunsTheConfig && !skipped[hook.ID] {
+				continue
+			}
+			commands, err := parsed.WorkflowCommands(".pre-commit-config.yaml", hook.Entry)
+			if err != nil || len(commands) != 1 {
+				t.Errorf("the %s hook's entry is not one command that can be read: %q", hook.ID, hook.Entry)
+				continue
+			}
+			words := commands[0].Words
+			if _, ok := taskRun(commands[0]); ok {
+				continue // TestEveryLocalGuardIsAlsoEnforcedInCI follows tasks.
+			}
+			if len(words) >= 2 && words[0] == "go" && words[1] == "test" {
+				for _, problem := range guardRunProblems(words, guards) {
+					t.Errorf("the %s hook %s", hook.ID, problem)
+				}
+				continue
+			}
+			key := invocation(words)
+			if !slices.ContainsFunc(ciRuns, func(ci []string) bool { return slices.Equal(ci, key) }) {
+				t.Errorf(`the %s hook runs %q and no workflow does.
+
+A hook is advice: --no-verify skips it, a fresh clone has none, an outside
+pull request never had any. A check may run early at push only if CI runs the
+same program and verb as well, so that whether the hook ran changes nothing.`,
+					hook.ID, strings.Join(key, " "))
+			}
+		}
+	}
+	if pushHooks == 0 {
+		t.Fatal("found no pre-push hook, so there was nothing to hold to CI")
+	}
+}
+
+// invocation is which program a command runs and with what verb: its words up
+// to the first flag, keeping `-C <dir>`, which names the program.
+func invocation(words []string) []string {
+	var out []string
+	for i := 0; i < len(words); i++ {
+		w := words[i]
+		if w == "-C" && i+1 < len(words) {
+			out = append(out, w, words[i+1])
+			i++
+			continue
+		}
+		if strings.HasPrefix(w, "-") {
+			break
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+// exactGuards is a -run that selects guards by their whole names.
+var exactGuards = regexp.MustCompile(`^\^\(?([A-Za-z0-9_|]+)\)?\$$`)
+
+// guardRunProblems is what is wrong with a hook's `go test` of the guards:
+// one that runs anything but the guards' package, or names a guard by a
+// pattern rather than by its name, or names one that is not there.
+func guardRunProblems(words []string, guards map[string]bool) []string {
+	var problems []string
+	dir, run := "", ""
+	var packages []string
+	for i := 2; i < len(words); i++ {
+		w := words[i]
+		switch {
+		case (w == "-C" || w == "-run") && i+1 < len(words):
+			if w == "-C" {
+				dir = words[i+1]
+			} else {
+				run = words[i+1]
+			}
+			i++
+		case strings.HasPrefix(w, "-run="):
+			run = strings.TrimPrefix(w, "-run=")
+		case strings.HasPrefix(w, "-"):
+		default:
+			packages = append(packages, w)
+		}
+	}
+	if dir != "tests/go" || !slices.Equal(packages, []string{"./repo"}) {
+		problems = append(problems, "runs Go tests other than the guards (go test -C tests/go ./repo), which CI's full run of the guards does not stand behind")
+	}
+	if run == "" {
+		return problems
+	}
+	m := exactGuards.FindStringSubmatch(run)
+	if m == nil {
+		return append(problems, fmt.Sprintf("selects guards by the pattern %q; name each one whole, as ^(<guard>|<guard>)$, so a renamed guard is a refusal rather than a hook that runs nothing", run))
+	}
+	for _, name := range strings.Split(m[1], "|") {
+		if !guards[name] {
+			problems = append(problems, fmt.Sprintf("names %q, which is not a guard in tests/go/repo, so -run matches nothing and the hook passes having checked nothing", name))
+		}
+	}
+	return problems
 }

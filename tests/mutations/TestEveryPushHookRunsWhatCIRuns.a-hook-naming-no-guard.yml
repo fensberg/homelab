@@ -1,0 +1,9 @@
+guard: TestEveryPushHookRunsWhatCIRuns
+file: .pre-commit-config.yaml
+find: "-run ^TestNoTierQuietlyLosesTests$"
+replace: "-run ^NoTierQuietlyLosesTests$"
+mentions: "is not a guard in tests/go/repo"
+why: >
+  -run with no match passes as "no tests to run", so a hook naming a guard
+  that was renamed or misspelt goes on passing every push having checked
+  nothing, and looks exactly like a hook that is checking.

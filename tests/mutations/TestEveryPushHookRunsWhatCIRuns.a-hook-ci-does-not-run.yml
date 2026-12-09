@@ -1,0 +1,10 @@
+guard: TestEveryPushHookRunsWhatCIRuns
+file: .pre-commit-config.yaml
+find: ". guard-secrets -base origin/main"
+replace: ". guard-nothing -base origin/main"
+mentions: "and no workflow does"
+why: >
+  A check that runs only in a git hook is advice: --no-verify skips it, a
+  fresh clone has none, and an outside pull request never had one. A program
+  a hook runs must be one CI runs too, or the push looks checked and the pull
+  request is not.

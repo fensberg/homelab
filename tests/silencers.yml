@@ -68,7 +68,7 @@ tools:
         keys: [disable]
 
   go:
-    arrives_as: [GO_VERSION, actions/setup-go, go-fmt, test]
+    arrives_as: [GO_VERSION, actions/setup-go, go-fmt, test, rego-lint, census]
     marks: ["#nosec", "nolint", "lint:ignore"]
 
   codespell:
