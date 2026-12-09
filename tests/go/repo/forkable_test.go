@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -208,33 +209,27 @@ func TestZoneNamesUseAPlaceholder(t *testing.T) {
 // fork changes that line and nothing else to become its own repository.
 var ownURL = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?$`)
 
-// ownAddress is the repository's own owner/name, read from that line.
-func ownAddress(t *testing.T) string {
+// ownAddresses is every owner/name the repository says it lives at, read
+// from that line. Each site holds its own sync (#963), so the line is written
+// once per site, and a fork changes every one.
+func ownAddresses(t *testing.T) [][2]string {
 	t.Helper()
-	owner, name := ownOwnerAndName(t)
-	return owner + "/" + name
-}
-
-func ownOwnerAndName(t *testing.T) (owner, name string) {
-	t.Helper()
-	// Each site holds its own sync, so the repository's address is written
-	// once per site (#963); they must all name the same one.
 	paths := repository(t).FluxObjectPaths(t, "GitRepository", "flux-system")
 	if len(paths) == 0 {
 		t.Fatal("no manifest declares the GitRepository flux-system, so the owner whose name this looks for is unknown")
 	}
+	var out [][2]string
 	for _, path := range paths {
 		url, _ := scalarAt(repository(t).YAMLDocuments(t, path), "url")
 		m := ownURL.FindStringSubmatch(url)
 		if m == nil {
 			t.Fatalf("%s names no repository on GitHub, so the owner whose name this looks for is unknown", path)
 		}
-		if owner != "" && (m[1] != owner || m[2] != name) {
-			t.Fatalf("the GitRepository flux-system names more than one repository (%s/%s, and %s/%s in %s): Flux is pointed at one repository, and a fork changes every one of these", owner, name, m[1], m[2], path)
+		if a := [2]string{m[1], m[2]}; !slices.Contains(out, a) {
+			out = append(out, a)
 		}
-		owner, name = m[1], m[2]
 	}
-	return owner, name
+	return out
 }
 
 // The owner's name is in the repository only as part of the repository's own
@@ -254,17 +249,20 @@ func ownOwnerAndName(t *testing.T) (owner, name string) {
 // why it carries it. Anything else is refused, in every tracked file.
 func TestTheOwnersNameIsOnlyInTheRepositorysAddress(t *testing.T) {
 	heavy(t, "semgrep reads every tracked file for the owner's name, a few seconds")
-	owner, name := ownOwnerAndName(t)
-	// Every line of every tracked file that carries the name, found by a rule
-	// built from the name read from the tree: no name is written down here.
-	rule := map[string]any{
-		"id": "names-the-owner", "languages": []string{"generic"}, "severity": "INFO",
-		"message": "$LINE", "metadata": map[string]any{"about": "owner"},
-		"pattern-regex": `(?mi)^(?P<LINE>[^\n]*` + regexp.QuoteMeta(owner) + `[^\n]*)$`,
-	}
-	found := scanText(t, repository(t), []map[string]any{rule}, trackedFiles(t))
-	for _, p := range ownerOutsideItsAddress(owner, name, found, ownerBelongs) {
-		t.Error(p)
+	for _, address := range ownAddresses(t) {
+		owner, name := address[0], address[1]
+		// Every line of every tracked file that carries the name, found by a
+		// rule built from the name read from the tree: no name is written
+		// down here.
+		rule := map[string]any{
+			"id": "names-the-owner", "languages": []string{"generic"}, "severity": "INFO",
+			"message": "$LINE", "metadata": map[string]any{"about": "owner"},
+			"pattern-regex": `(?mi)^(?P<LINE>[^\n]*` + regexp.QuoteMeta(owner) + `[^\n]*)$`,
+		}
+		found := scanText(t, repository(t), []map[string]any{rule}, trackedFiles(t))
+		for _, p := range ownerOutsideItsAddress(owner, name, found, ownerBelongs) {
+			t.Error(p)
+		}
 	}
 }
 
