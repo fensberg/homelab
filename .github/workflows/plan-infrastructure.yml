@@ -97,7 +97,7 @@ jobs:
           set -euo pipefail
           files="$(git diff --name-only 'HEAD^1' HEAD)"
           touched=false
-          if grep -qE '^(environments/[^/]+/infrastructure/|modules/infrastructure/|management/|config/management\.tpl\.json$|clusters/|modules/applications/)' <<<"${files}"; then
+          if grep -qE '^(environments/[^/]+/infrastructure/|modules/infrastructure/|management/|config/management\.tpl\.json$|clusters/|infrastructure/|modules/applications/)' <<<"${files}"; then
             touched=true
           fi
           echo "touched=${touched}" >> "$GITHUB_OUTPUT"

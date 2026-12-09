@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: runner_namespaces
-file: clusters/core/infrastructure/configs/runner-scale-set.yaml
+file: infrastructure/configs/runner-scale-set.yaml
 find: "  name: a-converge-in-flight\n  namespace: arc-runners\n"
 replace: "  name: a-converge-in-flight\n  namespace: arc-systems\n"
 mentions: 'which are in "arc-runners", from "arc-systems"'

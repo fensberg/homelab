@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: alert_channel
-file: clusters/core/infrastructure/controllers/kube-prometheus-stack.yaml
+file: infrastructure/controllers/kube-prometheus-stack.yaml
 find: "{{ if .Annotations.first_step }}First: {{ .Annotations.first_step }}{{ else if .Annotations.runbook_url }}"
 replace: "{{ if .Annotations.runbook_url }}"
 mentions: "does not print an alert's first step"

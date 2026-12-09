@@ -426,10 +426,10 @@ tasks:
   render-flux-digests:
     desc: "Render Flux's install from the pinned CLI, with its controllers pinned by digest"
     cmds:
-      # One file, clusters/core/flux-system/gotk-components.yaml, is Flux's
+      # One file, infrastructure/flux-system/gotk-components.yaml, is Flux's
       # install: what Flux reconciles and what Talos creates once at a build
       # (#963). It is rendered here from Flux's own output and the patches in
-      # clusters/core/flux-system/render/, so an upgrade is one reviewed diff.
+      # modules/infrastructure/cluster/flux/, so an upgrade is one reviewed diff.
       #
       # The digests are resolved for exactly the tags Flux's output carries.
       # Resolved by hand they once went stale silently: the image transformer
@@ -451,8 +451,8 @@ tasks:
           echo "flux on PATH is not the pinned v${FLUX_VERSION}. Run ./scripts/take-delivery.sh flux" >&2
           exit 1
         fi
-        render=clusters/core/flux-system/render
-        out=clusters/core/flux-system/gotk-components.yaml
+        render=modules/infrastructure/cluster/flux/
+        out=infrastructure/flux-system/gotk-components.yaml
         tmp=$(mktemp -d)
         trap 'rm -rf "$tmp"' EXIT
 
@@ -531,8 +531,8 @@ tasks:
         fi
         # shellcheck source=scripts/versions.env
         . ./scripts/versions.env
-        values=clusters/bootstrap/cilium-values.yaml
-        out=clusters/bootstrap/cilium.yaml
+        values=modules/infrastructure/cluster/cni/cilium-values.yaml
+        out=modules/infrastructure/cluster/cni/cilium.yaml
         tmp=$(mktemp)
         trap 'rm -f "$tmp"' EXIT
         {
@@ -578,7 +578,7 @@ tasks:
         fi
         # shellcheck source=scripts/versions.env
         . ./scripts/versions.env
-        out=clusters/core/infrastructure/controllers/gateway-api.yaml
+        out=infrastructure/controllers/gateway-api.yaml
         tmp=$(mktemp)
         trap 'rm -f "$tmp"' EXIT
         {
@@ -630,12 +630,12 @@ tasks:
       # of a site's config, so the placeholder above means nothing to it.
       - tofu -chdir=management/estate init -backend=false -input=false
       - TF_VAR_config_path=./tests/fixtures/valid.json tofu -chdir=management/estate validate
-      - kubectl kustomize clusters/core/infrastructure/controllers > /dev/null
-      - kubectl kustomize clusters/core/infrastructure/configs > /dev/null
+      - kubectl kustomize infrastructure/controllers > /dev/null
+      - kubectl kustomize infrastructure/configs > /dev/null
       # flux-system was absent here, which is how its components stayed tag
       # pinned unnoticed. It carries an image transformer now, and a
       # transformer that does not build is a pin that silently is not applied.
-      - kubectl kustomize clusters/core/flux-system > /dev/null
+      - kubectl kustomize infrastructure/flux-system > /dev/null
       # Every directory a site's Flux can be pointed at: the core, and each
       # site's own, which reaches the core through it.
       - for dir in clusters/*/; do [ -f "${dir}kustomization.yaml" ] || continue; kubectl kustomize "${dir}" > /dev/null; done

@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 
 	"homelab/contractor/steps"
+	"homelab/details/applications"
 	"homelab/tests/harness"
 	"homelab/tests/parsed"
 )
@@ -64,6 +65,18 @@ func TestNoTestNamesTheRootItReads(t *testing.T) {
 	if len(tests) < 100 {
 		t.Fatalf("only %d Go test files were read, so the enumeration has stopped matching", len(tests))
 	}
+	// The Flux tree's tops, found from what Flux applies rather than named:
+	// the sites' entries, and the core every site shares, which #962 moved
+	// out from under them.
+	fluxTops := []string{}
+	for _, rel := range tree.Flux(t).Files {
+		if top, _, ok := strings.Cut(rel, "/"); ok && !slices.Contains(fluxTops, top) {
+			fluxTops = append(fluxTops, top)
+		}
+	}
+	if !slices.Contains(fluxTops, fluxTree) || len(fluxTops) < 2 {
+		t.Fatalf("Flux applies from %v, which should be the sites' directory and the core beside it, so finding the Flux tree has stopped matching", fluxTops)
+	}
 	read := 0
 	for _, rel := range tests {
 		fset := token.NewFileSet()
@@ -72,7 +85,7 @@ func TestNoTestNamesTheRootItReads(t *testing.T) {
 			continue
 		}
 		read++
-		for _, p := range rootsNamed(rel, fset, f, roots, names) {
+		for _, p := range rootsNamed(rel, fset, f, roots, names, fluxTops) {
 			t.Error(p)
 		}
 	}
@@ -94,7 +107,7 @@ func readsTheRealRepository(rel string, f *ast.File) bool {
 
 // rootsNamed is each place a test file names a root's files rather than
 // finding them.
-func rootsNamed(rel string, fset *token.FileSet, f *ast.File, roots []string, tofuNames map[string]bool) []string {
+func rootsNamed(rel string, fset *token.FileSet, f *ast.File, roots []string, tofuNames map[string]bool, fluxTops []string) []string {
 	found := map[string]bool{}
 	say := func(n ast.Node, what string) {
 		found[fmt.Sprintf("%s:%d %s Find it by what it declares (the tree's Declaring or fluxObject; tofufiles.Declaring in a program's test) or read every file (the tree's OpenTofu): the next root, the module this moves into, or the site's own directory is then read without anybody editing this test.", rel, fset.Position(n.Pos()).Line, what)] = true
@@ -124,9 +137,11 @@ func rootsNamed(rel string, fset *token.FileSet, f *ast.File, roots []string, to
 			}
 			// A pattern enumerates; it is the reading of one named place that
 			// is refused.
-			if rest, in := strings.CutPrefix(v, fluxTree+"/"); in && rest != "" && !strings.ContainsAny(rest, "*?[") {
-				say(x, fmt.Sprintf("names %q, a path into the Flux tree.", v))
-				return true
+			for _, top := range fluxTops {
+				if rest, in := strings.CutPrefix(v, top+"/"); in && rest != "" && !strings.ContainsAny(rest, "*?[") {
+					say(x, fmt.Sprintf("names %q, a path into the Flux tree.", v))
+					return true
+				}
 			}
 			if base := v[strings.LastIndex(v, "/")+1:]; strings.HasSuffix(base, ".tf") && tofuNames[base] {
 				say(x, fmt.Sprintf("names the OpenTofu file %q.", v))
@@ -140,7 +155,10 @@ func rootsNamed(rel string, fset *token.FileSet, f *ast.File, roots []string, to
 				}
 				// The Flux tree, then a directory in it: the same path, in
 				// parts.
-				if a == fluxTree && !strings.ContainsAny(b, "*?[") {
+				// Only where the path starts: modules/infrastructure is not
+				// the core, however its middle reads.
+				_, afterLiteral := literal(x.Args[max(i-1, 0)])
+				if slices.Contains(fluxTops, a) && (i == 0 || !afterLiteral) && !strings.ContainsAny(b, "*?[") {
 					say(x, fmt.Sprintf("builds a path into the Flux tree from its parts (%s, %s).", a, b))
 					continue
 				}
@@ -250,9 +268,21 @@ const (
 	kindHelmRelease = "HelmRelease"
 	// The Flux controllers' own install, vendored as `flux bootstrap` wrote it.
 	fluxInstallKind, fluxInstallName = "Deployment", "source-controller"
-	// The CNI, rendered from its chart for Talos to apply.
+	// The CNI, rendered from its chart for the cluster module to apply.
 	cniKind, cniName = "DaemonSet", "cilium"
 )
+
+// appliedByFlux reports whether Flux applies a file to any site, as the
+// tree finds what Flux applies (parsed.Tree.Flux, #962): the guards over
+// what a site runs ask this rather than where a file sits.
+func appliedByFlux(t *testing.T) func(rel string) bool {
+	t.Helper()
+	files := map[string]bool{}
+	for _, f := range repository(t).Flux(t).Files {
+		files[f] = true
+	}
+	return func(rel string) bool { return files[rel] }
+}
 
 // fluxObjectPath is the one tracked manifest in the Flux tree that declares
 // an object of this kind and name, wherever in the tree it is. The reader is
@@ -267,6 +297,37 @@ func fluxObjectPath(t *testing.T, kind, name string) (string, error) {
 func fluxObject(t *testing.T, kind, name string) (path string, docs []any) {
 	t.Helper()
 	return repository(t).FluxObject(t, kind, name)
+}
+
+// builtObject is the one manifest the build applies itself, rather than
+// Flux, that declares an object: a YAML file a module keeps beside it and
+// nothing reconciles, found by what it declares. The CNI is one: the
+// cluster module applies it before any node is Ready (#962).
+func builtObject(t *testing.T, kind, name string) (string, []any) {
+	t.Helper()
+	tree := repository(t)
+	applied := appliedByFlux(t)
+	var found []string
+	var docs []any
+	for _, rel := range tree.Files(t) {
+		if !strings.HasPrefix(rel, "modules/") || strings.HasPrefix(rel, applications.Dir+"/") || applied(rel) ||
+			!strings.HasSuffix(rel, ".yaml") && !strings.HasSuffix(rel, ".yml") {
+			continue
+		}
+		for _, d := range tree.YAMLDocuments(t, rel) {
+			m, _ := d.(map[string]any)
+			meta, _ := m["metadata"].(map[string]any)
+			if m["kind"] == kind && meta["name"] == name {
+				found = append(found, rel)
+				docs = tree.YAMLDocuments(t, rel)
+				break
+			}
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("%d manifest(s) a module applies declare the %s %s (%s), and the checks on it read exactly one", len(found), kind, name, strings.Join(found, ", "))
+	}
+	return found[0], docs
 }
 
 func TestRootsNamedRefusesEachWayOfNamingARoot(t *testing.T) {
@@ -295,6 +356,9 @@ func TestRootsNamedRefusesEachWayOfNamingARoot(t *testing.T) {
 		"the Flux tree as a scope":       {`under(rel, "` + fluxTree + `/")`, ""},
 		"a pattern over the Flux tree":   {`glob("` + fluxTree + `/*/thing.yaml")`, ""},
 		"a Flux path built from parts":   {`join(top, "` + fluxTree + `", "somewhere", "thing.yaml")`, "builds a path into the Flux tree from its parts"},
+		"a path into the shared core":    {`read("orchard/parts/thing.yaml")`, "a path into the Flux tree"},
+		"the shared core from its parts": {`join(top, "orchard", "parts")`, "builds a path into the Flux tree from its parts"},
+		"a name the core shares, deeper": {`join(top, "modules", "orchard", "parts")`, ""},
 	} {
 		body := tc.body
 		if strings.HasPrefix(body, "const") {
@@ -305,7 +369,7 @@ func TestRootsNamedRefusesEachWayOfNamingARoot(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		got := rootsNamed("x_test.go", fset, f, roots, names)
+		got := rootsNamed("x_test.go", fset, f, roots, names, []string{fluxTree, "orchard"})
 		joined := strings.Join(got, "|")
 		if (tc.want == "") != (joined == "") || !strings.Contains(joined, tc.want) {
 			t.Errorf("%s: got %q, want %q", name, joined, tc.want)

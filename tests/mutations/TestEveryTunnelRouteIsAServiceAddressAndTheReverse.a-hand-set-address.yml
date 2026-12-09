@@ -1,16 +1,7 @@
 guard: TestEveryTunnelRouteIsAServiceAddressAndTheReverse
-file: clusters/core/infrastructure/configs/planted-service.yaml
-create: |
-  ---
-  apiVersion: v1
-  kind: Service
-  metadata:
-    name: planted
-    namespace: planted
-  spec:
-    clusterIP: 10.196.40.46
-    ports:
-      - port: 80
+file: infrastructure/configs/grafana.yaml
+find: "---\n# Grafana, by its name.\n"
+replace: "---\napiVersion: v1\nkind: Service\nmetadata:\n  name: planted\n  namespace: planted\nspec:\n  clusterIP: 10.196.40.46\n  ports:\n    - port: 80\n---\n# Grafana, by its name.\n"
 mentions: "sets clusterIP: 10.196.40.46"
 why: >
   A hand-set address is one site's address written where every site reads

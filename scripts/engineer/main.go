@@ -22,7 +22,6 @@ import (
 	"strings"
 
 	"homelab/contractor/config"
-	"homelab/details/applications"
 	"homelab/details/capacity"
 	"homelab/details/drafter"
 	"homelab/details/repopath"
@@ -168,7 +167,8 @@ func stamp(args []string, out, complaints io.Writer, repository string, treeAt f
 }
 
 // archived takes a commit's tree out of the repository into a directory of
-// its own: the parts a site's work is declared in, and nothing else.
+// its own, whole: what a site runs is found by following its entry, as Flux
+// does, and that can reach anywhere in the tree.
 func archived(repository, revision string) (string, func(), error) {
 	dir, err := os.MkdirTemp("", "engineer-before-")
 	if err != nil {
@@ -177,10 +177,6 @@ func archived(repository, revision string) (string, func(), error) {
 	done := func() { _ = os.RemoveAll(dir) }
 	// The revision is the operator's, or the workflow's own; it is passed
 	// as one argument and never through a shell.
-	// The whole tree is asked for and the parts wanted are kept. Asking git
-	// for the parts fails outright when one of them is not there, and a
-	// repository with no application yet is a repository, not an error.
-	wanted := []string{applications.SitesDir + "/", applications.Dir + "/", config.TemplateRel}
 	cmd := exec.Command("git", "-C", repository, "archive", "--format=tar", revision)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -199,11 +195,7 @@ func archived(repository, revision string) (string, func(), error) {
 			done()
 			return "", nil, err
 		}
-		keep := false
-		for _, w := range wanted {
-			keep = keep || strings.HasPrefix(h.Name, w)
-		}
-		if !keep || h.Typeflag != tar.TypeReg {
+		if h.Typeflag != tar.TypeReg {
 			continue
 		}
 		target := filepath.Join(dir, filepath.FromSlash(h.Name))

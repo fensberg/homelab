@@ -7,7 +7,7 @@ names := ["helm-controller", "kustomize-controller", "notification-controller", 
 
 digest := concat("", ["sha256:", concat("", [s | some _ in numbers.range(1, 64); s := "a"])])
 
-path := "clusters/core/flux-system/gotk-components.yaml"
+path := "infrastructure/flux-system/gotk-components.yaml"
 
 deployment(name, image) := {"path": path, "contents": {"kind": "Deployment", "metadata": {"name": name}, "spec": {"template": {"spec": {"containers": [{"image": image, "args": args(name)}]}}}}}
 

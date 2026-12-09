@@ -264,7 +264,7 @@ unprovable:
     reason: meta
   - test: TestABlockIsAnApplicationsOwnSourceAndWhatRunsIt
     reason: table
-  - test: TestFluxLayoutRefusesWhatIsNotCoreOrASitesOwn
+  - test: TestTheFluxTreeJudgementRefusesEachWayItCanGoWrong
     reason: table
   - test: TestOwnerOutsideItsAddressFindsTheNameAndNotTheAddress
     reason: table

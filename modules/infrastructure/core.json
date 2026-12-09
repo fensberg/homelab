@@ -1,11 +1,77 @@
 {
   "_comment": [
+    "The core's declaration: what every site runs, declared in the shape an",
+    "application declares itself in its application.json, and read by the same",
+    "reader (homelab/details/applications). The core is not an application: it",
+    "is not chosen, removed or released on its own, so it declares only these.",
+    "",
+    "It sits outside the Flux tree because Flux does not read it (#962): the",
+    "applications module reads its routes and names, the safety officer what it",
+    "holds, and the engineer where its sizes came from.",
+    "",
+    "ROUTES AND NAMES.",
+    "What of the core is reached from away, through the tunnel: the same",
+    "declaration an application makes in its application.json. Reached means",
+    "by a device enrolled with the estate and by nothing else: the tunnel has",
+    "no public name, and who may enroll a device is the estate's member list.",
+    "",
+    "routes: a Service that needs an address known before it exists, as a",
+    "name and a host number in each site's service range. The number is in",
+    "the band of a service range that Kubernetes never hands out by itself,",
+    "and no two routes on a site may share one, the core's or an",
+    "application's. private-access is a site's one address for everything",
+    "an enrolled device reaches over the web, whoever serves it. The vendor's",
+    "list shows it under the site's own name, which the estate holds and git",
+    "does not: '<the site's name> private access'.",
+    "",
+    "names: what a person types, and the route it is reached at. A name is",
+    "the thing itself and not what it is for: it is what is written in a",
+    "browser, and it becomes <name>.<site>.<domain>, or <name>.<domain> where",
+    "the config declares the alias.",
+    "",
+    "HOLDS.",
+    "What the core holds that is worth keeping, and for how long: the same",
+    "declaration an application makes in its application.json, read by the",
+    "safety officer before anything is destroyed (scripts/details/holds).",
+    "Both are a site's own, worth keeping while the site lives, so neither",
+    "stands in the way of the site's teardown. The state lives on machines'",
+    "own disks and is kept by its replicas; the history lives on the node,",
+    "on a volume that is attached to whichever machine needs it.",
+    "",
+    "SIZED FROM.",
     "Where each of the core's reservations came from, said as data: the same",
     "declaration an application makes in its application.json",
     "(scripts/details/sizing). The reservations themselves are in each",
     "manifest. Nearly all of these are estimates, and saying so is the point:",
     "a site is packed tight on these figures, and none has been seen under",
     "load."
+  ],
+  "routes": {
+    "private-access": 45
+  },
+  "names": {
+    "alertmanager": "private-access",
+    "grafana": "private-access",
+    "prometheus": "private-access"
+  },
+  "holds": [
+    {
+      "what": "the site's state",
+      "lifetime": "site",
+      "lives_on": "machine",
+      "held_by": "Cluster/${STATE_DB_CLUSTER}",
+      "copy": {
+        "storage": "database",
+        "under": "postgres"
+      },
+      "may_lose": "1h"
+    },
+    {
+      "what": "the metrics history",
+      "lifetime": "site",
+      "lives_on": "node",
+      "held_by": "HelmRelease/kube-prometheus-stack"
+    }
   ],
   "sized_from": {
     "HelmRelease/kube-prometheus-stack": {

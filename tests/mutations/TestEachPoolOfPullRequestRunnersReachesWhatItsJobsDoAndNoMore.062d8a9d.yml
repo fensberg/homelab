@@ -1,5 +1,5 @@
 guard: TestEachPoolOfPullRequestRunnersReachesWhatItsJobsDoAndNoMore
-file: clusters/core/infrastructure/configs/pull-requests-source.yaml
+file: infrastructure/configs/pull-requests-source.yaml
 find: "            - port: \"443\"\n"
 replace: "            - port: \"80\"\n"
 mentions: "not 443/TCP"

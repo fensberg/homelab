@@ -159,3 +159,14 @@ test_a_steps_command_is_its_run_or_the_run_it_hands_one_of_our_actions if {
 	lib.command({"uses": "actions/checkout@0", "with": {"run": "w"}}) == ""
 	lib.command({"uses": "$/.github/workflows/masked"}) == ""
 }
+
+test_what_flux_applies_is_picked_by_the_list_the_harness_hands_in if {
+	applied := {"path": "/tmp/x/flux-applied.json", "contents": {"flux_applied": ["a/b.yaml"]}}
+	kept := {"path": "a/b.yaml", "contents": {"kind": "x"}}
+	other := {"path": "a/c.yaml", "contents": {"kind": "x"}}
+	lib.flux == {kept} with input as [applied, kept, other]
+}
+
+test_nothing_handed_in_is_nothing_flux_applies if {
+	count(lib.flux) == 0 with input as [{"path": "a/b.yaml", "contents": {"kind": "x"}}]
+}

@@ -1,0 +1,12 @@
+guard: TestEveryHelmReleaseSaysWhereItsPodSpecLives
+file: infrastructure/controllers/openebs.yaml
+find: "---\n# Local PV Hostpath, and deliberately nothing else.\n"
+replace: "---\napiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata:\n  name: something-nobody-sized\n  namespace: default\nspec:\n  interval: 30m\n  chart:\n    spec:\n      chart: something\n      version: \"1.0.0\"\n---\n# Local PV Hostpath, and deliberately nothing else.\n"
+mentions: "are not described in workloadPods"
+why: >
+  A table of the workloads somebody thought about is not a guard, it is a
+  list. Without this half, adding a chart and forgetting to describe it
+  reads exactly like adding a chart that is fine - the same silence and
+  the same exit code, which is the shape of every check this repository has
+  had to repair. A release is added to a file Flux applies because the
+  failure only exists once a release is PRESENT and undescribed.

@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: holds
-file: clusters/core/infrastructure/controllers/kube-prometheus-stack.yaml
+file: infrastructure/controllers/kube-prometheus-stack.yaml
 find: "              storageClassName: outlives-a-machine"
 replace: "              storageClassName: openebs-hostpath"
 mentions: "which lives on a machine, and core declares it lives on a node"

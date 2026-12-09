@@ -220,8 +220,9 @@ func TestEachPoolOfPullRequestRunnersReachesWhatItsJobsDoAndNoMore(t *testing.T)
 	releases := map[string]map[string]any{}
 	namespaceOf := map[string]string{}
 	closed := map[string]bool{}
+	applied := appliedByFlux(t)
 	for _, rel := range tree.Files(t) {
-		if !authoredHere(t, rel) || !strings.HasPrefix(rel, "clusters/") || !strings.HasSuffix(rel, ".yaml") {
+		if !authoredHere(t, rel) || !applied(rel) || !strings.HasSuffix(rel, ".yaml") {
 			continue
 		}
 		for _, doc := range mappings(t, tree, rel) {

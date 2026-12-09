@@ -817,6 +817,28 @@ leaves the Flux tree to Flux. An audit of the tree against it on
 | `clusters/core/infrastructure/`               | The shared infrastructure sits under `clusters/`, so `core` looks like a cluster    | #962 |
 | `clusters/core/*.json`, `clusters/bootstrap/` | Files in the Flux tree read by OpenTofu and the estate's programs, not by Flux      | #962 |
 
+**#962, built 2026-12-09.** The shared infrastructure is `infrastructure/`
+at the top of the repository: `controllers/`, `configs/`, and Flux's own
+install in `flux-system/`. Each site says which layers of it the site runs,
+in `clusters/<site>/infrastructure.yaml`, rather than one list every site
+shares: decided per site so that one site's change cannot reach another
+("That way Site0 can't poison site1"). The files the modules and programs
+read moved beside their readers: the core's routes, names, holds and
+sizing are one declaration, `modules/infrastructure/core.json`, in an
+application's shape and read by the same package; the CNI's manifest and
+the Flux install's render are in the cluster module (`cni/`, `flux/`).
+`clusters/` now holds only the sites' entries.
+
+What holds it is a guard that finds the tree by what Flux applies and not
+by where it is: `homelab/details/flux` follows each site's entry as Flux
+does, through kustomizations and the Flux Kustomizations they hold, and
+`TestOnlyFluxReadsTheFluxTreeAndEachSiteHasItsOwnEntry` refuses a file in a
+directory Flux applies from that Flux does not apply, a module reading any
+of it but Flux's own install, a shared layer naming a site, and a site with
+no entry or a second sync. The guards and the configuration rules that read
+"the Flux tree" read the same answer (`lib.flux`), and the capacity check
+reads a site as its Flux does.
+
 Kept, deliberately: each application stays one directory under
 `modules/applications/` with its base and its settings per environment.
 That is Flux's base-and-overlay pattern, kept whole with its OpenTofu and

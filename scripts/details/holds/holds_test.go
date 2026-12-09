@@ -1,8 +1,6 @@
 package holds
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -75,39 +73,22 @@ func TestADeclarationThatCannotAnswerTheQuestionIsRefused(t *testing.T) {
 	}
 }
 
-func TestTheCoresDeclarationIsReadWholeOrNotAtAll(t *testing.T) {
-	got, err := ParseCore([]byte(`{"_comment": ["x"], "holds": [{"what": "history", "lifetime": "site", "lives_on": "machine", "held_by": "HelmRelease/metrics"}]}`))
-	if err != nil || len(got) != 1 || got[0].Owner != Core || got[0].Path != CoreFile {
-		t.Fatalf("the core's declaration was read as %+v, %v", got, err)
+// Assets are stamped with who declared them and where, and refused together
+// when one cannot answer the question.
+func TestOwnedAssetsAreStampedAndCheckedEach(t *testing.T) {
+	got, err := Owned([]Asset{asset("site", "machine"), asset("estate", "site")}, "thing", "the/declaration.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for name, body := range map[string]string{
-		"a field nothing reads":       `{"holds": [], "keeps": []}`,
-		"an asset that is not sound":  `{"holds": [{"what": "history", "lifetime": "site", "lives_on": "machine"}]}`,
-		"a list where a file belongs": `[]`,
-	} {
-		if _, err := ParseCore([]byte(body)); err == nil {
-			t.Errorf("%s was read as a declaration", name)
+	if len(got) != 2 {
+		t.Fatalf("two assets came back as %d", len(got))
+	}
+	for _, a := range got {
+		if a.Owner != "thing" || a.Path != "the/declaration.json" {
+			t.Errorf("an asset was not stamped with its owner and path: %+v", a)
 		}
 	}
-	if got, err := ReadCore(t.TempDir()); err != nil || got != nil {
-		t.Errorf("a repository with no such file was read as %+v, %v", got, err)
-	}
-
-	root := t.TempDir()
-	path := filepath.Join(root, filepath.FromSlash(CoreFile))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(`{"holds": [{"what": "history", "lifetime": "site", "lives_on": "machine", "held_by": "HelmRelease/metrics"}]}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := ReadCore(root); err != nil || len(got) != 1 || got[0].What != "history" {
-		t.Errorf("the core's file was read as %+v, %v", got, err)
-	}
-	if err := os.WriteFile(path, []byte(`{`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ReadCore(root); err == nil {
-		t.Error("a core file that does not parse was read as holding nothing")
+	if _, err := Owned([]Asset{asset("site", "machine"), asset("forever", "machine")}, "thing", "the/declaration.json"); err == nil || !strings.Contains(err.Error(), "the/declaration.json") {
+		t.Errorf("an asset that cannot answer was taken, or its refusal named no declaration: %v", err)
 	}
 }

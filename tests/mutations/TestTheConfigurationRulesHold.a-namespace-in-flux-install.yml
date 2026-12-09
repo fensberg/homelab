@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: flux_controllers
-file: clusters/core/flux-system/gotk-components.yaml
+file: infrastructure/flux-system/gotk-components.yaml
 find: "apiVersion: v1\nkind: ResourceQuota\n"
 replace: "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: flux-system\n---\napiVersion: v1\nkind: ResourceQuota\n"
 mentions: "declares the Namespace flux-system"

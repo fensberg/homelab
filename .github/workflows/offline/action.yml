@@ -78,7 +78,7 @@ runs:
         set -euo pipefail
         # Every HelmRelease of the builds pool the Flux tree holds, by what
         # it is, wherever it is; exactly one, and one image in it.
-        mapfile -t found < <(git ls-files -z -- 'clusters/*.yaml' | xargs -0 yq ea -N \
+        mapfile -t found < <(git ls-files -z -- 'clusters/*.yaml' 'infrastructure/*.yaml' | xargs -0 yq ea -N \
           'select(.kind == "HelmRelease" and .metadata.name == "pull-requests-builds") | .spec.values.template.spec.containers[] | select(.name == "runner") | .image')
         if [ "${#found[@]}" -ne 1 ] || [[ ! "${found[0]}" =~ ^ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}$ ]]; then
           echo "::error::offline found ${#found[@]} runner image(s) for the builds pool where it needs exactly one, pinned by digest: ${found[*]:-none}"

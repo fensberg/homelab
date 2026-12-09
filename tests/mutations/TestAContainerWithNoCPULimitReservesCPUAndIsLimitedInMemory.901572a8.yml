@@ -1,5 +1,5 @@
 guard: TestAContainerWithNoCPULimitReservesCPUAndIsLimitedInMemory
-file: clusters/core/infrastructure/controllers/cloudflared.yaml
+file: infrastructure/controllers/cloudflared.yaml
 find: "              cpu: 50m"
 replace: "              ephemeral-storage: 1Gi"
 mentions: "has no CPU limit and reserves no CPU"

@@ -1,0 +1,9 @@
+guard: TestOnlyFluxReadsTheFluxTreeAndEachSiteHasItsOwnEntry
+file: clusters/site0/infrastructure.yaml
+find: "# entry, so that a site's change is the site's (#962).\n---\n"
+replace: "# entry, so that a site's change is the site's (#962).\n---\napiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\nmetadata:\n  name: second-sync\n  namespace: flux-system\nspec:\n  interval: 1h\n  path: ./clusters/site0\n  prune: true\n  sourceRef:\n    kind: GitRepository\n    name: flux-system\n---\n"
+mentions: "a site holds exactly one"
+why: >
+  A site's Flux starts from one sync, which Talos creates at a build. A
+  second Kustomization pointing at the entry is a second owner of everything
+  the site runs, and each prunes what the other applies.

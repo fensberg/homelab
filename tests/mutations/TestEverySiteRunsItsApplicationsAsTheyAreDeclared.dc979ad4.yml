@@ -13,10 +13,15 @@ create: |
       name: flux-system
     path: ./modules/applications/planted/production
     targetNamespace: planted
-mentions: "no application of that name"
+mentions: "which is not a directory in the repository"
 why: >
   A site's block is the only thing that says the site runs an
   application, so it is where running one has to be held to what the
   application declares. A block for something nothing declares is a
   Kustomization reconciled as Flux itself - which may create anything
   anywhere - pointed at a directory no guard reads as an application.
+
+  With no application in the repository, such a block points at a
+  directory that is not there, and finding what Flux applies refuses that
+  before this guard reads the block (#962); its own refusal of a block for
+  an application nothing declares is in its table.

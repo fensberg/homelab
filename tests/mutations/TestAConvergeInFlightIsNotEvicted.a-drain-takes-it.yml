@@ -1,5 +1,5 @@
 guard: TestAConvergeInFlightIsNotEvicted
-file: clusters/core/infrastructure/configs/runner-scale-set.yaml
+file: infrastructure/configs/runner-scale-set.yaml
 find: "  maxUnavailable: 0\n  selector:\n    matchLabels:\n      actions.github.com/scale-set-name: homelab-${SITE}\n"
 replace: "  maxUnavailable: 1\n  selector:\n    matchLabels:\n      actions.github.com/scale-set-name: homelab-${SITE}\n"
 mentions: "it must allow none"

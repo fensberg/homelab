@@ -17,7 +17,7 @@ import rego.v1
 list := [f.contents | some f in lib.at("scripts/approved-suppliers.yml")][0]
 
 flux contains f if {
-	some f in lib.under("clusters/")
+	some f in lib.flux
 	endswith(f.path, ".yaml")
 }
 
@@ -63,7 +63,7 @@ unpinned contains [path, ref] if {
 
 deny contains msg if {
 	count(remote) == 0
-	msg := "no image references found under clusters/, so this rule proves nothing"
+	msg := "no image references found in what Flux applies, so this rule proves nothing"
 }
 
 deny contains msg if {

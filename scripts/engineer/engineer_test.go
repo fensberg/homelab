@@ -33,9 +33,22 @@ const gib = int64(1) << 30
 // ledgerkeeper that the site may or may not be given. Each file holds its
 // documents as the drafter would redraw them, so that nothing here reads a
 // format: the engineer does not, and its tests do not need to.
+//
+// What is under shared/ is the core the site north runs: its entry
+// points its Flux there with a layer, as a site's own entry does, unless
+// the tree says otherwise.
 func tree(t *testing.T, files map[string][]string) string {
 	t.Helper()
 	dir := t.TempDir()
+	layers := "clusters/north/layers.yaml"
+	if _, given := files[layers]; !given {
+		for rel := range files {
+			if strings.HasPrefix(rel, "shared/") {
+				files[layers] = []string{`{"apiVersion":"kustomize.toolkit.fluxcd.io/v1","kind":"Kustomization","metadata":{"name":"core"},"spec":{"path":"./shared","sourceRef":{"kind":"GitRepository","name":"flux-system"}}}`}
+				break
+			}
+		}
+	}
 	for rel, docs := range files {
 		path := filepath.Join(dir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -121,7 +134,7 @@ func asDrawn(tree string, builds []string, paths ...string) (map[string]json.Raw
 // its manifests make them, and what everything else reserves.
 func TestWhatATreeAsksForIsAnApplicationsPodsAndWhatEverythingElseReserves(t *testing.T) {
 	dir := tree(t, map[string][]string{
-		"clusters/core/infrastructure/a.yaml": {
+		"shared/a.yaml": {
 			deployment("two-of-them", "2", "interactive", "256Mi", "256Mi"),
 			deployment("says-nothing-of-how-many", "", "", "1Gi"),
 			deployment("can-wait", "4", "batch", "4Gi"),
@@ -130,7 +143,7 @@ func TestWhatATreeAsksForIsAnApplicationsPodsAndWhatEverythingElseReserves(t *te
 			  "server":{"replicaCount":2,"resources":{"requests":{"memory":"512Mi"}}},
 			  "worker":{"priorityClassName":"batch","resources":{"requests":{"memory":"8Gi"}}}}}}`,
 		},
-		"clusters/core/versions.env":       {`"not a manifest, and the drafter redraws it all the same"`},
+		"shared/versions.env":              {`"not a manifest, and the drafter redraws it all the same"`},
 		"clusters/north/applications.yaml": {assigned},
 		"clusters/south/extra.yaml":        {deployment("another-sites", "9", "", "1Gi")},
 		"modules/applications/ledgerkeeper/staging/it.yaml": {
@@ -197,7 +210,7 @@ func TestWhatATreeAsksForIsAnApplicationsPodsAndWhatEverythingElseReserves(t *te
 // A size that cannot be read stops the count and names what wrote it. It is
 // never counted as nothing: that is a workload let through for free.
 func TestAReservationThatCannotBeReadStopsTheCountAndIsNamed(t *testing.T) {
-	dir := tree(t, map[string][]string{"clusters/core/a.yaml": {deployment("unreadable", "1", "", "lots")}})
+	dir := tree(t, map[string][]string{"shared/a.yaml": {deployment("unreadable", "1", "", "lots")}})
 	_, err := asked(dir, "north", 3, asDrawn)
 	if err == nil || !strings.Contains(err.Error(), "Deployment/things/unreadable") {
 		t.Fatalf("a size that cannot be read was counted, or what wrote it was not named: %v", err)
@@ -438,7 +451,7 @@ func stampOf(t *testing.T, before, after map[string][]string, site *capacity.Sna
 // not wait before it, with each worker gone in turn, and says nothing when
 // it does not. A change that asks the site for nothing new is not tried.
 func TestAChangeIsStampedWhenTheSchedulerPlacesItAndRefusedWhenItDoesNot(t *testing.T) {
-	core := "clusters/core/a.yaml"
+	core := "shared/a.yaml"
 	site := north(t)
 	one := map[string][]string{core: {deployment("thing", "1", "", "1Gi")}}
 
@@ -474,7 +487,7 @@ func TestAChangeIsStampedWhenTheSchedulerPlacesItAndRefusedWhenItDoesNot(t *test
 // A site nobody has read cannot be held to anything. A change that asks for
 // something is refused for it; one that asks for nothing is not.
 func TestAChangeAgainstASiteNobodyHasReadIsRefusedOnlyIfItAsksForSomething(t *testing.T) {
-	core := "clusters/core/a.yaml"
+	core := "shared/a.yaml"
 	calls := 0
 	unchanged := map[string][]string{core: {deployment("thing", "1", "", "1Gi")}}
 	if code, said := stampOf(t, unchanged, unchanged, nil, stubborn(&calls)); code != 0 || said != "" {
@@ -597,12 +610,10 @@ func TestATrialStartsLoadsAsksAndStopsInThatOrder(t *testing.T) {
 	}
 }
 
-// A commit's tree is taken out of the repository as it was at that commit,
-// and only the parts a site's work is declared in.
+// A commit's tree is taken out of the repository as it was at that commit.
 func TestACommitsTreeIsTakenOutAsItWasThen(t *testing.T) {
 	repo := tree(t, map[string][]string{
-		"clusters/core/a.yaml": {deployment("thing", "1", "", "1Gi")},
-		"docs/unrelated.md":    {`"not a site's work"`},
+		"shared/a.yaml": {deployment("thing", "1", "", "1Gi")},
 	})
 	git := func(args ...string) {
 		t.Helper()
@@ -615,7 +626,7 @@ func TestACommitsTreeIsTakenOutAsItWasThen(t *testing.T) {
 	git("add", "-A")
 	git("-c", "user.name=a test", "-c", "user.email=test@example.invalid", "commit", "-q", "-m", "as it was")
 	// And then it changes, in the working tree only.
-	if err := os.WriteFile(filepath.Join(repo, "clusters", "core", "a.yaml"), []byte("["+deployment("thing", "5", "", "1Gi")+"]"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, "shared", "a.yaml"), []byte("["+deployment("thing", "5", "", "1Gi")+"]"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	dir, done, err := archived(repo, "HEAD")
@@ -630,9 +641,6 @@ func TestACommitsTreeIsTakenOutAsItWasThen(t *testing.T) {
 	if got.Core["Deployment/things/thing"].Pods != 1 {
 		t.Errorf("the commit's tree was read as the working tree: %+v", got)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "docs")); err == nil {
-		t.Error("more than a site's work was taken out of the commit")
-	}
 	if _, _, err := archived(repo, "no-such-commit"); err == nil {
 		t.Error("a commit that does not exist gave a tree")
 	}
@@ -644,7 +652,15 @@ func TestACommitsTreeIsTakenOutAsItWasThen(t *testing.T) {
 // because it is the one that goes through the drafter.
 func TestTheProgramItselfJudgesTheCheckoutItIsStartedIn(t *testing.T) {
 	repo := t.TempDir()
-	manifest := filepath.Join(repo, "clusters", "core", "a.yaml")
+	manifest := filepath.Join(repo, "shared", "a.yaml")
+	// The site's entry, pointing its Flux at the core as a site's own does.
+	layers := filepath.Join(repo, "clusters", "north", "layers.yaml")
+	if err := os.MkdirAll(filepath.Dir(layers), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(layers, []byte("apiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\nmetadata:\n  name: core\nspec:\n  path: ./shared\n  sourceRef:\n    kind: GitRepository\n    name: flux-system\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	write := func(replicas string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(manifest), 0o755); err != nil {
@@ -791,7 +807,7 @@ func TestARunnerIsTriedForEachPlaceRunnersAreSent(t *testing.T) {
 		  "values":{"maxRunners":3,"template":{"metadata":{"labels":{"set":"` + name + `"}},"spec":{` + spec + `}}}}}`
 	}
 	dir := tree(t, map[string][]string{
-		"clusters/core/sets.yaml": {
+		"shared/sets.yaml": {
 			set("small", "1Gi", "away"), set("large", "2Gi", "away"), set("trusted", "512Mi", ""),
 			`{"kind":"HelmRelease","metadata":{"name":"other","namespace":"things"},"spec":{"chart":{"spec":{"chart":"other"}},"values":{"resources":{"requests":{"memory":"64Mi"}}}}}`,
 		},
@@ -825,7 +841,7 @@ func TestARunnerIsTriedForEachPlaceRunnersAreSent(t *testing.T) {
 	}
 
 	blind := tree(t, map[string][]string{
-		"clusters/core/sets.yaml": {`{"kind":"HelmRelease","metadata":{"name":"blind","namespace":"runners"},"spec":{"chart":{"spec":{"chart":"` + runnerChart + `"}},"values":{}}}`},
+		"shared/sets.yaml": {`{"kind":"HelmRelease","metadata":{"name":"blind","namespace":"runners"},"spec":{"chart":{"spec":{"chart":"` + runnerChart + `"}},"values":{}}}`},
 	})
 	if _, err := asked(blind, "north", 3, asDrawn); err == nil || !strings.Contains(err.Error(), "blind") {
 		t.Errorf("a set of runners that says nothing of its runners was guessed at: %v", err)
@@ -844,11 +860,11 @@ func TestASetRetiredBesideItsTwinAsksForNothingNew(t *testing.T) {
 	}
 	// The file read first holds the set taken away.
 	both := tree(t, map[string][]string{
-		"clusters/core/a.yaml": {set("twin-retired")},
-		"clusters/core/b.yaml": {set("twin")},
+		"shared/a.yaml": {set("twin-retired")},
+		"shared/b.yaml": {set("twin")},
 	})
 	one := tree(t, map[string][]string{
-		"clusters/core/b.yaml": {set("twin")},
+		"shared/b.yaml": {set("twin")},
 	})
 	was, err := asked(both, "north", 3, asDrawn)
 	if err != nil {
@@ -875,9 +891,9 @@ func classDoc(name, policy string, forced bool) string {
 // An edit is a class the change alters or adds, and not one it leaves as it
 // was, nor one Flux replaces rather than edits.
 func TestAnEditIsAClassTheChangeAltersThatFluxWouldEdit(t *testing.T) {
-	before := tree(t, map[string][]string{"clusters/core/classes.yaml": {
+	before := tree(t, map[string][]string{"shared/classes.yaml": {
 		classDoc("kept", "Never", false), classDoc("altered", "Never", false), classDoc("replaced", "Never", true)}})
-	after := tree(t, map[string][]string{"clusters/core/classes.yaml": {
+	after := tree(t, map[string][]string{"shared/classes.yaml": {
 		classDoc("kept", "Never", false), classDoc("altered", capacity.PreemptsLower, false), classDoc("replaced", capacity.PreemptsLower, true), classDoc("added", "Never", false)}})
 	was, err := asked(before, "north", 3, asDrawn)
 	if err != nil {
@@ -938,8 +954,8 @@ func TestAChangeTheClusterWouldRefuseIsRefused(t *testing.T) {
 	quickly(t)
 	site := north(t)
 	code, said := stampOf(t,
-		map[string][]string{"clusters/core/classes.yaml": {classDoc("refuse-me", "Never", false)}},
-		map[string][]string{"clusters/core/classes.yaml": {classDoc("refuse-me", capacity.PreemptsLower, false)}},
+		map[string][]string{"shared/classes.yaml": {classDoc("refuse-me", "Never", false)}},
+		map[string][]string{"shared/classes.yaml": {classDoc("refuse-me", capacity.PreemptsLower, false)}},
 		&site, func(trial) (map[string]string, error) {
 			t.Error("the scheduler was asked about a change the cluster refuses outright")
 			return nil, nil

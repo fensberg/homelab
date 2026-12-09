@@ -320,7 +320,7 @@ spec:
             # with no quorum to protect, letting a build burst into free memory
             # is the correct behaviour.
             #
-            # 512Mi is measured (clusters/core/sized-from.json): the most any
+            # 512Mi is measured (modules/infrastructure/core.json): the most any
             # runner of this set used in fourteen days of converges was 399
             # MiB. It was 2Gi, sized from the Terratest compile, which runs
             # on the batch set now and not here.

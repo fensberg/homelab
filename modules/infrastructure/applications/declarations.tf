@@ -23,7 +23,7 @@ locals {
   # else here: it is read for its routes alone, so that the address plan is
   # handed every route a site has from one place. Written whole, like the
   # declarations below, because that is what puts it in a release.
-  core_declaration = "${path.module}/../../../clusters/core/routes.json"
+  core_declaration = "${path.module}/../../../modules/infrastructure/core.json"
   core             = jsondecode(file(coalesce(var.core, local.core_declaration)))
   core_routes      = local.core.routes
 

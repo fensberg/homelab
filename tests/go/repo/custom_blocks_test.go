@@ -302,7 +302,7 @@ func TestApplicationShapeProblemsRefusesWhatIsNotTheShape(t *testing.T) {
 		at("app/p/notes.txt"):                  "kind: Deployment\n",
 		at("alone/s/kustomization.yaml"):       "resources: [settings.yaml]\n",
 		at("reaching/base/kustomization.yaml"): "resources: [deployment.yaml, ../../app/base]\n",
-		at("reaching/s/kustomization.yaml"):    "resources: [../base, ../../../../clusters/core]\n",
+		at("reaching/s/kustomization.yaml"):    "resources: [../base, ../../../../infrastructure]\n",
 		at("remote/s/kustomization.yaml"):      "resources: [../base, https://example.invalid/thing]\n",
 		at("unreadable/s/kustomization.yaml"):  "resources: {\n",
 	}
@@ -314,7 +314,7 @@ func TestApplicationShapeProblemsRefusesWhatIsNotTheShape(t *testing.T) {
 		at("app/p/runs.yaml"):                  "declares Deployment n/d",
 		at("alone/s/kustomization.yaml"):       "does not build on ../base",
 		at("reaching/base/kustomization.yaml"): `builds on "../../app/base"`,
-		at("reaching/s/kustomization.yaml"):    `builds on "../../../../clusters/core"`,
+		at("reaching/s/kustomization.yaml"):    `builds on "../../../../infrastructure"`,
 		at("remote/s/kustomization.yaml"):      `builds on "https://example.invalid/thing"`,
 		at("unreadable/s/kustomization.yaml"):  "unreadable/s/kustomization.yaml",
 	}

@@ -38,5 +38,5 @@ test_nothing_pinned_is_both if {
 }
 
 test_flux_own_definitions_are_not_a_release if {
-	count(releases.deny) == 0 with input as [{"path": "clusters/core/flux-system/gotk-components.yaml", "contents": {"kind": "OCIRepository", "metadata": {"name": "x"}}}]
+	count(releases.deny) == 0 with input as [{"path": "infrastructure/flux-system/gotk-components.yaml", "contents": {"kind": "OCIRepository", "metadata": {"name": "x"}}}]
 }

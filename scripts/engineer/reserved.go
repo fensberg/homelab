@@ -14,6 +14,7 @@ import (
 	"homelab/details/capacity"
 	"homelab/details/drafter"
 	"homelab/details/flux"
+	"homelab/details/platform"
 )
 
 // workload is one thing a tree declares that reserves memory: how many pods
@@ -64,10 +65,10 @@ type drawer func(tree string, builds []string, paths ...string) (map[string]json
 
 // asked is everything a tree declares for one site that reserves memory.
 //
-// Three places are read, which are the three ways a site is given work: the
-// core every site runs, what the site's own directory adds, and each
-// application the site was given, built with the environment's settings it
-// was given it in. workers is how many machines a pod-for-each-machine
+// What is read is what the site runs: everything its Flux applies from its
+// entry - the core it shares and what its own directory adds - the network
+// the cluster module applies, and each application the site was given,
+// built with the environment's settings it was given it in. workers is how many machines a pod-for-each-machine
 // workload lands on.
 //
 // Nothing here reads a manifest's own format. The drafter redraws each one,
@@ -75,13 +76,27 @@ type drawer func(tree string, builds []string, paths ...string) (map[string]json
 func asked(tree, site string, workers int, draw drawer) (asks, error) {
 	out := asks{Core: map[string]workload{}, Each: map[string]capacity.Object{}, Classes: map[string]capacity.Object{}}
 	var paths []string
-	// The network is the third: it is what every machine runs before Flux
-	// can, applied by a converge and not by Flux, and it reserves on every
-	// machine like anything else that runs there.
-	for _, dir := range []string{applications.SitesDir + "/core", applications.SitesDir + "/bootstrap", applications.SitesDir + "/" + site} {
-		if _, err := os.Stat(filepath.Join(tree, filepath.FromSlash(dir))); err == nil {
-			paths = append(paths, dir)
+	// What the site's Flux applies: everything its entry reaches, the core
+	// it shares and the work it was given, followed as Flux follows it.
+	entry := applications.SitesDir + "/" + site
+	if info, err := os.Stat(filepath.Join(tree, filepath.FromSlash(entry))); err == nil && info.IsDir() {
+		applied, err := flux.Applied(os.DirFS(tree), entry, drawnDocuments(tree, draw))
+		if err != nil {
+			return out, err
 		}
+		// An application's own files are read as it is built, below, with
+		// the settings the site gives it, and not as written.
+		for _, rel := range applied.Files {
+			if !strings.HasPrefix(rel, applications.Dir+"/") {
+				paths = append(paths, rel)
+			}
+		}
+	}
+	// And the network: what every machine runs before Flux can, applied by
+	// a converge and not by Flux, and it reserves on every machine like
+	// anything else that runs there.
+	if _, err := os.Stat(filepath.Join(tree, filepath.FromSlash(platform.CNI))); err == nil {
+		paths = append(paths, platform.CNI)
 	}
 	if len(paths) == 0 {
 		return out, nil
@@ -218,6 +233,30 @@ func documents(of string, drawing json.RawMessage) ([]map[string]any, error) {
 		return nil, fmt.Errorf("the drawing of %s is not a list of documents: %w", of, err)
 	}
 	return docs, nil
+}
+
+// drawnDocuments reads files for flux.Applied as the drafter draws them:
+// each manifest's documents, and nothing of a file that is not one.
+func drawnDocuments(tree string, draw drawer) flux.Documents {
+	return func(paths []string) (map[string][]map[string]any, error) {
+		drawn, err := draw(tree, nil, paths...)
+		if err != nil {
+			return nil, err
+		}
+		out := map[string][]map[string]any{}
+		for _, rel := range paths {
+			body, ok := drawn[rel]
+			if !ok || !isManifest(rel) {
+				continue
+			}
+			docs, err := documents(rel, body)
+			if err != nil {
+				return nil, err
+			}
+			out[rel] = docs
+		}
+		return out, nil
+	}
 }
 
 // build is an application a site was given: the directory Flux builds it

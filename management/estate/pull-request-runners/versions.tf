@@ -6,7 +6,7 @@
 # So this group cannot be held to workflows at all. It is held to the
 # estate's repositories, and what holds a pull request's job is not the
 # group: it is the machine the pools run on, which is closed to the rest of
-# the estate, and each pool's own policy (clusters/core).
+# the estate, and each pool's own policy (infrastructure/configs).
 #
 # tests/go/repo allows a group that takes any workflow only when it is the
 # one the pull-request pools join, and nothing else joins it.

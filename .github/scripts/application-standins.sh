@@ -24,9 +24,9 @@
 set -euo pipefail
 
 echo "RELEASE_REPOSITORY=ghcr.io/example/homelab"
-# What of the core is reached from away is declared beside the core, in the
-# shape an application declares its own.
-for declaration in clusters/core/routes.json modules/applications/*/application.json; do
+# What of the core is reached from away is declared in the core's own
+# declaration, in the shape an application declares its own.
+for declaration in modules/infrastructure/core.json modules/applications/*/application.json; do
 	[ -e "$declaration" ] || continue
 	jq -r '(.names // {}) | keys[] | "NAME_\(. | ascii_upcase | gsub("-"; "_"))=\(.).site.example"' "$declaration"
 	jq -r '(.routes // {}) | to_entries[] | "ADDRESS_\(.key | ascii_upcase | gsub("-"; "_"))=192.0.2.\(.value)"' "$declaration"

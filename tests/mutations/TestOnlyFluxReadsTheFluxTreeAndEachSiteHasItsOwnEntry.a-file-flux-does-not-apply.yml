@@ -1,0 +1,11 @@
+guard: TestOnlyFluxReadsTheFluxTreeAndEachSiteHasItsOwnEntry
+file: infrastructure/configs/notes.yaml
+create: |
+  # Read by something other than Flux, kept where Flux applies from.
+  hosts: []
+mentions: "is in the Flux tree and Flux does not apply it"
+why: >
+  The tree Flux applies from is Flux's. A file in it that Flux does not apply
+  is read by something else, and moves when the tree is rearranged for Flux
+  without anyone asking what read it - which is how the modules came to read
+  three files under the Flux core and a converge broke on a path (#962).

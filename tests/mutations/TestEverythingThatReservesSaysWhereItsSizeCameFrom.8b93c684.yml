@@ -1,5 +1,5 @@
 guard: TestEverythingThatReservesSaysWhereItsSizeCameFrom
-file: clusters/core/sized-from.json
+file: modules/infrastructure/core.json
 find: '"HelmRelease/storage-driver": {'
 replace: '"HelmRelease/storage": {'
 mentions: "reserves (HelmRelease/storage-driver) and nothing says where its size came from"

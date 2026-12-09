@@ -6,7 +6,7 @@ import data.lib
 import rego.v1
 
 flux contains f if {
-	some f in lib.under("clusters/")
+	some f in lib.flux
 	endswith(f.path, ".yaml")
 }
 
@@ -42,7 +42,7 @@ deny contains msg if {
 
 deny contains msg if {
 	count(charted) == 0
-	msg := "no chart sources found under clusters/, so this rule proves nothing"
+	msg := "no chart sources found in what Flux applies, so this rule proves nothing"
 }
 
 deny contains msg if {

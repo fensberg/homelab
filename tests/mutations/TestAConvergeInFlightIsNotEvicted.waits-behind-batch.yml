@@ -1,5 +1,5 @@
 guard: TestAConvergeInFlightIsNotEvicted
-file: clusters/core/infrastructure/controllers/priority-classes.yaml
+file: infrastructure/controllers/priority-classes.yaml
 find: "value: 10000\npreemptionPolicy: PreemptLowerPriority\n"
 replace: "value: 10000\npreemptionPolicy: Never\n"
 mentions: "may not take room from lower work"

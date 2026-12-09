@@ -94,6 +94,9 @@ func TestTheConfigurationRulesHold(t *testing.T) {
 	// it works that out, and not on its source. So do the layers Flux
 	// applies, as kustomize builds them.
 	args := append(append(append([]string{"test"}, conftestInputs(t)...), repository(t).UnbuiltPlans(t)...), repository(t).RenderedLayers(t, derivedStandIns(t))...)
+	// Which of the files are the ones Flux applies, found from each site's
+	// entry, so a rule over them reads what Flux reads.
+	args = append(args, repository(t).FluxApplied(t))
 	// What the pinned actions run, fetched before the check by
 	// .github/workflows/offline, so a rule can judge it with no network.
 	// Not set, nothing is handed in and the rule that needs it refuses.

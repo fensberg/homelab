@@ -389,7 +389,7 @@ stays total; what protects anything worth keeping is that the teardown is
 refused. Before the confirmation, every workload takes a fresh backup, and
 then the safety officer (`scripts/safety-officer`) is asked: a program of its
 own, which reads what the site holds that should outlive it
-(`holds` in an application's `application.json`, and `clusters/core/holds.json`),
+(`holds` in an application's `application.json`, and `modules/infrastructure/core.json`),
 looks at each copy with a key that can read a bucket and change nothing, and
 refuses by name when the newest is older than the asset says it may be. It
 has no flag that skips it. A new volume that no `holds` entry names is
@@ -510,17 +510,19 @@ config entry.
 | `management/platform/`              | A site's platform root: the kubernetes provider and state. Calls the platform module                                                                            |
 | `modules/infrastructure/`           | OpenTofu modules: `cluster` (machines, Talos, Cilium), `platform` (what Flux cannot create, then Flux), `address-plan`                                          |
 | `management/versions.json`          | Which release of the platform each site runs: one line per site, a version and the digest it was published as                                                   |
-| `clusters/core/`                    | The Flux core every site reconciles: Flux itself, the controllers and their configuration                                                                       |
-| `clusters/<site>/`                  | What one site runs beyond the core. Present only for a site that has been given work                                                                            |
+| `infrastructure/`                   | The core every site runs, one copy: Flux's install (`flux-system/`), the controllers and their configuration                                                    |
+| `clusters/<site>/`                  | One site's entry, the path its Flux reconciles: its sync, which layers of the core it runs, and its work. Every declared site has one                           |
 | `modules/applications/<name>/`      | One application, whole: `application.json` (what it declares it needs), its image, its base, its settings per environment, its pins, its tests and their proofs |
 | `clusters/<site>/applications.yaml` | One block per application the site runs: the release it pins and the Kustomization that runs it                                                                 |
 | `config/management.tpl.json`        | The one config: sites, topology and every secret reference                                                                                                      |
 | `tests/`                            | Everything above the unit tier — see `tests/README.md`                                                                                                          |
 
 OpenTofu creates only what Flux cannot — namespaces and secrets. The operator
-and the database itself are declared in `clusters/core/` and reconciled
-by Flux, in two layers: `infra-controllers` installs CRDs, `infra-configs`
-depends on it and uses them.
+and the database itself are declared in `infrastructure/` and reconciled
+by Flux, in two layers each site's `infrastructure.yaml` names:
+`infra-controllers` installs CRDs, `infra-configs` depends on it and uses
+them. Only Flux reads what Flux applies; a file a module or a program reads
+lives beside its reader (#962).
 
 ## CI
 
@@ -605,27 +607,28 @@ depends on it and uses them.
 - `deploy-infrastructure.yml` — applies OpenTofu on a self-hosted runner, and
   converges the platform. Its filters are `environments/**/infrastructure/**`,
   `modules/infrastructure/**`, `management/**`, `config/management.tpl.json`,
-  `clusters/**`, and the contractor it builds and runs with what that is built
-  from (`scripts/contractor/**`, `scripts/details/**`).
+  `clusters/**`, `infrastructure/**`, and the contractor it builds and runs
+  with what that is built from (`scripts/contractor/**`, `scripts/details/**`).
   `TestEveryRunOnMainStartsOnWhatItIsBuiltFrom` holds every merge-triggered
   workflow to the programs it runs, so a change to one starts the run that
   uses it rather than waiting for the next unrelated merge.
 
-  `clusters/**` is there for the record a converge ends with, more than for
-  anything it applies. Flux deploys what is merged under it with no help
-  from a converge, and nothing then took a record: the site's capacity,
-  which a pull request's change is held against, stayed as it was before
-  the merge. A change only under `management/estate/` starts nothing here;
-  the estate is the lawyer's, and `converge-estate.yml` converges it.
+  `clusters/**` and `infrastructure/**` are there for the record a converge
+  ends with, more than for anything it applies. Flux deploys what is merged
+  under them with no help from a converge, and nothing then took a record:
+  the site's capacity, which a pull request's change is held against,
+  stayed as it was before the merge. A change only under
+  `management/estate/` starts nothing here; the estate is the lawyer's, and
+  `converge-estate.yml` converges it.
 
   So a change under `management/` **does** trigger it, which is what
   `converge` is for. This entry used to say the opposite - that Ignition
   changes never trigger it, "intentionally" - which was true before converge
-  existed and has been wrong since (#429). `clusters/bootstrap/**` is under
-  `clusters/**`, and needs a converge for another reason: OpenTofu applies
-  the CNI manifest rather than Flux, so a change to it is delivered by a
-  converge and by nothing else. This entry named that path as a filter for
-  as long as the workflow did not have it; it has it now.
+  existed and has been wrong since (#429). The CNI's manifest is in the
+  cluster module (`modules/infrastructure/cluster/cni/`), under
+  `modules/infrastructure/**`, and needs a converge for another reason:
+  OpenTofu applies it rather than Flux, so a change to it is delivered by a
+  converge and by nothing else.
 
 - `converge-estate.yml` — applies the estate when what declares it is
   merged: `management/estate/**`, `config/estate.tpl.json`, the lawyer

@@ -8,7 +8,7 @@
 #
 # WHERE IT IS REACHED. At the site's one address for private access, which the
 # estate routes an enrolled device to through the tunnel and names for the
-# site (clusters/core/routes.json). The Service that takes the address is
+# site (modules/infrastructure/core.json). The Service that takes the address is
 # with the Gateway, in configs/private-access.yaml, because a Service at an
 # address something outside routes to is held to its route by a test that
 # reads manifests and not a chart's settings.

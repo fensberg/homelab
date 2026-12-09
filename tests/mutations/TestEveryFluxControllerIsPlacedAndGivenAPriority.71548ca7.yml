@@ -1,5 +1,5 @@
 guard: TestEveryFluxControllerIsPlacedAndGivenAPriority
-file: clusters/core/flux-system/gotk-components.yaml
+file: infrastructure/flux-system/gotk-components.yaml
 find: "        app.kubernetes.io/component: source-controller\n        app.kubernetes.io/instance: flux-system\n        app.kubernetes.io/part-of: flux\n        app.kubernetes.io/version: v2.9.4\n    spec:\n      affinity:\n        nodeAffinity:\n          requiredDuringSchedulingIgnoredDuringExecution:\n            nodeSelectorTerms:\n              - matchExpressions:\n                  - key: node-role.kubernetes.io/control-plane\n                    operator: DoesNotExist\n"
 replace: "        app.kubernetes.io/component: source-controller\n        app.kubernetes.io/instance: flux-system\n        app.kubernetes.io/part-of: flux\n        app.kubernetes.io/version: v2.9.4\n    spec:\n"
 mentions: "has no required node affinity"

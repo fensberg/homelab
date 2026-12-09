@@ -470,16 +470,15 @@ jobs:
           set +a
 
           schema='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-          for dir in clusters/core/infrastructure/*/ clusters/core/flux-system/; do
+          for dir in infrastructure/*/; do
             echo "==> ${dir}"
             kustomize build "${dir}" | envsubst | kubeconform \
               -strict -summary -ignore-missing-schemas \
               -schema-location default -schema-location "${schema}" -
           done
 
-          # Every entrypoint at the top of every directory a site's Flux can
-          # be pointed at - the core, and each site's own - found by the
-          # kustomization.yaml that makes it one rather than listed: a list
+          # Every site's entry - the directory its Flux is pointed at - found
+          # by the kustomization.yaml that makes it one rather than listed: a list
           # only validates what somebody remembered to add to it, and the next
           # site's directory is not one anybody will remember. The
           # kustomization.yaml itself is kustomize's own and has no schema to
@@ -493,7 +492,7 @@ jobs:
               envsubst < "$file" | kubeconform -strict -summary -ignore-missing-schemas \
                 -schema-location default -schema-location "${schema}" -
             done
-            # And the directory builds: a site's reaches the core through it.
+            # And the directory builds: a site reaches its Flux install through it.
             kustomize build "${dir}" > /dev/null
           done
 
@@ -1343,7 +1342,7 @@ jobs:
       - name: Take delivery of Semgrep
         run: scripts/take-delivery.sh semgrep
       - name: Run Semgrep CI
-        # clusters/bootstrap/ is Cilium's chart output, committed verbatim so a
+        # modules/infrastructure/cluster/cni/ is Cilium's chart output, committed verbatim so a
         # version bump is a reviewable diff rather than a one-line pin change.
         # Its hostNetwork and privilege-escalation findings are true and are
         # inherent to what a CNI is - it is the node's network. Excluded here
@@ -1366,7 +1365,7 @@ jobs:
         #
         # Removed when: the rule exempts `^\$/` the way it exempts `^\./`.
         run: >-
-          semgrep ci --exclude=clusters/bootstrap
+          semgrep ci --exclude=modules/infrastructure/cluster/cni
           --exclude-rule=yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
         env:
           SEMGREP_RULES: "p/default"
@@ -1410,7 +1409,7 @@ jobs:
           format: "table"
           exit-code: "1"
           severity: "CRITICAL,HIGH"
-          # clusters/core/flux-system/ is Flux's own generated install
+          # infrastructure/flux-system/ is Flux's own generated install
           # manifest, committed verbatim (.checkov.yaml carries the full
           # reasoning, and excludes it for the same reason). Its ClusterRoles need broad permissions to reconcile
           # arbitrary resource types - that is how Flux has to work, not a
@@ -1418,7 +1417,7 @@ jobs:
           # scanning entirely rather than suppressing the specific rule IDs
           # project-wide, which would also silence real findings elsewhere.
           #
-          # clusters/bootstrap/ is Cilium's chart output, committed for the same
+          # modules/infrastructure/cluster/cni/ is Cilium's chart output, committed for the same
           # reason and excluded on the same grounds: a CNI runs privileged, on
           # the host network, with CAP_NET_ADMIN and hostPath mounts, and no
           # version of one satisfies these rules. The privilege is recorded
@@ -1426,7 +1425,7 @@ jobs:
           # away here. The cost is that a future chart version adding a new
           # mount would not be flagged; the compensating control is that the
           # manifest is committed, so it shows up in a pull request diff.
-          skip-dirs: "clusters/core/flux-system,clusters/bootstrap"
+          skip-dirs: "infrastructure/flux-system,modules/infrastructure/cluster/cni"
 
   # -----------------------------------------------------------------
   # LANE 8: Secrets - waits for nothing
@@ -1531,7 +1530,7 @@ jobs:
   # jobs, tried from inside. The pool for jobs that need nothing beyond the source control.
   #
   # On the untrusted zone's machine, held to its pool's hosts by the
-  # cluster's network (clusters/core, pull-requests-source.yaml). The site
+  # cluster's network (infrastructure/configs/pull-requests-source.yaml). The site
   # is the estate's to say (management/estate, the repository's variable).
   #
   # NOTHING WAITS ON THIS, on purpose: it is what shows a pool works before
@@ -1561,7 +1560,7 @@ jobs:
   # jobs, tried from inside. The pool for jobs that download what a build needs.
   #
   # On the untrusted zone's machine, held to its pool's hosts by the
-  # cluster's network (clusters/core, pull-requests-builds.yaml). The site
+  # cluster's network (infrastructure/configs/pull-requests-builds.yaml). The site
   # is the estate's to say (management/estate, the repository's variable).
   #
   # NOTHING WAITS ON THIS, on purpose: it is what shows a pool works before
@@ -1591,7 +1590,7 @@ jobs:
   # jobs, tried from inside. The pool for jobs that reach the package registries.
   #
   # On the untrusted zone's machine, held to its pool's hosts by the
-  # cluster's network (clusters/core, pull-requests-packages.yaml). The site
+  # cluster's network (infrastructure/configs/pull-requests-packages.yaml). The site
   # is the estate's to say (management/estate, the repository's variable).
   #
   # NOTHING WAITS ON THIS, on purpose: it is what shows a pool works before

@@ -30,8 +30,9 @@ func TestAConvergeInFlightIsNotEvicted(t *testing.T) {
 	var namespace, class string
 	budgets := 0
 	classes := map[string]map[string]any{}
+	applied := appliedByFlux(t)
 	for _, rel := range tree.Files(t) {
-		if !authoredHere(t, rel) || !strings.HasPrefix(rel, "clusters/") || !strings.HasSuffix(rel, ".yaml") {
+		if !authoredHere(t, rel) || !applied(rel) || !strings.HasSuffix(rel, ".yaml") {
 			continue
 		}
 		for _, doc := range mappings(t, tree, rel) {

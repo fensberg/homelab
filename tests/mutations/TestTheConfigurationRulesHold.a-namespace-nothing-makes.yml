@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: rendered_platform_dependencies
-file: clusters/core/infrastructure/configs/runner-scale-set.yaml
+file: infrastructure/configs/runner-scale-set.yaml
 find: "  name: a-converge-in-flight\n  namespace: arc-runners\n"
 replace: "  name: a-converge-in-flight\n  namespace: arc-runner\n"
 mentions: "needs the Namespace arc-runner, and nothing makes it"

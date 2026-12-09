@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: network_routes_no_web
-file: clusters/bootstrap/cilium.yaml
+file: modules/infrastructure/cluster/cni/cilium.yaml
 find: "  enable-l7-proxy: \"true\"\n"
 replace: "  enable-l7-proxy: \"true\"\n  enable-gateway-api: \"true\"\n"
 mentions: "sets enable-gateway-api"

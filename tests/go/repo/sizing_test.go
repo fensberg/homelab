@@ -31,7 +31,7 @@ func TestEverythingThatReservesSaysWhereItsSizeCameFrom(t *testing.T) {
 	apps := tree.Applications(t)
 	core := tree.CoreSizing(t)
 	declared := map[string]sizing.Declared{holds.Core: core}
-	paths := map[string]string{holds.Core: sizing.CoreFile}
+	paths := map[string]string{holds.Core: applications.CoreDeclaration}
 	for _, app := range apps {
 		declared[app.Name], paths[app.Name] = app.SizedFrom, app.Path
 	}

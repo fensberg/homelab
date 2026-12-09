@@ -2,7 +2,6 @@ package repo
 
 import (
 	"fmt"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -38,36 +37,34 @@ func routeVariable(name string) string {
 }
 
 // fixedService is a Service that sets its own address, and where.
-type fixedService struct{ file, name, clusterIP string }
+type fixedService struct {
+	file, name, clusterIP string
+	// core is whether the Service is the core's: applied by Flux, and in no
+	// application's directory.
+	core bool
+}
 
 func TestEveryTunnelRouteIsAServiceAddressAndTheReverse(t *testing.T) {
 	light(t)
 	tree := repository(t)
 	apps := tree.Applications(t)
-	// What of the core is reached from away is declared beside the core, as a
-	// route like an application's, and is held to the same: answered by a
-	// Service of its name, among the core's own manifests. Found by what it
-	// is, a file of routes in what Flux applies.
-	for _, rel := range tracked(t, func(rel string) bool {
-		return strings.HasPrefix(rel, fluxTree+"/") && filepath.Base(rel) == "routes.json"
-	}) {
-		var declared struct {
-			Routes map[string]int `json:"routes"`
-		}
-		tree.JSONInto(t, rel, &declared)
-		dir := filepath.ToSlash(filepath.Dir(rel))
-		apps = append(apps, applications.Application{Name: dir, Root: dir, Path: rel, Routes: declared.Routes})
-	}
+	// What of the core is reached from away is declared in the core's own
+	// declaration, as a route like an application's, and is held to the
+	// same: answered by a Service of its name among what Flux applies that
+	// is no application's. The core's is the application with no directory.
+	apps = append(apps, applications.Application{Name: "core", Path: applications.CoreDeclaration, Routes: tree.CoreRoutes(t)})
 
+	applied := appliedByFlux(t)
 	var services []fixedService
 	for _, rel := range tracked(t, func(rel string) bool {
-		return (strings.HasPrefix(rel, fluxTree+"/") || strings.HasPrefix(rel, "modules/")) &&
+		return (applied(rel) || strings.HasPrefix(rel, "modules/")) &&
 			(strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml"))
 	}) {
 		// A file that is not YAML this reads holds no Service: Helm values
 		// and vendored manifests are in the same trees.
 		if docs, isYAML := tree.MaybeYAML(t, rel); isYAML {
-			services = append(services, fixedServices(rel, docs)...)
+			core := applied(rel) && !strings.HasPrefix(rel, applications.Dir+"/")
+			services = append(services, fixedServices(rel, core, docs)...)
 		}
 	}
 	// No floor on how many routes there are: an estate with no application
@@ -79,7 +76,7 @@ func TestEveryTunnelRouteIsAServiceAddressAndTheReverse(t *testing.T) {
 }
 
 // fixedServices is every Service in one manifest that sets its own address.
-func fixedServices(rel string, docs []any) []fixedService {
+func fixedServices(rel string, core bool, docs []any) []fixedService {
 	var out []fixedService
 	for _, d := range docs {
 		var doc struct {
@@ -95,10 +92,19 @@ func fixedServices(rel string, docs []any) []fixedService {
 			continue
 		}
 		if doc.Kind == "Service" && doc.Spec.ClusterIP != "" && doc.Spec.ClusterIP != "None" {
-			out = append(out, fixedService{rel, doc.Metadata.Name, doc.Spec.ClusterIP})
+			out = append(out, fixedService{file: rel, name: doc.Metadata.Name, clusterIP: doc.Spec.ClusterIP, core: core})
 		}
 	}
 	return out
+}
+
+// owns is whether an application owns a Service: one in its directory, or
+// for the core, which has none, one of the core's.
+func owns(a applications.Application, s fixedService) bool {
+	if a.Root == "" {
+		return s.core
+	}
+	return strings.HasPrefix(s.file, a.Root+"/")
 }
 
 // routeProblems is every way the declared routes and the Services that set
@@ -109,7 +115,7 @@ func routeProblems(apps []applications.Application, services []fixedService) []s
 	for _, s := range services {
 		var owner *applications.Application
 		for i := range apps {
-			if strings.HasPrefix(s.file, apps[i].Root+"/") {
+			if owns(apps[i], s) {
 				owner = &apps[i]
 			}
 		}
@@ -136,12 +142,21 @@ func routeProblems(apps []applications.Application, services []fixedService) []s
 				problems = append(problems, fmt.Sprintf("%s declares the route %s, and no Service of that name in %s sets clusterIP: %s.\n\n"+
 					"An enrolled device would be given a route to an address nothing answers on. The "+
 					"converge succeeds, enrolment succeeds, and the join times out with nothing naming why.",
-					a.Path, route, a.Root, routeVariable(route)))
+					a.Path, route, placeOf(a), routeVariable(route)))
 			}
 		}
 	}
 	sort.Strings(problems)
 	return problems
+}
+
+// placeOf is where an application's Services are: its directory, or for the
+// core, what Flux applies that is no application's.
+func placeOf(a applications.Application) string {
+	if a.Root == "" {
+		return "what Flux applies outside an application"
+	}
+	return a.Root
 }
 
 // The check is held to what it claims, against applications and Services
@@ -154,8 +169,9 @@ func TestRouteProblemsNamesEachWayARouteAndItsServiceDisagree(t *testing.T) {
 		return applications.Application{Name: name, Root: root, Path: root + "/" + applications.Declaration, Routes: routes}
 	}
 	door := app("thing", map[string]int{"front-door": 7})
+	core := applications.Application{Name: "core", Path: "core.json", Routes: map[string]int{"gate": 9}}
 	in := func(a applications.Application, name, ip string) fixedService {
-		return fixedService{a.Root + "/production/service.yaml", name, ip}
+		return fixedService{file: a.Root + "/production/service.yaml", name: name, clusterIP: ip}
 	}
 	for name, c := range map[string]struct {
 		apps     []applications.Application
@@ -170,7 +186,10 @@ func TestRouteProblemsNamesEachWayARouteAndItsServiceDisagree(t *testing.T) {
 		"a fixed address with no route":      {[]applications.Application{app("thing", nil)}, []fixedService{in(door, "front-door", "${ADDRESS_FRONT_DOOR}")}, []string{"declares no route of that name"}},
 		"a literal address":                  {[]applications.Application{door}, []fixedService{in(door, "front-door", "10.196.40.7")}, []string{"declares the route front-door, and no Service", "sets clusterIP: 10.196.40.7"}},
 		"a route answered by another's file": {[]applications.Application{door, app("other", nil)}, []fixedService{in(app("other", nil), "front-door", "${ADDRESS_FRONT_DOOR}")}, []string{"declares the route front-door, and no Service", "declares no route of that name"}},
-		"a fixed address in the core":        {[]applications.Application{door}, []fixedService{in(door, "front-door", "${ADDRESS_FRONT_DOOR}"), {fluxTree + "/core/thing.yaml", "x", "${ADDRESS_FRONT_DOOR}"}}, []string{"not in an application's directory"}},
+		"a fixed address in no application":  {[]applications.Application{door}, []fixedService{in(door, "front-door", "${ADDRESS_FRONT_DOOR}"), {file: "shared/thing.yaml", name: "x", clusterIP: "${ADDRESS_FRONT_DOOR}"}}, []string{"not in an application's directory"}},
+		"a core route its Service answers":   {[]applications.Application{core}, []fixedService{{file: "shared/gate.yaml", name: "gate", clusterIP: "${ADDRESS_GATE}", core: true}}, nil},
+		"a core route nothing answers":       {[]applications.Application{core}, nil, []string{"declares the route gate, and no Service of that name in what Flux applies outside an application"}},
+		"a core route answered by an app":    {[]applications.Application{core, door}, []fixedService{in(door, "gate", "${ADDRESS_GATE}"), in(door, "front-door", "${ADDRESS_FRONT_DOOR}")}, []string{"declares the route gate, and no Service", "declares no route of that name"}},
 	} {
 		got := routeProblems(c.apps, c.services)
 		if len(got) != len(c.want) {
@@ -184,8 +203,8 @@ func TestRouteProblemsNamesEachWayARouteAndItsServiceDisagree(t *testing.T) {
 		}
 	}
 
-	found := fixedServices("f.yaml", fixtureDocuments(t, "kind: Service\nmetadata: {name: a}\nspec: {clusterIP: None}\n---\nkind: Service\nmetadata: {name: b}\nspec: {clusterIP: \"${ADDRESS_B}\"}\n---\nkind: Service\nmetadata: {name: c}\nspec: {}\n---\nkind: ConfigMap\nmetadata: {name: d}\nspec: {clusterIP: 1.2.3.4}\n"))
-	if len(found) != 1 || found[0] != (fixedService{"f.yaml", "b", "${ADDRESS_B}"}) {
+	found := fixedServices("f.yaml", true, fixtureDocuments(t, "kind: Service\nmetadata: {name: a}\nspec: {clusterIP: None}\n---\nkind: Service\nmetadata: {name: b}\nspec: {clusterIP: \"${ADDRESS_B}\"}\n---\nkind: Service\nmetadata: {name: c}\nspec: {}\n---\nkind: ConfigMap\nmetadata: {name: d}\nspec: {clusterIP: 1.2.3.4}\n"))
+	if len(found) != 1 || found[0] != (fixedService{file: "f.yaml", name: "b", clusterIP: "${ADDRESS_B}", core: true}) {
 		t.Errorf("the Services that set their own address were read as %+v", found)
 	}
 	if routeVariable("front-door") != "${ADDRESS_FRONT_DOOR}" {

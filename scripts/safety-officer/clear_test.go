@@ -10,7 +10,6 @@ import (
 
 	"homelab/details/applications"
 	"homelab/details/cloudflare"
-	"homelab/details/holds"
 	"homelab/details/repopath"
 )
 
@@ -98,7 +97,7 @@ func newEstate(t *testing.T, appHolds, coreHolds string) estate {
 	e.write(filepath.Join(e.root, applications.SiteFilePath("site0")),
 		"spec:\n  path: ./"+applications.Dir+"/tenant/production\n")
 	if coreHolds != "" {
-		e.write(filepath.Join(e.root, holds.CoreFile), `{"holds": [`+coreHolds+`]}`)
+		e.write(filepath.Join(e.root, applications.CoreDeclaration), `{"holds": [`+coreHolds+`]}`)
 	}
 	for field, value := range map[string]string{
 		"account_id":                          "account",

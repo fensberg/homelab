@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: releases
+file: infrastructure/configs/host-metrics.yaml
+find: "---\n# The host under the machines, scraped.\n"
+replace: "---\napiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata:\n  name: planted\n  namespace: flux-system\nspec:\n  interval: 1m\n  url: oci://example.invalid/planted\n  ref:\n    tag: \"1.0.0-1\"\n---\n# The host under the machines, scraped.\n"
+mentions: "is not pinned by digest"
+why: >
+  Without the digest the tag alone decides what production runs, and a
+  tag can be moved in the registry with no pull request and nothing in
+  git recording it.

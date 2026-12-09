@@ -1,0 +1,11 @@
+guard: TestEveryPlainWorkloadIsSizedPlacedAndGivenAPriority
+file: infrastructure/configs/capacity.yaml
+find: "---\n# How full the site is, and who is not using what they hold.\n"
+replace: "---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: planted\n  namespace: planted\nspec:\n  selector:\n    matchLabels:\n      app: planted\n  template:\n    metadata:\n      labels:\n        app: planted\n    spec:\n      containers:\n        - name: planted\n          image: example.invalid/planted@sha256:0000000000000000000000000000000000000000000000000000000000000000\n---\n# How full the site is, and who is not using what they hold.\n"
+mentions: "has no priority class"
+why: >
+  A plain Deployment is what the HelmRelease table could not express, so
+  one shipped once with nothing keeping an 8 GiB pod off a 4 GiB control
+  plane and no guard said so (#492). This plants one the way it would
+  arrive: a new file, with nothing wrong that kustomize or Flux would
+  object to.

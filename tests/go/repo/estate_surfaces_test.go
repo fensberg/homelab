@@ -74,8 +74,9 @@ func deployedWorkloads(t *testing.T) []string {
 	t.Helper()
 	tree := repository(t)
 	var names []string
+	applied := appliedByFlux(t)
 	for _, rel := range tracked(t, func(rel string) bool {
-		return strings.HasPrefix(rel, "clusters/") && strings.HasSuffix(rel, ".yaml")
+		return applied(rel) && strings.HasSuffix(rel, ".yaml")
 	}) {
 		for _, d := range tree.YAMLDocuments(t, rel) {
 			var doc struct {

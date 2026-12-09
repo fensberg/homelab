@@ -5,7 +5,7 @@ import rego.v1
 
 plan(configs) := {"path": "site-cluster.plan.json", "contents": {"planned_values": {"root_module": {"child_modules": [{"resources": configs}]}}}}
 
-values(port) := {"path": "clusters/bootstrap/cilium-values.yaml", "contents": {"k8sServiceHost": "localhost", "k8sServicePort": port}}
+values(port) := {"path": "modules/infrastructure/cluster/cni/cilium-values.yaml", "contents": {"k8sServiceHost": "localhost", "k8sServicePort": port}}
 
 machine(address, patches) := {"address": address, "type": "talos_machine_configuration", "mode": "data", "values": {"config_patches": patches}}
 

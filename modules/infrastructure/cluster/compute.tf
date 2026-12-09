@@ -37,7 +37,7 @@ locals {
     # Eight holds one runner of each pool at what it was read using, with
     # source's second beside them, and what runs on every machine. The pools
     # ask for those readings and run no more than that at once
-    # (clusters/core/infrastructure/configs/pull-requests-*.yaml); a job
+    # (infrastructure/configs/pull-requests-*.yaml); a job
     # past them waits for one to finish. Corrected from the readings again
     # when they move.
     #

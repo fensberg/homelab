@@ -7,7 +7,8 @@
 # on the way in and its panels are empty for no reason anybody can see. And
 # it is a picture with no account of itself, which is how
 # monitoring becomes decoration - this epoch's own words for it. That it is handed to Grafana at all is
-# rules.dashboards_listed.
+# TestOnlyFluxReadsTheFluxTreeAndEachSiteHasItsOwnEntry's: a file in the
+# Flux tree that Flux does not apply is refused (#962).
 package rules.dashboards
 
 import data.lib
@@ -21,7 +22,7 @@ substituted := `\$(\{|[A-Za-z_])\w*`
 # A dashboard is a JSON file Flux applies that has panels and a schema
 # version.
 declared contains f if {
-	some f in lib.under("clusters/")
+	some f in lib.flux
 	endswith(f.path, ".json")
 	is_object(f.contents)
 	f.contents.panels

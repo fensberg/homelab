@@ -1,5 +1,5 @@
 guard: TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs
-file: clusters/core/infrastructure/controllers/volume-helpers.yaml
+file: infrastructure/controllers/volume-helpers.yaml
 find: "        request.userInfo.username\n        == 'system:serviceaccount:openebs:openebs-localpv-provisioner'\n"
 replace: "        true\n"
 mentions: way round uncounted-pods

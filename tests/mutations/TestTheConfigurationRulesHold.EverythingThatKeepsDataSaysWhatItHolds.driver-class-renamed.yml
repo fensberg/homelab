@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: holds
-file: clusters/core/infrastructure/controllers/storage-driver.yaml
+file: infrastructure/controllers/storage-driver.yaml
 find: "      - name: outlives-a-machine"
 replace: "      - name: renamed-class"
 mentions: "which lives on a machine, and core declares it lives on a node"

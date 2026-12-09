@@ -8,11 +8,11 @@ denies(msgs, words) if {
 	contains(msg, words)
 }
 
-agent(tolerations) := {"path": "clusters/bootstrap/cilium.yaml", "contents": {"kind": "DaemonSet", "metadata": {"name": "cilium"}, "spec": {"template": {"spec": {"tolerations": tolerations}}}}}
+agent(tolerations) := {"path": "modules/infrastructure/cluster/cni/cilium.yaml", "contents": {"kind": "DaemonSet", "metadata": {"name": "cilium"}, "spec": {"template": {"spec": {"tolerations": tolerations}}}}}
 
-values(mtu) := {"path": "clusters/bootstrap/cilium-values.yaml", "contents": {"MTU": mtu, "ipam": {"mode": "kubernetes"}}}
+values(mtu) := {"path": "modules/infrastructure/cluster/cni/cilium-values.yaml", "contents": {"MTU": mtu, "ipam": {"mode": "kubernetes"}}}
 
-config(d) := {"path": "clusters/bootstrap/cilium.yaml", "contents": {"kind": "ConfigMap", "metadata": {"name": "cilium-config"}, "data": d}}
+config(d) := {"path": "modules/infrastructure/cluster/cni/cilium.yaml", "contents": {"kind": "ConfigMap", "metadata": {"name": "cilium-config"}, "data": d}}
 
 good := [
 	agent([{"operator": "Exists"}]),
@@ -27,7 +27,7 @@ test_the_cni_as_it_should_be_passes if {
 }
 
 test_an_unpinned_mtu_is_refused if {
-	denies(cni_mtu.deny, "pins no MTU") with input as with_one(1, {"path": "clusters/bootstrap/cilium-values.yaml", "contents": {}})
+	denies(cni_mtu.deny, "pins no MTU") with input as with_one(1, {"path": "modules/infrastructure/cluster/cni/cilium-values.yaml", "contents": {}})
 }
 
 test_a_detected_size_mtu_is_refused if {

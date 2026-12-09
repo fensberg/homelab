@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: scheduled_allowance
-file: clusters/core/infrastructure/configs/scheduled-workflows.yaml
+file: infrastructure/configs/scheduled-workflows.yaml
 find: "  scrapeInterval: 20m"
 replace: "  scrapeInterval: 5m"
 mentions: "A caller with no token is allowed 60"

@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"homelab/details/flux"
 )
 
 // This repository is meant to be forkable, so no estate's own names may be
@@ -214,7 +216,7 @@ var ownURL = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z
 // once per site, and a fork changes every one.
 func ownAddresses(t *testing.T) [][2]string {
 	t.Helper()
-	paths := repository(t).FluxObjectPaths(t, "GitRepository", "flux-system")
+	paths := repository(t).FluxObjectPaths(t, flux.GitRepository, "flux-system")
 	if len(paths) == 0 {
 		t.Fatal("no manifest declares the GitRepository flux-system, so the owner whose name this looks for is unknown")
 	}

@@ -8,23 +8,15 @@
 // not be mistaken for one that was seen under load.
 //
 // So each thing that reserves says which of three its figures are. An
-// application says so in its declaration, and the core in a file of its own
-// (CoreFile).
+// application says so in its declaration, and the core in its own
+// (homelab/details/applications.ReadCore).
 package sizing
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
-
-// CoreFile is where the core says where its sizes came from, from the top of
-// the repository.
-const CoreFile = "clusters/core/sized-from.json"
 
 // EveryPod is the name, in place of a container's, for everything a release
 // makes: a chart's pods are its own to name.
@@ -99,32 +91,4 @@ func (d Declared) Check(path string) error {
 		}
 	}
 	return nil
-}
-
-// ReadCore reads where the core's sizes came from. A repository with no such
-// file has a core that says nothing, which the guard over what reserves then
-// judges.
-func ReadCore(repoRoot string) (Declared, error) {
-	raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(CoreFile)))
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return ParseCore(raw)
-}
-
-// ParseCore reads the core's declaration.
-func ParseCore(raw []byte) (Declared, error) {
-	var file struct {
-		Comment   []string `json:"_comment,omitempty"`
-		SizedFrom Declared `json:"sized_from"`
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&file); err != nil {
-		return nil, fmt.Errorf("%s is not a declaration this reads: %w", CoreFile, err)
-	}
-	return file.SizedFrom, file.SizedFrom.Check(CoreFile)
 }

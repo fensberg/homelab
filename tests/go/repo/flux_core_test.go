@@ -13,60 +13,58 @@ import (
 	"homelab/contractor/config"
 	"homelab/details/applications"
 	"homelab/details/flux"
+	"homelab/details/platform"
 	"homelab/tests/parsed"
 )
 
-// The Flux tree is a core every site runs, and a directory for each site
-// that has been given work.
+// The Flux tree holds what Flux applies, and only that; each site has an
+// entry of its own; and the shared core every site runs is written once.
 //
-// WHY THIS EXISTS. Every site reconciled one directory, so anything in it that
-// was one site's - the runners' name, the workloads it runs - was every
-// site's the day a second existed. The tree is now split by who it is for:
-// clusters/core is what makes a cluster a site of this estate, and
-// clusters/<site>/ is what that site runs on top, built on the core.
+// WHY THIS EXISTS. Flux's layout gives each cluster a directory of its own
+// and keeps the shared infrastructure apart from the clusters, and nothing
+// else in its tree (#962). Here other parts of the estate read files inside
+// it - the applications module, the safety officer, the build applying the
+// network - so the tree carried weight for things that were not Flux, the
+// shape of #956, where a folder of work turned out to be the front door.
 //
-// Three things keep that true, and each is checked of whatever is there
-// rather than of a list:
+// The tree is found the way Flux finds it, from each site's entry
+// (parsed.Tree.FluxSites), never by where it sits. What is held of it, of
+// whatever is there rather than of a list:
 //
-//   - every directory in the tree is the core, a declared site's, or the
-//     CNI's bootstrap, so a directory nobody can place is refused;
-//   - every declared site has its directory, for as long as it exists: it is
-//     the path the site's Flux reconciles, and a site with no work keeps it
-//     with the core as its only resource (#956);
-//   - a site's directory builds on the core, so a site never runs its work
-//     without the core beneath it;
-//   - the core names no site and assigns no work, so bringing a site online
-//     needs nothing written for it, and giving it work is a commit to its
-//     own directory.
-func TestTheFluxCoreIsSharedAndASiteDirectoryIsItsWork(t *testing.T) {
+//   - every entry under the sites' directory is a site the config declares,
+//     and every declared site has one, for as long as it exists: it is the
+//     path the site's Flux reconciles (#956);
+//   - a site's entry has its kustomization and exactly one sync, its own,
+//     and applies Flux's own install, so Flux never prunes itself;
+//   - what every site shares names no site and assigns no work;
+//   - every file in a directory Flux applies from is one Flux applies: a
+//     file read by anything else lives beside its reader;
+//   - what the modules read from the tree is Flux's own install, the one
+//     thing the build creates once and Flux owns after (#963).
+func TestOnlyFluxReadsTheFluxTreeAndEachSiteHasItsOwnEntry(t *testing.T) {
 	light(t)
 	tree := repository(t)
-	files := map[string][]any{}
-	for _, rel := range tracked(t, func(rel string) bool { return strings.HasPrefix(rel, fluxTree+"/") }) {
-		files[rel] = nil
-		if ext := filepath.Ext(rel); ext == ".yaml" || ext == ".json" {
-			files[rel] = tree.YAMLDocuments(t, rel)
+	install, _ := fluxObject(t, fluxInstallKind, fluxInstallName)
+	facts := fluxFacts{
+		sites:   declaredSites(t),
+		entries: tree.Entries(t, fluxTree),
+		applied: tree.FluxSites(t),
+		tracked: tree.Files(t),
+		install: install,
+		reaches: tree.ModulesRead(t),
+		docs:    map[string][]any{},
+	}
+	for _, rel := range facts.tracked {
+		if strings.HasPrefix(rel, fluxTree+"/") || slices.Contains(tree.Flux(t).Files, rel) {
+			if ext := filepath.Ext(rel); ext == ".yaml" || ext == ".yml" {
+				facts.docs[rel] = tree.YAMLDocuments(t, rel)
+			}
 		}
 	}
-	sites := declaredSites(t)
-
-	// Found by what they hold, not named: the core is where Flux's own
-	// install is, and the bootstrap is where the CNI's manifest is.
-	install, err := fluxObjectPath(t, fluxInstallKind, fluxInstallName)
-	if err != nil {
-		t.Fatal(err)
+	if len(facts.docs) == 0 {
+		t.Fatal("no manifest Flux applies was found, so this test proves nothing")
 	}
-	cni, err := fluxObjectPath(t, cniKind, cniName)
-	if err != nil {
-		t.Fatal(err)
-	}
-	layout := fluxLayout{
-		core:      topOf(install),
-		bootstrap: topOf(cni),
-		vendored:  filepath.ToSlash(filepath.Dir(install)) + "/",
-		sites:     sites,
-	}
-	for _, p := range layout.problems(files) {
+	for _, p := range facts.problems() {
 		t.Error(p)
 	}
 }
@@ -88,104 +86,138 @@ func declaredSites(t *testing.T) []string {
 	return sites
 }
 
-// topOf is the directory directly under the Flux tree that a path is in.
-func topOf(rel string) string {
-	parts := strings.Split(rel, "/")
-	if len(parts) < 2 {
-		return ""
-	}
-	return parts[1]
+// fluxFacts is what the judgement is made of.
+type fluxFacts struct {
+	// sites are the sites the config declares; entries the names under the
+	// sites' directory.
+	sites, entries []string
+	// applied is what Flux applies to each site with an entry.
+	applied map[string]flux.Tree
+	// tracked is every tracked file; docs the documents of each YAML file
+	// in the tree or under the sites' directory.
+	tracked []string
+	docs    map[string][]any
+	// install is the manifest declaring Flux's own controllers.
+	install string
+	// reaches are what the modules read from outside their own directories,
+	// as a release of the platform holds them (platform.Holds).
+	reaches []string
 }
 
-// fluxLayout is who each part of the Flux tree is for.
-type fluxLayout struct {
-	core, bootstrap string
-	// vendored is the directory holding Flux's own install, which is
-	// generated and held to none of this.
-	vendored string
-	sites    []string
-}
-
-// problems is what is wrong with the tree, given each file's documents: none
-// for a file that is not YAML or JSON, which is placed but not read.
-func (l fluxLayout) problems(files map[string][]any) []string {
+// problems is what is wrong with the tree, each said once.
+func (f fluxFacts) problems() []string {
 	var out []string
-	isSite := map[string]bool{}
-	for _, s := range l.sites {
-		isSite[s] = true
+	declared := map[string]bool{}
+	for _, s := range f.sites {
+		declared[s] = true
 	}
-	dirs := map[string]bool{}
-	for rel := range files {
-		dirs[topOf(rel)] = true
-	}
-	for _, s := range l.sites {
-		if !dirs[s] {
-			out = append(out, fmt.Sprintf("the config declares %s and %s/%s/ does not exist. It is the path %s's Flux reconciles, kept for as long as the site exists; a site with no work keeps it, with ../%s and its own sync as its only resources. Removing it left a site taking no change (#956).", s, fluxTree, s, s, l.core))
+	hasEntry := map[string]bool{}
+	for _, e := range f.entries {
+		hasEntry[e] = true
+		if !declared[e] {
+			out = append(out, fmt.Sprintf("%s/%s is not the entry of a site the config declares (%s). Nothing reconciles it, or a site that does not exist has been given work; the sites' directory holds their entries and nothing else (#962).", fluxTree, e, strings.Join(f.sites, ", ")))
 		}
 	}
-	for dir := range dirs {
-		switch {
-		case dir == l.core, dir == l.bootstrap:
-		case isSite[dir]:
-			entry, ok := files[fluxTree+"/"+dir+"/kustomization.yaml"]
-			if !ok {
-				out = append(out, fmt.Sprintf("%s/%s has no kustomization.yaml. Flux would generate one that flattens in everything beneath it, and the site's Flux reconciles this directory.", fluxTree, dir))
-				continue
-			}
-			builds := false
-			for _, r := range resourcesOf(entry) {
-				if filepath.ToSlash(filepath.Clean(r)) == "../"+l.core {
-					builds = true
-				}
-			}
-			if !builds {
-				out = append(out, fmt.Sprintf("%s/%s/kustomization.yaml does not build on ../%s. A site's Flux is pointed at its own directory, so a site whose directory leaves the core out runs its work with nothing beneath it - no storage, no database, no runners.", fluxTree, dir, l.core))
-			}
-			if syncs := siteSyncs(files, fluxTree+"/"+dir); syncs != 1 {
-				out = append(out, fmt.Sprintf("%s/%s holds %d Flux Kustomizations whose path is ./%s/%s, and a site holds exactly one: its own sync, which Talos creates at a build and Flux reconciles after (#963). Without it the site's Flux has nothing pointing it here.", fluxTree, dir, syncs, fluxTree, dir))
-			}
-		default:
-			out = append(out, fmt.Sprintf("%s/%s is not the core, the CNI's bootstrap, or the directory of a site the config declares (%s). Nothing reconciles it, or a site that does not exist has been given work.", fluxTree, dir, strings.Join(l.sites, ", ")))
-		}
-	}
-
-	for rel, body := range files {
-		if topOf(rel) != l.core || strings.HasPrefix(rel, l.vendored) && filepath.Base(rel) != applications.Kustomization && filepath.Base(rel) != "gotk-sync.yaml" {
+	applied := map[string]bool{}
+	tops := map[string]bool{}
+	for _, s := range f.sites {
+		if !hasEntry[s] {
+			out = append(out, fmt.Sprintf("the config declares %s and %s/%s/ does not exist. It is the path %s's Flux reconciles, kept for as long as the site exists; a site with no work keeps it, with its own Flux and its infrastructure as its only resources. Removing it left a site taking no change (#956).", s, fluxTree, s, s))
 			continue
 		}
-		values := parsed.Scalars(body)
-		for _, site := range l.sites {
+		entry := fluxTree + "/" + s
+		if !slices.Contains(f.tracked, entry+"/"+applications.Kustomization) {
+			out = append(out, fmt.Sprintf("%s has no %s. Flux would generate one that flattens in everything beneath it, and the site's Flux reconciles this directory.", entry, applications.Kustomization))
+		}
+		if syncs := siteSyncs(f.docs, entry); syncs != 1 {
+			out = append(out, fmt.Sprintf("%s holds %d Flux Kustomizations whose path is ./%s, and a site holds exactly one: its own sync, which Talos creates at a build and Flux reconciles after (#963). Without it the site's Flux has nothing pointing it here.", entry, syncs, entry))
+		}
+		site := f.applied[s]
+		if !slices.Contains(site.Files, f.install) {
+			out = append(out, fmt.Sprintf("%s does not apply Flux's own install (%s). The site's Flux reconciles its entry with pruning on, so an entry that leaves the install out has Flux delete itself.", entry, f.install))
+		}
+		for _, file := range site.Files {
+			applied[file] = true
+		}
+		for _, dir := range site.Dirs {
+			tops[strings.SplitN(dir, "/", 2)[0]] = true
+		}
+	}
+
+	vendored := path.Dir(f.install) + "/"
+	for _, rel := range sortedKeys(applied) {
+		if strings.HasPrefix(rel, fluxTree+"/") || strings.HasPrefix(rel, vendored) && path.Base(rel) != applications.Kustomization {
+			continue
+		}
+		values := parsed.Scalars(f.docs[rel])
+		for _, site := range f.sites {
 			names := regexp.MustCompile(`(^|[^A-Za-z0-9_])` + regexp.QuoteMeta(site) + `($|[^A-Za-z0-9_])`).MatchString
 			// A value naming the site, or a key on the way to one.
 			if slices.ContainsFunc(values, func(v parsed.Scalar) bool { return names(v.Value) || slices.ContainsFunc(v.Path, names) }) {
-				out = append(out, fmt.Sprintf("%s names %s. The core is what every site runs, written once: what differs by site is a variable Flux fills in from the site's own cluster-vars (${SITE}), or belongs in %s/%s/.", rel, site, fluxTree, site))
+				out = append(out, fmt.Sprintf("%s names %s. What every site shares is written once: what differs by site is a variable Flux fills in from the site's own cluster-vars (${SITE}), or belongs in %s/%s/.", rel, site, fluxTree, site))
 			}
 		}
-		assignsWork := func(path string) bool {
-			return strings.HasPrefix(strings.TrimPrefix(strings.TrimPrefix(path, "."), "/"), applications.Dir+"/")
+		assignsWork := func(p string) bool {
+			return strings.HasPrefix(strings.TrimPrefix(strings.TrimPrefix(p, "."), "/"), applications.Dir+"/")
 		}
-		if slices.ContainsFunc(scalarsAt(body, "path"), assignsWork) {
-			out = append(out, fmt.Sprintf("%s points Flux at a workload. The core is what a site needs to be a site, and a build waits on nothing else; work is assigned in a site's own directory.", rel))
+		if slices.ContainsFunc(scalarsAt(f.docs[rel], "path"), assignsWork) {
+			out = append(out, fmt.Sprintf("%s points Flux at a workload. What every site shares is what a site needs to be a site; work is assigned in a site's own entry.", rel))
+		}
+	}
+
+	for _, rel := range f.tracked {
+		top := strings.SplitN(rel, "/", 2)[0]
+		if tops[top] && strings.Contains(rel, "/") && !applied[rel] {
+			out = append(out, fmt.Sprintf("%s is in the Flux tree and Flux does not apply it. Only Flux reads the Flux tree: a file anything else reads lives beside its reader (#962).", rel))
+		}
+	}
+
+	for _, rel := range sortedKeys(applied) {
+		if !platform.Holds(f.reaches, rel) {
+			continue
+		}
+		for _, d := range f.docs[rel] {
+			if m, _ := d.(map[string]any); !fluxsOwnInstall(m) {
+				meta, _ := m["metadata"].(map[string]any)
+				out = append(out, fmt.Sprintf("the modules read %s, which Flux applies, and it declares %v %v, which is not Flux's own install. Only Flux reads the Flux tree; the build creates Flux's install once and nothing else of it (#962, #963). What a module needs lives beside the module.", rel, m["kind"], meta["name"]))
+				break
+			}
 		}
 	}
 	sort.Strings(out)
 	return out
 }
 
-// siteSyncs counts the Flux Kustomizations under a site's directory that
-// point Flux at that directory: the site's own sync.
-func siteSyncs(files map[string][]any, dir string) int {
+// fluxsOwnInstall reports whether a document is part of what the build
+// creates once for Flux to own: its components, labelled as Flux labels
+// them, or the site's sync and the namespace it lives in.
+func fluxsOwnInstall(doc map[string]any) bool {
+	meta, _ := doc["metadata"].(map[string]any)
+	labels, _ := meta["labels"].(map[string]any)
+	if labels["app.kubernetes.io/part-of"] == "flux" {
+		return true
+	}
+	switch doc["kind"] {
+	case flux.GitRepository, flux.Kustomization, "Namespace":
+		return meta["name"] == "flux-system"
+	}
+	return false
+}
+
+// siteSyncs counts the Flux Kustomizations under a site's entry that point
+// Flux at that entry: the site's own sync.
+func siteSyncs(docs map[string][]any, dir string) int {
 	n := 0
-	for rel, docs := range files {
+	for rel, list := range docs {
 		if !strings.HasPrefix(rel, dir+"/") {
 			continue
 		}
-		for _, d := range docs {
+		for _, d := range list {
 			m, _ := d.(map[string]any)
 			api, _ := m["apiVersion"].(string)
 			spec, _ := m["spec"].(map[string]any)
 			p, _ := spec["path"].(string)
-			if m["kind"] == flux.Kustomization && strings.HasPrefix(api, "kustomize.toolkit.fluxcd.io/") && p != "" && path.Clean(p) == dir {
+			if m["kind"] == flux.Kustomization && strings.HasPrefix(api, flux.KustomizeAPI) && p != "" && path.Clean(p) == dir {
 				n++
 			}
 		}
@@ -208,58 +240,76 @@ func resourcesOf(docs []any) []string {
 	return out
 }
 
-func TestFluxLayoutRefusesWhatIsNotCoreOrASitesOwn(t *testing.T) {
+// syncFixture is a site's sync, pointing Flux at dir.
+func syncFixture(dir string) string {
+	return "apiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\nmetadata:\n  name: flux-system\nspec:\n  path: ./" + dir + "\n"
+}
+
+func TestTheFluxTreeJudgementRefusesEachWayItCanGoWrong(t *testing.T) {
 	light(t)
-	l := fluxLayout{core: "shared", bootstrap: "first", vendored: fluxTree + "/shared/engine/", sites: []string{"alpha", "beta"}}
-	good := map[string]string{
-		fluxTree + "/shared/kustomization.yaml":    "resources: [engine, parts.yaml]\n",
-		fluxTree + "/shared/parts.yaml":            "# alpha was the first site\nname: runners-${SITE}\npath: ./" + fluxTree + "/shared/parts\n",
-		fluxTree + "/shared/engine/generated.yaml": "name: alpha-is-a-word-upstream-uses\n",
-		fluxTree + "/first/rendered.yaml":          "kind: DaemonSet\n",
-		fluxTree + "/alpha/kustomization.yaml":     "resources:\n  - ../shared\n  - work.yaml\n",
-		fluxTree + "/alpha/work.yaml":              "path: ./" + applications.Dir + "/x/production\n",
-		fluxTree + "/beta/kustomization.yaml":      "resources: [../shared, flux-system]\n",
-		fluxTree + "/alpha/flux-system/sync.yaml":  syncFixture(fluxTree + "/alpha"),
-		fluxTree + "/beta/flux-system/sync.yaml":   syncFixture(fluxTree + "/beta"),
-	}
-	documents := func(files map[string]string) map[string][]any {
-		out := map[string][]any{}
-		for rel, text := range files {
-			out[rel] = fixtureDocuments(t, text)
+	install := "shared/engine/components.yaml"
+	good := func() fluxFacts {
+		return fluxFacts{
+			sites:   []string{"alpha", "beta"},
+			entries: []string{"alpha", "beta"},
+			applied: map[string]flux.Tree{
+				"alpha": {Files: []string{fluxTree + "/alpha/kustomization.yaml", fluxTree + "/alpha/sync.yaml", install, "shared/parts/thing.yaml"}, Dirs: []string{fluxTree + "/alpha", "shared/engine", "shared/parts"}},
+				"beta":  {Files: []string{fluxTree + "/beta/kustomization.yaml", fluxTree + "/beta/sync.yaml", install}, Dirs: []string{fluxTree + "/beta", "shared/engine"}},
+			},
+			tracked: []string{fluxTree + "/alpha/kustomization.yaml", fluxTree + "/alpha/sync.yaml", fluxTree + "/beta/kustomization.yaml", fluxTree + "/beta/sync.yaml", install, "shared/parts/thing.yaml", "modules/x/main.tf"},
+			docs: map[string][]any{
+				fluxTree + "/alpha/sync.yaml": fixtureDocuments(t, syncFixture(fluxTree+"/alpha")),
+				fluxTree + "/beta/sync.yaml":  fixtureDocuments(t, syncFixture(fluxTree+"/beta")),
+				install:                       fixtureDocuments(t, "kind: Deployment\nmetadata:\n  name: engine\n  labels:\n    app.kubernetes.io/part-of: flux\n"),
+				"shared/parts/thing.yaml":     fixtureDocuments(t, "kind: ConfigMap\nmetadata:\n  name: runners-${SITE}\n"),
+			},
+			install: install,
+			reaches: []string{fluxTree + "/*/sync.yaml", install},
 		}
-		return out
 	}
-	if got := l.problems(documents(good)); len(got) != 0 {
-		t.Fatalf("a core and one site's work were refused: %v", got)
+	if got := good().problems(); len(got) != 0 {
+		t.Fatalf("a sound tree was refused: %v", got)
 	}
-	for name, tc := range map[string]struct{ file, body, want, drop string }{
-		"a directory nobody can place":     {fluxTree + "/gamma/kustomization.yaml", "resources: [../shared]\n", "is not the core", ""},
-		"a site's directory with no entry": {fluxTree + "/beta/work.yaml", "path: ./x\n", "has no kustomization.yaml", fluxTree + "/beta/kustomization.yaml"},
-		"a site with no directory":         {"", "", "beta/ does not exist", fluxTree + "/beta"},
-		"a site that leaves the core out":  {fluxTree + "/beta/kustomization.yaml", "resources: [work.yaml]\n", "does not build on ../shared", ""},
-		"the core naming a site":           {fluxTree + "/shared/extra.yaml", "name: runners-alpha\n", "names alpha", ""},
-		"the core's sync naming a site":    {fluxTree + "/shared/engine/gotk-sync.yaml", "path: ./" + fluxTree + "/beta\n", "names beta", ""},
-		"a site with no sync of its own":   {"", "", "holds 0 Flux Kustomizations", fluxTree + "/beta/flux-system/sync.yaml"},
-		"a site's sync pointing elsewhere": {fluxTree + "/beta/flux-system/sync.yaml", syncFixture(fluxTree + "/alpha"), "holds 0 Flux Kustomizations", ""},
-		"the core assigning work":          {fluxTree + "/shared/extra.yaml", "  path: ./" + applications.Dir + "/x/production\n", "points Flux at a workload", ""},
+	for name, tc := range map[string]struct {
+		change func(*fluxFacts)
+		want   string
+	}{
+		"an entry of no site": {func(f *fluxFacts) { f.entries = append(f.entries, "gamma") }, "gamma is not the entry of a site"},
+		"a site with no entry": {func(f *fluxFacts) {
+			f.entries = f.entries[:1]
+			delete(f.applied, "beta")
+			f.tracked = slices.DeleteFunc(f.tracked, func(s string) bool { return strings.HasPrefix(s, fluxTree+"/beta/") })
+		}, "beta/ does not exist"},
+		"an entry with no kustomization": {func(f *fluxFacts) {
+			f.tracked = slices.DeleteFunc(f.tracked, func(s string) bool { return s == fluxTree+"/beta/kustomization.yaml" })
+		}, "beta has no kustomization.yaml"},
+		"a site with no sync of its own": {func(f *fluxFacts) { delete(f.docs, fluxTree+"/beta/sync.yaml") }, "beta holds 0 Flux Kustomizations"},
+		"a sync pointing elsewhere": {func(f *fluxFacts) {
+			f.docs[fluxTree+"/beta/sync.yaml"] = fixtureDocuments(t, syncFixture(fluxTree+"/alpha"))
+		}, "beta holds 0 Flux Kustomizations"},
+		"an entry without Flux's install": {func(f *fluxFacts) {
+			b := f.applied["beta"]
+			b.Files = b.Files[:2]
+			f.applied["beta"] = b
+		}, "does not apply Flux's own install"},
+		"the shared core naming a site": {func(f *fluxFacts) {
+			f.docs["shared/parts/thing.yaml"] = fixtureDocuments(t, "kind: ConfigMap\nmetadata:\n  name: runners-alpha\n")
+		}, "thing.yaml names alpha"},
+		"the shared core assigning work": {func(f *fluxFacts) {
+			f.docs["shared/parts/thing.yaml"] = fixtureDocuments(t, "spec:\n  path: ./"+applications.Dir+"/x/production\n")
+		}, "points Flux at a workload"},
+		"a file in the tree Flux does not apply": {func(f *fluxFacts) {
+			f.tracked = append(f.tracked, "shared/parts/declaration.json")
+		}, "shared/parts/declaration.json is in the Flux tree and Flux does not apply it"},
+		"a module reading something of the tree's": {func(f *fluxFacts) {
+			f.reaches = append(f.reaches, "shared/parts/thing.yaml")
+		}, "the modules read shared/parts/thing.yaml"},
 	} {
-		bad := map[string]string{}
-		if tc.file != "" {
-			bad[tc.file] = tc.body
-		}
-		for k, v := range good {
-			if _, replaced := bad[k]; !replaced && k != tc.drop && !strings.HasPrefix(k, tc.drop+"/") {
-				bad[k] = v
-			}
-		}
-		got := l.problems(documents(bad))
+		f := good()
+		tc.change(&f)
+		got := f.problems()
 		if len(got) != 1 || !strings.Contains(got[0], tc.want) {
 			t.Errorf("%s: got %v, want one problem saying %q", name, got, tc.want)
 		}
 	}
-}
-
-// syncFixture is a site's sync, pointing Flux at dir.
-func syncFixture(dir string) string {
-	return "apiVersion: kustomize.toolkit.fluxcd.io/v1\nkind: Kustomization\nmetadata:\n  name: flux-system\nspec:\n  path: ./" + dir + "\n"
 }

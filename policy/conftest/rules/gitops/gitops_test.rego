@@ -3,7 +3,7 @@ package rules.gitops_test
 import data.rules.gitops
 import rego.v1
 
-sync(spec) := {"path": "clusters/core/flux-system/gotk-sync.yaml", "contents": {"kind": "GitRepository", "spec": spec}}
+sync(spec) := {"path": "infrastructure/flux-system/gotk-sync.yaml", "contents": {"kind": "GitRepository", "spec": spec}}
 
 config(source_control) := {"path": "config/management.tpl.json", "contents": {"source_control": source_control, "state_backup": {"recipient": "{{ op://estate/state_backup/recipient }}"}}}
 

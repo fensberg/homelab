@@ -2,7 +2,7 @@
 # it knows about.
 #
 # `homelab-<site>` is the name of each site's runner scale set, declared once
-# for every site in clusters/core/infrastructure/configs/runner-scale-set.yaml.
+# for every site in infrastructure/configs/runner-scale-set.yaml.
 # Runners created by a scale set carry only that name as a label - not the default
 # self-hosted / linux / x64 - and jobs reach them by it. A pattern, because the
 # site is part of the name and a job names it with an expression.

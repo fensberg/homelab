@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: rendered_layer_variables
-file: clusters/core/infrastructure/controllers/kube-prometheus-stack.yaml
+file: infrastructure/controllers/kube-prometheus-stack.yaml
 find: "      endpoints: ${ETCD_ENDPOINTS}\n"
 replace: "      endpoints: ${ADDRESS_PRIVATE_ACCESS}\n"
 mentions: "and neither its own substitutions nor any secret it substitutes from carries it"

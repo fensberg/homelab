@@ -7,7 +7,7 @@ driver := {"path": "clusters/core/storage-driver.yaml", "contents": {"kind": "He
 
 claim(path, name, class) := {"path": path, "contents": {"kind": "PersistentVolumeClaim", "metadata": {"name": name}, "spec": {"storageClassName": class}}}
 
-core_holds(entries) := {"path": "clusters/core/holds.json", "contents": {"holds": entries}}
+core_holds(entries) := {"path": "modules/infrastructure/core.json", "contents": {"holds": entries}}
 
 app(name, declaration) := {"path": $"modules/applications/{name}/application.json", "contents": declaration}
 

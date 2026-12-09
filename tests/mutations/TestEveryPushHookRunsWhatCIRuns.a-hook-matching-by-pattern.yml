@@ -1,0 +1,9 @@
+guard: TestEveryPushHookRunsWhatCIRuns
+file: .pre-commit-config.yaml
+find: "-run ^TestNoTierQuietlyLosesTests$"
+replace: "-run QuietlyLoses"
+mentions: "name each one whole"
+why: >
+  A pattern matches whatever guards happen to carry it today, and nothing
+  when they are renamed, so the names a hook runs could not be held to the
+  guards that exist.

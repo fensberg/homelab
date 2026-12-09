@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: runner_namespaces
-file: clusters/core/infrastructure/controllers/sweeper.yaml
+file: infrastructure/controllers/sweeper.yaml
 find: "kind: RoleBinding\nmetadata:\n  name: sweeper\n  namespace: pull-request-runners\n"
 replace: "kind: RoleBinding\nmetadata:\n  name: sweeper\n  namespace: sweeper\n"
 mentions: "nothing grants sweeper anything there"

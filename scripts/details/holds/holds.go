@@ -11,23 +11,15 @@
 // only a copy somewhere else, young enough, makes it safe.
 //
 // An application declares what it holds in its own declaration, and the core
-// in a file of its own (CoreFile). The safety officer reads both and takes
-// nobody's word for a copy: it looks.
+// in its own (homelab/details/applications.ReadCore). The safety officer
+// reads both and takes nobody's word for a copy: it looks.
 package holds
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
-
-// CoreFile is where the core says what it holds, from the top of the
-// repository.
-const CoreFile = "clusters/core/holds.json"
 
 // Core is who an asset of the core belongs to, in the words a line about it
 // uses.
@@ -167,31 +159,4 @@ func Owned(assets []Asset, owner, path string) ([]Asset, error) {
 		out = append(out, a)
 	}
 	return out, nil
-}
-
-// ReadCore reads what the core holds. A repository with no such file has a
-// core that says it holds nothing, which the guards over storage then judge.
-func ReadCore(repoRoot string) ([]Asset, error) {
-	raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(CoreFile)))
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return ParseCore(raw)
-}
-
-// ParseCore reads the core's declaration.
-func ParseCore(raw []byte) ([]Asset, error) {
-	var file struct {
-		Comment []string `json:"_comment,omitempty"`
-		Holds   []Asset  `json:"holds"`
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&file); err != nil {
-		return nil, fmt.Errorf("%s is not a declaration this reads: %w", CoreFile, err)
-	}
-	return Owned(file.Holds, Core, CoreFile)
 }

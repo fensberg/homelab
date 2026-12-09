@@ -3,6 +3,10 @@ package rules.supplier_charts_test
 import data.rules.supplier_charts
 import rego.v1
 
+# applied is the files as the rule harness hands them in: each one, and the
+# list of what Flux applies naming every one of them.
+applied(files) := array.concat(files, [{"path": "/tmp/x/flux-applied.json", "contents": {"flux_applied": [f.path | some f in files]}}])
+
 list(over) := {"path": "scripts/approved-suppliers.yml", "contents": object.union(
 	{
 		"registries": [{"host": "ghcr.io", "reason": "the estate's own"}],
@@ -15,7 +19,7 @@ list(over) := {"path": "scripts/approved-suppliers.yml", "contents": object.unio
 	over,
 )}
 
-own := {"path": "clusters/core/flux-system/gotk-sync.yaml", "contents": {"kind": "GitRepository", "metadata": {"name": "flux-system"}, "spec": {"url": "https://github.com/owner/name"}}}
+own := {"path": "infrastructure/flux-system/gotk-sync.yaml", "contents": {"kind": "GitRepository", "metadata": {"name": "flux-system"}, "spec": {"url": "https://github.com/owner/name"}}}
 
 deployment(image) := {"path": "clusters/core/app/deploy.yaml", "contents": {"kind": "Deployment", "spec": {"template": {"spec": {"containers": [{"image": image}]}}}}}
 
@@ -45,22 +49,22 @@ denies(msgs, words) if {
 }
 
 test_everything_declared_and_pinned_passes if {
-	count(supplier_charts.deny) == 0 with input as good
+	count(supplier_charts.deny) == 0 with input as applied(good)
 }
 
 test_an_unapproved_chart_source_is_refused if {
-	denies(supplier_charts.deny, "is not an approved supplier. Add it") with input as swap(3, source("oci://registry.example.net/charts"))
+	denies(supplier_charts.deny, "is not an approved supplier. Add it") with input as applied(swap(3, source("oci://registry.example.net/charts")))
 }
 
 test_the_repositorys_own_and_its_releases_are_not_suppliers if {
 	i := array.concat(good, [source("https://github.com/owner/name"), source("oci://${RELEASE_REPOSITORY}-thing-release")])
-	count(supplier_charts.deny) == 0 with input as i
+	count(supplier_charts.deny) == 0 with input as applied(i)
 }
 
 test_no_repository_of_its_own_is_refused if {
-	denies(supplier_charts.deny, "names no repository on GitHub") with input as swap(1, {"path": "clusters/core/flux-system/gotk-sync.yaml", "contents": {"kind": "GitRepository", "metadata": {"name": "flux-system"}, "spec": {"url": "ssh://elsewhere/x"}}})
+	denies(supplier_charts.deny, "names no repository on GitHub") with input as applied(swap(1, {"path": "infrastructure/flux-system/gotk-sync.yaml", "contents": {"kind": "GitRepository", "metadata": {"name": "flux-system"}, "spec": {"url": "ssh://elsewhere/x"}}}))
 }
 
 test_no_chart_source_is_refused if {
-	denies(supplier_charts.deny, "no chart sources found under clusters/") with input as [list({}), own]
+	denies(supplier_charts.deny, "no chart sources found in what Flux applies") with input as applied([list({}), own])
 }

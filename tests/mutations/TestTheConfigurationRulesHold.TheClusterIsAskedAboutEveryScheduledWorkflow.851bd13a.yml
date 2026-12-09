@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: scheduled_workflows
-file: clusters/core/infrastructure/configs/scheduled-workflows.yaml
+file: infrastructure/configs/scheduled-workflows.yaml
 find: "/actions/workflows/site-sweep.yml/runs"
 replace: "/actions/workflows/site-sweeper.yml/runs"
 mentions: "runs on a schedule and the cluster is not asked about it"
