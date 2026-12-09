@@ -95,7 +95,7 @@ RUN "/opt/hostedtoolcache/go/${GO_VERSION}/x64/bin/go" version | grep -F "go${GO
         /opt/hostedtoolcache/go "/opt/hostedtoolcache/go/${GO_VERSION}" "/opt/hostedtoolcache/go/${GO_VERSION}/x64.complete" \
         /opt/hostedtoolcache/node "/opt/hostedtoolcache/node/${NODE_VERSION}" "/opt/hostedtoolcache/node/${NODE_VERSION}/x64.complete"
 
-# The same uid the pools run as (clusters/core/infrastructure/configs
+# The same uid the pools run as (infrastructure/configs
 # /pull-requests-*.yaml), asserted for the reason given in
 # .github/runner-image/Dockerfile: upstream is free to renumber its account.
 RUN echo "the runner account is uid $(id -u runner); the pools expect 1001" \

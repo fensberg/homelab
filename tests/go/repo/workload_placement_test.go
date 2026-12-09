@@ -647,13 +647,15 @@ func TestEveryHelmReleaseSaysWhereItsPodSpecLives(t *testing.T) {
 
 	var undescribed []string
 	seen := 0
-	// Still scoped to clusters/ - the applications under modules/ are a
-	// separate subject with its own describing table, and widening this to it
-	// is #405 rather than a side effect of changing how files are listed.
+	// Scoped to what Flux applies from this repository - the applications
+	// under modules/ are a separate subject with its own describing table,
+	// and widening this to it is #405 rather than a side effect of changing
+	// how files are listed.
 	// authoredHere drops flux-system, which holds Flux's own generated install:
 	// not a HelmRelease at all, and checked separately below.
+	applied := appliedByFlux(t)
 	for _, rel := range trackedMatching(t, func(rel string) bool {
-		return authoredHere(t, rel) && strings.HasPrefix(rel, "clusters/") &&
+		return authoredHere(t, rel) && applied(rel) &&
 			strings.HasSuffix(rel, ".yaml")
 	}) {
 		for name := range readHelmReleases(t, rel) {
@@ -670,11 +672,11 @@ func TestEveryHelmReleaseSaysWhereItsPodSpecLives(t *testing.T) {
 	// undescribed stays empty and the check reports success having enumerated
 	// nothing.
 	//
-	// So the walk has to prove it worked. Moving clusters/, or nesting the
-	// manifests under a directory this skips, would otherwise turn the guard
-	// off while leaving it green.
+	// So the walk has to prove it worked. A tree Flux no longer reaches, or
+	// manifests nested where this skips, would otherwise turn the guard off
+	// while leaving it green.
 	if seen == 0 {
-		t.Fatal(`no HelmRelease was found anywhere under clusters/, so this proves nothing.
+		t.Fatal(`no HelmRelease was found in anything Flux applies, so this proves nothing.
 
 The whole point of this check is that a release nobody described is a failure
 rather than an omission. With none found it cannot tell a fully-described

@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: uncounted_pods
-file: clusters/core/infrastructure/controllers/uncounted-pods.yaml
+file: infrastructure/controllers/uncounted-pods.yaml
 find: "  policyName: uncounted-pods\n"
 replace: "  policyName: uncounted-pods\n  matchResources:\n    namespaceSelector:\n      matchLabels:\n        counted: enforced\n"
 mentions: "chooses which pods the rule applies to"

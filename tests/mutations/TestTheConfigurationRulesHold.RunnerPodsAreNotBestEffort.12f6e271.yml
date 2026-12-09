@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: runner_requests
-file: clusters/core/infrastructure/configs/runner-scale-set.yaml
+file: infrastructure/configs/runner-scale-set.yaml
 find: "cpu: 500m\n                memory: "
 replace: "cpu: 500m\n                ephemeral-storage: "
 mentions: "requests no memory"

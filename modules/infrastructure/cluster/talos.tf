@@ -199,7 +199,7 @@ locals {
       # is a local TCP load balancer across all control-plane endpoints, health
       # filtered, so it declines to inherit that.
       #
-      # The port is repeated in clusters/bootstrap/cilium-values.yaml as k8sServicePort.
+      # The port is repeated in modules/infrastructure/cluster/cni/cilium-values.yaml as k8sServicePort.
       # Both halves have to move together.
       yamlencode({
         machine = {
@@ -415,7 +415,7 @@ locals {
   # namespace (`task render-flux-digests`). OpenTofu's platform root creates
   # the namespace and the secrets in it, so Talos must not create it too; it
   # retries the rest until the namespace exists.
-  flux_components = "${path.module}/../../../clusters/core/flux-system/gotk-components.yaml"
+  flux_components = "${path.module}/../../../infrastructure/flux-system/gotk-components.yaml"
 
   # Each site's sync, which points its Flux at the site's own directory.
   # Written as every site's, so the release holds them all

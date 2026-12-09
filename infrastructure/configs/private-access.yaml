@@ -34,9 +34,9 @@ spec:
 ---
 # THE ADDRESS. A Service at an address known before it exists, because the
 # estate routes an enrolled device to it through the tunnel and answers a
-# device that asks for a name with it: declared beside the core
-# (routes.json), turned into this site's own by the address plan, and handed
-# to Flux as the variable below. tests/go/repo holds the route and this
+# device that asks for a name with it: declared in the core's declaration
+# (modules/infrastructure/core.json), turned into this site's own by the
+# address plan, and handed to Flux as the variable below. tests/go/repo holds the route and this
 # Service to each other, and holds its port to being HTTPS.
 #
 # A Service of its own and not the proxy's chart's, so that it is a manifest

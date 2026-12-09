@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: plan_heartbeat_cadence
-file: clusters/core/infrastructure/controllers/kube-prometheus-stack.yaml
+file: infrastructure/controllers/kube-prometheus-stack.yaml
 find: "              group_interval: 5m\n              repeat_interval: 9m"
 replace: "              group_interval: 5m\n              repeat_interval: 10m"
 mentions: "waits a whole look more"

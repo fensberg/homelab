@@ -138,7 +138,7 @@ func siteBlockProblems(rel string, parsedDocs []any, apps []applications.Applica
 			if d.Spec.SourceRef.Name != app {
 				say("the Kustomization %s runs %s from the release source %q. An application runs from its own release, the source named for it.", d.Metadata.Name, app, d.Spec.SourceRef.Name)
 			}
-		case "GitRepository":
+		case flux.GitRepository:
 			// Following main rather than a release: a site that is for
 			// trying what the next release will be.
 		default:

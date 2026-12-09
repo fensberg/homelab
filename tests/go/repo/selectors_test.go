@@ -403,6 +403,10 @@ func TestEverySelectorARuleReadsThroughIsProved(t *testing.T) {
 			proofs = append(proofs, m)
 		}
 	}
+	fluxApplies := map[string]bool{}
+	for _, rel := range repository(t).Flux(t).Files {
+		fluxApplies[rel] = true
+	}
 	covered := map[string]map[string]bool{}
 	planted := false
 	for _, m := range proofs {
@@ -419,7 +423,10 @@ func TestEverySelectorARuleReadsThroughIsProved(t *testing.T) {
 		}
 		picked := picks(t, libRel, m, ask)
 		for p := range places[m.Rule] {
-			if picked[madeFrom(p)] {
+			// What Flux applies is picked by the list the rule harness hands
+			// in, which one file read alone does not carry: a proof reaches
+			// it by breaking a file Flux applies.
+			if picked[madeFrom(p)] || (p == place("flux", "") && fluxApplies[m.File]) {
 				covered[m.Rule][p] = true
 			}
 		}

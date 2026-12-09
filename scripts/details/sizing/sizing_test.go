@@ -1,8 +1,6 @@
 package sizing
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -36,42 +34,27 @@ func TestASourceSaysEnoughToBeBelievedOrIsRefused(t *testing.T) {
 	}
 }
 
-func TestTheCoresDeclarationIsReadWholeOrNotAtAll(t *testing.T) {
-	good := `{"_comment": ["x"], "sized_from": {"HelmRelease/a": {"*": {"kind": "estimate", "basis": "chosen"}}}}`
-	got, err := ParseCore([]byte(good))
-	if err != nil || got["HelmRelease/a"][EveryPod].Kind != Estimate {
-		t.Fatalf("read as %+v, %v", got, err)
-	}
-	for name, body := range map[string]string{
-		"a field nothing reads":         `{"sized_from": {}, "sizes": {}}`,
-		"an object that is not one":     `{"sized_from": {"a": {"*": {"kind": "estimate", "basis": "x"}}}}`,
-		"an object with nothing said":   `{"sized_from": {"HelmRelease/a": {}}}`,
-		"a source that is not believed": `{"sized_from": {"HelmRelease/a": {"*": {"kind": "measured", "basis": "x"}}}}`,
-		"a list where a file belongs":   `[]`,
+// A declaration is believed whole or not at all: every entry names an
+// object, says something about it, and gives a source that can be believed.
+func TestADeclarationOfSizesIsBelievedOnlyWhole(t *testing.T) {
+	good := Source{Kind: Estimate, Detail: "twice the chart's default"}
+	for name, c := range map[string]struct {
+		d    Declared
+		want string
+	}{
+		"nothing declared":          {Declared{}, ""},
+		"an object and its source":  {Declared{"Deployment/thing": {"app": good}}, ""},
+		"not a Kind/name":           {Declared{"thing": {"app": good}}, "not a Kind/name"},
+		"a kind with no name":       {Declared{"Deployment/": {"app": good}}, "not a Kind/name"},
+		"an object said nothing of": {Declared{"Deployment/thing": {}}, "says nothing about it"},
+		"a source not to believe":   {Declared{"Deployment/thing": {"app": {Kind: Estimate}}}, "container app"},
 	} {
-		if _, err := ParseCore([]byte(body)); err == nil {
-			t.Errorf("%s was read as a declaration", name)
+		err := c.d.Check("the declaration")
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s was refused: %v", name, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s: wanted a refusal saying %q, got %v", name, c.want, err)
 		}
-	}
-
-	root := t.TempDir()
-	if got, err := ReadCore(root); err != nil || got != nil {
-		t.Errorf("a repository with no such file was read as %+v, %v", got, err)
-	}
-	path := filepath.Join(root, filepath.FromSlash(CoreFile))
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(good), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := ReadCore(root); err != nil || len(got) != 1 {
-		t.Errorf("the core's file was read as %+v, %v", got, err)
-	}
-	if err := os.WriteFile(path, []byte(`{`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ReadCore(root); err == nil {
-		t.Error("a core file that does not parse was read as saying nothing")
 	}
 }

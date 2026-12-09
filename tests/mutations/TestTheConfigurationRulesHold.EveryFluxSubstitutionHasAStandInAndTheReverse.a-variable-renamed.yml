@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: rendered_stand_ins
-file: clusters/core/infrastructure/controllers/kube-prometheus-stack.yaml
+file: infrastructure/controllers/kube-prometheus-stack.yaml
 find: "      endpoints: ${ETCD_ENDPOINTS}\n"
 replace: "      endpoints: ${ETCD_MEMBERS}\n"
 mentions: "uses ${ETCD_MEMBERS}, and tests/flux-substitutions.env has no stand-in for it"

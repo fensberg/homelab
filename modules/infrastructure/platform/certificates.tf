@@ -10,7 +10,7 @@
 # change the domain's records and grants it to this site
 # (management/estate/site/served.tf); this root creates the namespace and the
 # Secret the credential is read from; cert-manager itself is declared in git
-# under clusters/core/ and reconciled by Flux.
+# under infrastructure/ and reconciled by Flux.
 #
 # WHAT THE CREDENTIAL REACHES. Every record under the estate's domain, and
 # not only the ones that prove a name: the vendor scopes one to a domain and

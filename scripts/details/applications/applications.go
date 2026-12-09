@@ -234,6 +234,22 @@ func Read(repoRoot string) ([]Application, error) {
 	return out, nil
 }
 
+// checkRoutes refuses a route that is not a Service's name or whose host
+// number is outside the band a fixed address may take.
+func checkRoutes(path string, routes map[string]int) error {
+	for route, host := range routes {
+		if !objectName.MatchString(route) {
+			return fmt.Errorf("%s routes to %q, which is not a name a Service can have", path, route)
+		}
+		// The band of a site's service range Kubernetes never allocates
+		// from by itself; the address plan refuses the same.
+		if host < 1 || host > 63 {
+			return fmt.Errorf("%s gives the route %s the host number %d; a fixed address is from 1 to 63", path, route, host)
+		}
+	}
+	return nil
+}
+
 // Parse reads one application's declaration, and refuses one that leaves out
 // what it must say. What can only be judged with every application in view -
 // requirements and shared routes - is Read's.
@@ -248,15 +264,8 @@ func Parse(name string, raw []byte) (Application, error) {
 	if err := dec.Decode(&a); err != nil {
 		return a, fmt.Errorf("%s is not a declaration this reads: %w", a.Path, err)
 	}
-	for route, host := range a.Routes {
-		if !objectName.MatchString(route) {
-			return a, fmt.Errorf("%s routes to %q, which is not a name a Service can have", a.Path, route)
-		}
-		// The band of a site's service range Kubernetes never allocates
-		// from by itself; the address plan refuses the same.
-		if host < 1 || host > 63 {
-			return a, fmt.Errorf("%s gives the route %s the host number %d; a fixed address is from 1 to 63", a.Path, route, host)
-		}
+	if err := checkRoutes(a.Path, a.Routes); err != nil {
+		return a, err
 	}
 	for secret, keys := range a.Secrets {
 		if !objectName.MatchString(secret) {

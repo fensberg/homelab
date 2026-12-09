@@ -25,7 +25,7 @@ core := "core"
 # Every holds entry, as [owner, entry]: the core's, and each application's,
 # by the directory its declaration is in.
 declared contains [core, entry] if {
-	some f in lib.at("clusters/core/holds.json")
+	some f in lib.at("modules/infrastructure/core.json")
 	some entry in f.contents.holds
 }
 

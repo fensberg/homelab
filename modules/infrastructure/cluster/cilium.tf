@@ -8,7 +8,8 @@
 # Flux reconciles OpenEBS, CloudNativePG and the runner, and it can only do
 # that once nodes are Ready - but a node with no CNI never reaches Ready, so
 # the CNI has to be in place first. That is why it is here, in the tier that
-# builds the cluster, rather than in clusters/core/ with the rest.
+# builds the cluster, beside this file in cni/, rather than in the tree Flux
+# applies with the rest.
 #
 # The full reasoning, including why Talos inlineManifests and the Helm provider
 # were both rejected, is in docs/epochs/03-workload.md.
@@ -34,7 +35,7 @@ resource "terraform_data" "cilium" {
   # changes: `task render-cni` regenerates it from the pinned chart version.
   # A version bump therefore lands like any other reviewed change to this path.
   triggers_replace = [
-    filesha256("${path.module}/../../../clusters/bootstrap/cilium.yaml"),
+    filesha256("${path.module}/cni/cilium.yaml"),
   ]
 
   provisioner "local-exec" {
@@ -89,7 +90,7 @@ resource "terraform_data" "cilium" {
       existed=false
       kubectl -n kube-system get daemonset/cilium >/dev/null 2>&1 && existed=true
 
-      kubectl apply -f "${path.module}/../../../clusters/bootstrap/cilium.yaml"
+      kubectl apply -f "${path.module}/cni/cilium.yaml"
 
       # AN AGENT READS ITS CONFIGURATION ONCE, AT START.
       #

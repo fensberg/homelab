@@ -75,12 +75,12 @@ func lifetimeWords(lifetime string) string {
 // application the site was given, with the bucket for the environment it
 // runs that application in.
 func heldBy(repoRoot, site string) ([]held, error) {
-	core, err := holds.ReadCore(repoRoot)
+	core, err := applications.ReadCore(repoRoot)
 	if err != nil {
 		return nil, err
 	}
 	var out []held
-	for _, a := range core {
+	for _, a := range core.Holds {
 		storage := ""
 		if a.Copy != nil {
 			storage = a.Copy.Storage

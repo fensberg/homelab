@@ -1,5 +1,5 @@
 guard: TestEveryWorkloadRequiresItsSecurityPropertiesRatherThanInheritingThem
-file: clusters/core/infrastructure/controllers/actions-runner-controller.yaml
+file: infrastructure/controllers/actions-runner-controller.yaml
 find: "      runAsNonRoot: true"
 replace: "      runAsNonRoot: false"
 mentions: "runAsNonRoot"

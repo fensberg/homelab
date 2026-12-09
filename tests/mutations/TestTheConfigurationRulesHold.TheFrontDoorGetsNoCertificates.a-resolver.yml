@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: front_door_gets_no_certificates
-file: clusters/core/infrastructure/controllers/traefik.yaml
+file: infrastructure/controllers/traefik.yaml
 find: "    certificatesResolvers: {}\n"
 replace: "    certificatesResolvers:\n      own:\n        acme: {}\n"
 mentions: "certificatesResolvers names one"

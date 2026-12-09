@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: database_instances_move
-file: clusters/core/infrastructure/configs/state-database.yaml
+file: infrastructure/configs/state-database.yaml
 find: "    reusePVC: false"
 replace: "    reusePVC: true"
 mentions: "waits for it forever"

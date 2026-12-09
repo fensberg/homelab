@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: uncounted_pods
-file: clusters/core/infrastructure/controllers/uncounted-pods.yaml
+file: infrastructure/controllers/uncounted-pods.yaml
 find: "  failurePolicy: Fail"
 replace: "  failurePolicy: Ignore"
 mentions: "cannot be evaluated lets the pod in"

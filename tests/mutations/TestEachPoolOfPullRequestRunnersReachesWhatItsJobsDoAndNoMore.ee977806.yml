@@ -1,5 +1,5 @@
 guard: TestEachPoolOfPullRequestRunnersReachesWhatItsJobsDoAndNoMore
-file: clusters/core/infrastructure/configs/pull-requests-builds.yaml
+file: infrastructure/configs/pull-requests-builds.yaml
 find: "        automountServiceAccountToken: false\n"
 replace: "        automountServiceAccountToken: true\n"
 mentions: "given an account's token"

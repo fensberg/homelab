@@ -58,7 +58,7 @@
 #
 # WHAT THIS GOVERNS, AND WHAT IT DOES NOT. This covers image references WRITTEN
 # IN THIS REPOSITORY. The image rule in policy/conftest/rules/suppliers/suppliers.rego walks
-# clusters/** and checks what it finds spelled out there.
+# what Flux applies and checks what it finds spelled out there.
 #
 # It does not cover an image a Helm chart pulls by its own default, because
 # there is no reference here to read - the chart carries it. That gap is not
@@ -1640,7 +1640,7 @@ tools:
 # digest pinning, on the reasoning that `flux bootstrap` rewrites that file and
 # an edit would be lost. The reasoning was sound and the conclusion was wrong:
 # nobody needed to edit the generated file. Kustomize's image transformer pins
-# the digest from flux-system/render/kustomization.yaml, a different file, and
+# the digest from modules/infrastructure/cluster/flux/kustomization.yaml, a different file, and
 # the four digests resolved from the registry on the first attempt. Since #963
 # the install is rendered with them in it.
 #

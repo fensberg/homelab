@@ -33,12 +33,12 @@ func onEvery(mebibytes int64) asks {
 // runs on every machine is kept with where its pods may go.
 func TestTheNetworkIsReadAndAWorkloadOnEveryMachineKeepsItsRules(t *testing.T) {
 	dir := tree(t, map[string][]string{
-		"clusters/bootstrap/network.yaml": {
+		"modules/infrastructure/cluster/cni/network.yaml": {
 			`{"kind":"DaemonSet","metadata":{"name":"agent","namespace":"net"},"spec":{"template":{"spec":{"priorityClassName":"system-node-critical",
 			  "tolerations":[{"operator":"Exists"}],"containers":[{"name":"a","image":"images.invalid/a:1","resources":{"requests":{"memory":"256Mi"}}}]}}}}`,
 		},
-		"clusters/bootstrap/network-values.yaml": {`{"resources":{"requests":{"memory":"256Mi"}}}`},
-		"clusters/core/a.yaml":                   {deployment("thing", "1", "", "1Gi")},
+		"modules/infrastructure/cluster/cni/network-values.yaml": {`{"resources":{"requests":{"memory":"256Mi"}}}`},
+		"shared/a.yaml": {deployment("thing", "1", "", "1Gi")},
 	})
 	got, err := asked(dir, "north", 3, asDrawn)
 	if err != nil {

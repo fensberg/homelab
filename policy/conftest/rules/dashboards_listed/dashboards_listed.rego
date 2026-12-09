@@ -10,7 +10,7 @@ import rego.v1
 # A dashboard is a JSON file Flux applies that has panels and a schema
 # version.
 declared contains f if {
-	some f in lib.under("clusters/")
+	some f in lib.flux
 	endswith(f.path, ".json")
 	is_object(f.contents)
 	f.contents.panels

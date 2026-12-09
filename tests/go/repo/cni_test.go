@@ -28,7 +28,7 @@ const cniVersion = "CILIUM_VERSION"
 // was rendered from, which sit beside it.
 func cniPath(t *testing.T) string {
 	t.Helper()
-	path, _ := fluxObject(t, cniKind, cniName)
+	path, _ := builtObject(t, cniKind, cniName)
 	return path
 }
 
@@ -36,7 +36,7 @@ func cniPath(t *testing.T) string {
 // under an image key, in every document of the file.
 func cniImages(t *testing.T) []string {
 	t.Helper()
-	_, docs := fluxObject(t, cniKind, cniName)
+	_, docs := builtObject(t, cniKind, cniName)
 	var out []string
 	for _, v := range parsed.Scalars(docs) {
 		if v.Key() == "image" {

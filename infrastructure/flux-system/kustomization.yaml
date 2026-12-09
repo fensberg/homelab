@@ -1,0 +1,10 @@
+# Flux's install, as Flux reconciles it: its components, rendered with this
+# estate's patches and digests by `task render-flux-digests` from
+# modules/infrastructure/cluster/flux/ (#963), and its namespace. Each site's
+# own flux-system/ lists this and adds the sync that points its Flux at the
+# site's directory.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - gotk-components.yaml

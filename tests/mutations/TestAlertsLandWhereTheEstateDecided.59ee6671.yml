@@ -1,5 +1,5 @@
 guard: TestAlertsLandWhereTheEstateDecided
-file: clusters/core/infrastructure/controllers/kube-prometheus-stack.yaml
+file: infrastructure/controllers/kube-prometheus-stack.yaml
 find: 'alertname = "InfoInhibitor"'
 replace: 'alertname = "InfoInhibit0r"'
 mentions: "InfoInhibitor lands on"

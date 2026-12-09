@@ -31,7 +31,7 @@ import rego.v1
 
 # The Flux tree, without Flux's own definitions, which are vendored verbatim.
 manifests contains f if {
-	some f in lib.under("clusters/")
+	some f in lib.flux
 	not endswith(f.path, "gotk-components.yaml")
 	is_object(f.contents)
 }
@@ -69,5 +69,5 @@ deny contains msg if {
 deny contains msg if {
 	files := {f.path | some f in manifests}
 	count(files) < 10
-	msg := $"only {count(files)} manifest(s) were read under clusters/, expected at least 10 - the reader has stopped finding them, so this rule proves nothing"
+	msg := $"only {count(files)} manifest(s) Flux applies were read, expected at least 10 - the reader has stopped finding them, so this rule proves nothing"
 }

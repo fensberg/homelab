@@ -1,0 +1,9 @@
+guard: TestOnlyFluxReadsTheFluxTreeAndEachSiteHasItsOwnEntry
+file: infrastructure/configs/kustomization.yaml
+find: "  - state-database.yaml\n"
+replace: "  - state-database.yaml\n  - ../../clusters/site0/infrastructure.yaml\n"
+mentions: "names site0"
+why: >
+  What every site applies is shared. One site's work listed in it is every
+  site's work, and one site able to change what another runs is the poisoning
+  a directory of its own exists to stop.

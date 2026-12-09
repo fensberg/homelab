@@ -3,7 +3,7 @@
 #
 # OpenTofu creates only the things Flux cannot: the namespace and the secrets.
 # The operator and the Cluster resource itself are declared in git under
-# clusters/core/ and reconciled by Flux.
+# infrastructure/ and reconciled by Flux.
 #
 # WHY SECRETS COME FROM HERE
 # --------------------------

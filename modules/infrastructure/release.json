@@ -11,14 +11,12 @@
   ],
   "holds": [
     "clusters/*/flux-system/gotk-sync.yaml",
-    "clusters/bootstrap/cilium.yaml",
-    "clusters/core/flux-system/gotk-components.yaml",
-    "clusters/core/routes.json",
     "config/facts/control-plane-listeners.json",
     "config/facts/dns-resolvers.json",
     "config/facts/runner-namespaces.json",
     "config/facts/storage-names.json",
     "config/facts/untrusted-zone.json",
+    "infrastructure/flux-system/gotk-components.yaml",
     "modules/applications/*/application.json",
     "modules/infrastructure",
     "scripts/versions.env"

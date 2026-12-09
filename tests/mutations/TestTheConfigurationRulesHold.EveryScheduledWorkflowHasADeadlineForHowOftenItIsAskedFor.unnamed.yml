@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: scheduled_deadlines
-file: clusters/core/infrastructure/configs/scheduled-workflows.yaml
+file: infrastructure/configs/scheduled-workflows.yaml
 find: 'instance=~"deploy-infrastructure.yml|expedite.yml|security-patrol.yml"'
 replace: 'instance=~"deploy-infrastructure.yml|expedite.yml"'
 mentions: "has no deadline"

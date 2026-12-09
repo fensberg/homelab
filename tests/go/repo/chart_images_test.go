@@ -66,8 +66,9 @@ block list and an allow list.`, g.Chart)
 	// Every chart the estate installs, discovered rather than listed.
 	charts := map[string]string{}  // chart -> the file that installs it
 	releases := map[string][]any{} // the file -> its releases
+	applied := appliedByFlux(t)
 	for _, rel := range tree.Files(t) {
-		if !strings.HasPrefix(rel, "clusters/") || !strings.HasSuffix(rel, ".yaml") {
+		if !applied(rel) || !strings.HasSuffix(rel, ".yaml") {
 			continue
 		}
 		for _, doc := range tree.YAMLDocuments(t, rel) {
@@ -83,7 +84,7 @@ block list and an allow list.`, g.Chart)
 
 	const atLeastFourCharts = 4
 	if len(charts) < atLeastFourCharts {
-		t.Fatalf(`only %d chart(s) were found under clusters/, and this estate installs
+		t.Fatalf(`only %d chart(s) were found in what Flux applies, and this estate installs
 more than that.
 
 The walk has stopped matching - a directory moved, or HelmRelease is now

@@ -44,6 +44,7 @@ on:
       # converge here applies nothing of its own. It waits for Flux to
       # settle and takes the record, which is the point.
       - "clusters/**"
+      - "infrastructure/**"
       # The contractor, which the converge builds from this checkout and
       # runs, and what it is built from (its go.mod's replace). A change
       # to either is a change to the converge, and starts it rather than
@@ -377,7 +378,7 @@ jobs:
     needs: [changes, retire, retire-handover]
     if: ${{ !cancelled() && needs.changes.outputs.management == 'true' && needs.retire.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.retire-handover.result) }}
     # Each site's converge runs on that site's own runners: the scale set is
-    # named for the site it is in (clusters/core, runner-scale-set.yaml).
+    # named for the site it is in (infrastructure/configs/runner-scale-set.yaml).
     runs-on: homelab-${{ matrix.site }}
     environment: management
     permissions:

@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: uncounted_pods
-file: clusters/core/infrastructure/controllers/uncounted-pods.yaml
+file: infrastructure/controllers/uncounted-pods.yaml
 find: 'validationActions: ["Deny"]'
 replace: 'validationActions: ["Warn"]'
 mentions: "told so and let in"

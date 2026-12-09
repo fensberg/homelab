@@ -229,6 +229,24 @@ facts[name] := f.contents if {
 	name := trim_suffix(parts[2], ".json")
 }
 
+# flux is every document of every file Flux applies to a site: what each
+# site's entry reaches, as the rule harness follows it the way Flux does and
+# hands in as flux_applied. Where in the tree a file is kept says nothing.
+flux contains f if {
+	some f in input
+	f.path in flux_applied
+}
+
+# flux_applied is the path of every file Flux applies, from the rule
+# harness. Empty when nothing was handed in, and a rule over lib.flux then
+# finds nothing and says so.
+flux_applied contains p if {
+	some f in input
+	is_object(f.contents)
+	is_array(f.contents.flux_applied)
+	some p in f.contents.flux_applied
+}
+
 # rendered_layers is what Flux applies, as the rule harness renders it, as
 # [path, layer, documents]: each layer's header - its name, namespace, the
 # directory it applies, what it substitutes from, and the stand-ins

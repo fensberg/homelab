@@ -18,7 +18,7 @@
 # configuration behaves differently from one kept here: codespell run by hand
 # would not honour it, so a clean local run stopped predicting a clean lane.
 #
-# clusters/core/flux-system/ is Flux's own generated install and sync
+# infrastructure/flux-system/ is Flux's own generated install and sync
 # manifest, committed verbatim so it goes through normal review like everything
 # else. It is not ours to edit, so a finding inside it is a finding about
 # Flux's upstream manifest rather than about this codebase; codespell objects
@@ -26,14 +26,14 @@
 # is still checked by the Validate lane's kubeconform pass, which this does not
 # affect. Removed when: the manifest stops being vendored verbatim.
 #
-# clusters/bootstrap/ is Cilium's chart output, committed verbatim - the same
+# modules/infrastructure/cluster/cni/ is Cilium's chart output, committed verbatim - the same
 # case, excluded for the same reason. codespell objects to one of Kubernetes'
 # CamelCase label-selector operators inside it, reading it as a misspelling of
 # two ordinary words; it is the operator's real name, and nothing edits that
 # file by hand since `task render-cni` regenerates it. Removed when: the
 # rendered output stops being committed.
 #
-# clusters/core/infrastructure/controllers/gateway-api.yaml is the Gateway
+# infrastructure/controllers/gateway-api.yaml is the Gateway
 # API's own definitions, as a chart renders them, committed verbatim - the
 # same case again, and the same word: the label-selector operator, in the
 # definitions' own account of a selector. Nothing edits it by hand since
@@ -64,4 +64,4 @@
 # proved by TestAWordCodespellAcceptsIsOnlyEverWrittenAsCode
 ignore-words-list = iif
 # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
-skip = ./.git,./.unreleased,./coverage,./node_modules,./clusters/core/flux-system/gotk-components.yaml,./clusters/bootstrap/cilium.yaml,./clusters/core/infrastructure/controllers/gateway-api.yaml,./pnpm-lock.yaml,*/go.sum,*/node_modules
+skip = ./.git,./.unreleased,./coverage,./node_modules,./infrastructure/flux-system/gotk-components.yaml,./modules/infrastructure/cluster/cni/cilium.yaml,./infrastructure/controllers/gateway-api.yaml,./pnpm-lock.yaml,*/go.sum,*/node_modules

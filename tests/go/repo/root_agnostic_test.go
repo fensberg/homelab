@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 
 	"homelab/contractor/steps"
+	"homelab/details/applications"
 	"homelab/tests/harness"
 	"homelab/tests/parsed"
 )
@@ -250,9 +251,21 @@ const (
 	kindHelmRelease = "HelmRelease"
 	// The Flux controllers' own install, vendored as `flux bootstrap` wrote it.
 	fluxInstallKind, fluxInstallName = "Deployment", "source-controller"
-	// The CNI, rendered from its chart for Talos to apply.
+	// The CNI, rendered from its chart for the cluster module to apply.
 	cniKind, cniName = "DaemonSet", "cilium"
 )
+
+// appliedByFlux reports whether Flux applies a file to any site, as the
+// tree finds what Flux applies (parsed.Tree.Flux, #962): the guards over
+// what a site runs ask this rather than where a file sits.
+func appliedByFlux(t *testing.T) func(rel string) bool {
+	t.Helper()
+	files := map[string]bool{}
+	for _, f := range repository(t).Flux(t).Files {
+		files[f] = true
+	}
+	return func(rel string) bool { return files[rel] }
+}
 
 // fluxObjectPath is the one tracked manifest in the Flux tree that declares
 // an object of this kind and name, wherever in the tree it is. The reader is
@@ -267,6 +280,37 @@ func fluxObjectPath(t *testing.T, kind, name string) (string, error) {
 func fluxObject(t *testing.T, kind, name string) (path string, docs []any) {
 	t.Helper()
 	return repository(t).FluxObject(t, kind, name)
+}
+
+// builtObject is the one manifest the build applies itself, rather than
+// Flux, that declares an object: a YAML file a module keeps beside it and
+// nothing reconciles, found by what it declares. The CNI is one: the
+// cluster module applies it before any node is Ready (#962).
+func builtObject(t *testing.T, kind, name string) (string, []any) {
+	t.Helper()
+	tree := repository(t)
+	applied := appliedByFlux(t)
+	var found []string
+	var docs []any
+	for _, rel := range tree.Files(t) {
+		if !strings.HasPrefix(rel, "modules/") || strings.HasPrefix(rel, applications.Dir+"/") || applied(rel) ||
+			!strings.HasSuffix(rel, ".yaml") && !strings.HasSuffix(rel, ".yml") {
+			continue
+		}
+		for _, d := range tree.YAMLDocuments(t, rel) {
+			m, _ := d.(map[string]any)
+			meta, _ := m["metadata"].(map[string]any)
+			if m["kind"] == kind && meta["name"] == name {
+				found = append(found, rel)
+				docs = tree.YAMLDocuments(t, rel)
+				break
+			}
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("%d manifest(s) a module applies declare the %s %s (%s), and the checks on it read exactly one", len(found), kind, name, strings.Join(found, ", "))
+	}
+	return found[0], docs
 }
 
 func TestRootsNamedRefusesEachWayOfNamingARoot(t *testing.T) {

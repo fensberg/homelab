@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: supplier_images
-file: clusters/core/flux-system/gotk-components.yaml
+file: infrastructure/flux-system/gotk-components.yaml
 find: "          image: ghcr.io/fluxcd/helm-controller@sha256:16ada99456385100698a5d7adf90aba8a2089d987ab541c9566b6d7b0e897038\n"
 replace: "          image: ghcr.io/fluxcd/helm-controller:v1\n"
 mentions: "is not pinned by digest"

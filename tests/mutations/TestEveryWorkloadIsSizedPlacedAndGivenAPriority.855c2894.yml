@@ -1,5 +1,5 @@
 guard: TestEveryWorkloadIsSizedPlacedAndGivenAPriority
-file: clusters/core/infrastructure/controllers/openebs.yaml
+file: infrastructure/controllers/openebs.yaml
 find: "      localpv:"
 replace: "      localpvv:"
 mentions: "the cluster has been running without it"

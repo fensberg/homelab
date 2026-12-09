@@ -1,0 +1,9 @@
+guard: TestOnlyFluxReadsTheFluxTreeAndEachSiteHasItsOwnEntry
+file: modules/infrastructure/release.json
+find: "    \"infrastructure/flux-system/gotk-components.yaml\",\n"
+replace: "    \"infrastructure/flux-system/gotk-components.yaml\",\n    \"infrastructure/configs/capacity.yaml\",\n"
+mentions: "which is not Flux's own install"
+why: >
+  The build creates Flux's own install once, and Flux owns it after. A module
+  reading any other manifest Flux applies gives that object a second owner,
+  and the two disagree the first time either changes it (#963).

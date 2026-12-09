@@ -1,0 +1,68 @@
+# site0's infrastructure: the two layers of the shared core this site runs,
+# as Flux's layout has each cluster say for itself. The layers' contents are
+# one copy, in infrastructure/; which of them a site runs is the site's own
+# entry, so that a site's change is the site's (#962).
+---
+# Layer 1: operators and controllers. Nothing here depends on a CRD that does
+# not already exist, so this reconciles first.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-controllers
+  namespace: flux-system
+spec:
+  interval: 30m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infrastructure/controllers
+  prune: true
+  wait: true
+  # etcd's addresses are node addresses, which this repository keeps out of
+  # git. OpenTofu writes them into this secret (management/cluster/
+  # monitoring.tf) because it is the only thing that knows them, and the
+  # monitoring stack's HelmRelease substitutes them in. A fork gets its own
+  # addresses by having its own config, not by editing a manifest.
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: monitoring-vars
+      # Where the hypervisor is and which storage is the site's own, for
+      # the storage driver. Written by the same module, in the same way.
+      - kind: Secret
+        name: storage-vars
+
+---
+# Layer 2: resources that use the CRDs layer 1 installs. dependsOn plus the
+# wait:true on infra-controllers is what stops Flux applying a Cluster resource
+# before the CloudNativePG operator has registered its CRDs.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-configs
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: infra-controllers
+  interval: 30m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infrastructure/configs
+  prune: true
+  wait: true
+  # Bucket name, account endpoint and database identifiers are injected here
+  # rather than committed. OpenTofu writes this secret; see database.tf.
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-vars
+      # Two secrets, two owners: database.tf writes the first and runner.tf
+      # writes this one, so neither file has to be edited to change the
+      # other's variables.
+      - kind: Secret
+        name: runner-vars

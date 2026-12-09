@@ -2,16 +2,16 @@
 #
 # Flux's recommended layout gives every cluster a directory of its own that
 # lives as long as the cluster does, and that is what this is. It is not the
-# site's list of work: a site with no application keeps it, with the core and
-# its own Flux sync (flux-system/, #963) as its only resources. Deleting it
+# site's list of work: a site with no application keeps it, with its own
+# Flux (flux-system/, #963) and the shared core's two layers as this site
+# runs them (infrastructure.yaml, #962) as its only resources. Deleting it
 # (#921) left the site's Flux reconciling a path that no longer existed, and
-# every converge after waited on that Flux (#956). Epoch 06 records the layout
-# and what still has to move to it.
+# every converge after waited on that Flux (#956).
 #
-# Explicit for the same reason the core's is: without this file Flux
-# generates one that flattens in everything beneath it.
+# Explicit, because without this file Flux generates one that flattens in
+# everything beneath it.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - ../core
   - flux-system
+  - infrastructure.yaml

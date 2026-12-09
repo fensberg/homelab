@@ -189,8 +189,8 @@ func (r *Tree) fluxLayers(t testing.TB) []fluxLayer {
 		}
 	}
 	var out []fluxLayer
-	for _, rel := range r.Files(t) {
-		if !strings.HasPrefix(rel, harness.FluxTree+"/") || !(strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml")) {
+	for _, rel := range r.Flux(t).Files {
+		if !strings.HasSuffix(rel, ".yaml") && !strings.HasSuffix(rel, ".yml") {
 			continue
 		}
 		for _, d := range r.YAMLDocuments(t, rel) {
@@ -219,7 +219,7 @@ func (r *Tree) fluxLayers(t testing.TB) []fluxLayer {
 			if err != nil {
 				t.Fatalf("%s declares a Flux Kustomization that does not read as one: %v", rel, err)
 			}
-			if !strings.HasPrefix(doc.APIVersion, "kustomize.toolkit.fluxcd.io/") {
+			if !strings.HasPrefix(doc.APIVersion, flux.KustomizeAPI) {
 				continue
 			}
 			l := fluxLayer{File: rel, Name: doc.Metadata.Name, Namespace: doc.Metadata.Namespace, Substitute: doc.Spec.PostBuild.Substitute, SubstituteFrom: doc.Spec.PostBuild.SubstituteFrom}
@@ -244,4 +244,22 @@ func StandIns(listing string) map[string]string {
 		}
 	}
 	return out
+}
+
+// FluxApplied is every file Flux applies to any site, as the configuration
+// rules are handed it: one file of the test's own holding the list, as
+// flux_applied, which lib.flux picks the repository's files by. Found by
+// following each site's entry the way Flux does (flux.Applied), so a rule
+// over what Flux applies reads that, wherever in the tree it is kept.
+func (r *Tree) FluxApplied(t testing.TB) string {
+	t.Helper()
+	body, err := json.Marshal(map[string][]string{"flux_applied": r.Flux(t).Files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "flux-applied.json")
+	if err := os.WriteFile(file, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file
 }

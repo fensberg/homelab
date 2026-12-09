@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: holds
-file: clusters/core/holds.json
+file: modules/infrastructure/core.json
 find: '"held_by": "HelmRelease/kube-prometheus-stack"'
 replace: '"held_by": "HelmRelease/prometheus"'
 mentions: "declares storage (HelmRelease/kube-prometheus-stack) and nothing says what it holds"

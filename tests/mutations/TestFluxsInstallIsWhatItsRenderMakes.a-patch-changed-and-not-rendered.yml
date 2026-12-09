@@ -1,5 +1,5 @@
 guard: TestFluxsInstallIsWhatItsRenderMakes
-file: clusters/core/flux-system/render/kustomization.yaml
+file: modules/infrastructure/cluster/flux/kustomization.yaml
 find: "            priorityClassName: critical\n"
 replace: "            priorityClassName: standard\n"
 mentions: "Deployment notification-controller differs"

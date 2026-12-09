@@ -1,5 +1,5 @@
 guard: TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs
-file: clusters/core/infrastructure/controllers/volume-helpers.yaml
+file: infrastructure/controllers/volume-helpers.yaml
 find: "                  requests: {'memory': '16Mi'}\n"
 replace: "                  requests: {}\n"
 mentions: so no volume can be made

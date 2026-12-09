@@ -40,6 +40,11 @@ import (
 // the repository.
 const ModulesDir = "modules/infrastructure"
 
+// CNI is the directory of the pod network's manifest, which the cluster
+// module applies itself: every machine runs it before Flux can run, so Flux
+// never does.
+const CNI = ModulesDir + "/cluster/cni"
+
 // Manifest is the file that says what a release of the platform holds, from
 // the top of the repository.
 const Manifest = ModulesDir + "/release.json"

@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: cni_mtu
-file: clusters/bootstrap/cilium-values.yaml
+file: modules/infrastructure/cluster/cni/cilium-values.yaml
 find: "MTU: 1450"
 replace: "MTU: 1280"
 mentions: "carry no UDP"

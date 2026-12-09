@@ -3,6 +3,10 @@ package rules.supplier_images_test
 import data.rules.supplier_images
 import rego.v1
 
+# applied is the files as the rule harness hands them in: each one, and the
+# list of what Flux applies naming every one of them.
+applied(files) := array.concat(files, [{"path": "/tmp/x/flux-applied.json", "contents": {"flux_applied": [f.path | some f in files]}}])
+
 list(over) := {"path": "scripts/approved-suppliers.yml", "contents": object.union(
 	{
 		"registries": [{"host": "ghcr.io", "reason": "the estate's own"}],
@@ -15,7 +19,7 @@ list(over) := {"path": "scripts/approved-suppliers.yml", "contents": object.unio
 	over,
 )}
 
-own := {"path": "clusters/core/flux-system/gotk-sync.yaml", "contents": {"kind": "GitRepository", "metadata": {"name": "flux-system"}, "spec": {"url": "https://github.com/owner/name"}}}
+own := {"path": "infrastructure/flux-system/gotk-sync.yaml", "contents": {"kind": "GitRepository", "metadata": {"name": "flux-system"}, "spec": {"url": "https://github.com/owner/name"}}}
 
 deployment(image) := {"path": "clusters/core/app/deploy.yaml", "contents": {"kind": "Deployment", "spec": {"template": {"spec": {"containers": [{"image": image}]}}}}}
 
@@ -45,32 +49,32 @@ denies(msgs, words) if {
 }
 
 test_everything_declared_and_pinned_passes if {
-	count(supplier_images.deny) == 0 with input as good
+	count(supplier_images.deny) == 0 with input as applied(good)
 }
 
 test_an_unapproved_registry_is_refused if {
-	denies(supplier_images.deny, `comes from "docker.io", which is not an approved supplier`) with input as swap(2, deployment("docker.io/library/thing@sha256:aaaa"))
+	denies(supplier_images.deny, `comes from "docker.io", which is not an approved supplier`) with input as applied(swap(2, deployment("docker.io/library/thing@sha256:aaaa")))
 }
 
 test_a_tagged_image_is_refused if {
-	denies(supplier_images.deny, "is not pinned by digest") with input as swap(2, deployment("ghcr.io/owner/thing:1"))
+	denies(supplier_images.deny, "is not pinned by digest") with input as applied(swap(2, deployment("ghcr.io/owner/thing:1")))
 }
 
 test_an_image_in_a_block_of_yaml_is_read_too if {
 	cm := {"path": "clusters/core/app/values.yaml", "contents": {"kind": "ConfigMap", "data": {"values.yaml": "worker:\n  image: ghcr.io/owner/other:2\n"}}}
-	denies(supplier_images.deny, `image "ghcr.io/owner/other:2" is not pinned by digest`) with input as array.concat(good, [cm])
+	denies(supplier_images.deny, `image "ghcr.io/owner/other:2" is not pinned by digest`) with input as applied(array.concat(good, [cm]))
 }
 
 test_a_kustomization_beside_it_does_not_pin_a_tag if {
 	k := {"path": "clusters/core/app/kustomization.yaml", "contents": {"images": [{"name": "ghcr.io/owner/thing", "digest": "sha256:aaaa"}]}}
-	denies(supplier_images.deny, "is not pinned by digest") with input as array.concat(swap(2, deployment("ghcr.io/owner/thing:1")), [k])
+	denies(supplier_images.deny, "is not pinned by digest") with input as applied(array.concat(swap(2, deployment("ghcr.io/owner/thing:1")), [k]))
 }
 
 test_a_stale_exemption_is_refused if {
 	e := list({"exemptions": [{"path": "clusters/core/app/deploy.yaml", "rule": "digest-pinned-images", "reason": "r", "trigger": "t", "issue": 1}]})
-	denies(supplier_images.deny, "is exempted from digest pinning but no longer needs to be") with input as swap(0, e)
+	denies(supplier_images.deny, "is exempted from digest pinning but no longer needs to be") with input as applied(swap(0, e))
 }
 
 test_no_image_reference_is_refused if {
-	denies(supplier_images.deny, "no image references found under clusters/") with input as [list({})]
+	denies(supplier_images.deny, "no image references found in what Flux applies") with input as applied([list({})])
 }

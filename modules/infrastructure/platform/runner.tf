@@ -4,7 +4,7 @@
 #
 # Same division of labour as the state database: OpenTofu creates only what
 # Flux cannot hold - the namespaces and the credential - and the controller and
-# the scale set are declared in clusters/core/ and reconciled from git.
+# the scale set are declared in infrastructure/ and reconciled from git.
 #
 # WHY THE CREDENTIAL IS SCOPED THE WAY IT IS
 # ------------------------------------------
@@ -95,7 +95,8 @@ resource "kubernetes_secret" "runner_app_credentials_runners" {
 # secret rather than added to cluster-vars. Two secrets, two owners: runner.tf owns
 # what the runner manifests need and database.tf owns what the database
 # manifests need, so neither file has to be edited to change the other's
-# variables. infra-configs.yaml lists both.
+# variables. The infra-configs layer in each site's infrastructure.yaml lists
+# both.
 # -----------------------------------------------------------------------------
 # Runners for a pull request's own code.
 #
@@ -111,7 +112,7 @@ resource "kubernetes_secret" "runner_app_credentials_runners" {
 # So they run here, on runners that are the estate's and are made new for
 # each job, and what holds them is the cluster's network and not anything
 # inside the runner: a job cannot switch off a policy it cannot reach. The
-# pool and its policy are declared in git under clusters/core/ (#559).
+# pool and its policy are declared in git under infrastructure/ (#559).
 #
 # A NAMESPACE OF ITS OWN, so that what is said of a pull request's runners
 # is said of a namespace and holds for every pod in it: nothing of the
