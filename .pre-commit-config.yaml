@@ -8,8 +8,19 @@
 # ShellCheck, Trivy, Semgrep and TruffleHog lanes beside them. One aggregate
 # used to own all of that and was replaced for the reason #365 records.
 #
-# Nothing appears in both places. Two copies of prettier, on two versions, is
+# No check has two definitions. Two copies of prettier, on two versions, is
 # what put formatting errors on a pull request that this file had just passed.
+#
+# A check may RUN in both places, and that is how testing moves left safely.
+# A hook here can answer at push, in seconds, what CI answers half an hour
+# later - but only as the definition CI runs (the same file, the same task,
+# the same guard by name), and CI runs it again whatever happened here. A hook
+# is advice, and whether it ran is known only to the workstation, so nothing
+# in CI is ever skipped because a hook passed.
+# TestEveryLocalGuardIsAlsoEnforcedInCI and TestEveryPushHookRunsWhatCIRuns
+# hold that. Checkov stays CI's alone: given files rather than the
+# repository, it ignores .checkov.yaml's skip-path and loses what other files
+# say, so at push it would refuse what CI passes (measured 2026-12-09).
 #
 # Three stages, three different jobs - default_stages keeps them from
 # bleeding into each other. Formatting has no explicit stage, so it inherits
@@ -310,6 +321,35 @@ repos:
         # Deliberately NOT the integration, api or e2e tiers. Those need
         # credentials and a real estate; a git hook that could reach either
         # is a git hook that can break production by accident.
+
+      # Two heavy guards that answer in a second or two, run at push only
+      # when the push changes what they read. Each failed a pull request
+      # after a push that could have been told (#869: the census, then Regal),
+      # and a red lane costs a round trip of half an hour. They are the same
+      # guards CI runs, named whole, so there is one definition and nothing
+      # to drift; CI runs them again regardless, because a hook is advice and
+      # whether it ran is on a machine CI cannot see. A name -run matches
+      # nothing passes as "no tests to run", so
+      # TestEveryPushHookRunsWhatCIRuns refuses a name that is not a guard.
+      #
+      # Measured 2026-12-09 on the devbox: Regal's guard about a second, the
+      # census two. A push deleting only whole test files does not wake the
+      # census - pre-commit hands a hook the files that exist - and CI's run
+      # is what catches that one.
+      - id: rego-lint
+        name: the policy files as their linter would have them (pre-push)
+        entry: go test -C tests/go -count=1 ./repo -run ^TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem$
+        language: system
+        pass_filenames: false
+        files: (\.rego$|^\.regal/)
+        stages: [pre-push]
+      - id: census
+        name: no test tier quietly loses tests (pre-push)
+        entry: go test -C tests/go -count=1 ./repo -run ^TestNoTierQuietlyLosesTests$
+        language: system
+        pass_filenames: false
+        files: (_test\.go|\.tftest\.hcl|^tests/js/.*\.(test|spec)\.ts|^tests/coverage-baseline\.json)$
+        stages: [pre-push]
 
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
