@@ -10,6 +10,7 @@
     "names more or less than that."
   ],
   "holds": [
+    "clusters/*/flux-system/gotk-sync.yaml",
     "clusters/bootstrap/cilium.yaml",
     "clusters/core/flux-system",
     "clusters/core/routes.json",

@@ -61,9 +61,9 @@ test_an_image_in_a_block_of_yaml_is_read_too if {
 	denies(supplier_images.deny, `image "ghcr.io/owner/other:2" is not pinned by digest`) with input as array.concat(good, [cm])
 }
 
-test_an_overlay_beside_it_pins_a_tag if {
+test_a_kustomization_beside_it_does_not_pin_a_tag if {
 	k := {"path": "clusters/core/app/kustomization.yaml", "contents": {"images": [{"name": "ghcr.io/owner/thing", "digest": "sha256:aaaa"}]}}
-	count(supplier_images.deny) == 0 with input as array.concat(swap(2, deployment("ghcr.io/owner/thing:1")), [k])
+	denies(supplier_images.deny, "is not pinned by digest") with input as array.concat(swap(2, deployment("ghcr.io/owner/thing:1")), [k])
 }
 
 test_a_stale_exemption_is_refused if {

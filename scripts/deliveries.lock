@@ -21,8 +21,8 @@ https://github.com/open-policy-agent/conftest/releases/download/v0.70.1/conftest
 https://github.com/etcd-io/etcd/releases/download/v3.6.10/etcd-v3.6.10-linux-amd64.tar.gz --hash=sha256:ed579fafab5701e3aaa95509969e7bc74776a4ae5269d32e3928408b406456ec
 # [end]
 
-# [fetch: flux FLUX_VERSION=2.7.1]
-https://github.com/fluxcd/flux2/releases/download/v2.7.1/flux_2.7.1_linux_amd64.tar.gz --hash=sha256:dbd088c133aee74c409d51fb26d2b3ba3727ca304b88ecc0bf6af878bec007d3
+# [fetch: flux FLUX_VERSION=2.9.4]
+https://github.com/fluxcd/flux2/releases/download/v2.9.4/flux_2.9.4_linux_amd64.tar.gz --hash=sha256:c2c397a52930f52d2005c01d276116b059d062de379386d58e98115380a766a2
 # [end]
 
 # [fetch: hadolint HADOLINT_VERSION=2.15.1]

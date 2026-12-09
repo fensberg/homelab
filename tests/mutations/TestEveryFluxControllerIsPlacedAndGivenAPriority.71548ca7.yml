@@ -1,14 +1,11 @@
 guard: TestEveryFluxControllerIsPlacedAndGivenAPriority
-file: clusters/core/flux-system/kustomization.yaml
-find: "  - target:\n      kind: Deployment\n    patch: |"
-replace: "  - target:\n      kind: Deployment\n      name: source-controller\n    patch: |"
-mentions: "has no required node affinity after the overlay is applied"
+file: clusters/core/flux-system/gotk-components.yaml
+find: "        app.kubernetes.io/component: source-controller\n        app.kubernetes.io/instance: flux-system\n        app.kubernetes.io/part-of: flux\n        app.kubernetes.io/version: v2.9.4\n    spec:\n      affinity:\n        nodeAffinity:\n          requiredDuringSchedulingIgnoredDuringExecution:\n            nodeSelectorTerms:\n              - matchExpressions:\n                  - key: node-role.kubernetes.io/control-plane\n                    operator: DoesNotExist\n"
+replace: "        app.kubernetes.io/component: source-controller\n        app.kubernetes.io/instance: flux-system\n        app.kubernetes.io/part-of: flux\n        app.kubernetes.io/version: v2.9.4\n    spec:\n"
+mentions: "has no required node affinity"
 why: >
-  Flux's four controllers are patched as a group, by kind rather than by
-  name, precisely so that an upgrade adding or renaming one cannot slip out
-  from under the patch. Narrowing the target to a single name still builds -
-  kustomize is perfectly happy, and `task validate` stays green - while
-  three of the four quietly go back to running wherever the scheduler puts
-  them, including on the machines holding quorum. The guard applies the
-  patches the way kustomize would and then reads the result, because
-  nothing about a well-formed patch says which pods it reached.
+  Flux's install is rendered with its placement patch in it, by kind rather
+  than by name, so an upgrade adding or renaming a controller cannot slip
+  out from under the patch (#963). A controller left without its affinity in
+  the rendered file runs wherever it lands, control planes included, with
+  every build still green.

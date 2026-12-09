@@ -1,0 +1,14 @@
+# Flux's namespace, as Flux reconciles it. Kept out of gotk-components.yaml,
+# which Talos also creates at a build: OpenTofu's platform root creates this
+# namespace and puts the site's secrets in it, so Talos must not create it too
+# (#963). The labels are Flux's own, less its version, which nothing here
+# would keep current.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: flux-system
+  labels:
+    app.kubernetes.io/instance: flux-system
+    app.kubernetes.io/part-of: flux
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest

@@ -1,10 +1,10 @@
 guard: TestTheConfigurationRulesHold
 rule: flux_controllers
 file: clusters/core/flux-system/gotk-components.yaml
-find: "          image: ghcr.io/fluxcd/source-controller:v1.9.4\n"
+find: "          image: ghcr.io/fluxcd/source-controller@sha256:8a8ed0a57b8b86f561d5a4309a69f65e62f0cebe4de8801593c5ff35a3bc3c23\n"
 replace: "          image: ghcr.io/fluxcd/source-watcher:v1.9.4\n"
-mentions: "ships ghcr.io/fluxcd/source-watcher and the kustomization beside it does not pin it"
+mentions: "runs ghcr.io/fluxcd/source-watcher by tag, not by digest"
 why: >
-  The rule reads the components Flux ships, by their file's name. A
-  controller the kustomization beside them does not name runs at whatever
-  its tag points to.
+  The rule reads every Flux controller image in the rendered install, not a
+  list of names. A controller added upstream, or renamed, that the render
+  does not pin runs at whatever its tag points to.

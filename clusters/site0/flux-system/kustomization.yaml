@@ -1,0 +1,10 @@
+# site0's sync: the object that points its Flux at this site's own directory.
+#
+# Flux's components are shared and come through ../core. The sync is the one
+# part of Flux's install that differs between sites, so each site holds its
+# own, with its path written out (#963). Talos creates it once at a build,
+# along with the components; Flux reconciles it from here after that.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - gotk-sync.yaml

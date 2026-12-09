@@ -817,7 +817,7 @@ jobs:
         with:
           run: go test ./... -skip "$META_TESTS|$OWN_LANE_TESTS|$REMOVAL_TESTS"
           working-directory: tests/go
-          tools: opentofu kustomize conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+          tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           env: META_TESTS OWN_LANE_TESTS REMOVAL_TESTS GOFLAGS
         env:
           # Go's default of ten minutes is not a budget anybody set, and the
@@ -862,7 +862,7 @@ jobs:
           # not run in them. Without it they would run the coverage guard.
           run: go test ./repo/ -run "$REMOVAL_TESTS" -skip "$META_TESTS|$OWN_LANE_TESTS"
           working-directory: tests/go
-          tools: opentofu kustomize conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+          tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           # GOFLAGS: a ceiling for a stuck run, not the target. -v prints the
           # guard's time, which is what says where the time went.
           env: REMOVAL_TESTS META_TESTS OWN_LANE_TESTS GOFLAGS
@@ -926,7 +926,7 @@ jobs:
         with:
           run: go test ./repo/ -run "$META_TESTS"
           working-directory: tests/go
-          tools: opentofu kustomize conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+          tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           env: META_TESTS GOFLAGS META_PART PROOFS_CHANGED_SINCE
         env:
           # Go's default of ten minutes is not a budget anybody set, and the

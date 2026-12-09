@@ -1640,8 +1640,9 @@ tools:
 # digest pinning, on the reasoning that `flux bootstrap` rewrites that file and
 # an edit would be lost. The reasoning was sound and the conclusion was wrong:
 # nobody needed to edit the generated file. Kustomize's image transformer pins
-# the digest from flux-system/kustomization.yaml, which is a different file,
-# and the four digests resolved from the registry on the first attempt.
+# the digest from flux-system/render/kustomization.yaml, a different file, and
+# the four digests resolved from the registry on the first attempt. Since #963
+# the install is rendered with them in it.
 #
 # The exemption existed because a test was red and writing an excuse was faster
 # than checking whether the rule could be met. That is the failure mode this

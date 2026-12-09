@@ -7,10 +7,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-
-	"gopkg.in/yaml.v3"
-
-	"homelab/details/applications"
 )
 
 // Every pod this estate deploys is sized, placed and given a priority.
@@ -705,23 +701,18 @@ are the same silence from here.`, len(undescribed), strings.Join(undescribed, "\
 // limits; what it does not carry is placement, and three of its four
 // controllers - not four - carry a priority class.
 //
-// WHAT THIS PROVES AND WHAT IT DOES NOT. It reads the four Deployments out of
-// gotk-components.yaml and applies the overlay's patches to them the way
-// kustomize would: a patch whose target names no `name` applies to every
-// Deployment, one that names a Deployment applies to that one. It does not
-// shell out to kustomize, because this tier is hermetic - `task validate`
-// builds the overlay for real and is where a malformed patch is caught.
-//
-// What it therefore catches is the failure that build cannot: a patch that
-// builds perfectly and covers three controllers, or none, because a Flux
-// upgrade renamed one or added a fifth.
+// It reads the Deployments as they are deployed: Flux's install is rendered
+// with this estate's patches already in it (`task render-flux-digests`, #963),
+// and the one file is what Flux reconciles and what Talos creates at a build.
+// So a patch that builds perfectly and covers three controllers, or none,
+// because a Flux upgrade renamed one or added a fifth, is caught here on the
+// objects themselves rather than inferred from the patches.
 func TestEveryFluxControllerIsPlacedAndGivenAPriority(t *testing.T) {
 	light(t)
 	declared := declaredPriorityClasses(t)
 	install, components := fluxObject(t, fluxInstallKind, fluxInstallName)
-	overlay := beside(install, applications.Kustomization)
 
-	// The generated install, as bootstrap wrote it.
+	// The install as it is deployed.
 	type deployment struct {
 		Kind     string `yaml:"kind"`
 		Metadata struct {
@@ -737,49 +728,14 @@ func TestEveryFluxControllerIsPlacedAndGivenAPriority(t *testing.T) {
 	for _, d := range components {
 		var doc deployment
 		if err := as(d, &doc); err != nil {
-			t.Fatalf("reading the generated install: %v", err)
+			t.Fatalf("reading Flux's install: %v", err)
 		}
 		if doc.Kind == "Deployment" {
 			deployments[doc.Metadata.Name] = doc.Spec.Template.Spec
 		}
 	}
 	if len(deployments) == 0 {
-		t.Fatal("gotk-components.yaml declares no Deployment, so this check is asserting nothing about Flux")
-	}
-
-	// The overlay's patches, applied as kustomize would apply them.
-	var k struct {
-		Patches []struct {
-			Target struct {
-				Kind string `yaml:"kind"`
-				Name string `yaml:"name"`
-			} `yaml:"target"`
-			Patch string `yaml:"patch"`
-		} `yaml:"patches"`
-	}
-	repository(t).YAMLInto(t, overlay, &k)
-	for _, p := range k.Patches {
-		if p.Target.Kind != "Deployment" {
-			continue
-		}
-		var body struct {
-			Spec struct {
-				Template struct {
-					Spec map[string]any `yaml:"spec"`
-				} `yaml:"template"`
-			} `yaml:"spec"`
-		}
-		if err := yaml.Unmarshal([]byte(p.Patch), &body); err != nil {
-			t.Fatalf("parsing a patch in %s: %v", overlay, err)
-		}
-		for name, spec := range deployments {
-			if p.Target.Name != "" && p.Target.Name != name {
-				continue
-			}
-			for key, value := range body.Spec.Template.Spec {
-				spec[key] = value
-			}
-		}
+		t.Fatalf("%s declares no Deployment, so this check is asserting nothing about Flux", install)
 	}
 
 	for _, name := range sortedKeys(deployments) {
@@ -793,7 +749,7 @@ func TestEveryFluxControllerIsPlacedAndGivenAPriority(t *testing.T) {
 Unclassified is priority zero, below every class declared here. Flux's own
 manifest gives three of its controllers system-cluster-critical and leaves
 notification-controller unclassified; %s is not covered by either that or a
-patch in %s.`, name, name, overlay)
+patch in the render's inputs, from which %s is rendered.`, name, name, install)
 		case strings.HasPrefix(priority, "system-"):
 			// Upstream's own class on upstream's own components. Left alone
 			// deliberately - see the overlay's comment.
@@ -803,11 +759,11 @@ patch in %s.`, name, name, overlay)
 
 		terms := requiredNodeSelectorTerms(t, spec)
 		if terms == nil {
-			t.Errorf(`the Flux controller %q has no required node affinity after the overlay is applied.
+			t.Errorf(`the Flux controller %q in %s has no required node affinity.
 
-The patch in %s is what puts Flux on the workers. A Flux upgrade that renames
-a controller, or adds one, slips out from under a patch without changing
-anything that fails a build.`, name, overlay)
+A patch in the render's inputs is what puts Flux on the workers. A Flux
+upgrade that renames a controller, or adds one, slips out from under a patch
+without changing anything that fails a build.`, name, install)
 			continue
 		}
 		if nodeAffinityAdmits(t, terms, aControlPlaneNode) {
