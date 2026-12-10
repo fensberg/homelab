@@ -495,6 +495,12 @@ info "taking delivery of trufflehog ${TRUFFLEHOG_VERSION}"
 "$(dirname "$0")/take-delivery.sh" trufflehog
 ok "trufflehog installed into ~/.local/bin"
 
+# Trivy, which the scan / vulnerabilities lane runs: the same binary here, so
+# the lane's one command runs on this machine too.
+info "taking delivery of trivy ${TRIVY_VERSION}"
+"$(dirname "$0")/take-delivery.sh" trivy
+ok "trivy installed into ~/.local/bin"
+
 step "commit signing"
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 
