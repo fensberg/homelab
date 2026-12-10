@@ -269,29 +269,14 @@ else
 fi
 
 step "task (go-task)"
-task_installed_version() { task --version 2>/dev/null | sed 's/^Task version: v\{0,1\}//'; }
-if has task && [ "$(task_installed_version)" = "$TASK_VERSION" ]; then
-	skip "task already at the pinned ${TASK_VERSION}"
-else
-	if has task; then
-		warn "task $(task_installed_version) is not the pinned ${TASK_VERSION} - replacing it"
-	fi
-	# Not the official install script, for exactly the reason given against
-	# rclone's above: `curl | sudo sh` runs an unpinned, unverified remote
-	# script as root, and this project's first invariant is that everything
-	# is pinned. Scorecard flagged it as `downloadThenRun not pinned by hash`
-	# and was right - the repository had made the argument and then not
-	# applied it to the next tool along.
-	#
-	# The .deb is published on the same GitHub release the install script
-	# would have fetched from, is no less official, and executes nothing on
-	# the way in.
-	info "installing task ${TASK_VERSION}"
-	curl -fsSL -o "$TMP/task.deb" \
-		"https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_${TASK_VERSION}_linux_${GOARCH}.deb"
-	sudo apt-get install -y "$TMP/task.deb"
-	ok "task ${TASK_VERSION} installed"
-fi
+# From the lock, like every other tool here that has no ecosystem of its own:
+# the release's static archive, refused unless its SHA256 matches. It used to
+# be the .deb from the same release, installed with sudo and checked against
+# nothing. CI is to run it too (epoch 16, piece 3), and both then run the
+# one binary.
+info "taking delivery of task ${TASK_VERSION}"
+"$(dirname "$0")/take-delivery.sh" task
+ok "task installed into ~/.local/bin"
 
 step "gh (GitHub CLI)"
 if has gh; then
