@@ -377,10 +377,10 @@ a guarantee written after the move is one nobody saw fail (the operator,
   _Keeps:_ #690's protection, that nothing is applied against a database
   being restarted. _Replaces:_ the wait for Flux to have applied the
   converge's commit, which left the two waiting on each other (#956).
-- **18. A merge waits until the site has taken the one before it** (#965),
-  by Flux's own commit statuses and a required check in the merge queue.
-  _Keeps:_ testing in parallel. _Replaces:_ a queue that knew only whether
-  code fits, not whether the site took it.
+- ~~**18. A merge waits until the site has taken the one before it**~~
+  (#965). **Withdrawn 2026-12-07:** the signal it was for already exists, and
+  a gate costs more than it buys. See
+  [A stuck site is told, not gated](#a-stuck-site-is-told-not-gated).
 
 Epoch 05's roll of machines is the first piece built the new way: an
 Ansible play, one machine at a time, and not a phase of the contractor
@@ -850,7 +850,204 @@ feature, and #964 removes the circle it took part in. Flux following
 
 Then the converge waits only for its state database (#964), and a merge
 waits until the site has taken the one before it (#965). These are
-criteria 16 to 18 above.
+criteria 16 to 18 above. The last was withdrawn on 2026-12-07, below.
+
+### The build installs Flux once, and Flux runs itself (#963)
+
+Agreed with the operator 2026-12-08. #963 comes before #962, because the
+platform module reading Flux's install files is the one reader of the Flux
+tree that only #963 removes.
+
+What #963 objects to is narrow: a sync object shared by every site, its path
+put in by sed, and the whole install applied again by kubectl whenever its
+files change. That Flux manages its own install from git is not the defect.
+It is what `flux bootstrap` leaves behind, and it stays.
+
+**The design.**
+
+- Each site's directory holds its own `flux-system/`: Flux's components and
+  a sync whose path is that site's directory, written literally. No sed and
+  no substituted path.
+- Talos creates both once, as the cluster's inline manifests. They are
+  attached as a patch on the control planes' configuration data source in
+  the cluster root, so the build plans with no cluster running. Talos
+  v1.13.9's `manifest_apply.go` was read for this: it applies namespaces
+  first, then custom resource definitions, then the rest. It sets aside a
+  kind that is not defined yet and tries it again, and skips any object that
+  already exists. It never updates or deletes one. That is "create once"
+  without anything of ours doing it.
+- Talos applies plain YAML and does not run kustomize, so there is one
+  rendered install that both read. `task render-flux-digests` runs the pinned
+  `flux install --export`, resolves a digest for each controller, applies the
+  patches in `clusters/core/flux-system/render/` and writes
+  `gotk-components.yaml`, with the patches and digests in it and without the
+  Namespace. Flux's raw output is not committed. Flux's components stay
+  shared, one copy for every site; each site's `flux-system/` holds only its
+  own sync.
+- **OpenTofu keeps creating the namespace** (the operator, 2026-12-08). The
+  platform root puts the site's secrets in it, so Talos must not create it
+  too, or the platform root's create fails on a build. Talos retries what
+  fails until the namespace exists. The Namespace is its own file,
+  `namespace.yaml`, which Flux reads and Talos does not.
+- **The guards follow the design** (the operator, 2026-12-08: "we can update
+  the guards to look at the NEW correct design"). They read the rendered
+  file, which is what deploys: placement and priority from its Deployments,
+  the digests from its images, and each site must hold exactly one sync whose
+  path is its own directory.
+- **One rendered file, not a copy** (the operator, 2026-12-08). The first
+  build committed a second, rendered copy beside the overlay Flux reconciled,
+  with a guard holding the two together. It was large, and it was a copy of a
+  fact; rendering the one file Flux and Talos both read removed the copy and
+  its guard. An earlier proposal had bent the design to avoid the copy by
+  other means, and was withdrawn.
+- **`--override-manager=talos` on kustomize-controller.** A field Talos and
+  Flux both set is owned by both, so a field a later Flux release drops would
+  survive Flux's forced apply. The flag removes Talos's ownership before each
+  apply.
+- Flux's path includes `flux-system/`, so from its first reconcile Flux
+  manages its own install. Upgrading Flux stays as it is today: regenerate
+  the components with the existing task, merge, and Flux applies it.
+- Gone: the sed and kubectl step, `GITOPS_PATH`, `site_directory`, and the
+  core's `gotk-sync.yaml` (the second pull request, after site0 shows Flux
+  reconciling from its own sync).
+
+Nothing runs beside Flux, nothing new holds a privilege, no supplier is
+added, and no shell and no contractor code is added. The site writes nothing
+to the repository, and the sync needs no credential because the repository
+is public.
+
+**What it costs.** Reviewing the change is the same as today: a Flux upgrade
+is a diff of Kubernetes objects in the pull request. The control planes'
+machine configuration grows by about 290 KB. The provider marks it
+sensitive, so the plan of a Flux upgrade shows one `(sensitive value)`
+change for each control plane and not the manifest. The converge then sends
+the control planes a configuration whose only effect is that Talos finds
+every object already there.
+
+**Checked before building, 2026-12-08, in the pinned sources:**
+
+- **No reboot.** Talos v1.13.9's `CanApplyImmediate` lists `.cluster` among
+  the changes applied at once, and the inline manifests are under
+  `.cluster`. A Flux upgrade's change to the control planes' configuration
+  needs no reboot.
+- **Flux takes the objects over, with one catch.** Talos applies them by
+  server-side apply as field manager `talos`. kustomize-controller v1.9.4,
+  on fluxcd/pkg `ssa` v0.76.1, applies with `ForceOwnership`, so it never
+  hits a conflict. But where both set the same value, both own the field,
+  and server-side apply keeps a field while any manager still owns it. A
+  field that a later Flux release drops would stay, because `talos` still
+  owns it. The cure is kustomize-controller's own flag,
+  `--override-manager=talos`. Flux then removes `talos`'s entries before
+  each apply, and Flux alone owns its install. The flag is one more patch
+  baked into the generated components, with the others.
+
+**How it got here (2026-12-08).** The first version had the platform root
+create both through the Kubernetes provider. The step check on #963 showed
+that `kubernetes_manifest` asks the API server for each kind's schema when it
+plans, so it cannot plan from nothing, and `steps.PlanUnbuilt` would go red.
+The provider has no typed resource for a custom resource definition or a
+custom resource. `alekc/kubectl` plans one with no cluster, but it is a new
+third-party supplier. The pinned kubectl binary run from Go by the
+contractor would be new contractor code while the contractor is giving way
+to standard tools. Both were set aside.
+
+**Why Cilium does not move the same way.** 03 rejected inline manifests for
+Cilium because "Talos only creates missing resources". That holds only
+because Cilium is not in Flux's path. If Flux kept it up to date after
+Talos created it, it would be reconciled. What stops that is a different
+reason: Flux fetches the repository over Cilium's network. A bad Cilium
+release applied by Flux would cut off the revert by the same route, while
+the current step applies Cilium from outside the cluster. That is a separate
+decision, and #963 does not change it.
+
+**Considered and set aside the same day:**
+
+- `flux bootstrap` and the provider's `flux_bootstrap_git`. Both push to the
+  repository.
+- `kubernetes_manifest`, `alekc/kubectl`, and the contractor running kubectl
+  from Go. See "How it got here" above.
+- The Flux Operator and a `FluxInstance`, installed either by the operator's
+  install module (a Job whose image can be pinned only by tag) or by our own
+  `helm_release`. Either way the operator is one more privileged controller
+  running all the time. Its value is managing upgrades, and that is not used
+  here, because versions are pinned exactly and moved by pull request. It
+  was agreed and then withdrawn within the hour, once the question was asked
+  of everything it would leave running: what is it for after the build?
+
+  Asked again on 2026-12-09 for a larger role than installing Flux, and set
+  aside again. Following a release is plain Flux: a site's entry names its
+  release by digest, and the pin moves by pull request, so the input
+  providers and their schedules have nothing to do. Managing many clusters
+  from a hub does not apply, because this estate is a model of one client's,
+  and its sites each pull their own. Previews of a pull request in the
+  cluster are refused while the untrusted worker holds what a public
+  repository's pull requests run. What remains is `ResourceSet` generating a
+  site's application blocks from a list, which saves a few lines per
+  application, while the parts that vary still come from inputs and from
+  OpenTofu. That is not worth a privileged controller from a single vendor
+  running all the time.
+
+**The move on a running site takes two pull requests.** Flux reads `main`,
+and the self-managing Kustomization prunes. Deleting the shared
+`flux-system/` before the site's own copy is in Flux's path would delete
+Flux's controllers and custom resource definitions, and with the
+definitions every object of those kinds. So the first pull request adds the
+site's own `flux-system/` with the same objects, and the second removes the
+shared one and the sed and kubectl step, merged only once the site shows
+Flux reconciling from its own copy. On a running site, Talos finds every
+inline object already there and skips it. Then #962's move and its rule follow:
+nothing but Flux and the build's one-time install reads the Flux tree.
+
+### A stuck site is told, not gated
+
+Decided 2026-12-07, withdrawing criterion 18 (#965, closed).
+
+**What was designed.** Each site would post a commit status for every commit
+Flux applied, and the merge queue would require one more check: the commit
+the queue is built on carries "applied" from every site. Two ways to post
+the status were weighed. Flux's notification-controller can post it
+itself, but needs a GitHub credential on the site. The operator refused
+that: "We don't need an external app to tell an external party what the
+internal state is." A job on the site's own runner, posting with the
+workflow's token, needed a read-only identity for the runner pods, two new
+verbs, a new workflow and a required check.
+
+**Why it was not built.** Asked of it, in the operator's words: does this
+have a standard tool, is it brittle custom code, where can it go wrong, and
+what is actually necessary.
+
+- _No standard tool does the gate._ GitHub's queue checks the commit it is
+  about to merge, not whether main is running anywhere. Its "required
+  deployments" rule asks the opposite question. Every version is glue at
+  both ends.
+- _It can go wrong in ways worse than what it prevents._ The report would
+  share the site's runners with converges, so the queue stalls behind a
+  converge while the site is fine. Any layer not Ready, whether an
+  application's health check or a machine mid-roll, freezes every merge,
+  documentation included. The pull request that repairs a broken site cannot
+  merge without the bypass, and a bypass used routinely gates nothing.
+  Merges become one at a time, each waiting minutes.
+- _What was necessary was the signal, and it existed._ The harm on
+  2026-12-03 was not the six merges: nothing was pruned and nothing lost.
+  It was that the site took no change for three and a half hours. The cause
+  is gone (#961, #964), and a halted converge now says why (#1008).
+  `ALayerOfTheSiteHasNotBeenApplied`
+  (`clusters/core/infrastructure/configs/running.yaml`, #721) fires when
+  any Kustomization has not been Ready for ten minutes, read from Flux's own
+  objects by kube-state-metrics, as Flux's documentation sets it up. It
+  fired to the estate's alerts on 2026-12-03 with reason `ArtifactFailed`.
+  It was easy to miss beside four converge issues; it was not missing.
+
+**So:** merged still does not mean running, and the queue goes on merging
+onto a site that is behind. The operator is told within ten minutes that it
+is behind, and the converge's issue says why. If a second site makes a
+stuck site cost more than a missed alert, the gate is to be weighed again,
+starting from this record.
+
+An earlier draft of this review said nothing alerted when Flux stopped
+applying. That came from a search for the word "flux" in alert names, which
+the existing alert's name does not contain. A claim that something is
+missing is checked against what the alert rules say, not against a name.
 
 ### The guarantee moves first, then the function
 
@@ -929,6 +1126,20 @@ built:
   the masking as one JSON object, `said`, and withholds the step summary and
   the job's environment from the command.
 
+**The past record is kept (the operator, 2026-12-07).** The site's name stays
+where it is: in the edit history of #968 and #972, in the logs of runs
+47209122148 and 47213451440, and in three commit messages on `main`. The
+name is a dumb secret: it is kept out of public view, but its real value is
+as a canary. If it can leak, a token or a password could leak the same way,
+and those are the secrets that matter. So the leak is kept as the lesson,
+and the work goes into the boundary rather than into scrubbing.
+
+The case question is settled. On the devbox (2026-12-03), `op run` printed
+the name as stored, in lower case and in upper case. The first two came back
+concealed, and only the upper-case form showed, which nothing in the estate
+prints. The action's own proof then showed a machine's name as
+`<concealed by 1Password>-wk-201` (2026-12-04).
+
 ## Deferred
 
 - **One schema for the config (#567).** The config's shape is implemented
@@ -939,6 +1150,23 @@ built:
   unique octets, stays in code as the stated exception. It is the same goal as
   the "two config-contract implementations" entry in `docs/ideas.md`. Found in
   epoch 02's abstraction review, 2026-09-27.
+- **One mask for everything a job publishes (#970).** Today each published
+  file keeps vault values out its own way: the as-built record refuses one
+  that "holds anything real", the converge and the roll quote their logs
+  through the masked action's `record`, and the action passes its outputs
+  through `op run`. One mechanism should do it: every file a job uploads or
+  quotes passes through the same masking before it leaves the runner. Agreed
+  with the operator 2026-12-04 as a consolidation candidate.
+
+  Two limits bound it. 1Password masks a value only as it is stored, so a
+  value base64-encoded or escaped gets through. The next step is the masked
+  action also registering each value with `::add-mask::`, so the runner masks
+  its base64 (at all three alignments), JSON, URL and XML forms in the job
+  log (actions/runner, `src/Runner.Common/HostContext.cs`). That covers the
+  log only, not files. And tofu's state holds secrets the vault never sees:
+  the Talos cluster secrets, the kubeconfig's key, the tailnet keys and a
+  generated password. So the contractor still prints tofu's errors only as
+  summaries. Masking makes that unnecessary only for values the vault holds.
 
 ## Outcome
 

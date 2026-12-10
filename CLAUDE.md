@@ -718,6 +718,27 @@ floor a pull request may not drop below and is free to leave alone.
   built until the operator agrees. A design question that turns up mid-build
   stops the build and becomes a question; it does not get answered in code.
 
+  Before any tool is surveyed, the proposal answers three questions:
+
+  1. **What exactly is the defect?** The smallest change that removes exactly
+     what the issue names comes first, and anything larger has to say what it
+     buys beyond that.
+  2. **What does each option leave behind, and what is it for?** Everything
+     still running, holding a privilege or kept in state after the work is
+     done, each with its payoff. Something whose payoff is a rare event is
+     done at that event, not kept running for it.
+  3. **How does it play out in the hardest case?** Walk it end to end: a site
+     built from nothing, and the change arriving on a site that is running.
+
+  The questions are not optional, because skipping them has a record. #963's
+  first design surveyed Flux's documented install routes before asking what
+  the issue objected to, and recommended the Flux Operator. That would have
+  added a privileged controller, running all the time, for upgrades this
+  estate makes by pull request. It was agreed and withdrawn within the hour,
+  once the second question was asked. The answer, for Flux to keep managing
+  its own install and for the build to start it once, was already in the
+  repository.
+
 - **Check what is already built before building anything of our own.** A
   proposal for something this estate would write and own starts by naming
   the existing tools that already do it - including ones tried here and
