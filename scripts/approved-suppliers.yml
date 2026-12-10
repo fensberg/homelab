@@ -1425,6 +1425,18 @@ tools:
       Conftest embeds, from the same publisher, at the version it embeds.
       Agreed 2026-10-18, over OPA's Go library in the tests module and over
       selectors written as globs.
+  - source: go-task/task
+    version: TASK_VERSION
+    fetch: https://github.com/go-task/task/releases/download/v{version}/task_linux_amd64.tar.gz
+    reason: >-
+      Runs the taskfile: the one command a person types for each thing the
+      estate does. This estate already took delivery from this publisher and
+      did not record it: the workstation's setup downloaded the .deb from the
+      same GitHub release with sudo, and checked no hash. It is recorded now
+      because CI is about to run it too (epoch 16, piece 3: a job is one
+      command, and that command is what a person runs), and a tool both
+      places run is one binary, verified by its hash in both. Taken as the
+      release's static archive, which installs without root.
   - source: open-policy-agent/regal
     version: REGAL_VERSION
     fetch: https://github.com/open-policy-agent/regal/releases/download/v{version}/regal_Linux_x86_64
