@@ -87,14 +87,14 @@ func newSetupFixture(t *testing.T, ghBehaviour string) *setupFixture {
 		}
 	}
 
-	// Two tools are checked by VERSION rather than by presence, so a generic
-	// stub makes the script decide to replace them - and replacing needs sudo,
-	// which is neither available nor wanted here.
+	// rclone is checked by VERSION rather than by presence, so a generic stub
+	// makes the script decide to replace it - and replacing needs sudo, which
+	// is neither available nor wanted here.
 	//
 	// The versions come from the same versions.env the script sources, so this
 	// cannot drift away from the pin it is impersonating. Worth noting that the
 	// script's own header still claims it "checks for presence, not for a
-	// specific pinned version"; that stopped being true for these two.
+	// specific pinned version"; that stopped being true for this one.
 	//
 	// The pin key is named rather than derived from the tool name. rclone's is
 	// RCLONE_DEB_VERSION, because RCLONE_VERSION is a name rclone itself reads
@@ -104,7 +104,6 @@ func newSetupFixture(t *testing.T, ghBehaviour string) *setupFixture {
 	pins := versionsPinned(t)
 	for tool, stub := range map[string]struct{ key, format string }{
 		"rclone": {"RCLONE_DEB_VERSION", "rclone v%s\n- os/version: stub\n"},
-		"task":   {"TASK_VERSION", "Task version: v%s\n"},
 	} {
 		key, format := stub.key, stub.format
 		version, ok := pins[key]
