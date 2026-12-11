@@ -90,7 +90,7 @@ tools:
         tables: [allowlists]
 
   trivy:
-    arrives_as: [aquasecurity/trivy-action]
+    arrives_as: [aquasecurity/trivy-action, TRIVY_VERSION]
     marks: ["trivy:ignore"]
     config:
       - file: .trivyignore.yaml

@@ -1577,6 +1577,19 @@ tools:
       community.crypto and ansible.posix for hypervisor-prep.yml. A library in
       the delivered Python beside ansible-core, locked by hash like it. They
       came from Galaxy on version ranges until the machine roll.
+  - source: aquasecurity/trivy
+    version: TRIVY_VERSION
+    fetch: https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_Linux-64bit.tar.gz
+    reason: >-
+      Vulnerability and misconfiguration scanning, the lane named scan /
+      vulnerabilities. This estate already runs it from this publisher,
+      through aquasecurity/trivy-action, which installs whatever release its
+      own default names (0.70.0 at the pinned commit) and checks no hash of
+      ours. Taken from the release archive instead, so the lane and a
+      workstation run one binary, refused unless its SHA256 matches the lock,
+      and the lane's job becomes one command a person can run (epoch 16,
+      piece 3). The action and setup-trivy leave the approved actions when
+      the lane stops using them.
   - source: trufflesecurity/trufflehog
     version: TRUFFLEHOG_VERSION
     fetch: https://github.com/trufflesecurity/trufflehog/releases/download/v{version}/trufflehog_{version}_linux_amd64.tar.gz
