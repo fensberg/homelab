@@ -2,8 +2,8 @@ guard: TestTheConfigurationRulesHold
 rule: rendered_stand_ins
 file: infrastructure/configs/kustomization.yaml
 find: "  - state-database.yaml\n"
-replace: "  - state-database.yaml\n  - planted-missing.yaml\n"
+replace: "  - state-database.yaml\n  - state-database.yaml\n"
 mentions: "so the variables it uses were not read"
 why: >
-  A layer kustomize cannot build is one whose variables nothing reads, so
-  a missing stand-in in it would pass.
+  A layer kustomize cannot build, here for one file listed twice, is one
+  whose variables nothing reads, so a missing stand-in in it would pass.

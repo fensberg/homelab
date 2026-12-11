@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"homelab/tests/parsed"
@@ -284,6 +286,7 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 			}
 
 			ok, out := runGuard(t, bin, scratch, m.Guard)
+			t.Log(memoryNow())
 			if ok {
 				t.Errorf("%s still passes with %s broken.\n\n"+
 					"What was broken:\n  %s\n\nWhy that matters:\n  %s\n\n"+
@@ -314,6 +317,25 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 			}
 		})
 	}
+}
+
+// memoryNow is how much memory the machine has free, how much the ledger
+// holds, and the most any one guard's process has held, as a line of the
+// log. The runner killed the ledger with no word of why, part-way through
+// three hundred mutants and later each time (#1039), and these say what grew.
+func memoryNow() string {
+	var held runtime.MemStats
+	runtime.ReadMemStats(&held)
+	var machine syscall.Sysinfo_t
+	var guards syscall.Rusage
+	if err := syscall.Sysinfo(&machine); err != nil {
+		return "memory: " + err.Error()
+	}
+	if err := syscall.Getrusage(syscall.RUSAGE_CHILDREN, &guards); err != nil {
+		return "memory: " + err.Error()
+	}
+	return fmt.Sprintf("memory: %d MB free, the ledger holds %d MB, the largest guard process held %d MB",
+		machine.Freeram*uint64(machine.Unit)>>20, held.HeapInuse>>20, guards.Maxrss>>10)
 }
 
 // The harnesses that run many rules at once, and where each keeps them.
