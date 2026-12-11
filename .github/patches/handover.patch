@@ -1,0 +1,3445 @@
+diff --git a/.github/workflows/mutation-tests.yml b/.github/workflows/mutation-tests.yml
+index 80332b06..d5f8417f 100644
+--- a/.github/workflows/mutation-tests.yml
++++ b/.github/workflows/mutation-tests.yml
+@@ -55,9 +55,13 @@ jobs:
+       - name: Kill every mutant
+         uses: $/.github/workflows/offline
+         with:
+-          run: task test:mutation TIMEOUT=115m
++          run: task test:mutation
+           working-directory: .
+           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
++          env: TIMEOUT
++        env:
++          # Go's bound on the whole night, inside the job's own.
++          TIMEOUT: 115m
+ 
+   # Opens, adds to or closes the night's one issue. A job of its own, so the
+   # token that writes issues is never in the job running the repository's
+diff --git a/.pre-commit-config.yaml b/.pre-commit-config.yaml
+index 94f9173f..86b82280 100644
+--- a/.pre-commit-config.yaml
++++ b/.pre-commit-config.yaml
+@@ -338,7 +338,7 @@ repos:
+       # is what catches that one.
+       - id: rego-lint
+         name: the policy files as their linter would have them (pre-push)
+-        entry: go test -C tests/go -count=1 ./repo -run ^TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem$
++        entry: go test -C tests/go -count=1 ./repo -run '^(TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem|TestRegalsCustomRulesPassTheirTests)$'
+         language: system
+         pass_filenames: false
+         files: (\.rego$|^\.regal/)
+diff --git a/.regal/rules/custom/regal/places/places.rego b/.regal/rules/custom/regal/places/places.rego
+new file mode 100644
+index 00000000..b1a407f5
+--- /dev/null
++++ b/.regal/rules/custom/regal/places/places.rego
+@@ -0,0 +1,67 @@
++# METADATA
++# description: |
++#   The places a configuration rule reads, worked out from what each file
++#   reads through lib (custom.regal.selectors) and what lib says of its
++#   own rules.
++package custom.regal.places
++
++# lib, as its file describes it.
++lib := entry.aggregate_data.lib if {
++	some entry in input.aggregate
++	entry.aggregate_data["package"] == "lib"
++}
++
++# The configuration rules, by file: not lib, and not a test.
++rule_files contains entry if {
++	some entry in input.aggregate
++	startswith(entry.aggregate_data["package"], "rules.")
++	not endswith(entry.aggregate_data["package"], "_test")
++}
++
++# The rules that read the input which a lib rule reaches, itself among them
++# if it reaches it.
++base(facts, name) := {other |
++	some other in graph.reachable({n: r.names | some n, r in facts}, {name})
++	facts[other].reads
++}
++
++# The places a use of lib reads, as narrow as the selector it names: a
++# selector that picks by path, at the path it is given; a helper, where the
++# selectors it reaches read; and a selector, itself.
++default of(_, _) := set()
++
++of(facts, use) := {place(use.name, use.path)} if {
++	facts[use.name].function
++	facts[use.name].reads
++	use.path
++}
++
++of(facts, use) := {place(b, "") | some b in base(facts, use.name); not facts[b].function} if {
++	facts[use.name].function
++	not facts[use.name].reads
++}
++
++of(facts, use) := {place(use.name, "")} if {
++	not facts[use.name].function
++	count(base(facts, use.name)) > 0
++}
++
++place(name, "") := $"lib.{name}"
++
++place(name, path) := $"lib.{name}(\"{path}\")" if path != ""
++
++# Each place a file reads, by where it reads it.
++read_at(facts, entry) := {p: {use.location |
++	some use in entry.aggregate_data.written
++	p in of(facts, use)
++} |
++	some use in entry.aggregate_data.written
++	some p in of(facts, use)
++}
++
++# A report's location: the file an entry came from, at a [row, col].
++located(entry, [row, col]) := {"location": {
++	"file": entry.aggregate_source.file,
++	"row": row,
++	"col": col,
++}}
+diff --git a/.regal/rules/custom/regal/rules/selectors/computed-selector-path/computed_selector_path.rego b/.regal/rules/custom/regal/rules/selectors/computed-selector-path/computed_selector_path.rego
+new file mode 100644
+index 00000000..bdae9e19
+--- /dev/null
++++ b/.regal/rules/custom/regal/rules/selectors/computed-selector-path/computed_selector_path.rego
+@@ -0,0 +1,23 @@
++# METADATA
++# description: A selector that picks files by path is given one written out
++# custom:
++#   category: selectors
++package custom.regal.rules.selectors["computed-selector-path"]
++
++import data.custom.regal.places
++import data.custom.regal.selectors
++import data.regal.result
++
++aggregate contains result.aggregate(rego.metadata.chain(), selectors.collected)
++
++# METADATA
++# schemas:
++#   - input: schema.regal.aggregate
++aggregate_report contains violation if {
++	some entry in places.rule_files
++	some use in entry.aggregate_data.written
++	places.lib[use.name].function
++	places.lib[use.name].reads
++	use.computed
++	violation := result.fail(rego.metadata.chain(), places.located(entry, use.location))
++}
+diff --git a/.regal/rules/custom/regal/rules/selectors/computed-selector-path/computed_selector_path_test.rego b/.regal/rules/custom/regal/rules/selectors/computed-selector-path/computed_selector_path_test.rego
+new file mode 100644
+index 00000000..c58f8101
+--- /dev/null
++++ b/.regal/rules/custom/regal/rules/selectors/computed-selector-path/computed_selector_path_test.rego
+@@ -0,0 +1,96 @@
++package custom.regal.rules.selectors["computed-selector-path_test"]
++
++import data.custom.regal.rules.selectors["computed-selector-path"] as rule
++
++lib_module := regal.parse_module("lib.rego", `package lib
++
++at(path) := [f | some f in input; f.path == path]
++
++workflows := at(".github/workflows/x.yml")
++
++everything := [f | some f in input]
++
++known := {"a.yml"}
++
++paths_of(x) := [f.path | some f in everything][x]
++
++first(x) := at("a.yml")[x]
++`)
++
++# Entries as Regal hands them on, each with the file it came from.
++filed(from_lib, from_rule) := {object.union(e, {"aggregate_source": {"file": file}}) |
++	some [entries, file] in [[from_lib, "lib.rego"], [from_rule, "rules/x.rego"]]
++	some e in entries
++}
++
++test_a_path_worked_out_as_the_rule_runs_is_refused if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", `package rules.x
++
++import data.lib
++
++deny contains m if {
++	some name in ["a", "b"]
++	some f in lib.at(concat("/", [name, "c.yml"]))
++	m := f.path
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	count(r) == 1
++	some v in r
++	v.title == "computed-selector-path"
++	v.location.file == "rules/x.rego"
++	v.location.row == 7
++}
++
++test_a_path_written_out_or_named_by_a_constant_is_not if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", `package rules.x
++
++import data.lib as l
++
++config := "c.yml"
++
++deny contains m if {
++	some f in l.at("a/c.yml")
++	some g in l.at(config)
++	m := concat("", [f.path, g.path])
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	r == set()
++}
++
++test_a_path_worked_out_is_refused_however_lib_is_named if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", ` package rules.x
++
++import data.lib as l
++
++deny contains m if {
++	some f in l.at(input.where)
++	some g in data.lib.at(input.where)
++	m := concat("", [f.path, g.path])
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	{v.location.col | some v in r} == {12}
++	count(r) == 2
++}
++
++test_a_function_returning_a_path_is_worked_out if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", ` package rules.x
++
++import data.lib
++
++config(_) := "a.yml"
++
++deny contains m if {
++	some f in lib.at(config)
++	m := f.path
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	count(r) == 1
++}
+diff --git a/.regal/rules/custom/regal/rules/selectors/exclusion-names-its-mutant/exclusion_names_its_mutant.rego b/.regal/rules/custom/regal/rules/selectors/exclusion-names-its-mutant/exclusion_names_its_mutant.rego
+new file mode 100644
+index 00000000..1c765973
+--- /dev/null
++++ b/.regal/rules/custom/regal/rules/selectors/exclusion-names-its-mutant/exclusion_names_its_mutant.rego
+@@ -0,0 +1,30 @@
++# METADATA
++# description: An exclusion in a selector of lib names the mutant that shows it exempts something
++# custom:
++#   category: selectors
++package custom.regal.rules.selectors["exclusion-names-its-mutant"]
++
++import data.custom.regal.places
++import data.custom.regal.selectors
++import data.regal.ast
++import data.regal.result
++
++# An exclusion in a selector exempts what it excludes from every rule that
++# reads through it, so it is a silencing: it says, on its line, which mutant
++# takes it out and is refused (tests/silencers.yml). A helper that picks no
++# file excludes nothing from anybody.
++report contains violation if {
++	selectors.package_name == "lib"
++	some rule in input.rules
++	count(places.base(selectors.lib_rules, rule.head.ref[0].value)) > 0
++	some expr in rule.body
++	expr.negated
++	not _marked(selectors.row_col(expr.location)[0])
++	violation := result.fail(rego.metadata.chain(), result.location(expr))
++}
++
++_marked(row) if {
++	some comment in ast.comments_decoded
++	comment.row == row
++	contains(comment.text, "exempts: proved by ")
++}
+diff --git a/.regal/rules/custom/regal/rules/selectors/exclusion-names-its-mutant/exclusion_names_its_mutant_test.rego b/.regal/rules/custom/regal/rules/selectors/exclusion-names-its-mutant/exclusion_names_its_mutant_test.rego
+new file mode 100644
+index 00000000..e9587fbb
+--- /dev/null
++++ b/.regal/rules/custom/regal/rules/selectors/exclusion-names-its-mutant/exclusion_names_its_mutant_test.rego
+@@ -0,0 +1,47 @@
++package custom.regal.rules.selectors["exclusion-names-its-mutant_test"]
++
++import data.custom.regal.rules.selectors["exclusion-names-its-mutant"] as rule
++
++test_an_exclusion_in_a_selector_that_names_no_mutant_is_refused if {
++	r := rule.report with input as regal.parse_module("lib.rego", `package lib
++
++picked contains f if {
++	some f in input
++	not f.skipped
++}
++`)
++	count(r) == 1
++	some v in r
++	v.title == "exclusion-names-its-mutant"
++	v.location.row == 5
++}
++
++test_an_exclusion_that_names_its_mutant_is_not if {
++	r := rule.report with input as regal.parse_module("lib.rego", `package lib
++
++picked contains f if {
++	some f in input
++	not f.skipped # exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses
++}
++`)
++	r == set()
++}
++
++test_a_helper_that_picks_no_file_excludes_nothing if {
++	r := rule.report with input as regal.parse_module("lib.rego", `package lib
++
++label(l) := "" if not is_string(l)
++`)
++	r == set()
++}
++
++test_a_rule_outside_lib_is_not_asked if {
++	r := rule.report with input as regal.parse_module("rules/x.rego", `package rules.x
++
++picked contains f if {
++	some f in input
++	not f.skipped
++}
++`)
++	r == set()
++}
+diff --git a/.regal/rules/custom/regal/rules/selectors/reads-no-selector/reads_no_selector.rego b/.regal/rules/custom/regal/rules/selectors/reads-no-selector/reads_no_selector.rego
+new file mode 100644
+index 00000000..863266cc
+--- /dev/null
++++ b/.regal/rules/custom/regal/rules/selectors/reads-no-selector/reads_no_selector.rego
+@@ -0,0 +1,20 @@
++# METADATA
++# description: A configuration rule reads its files through a selector
++# custom:
++#   category: selectors
++package custom.regal.rules.selectors["reads-no-selector"]
++
++import data.custom.regal.places
++import data.custom.regal.selectors
++import data.regal.result
++
++aggregate contains result.aggregate(rego.metadata.chain(), selectors.collected)
++
++# METADATA
++# schemas:
++#   - input: schema.regal.aggregate
++aggregate_report contains violation if {
++	some entry in places.rule_files
++	count({p | some use in entry.aggregate_data.written; some p in places.of(places.lib, use)}) == 0
++	violation := result.fail(rego.metadata.chain(), places.located(entry, entry.aggregate_data.location))
++}
+diff --git a/.regal/rules/custom/regal/rules/selectors/reads-no-selector/reads_no_selector_test.rego b/.regal/rules/custom/regal/rules/selectors/reads-no-selector/reads_no_selector_test.rego
+new file mode 100644
+index 00000000..784b81ac
+--- /dev/null
++++ b/.regal/rules/custom/regal/rules/selectors/reads-no-selector/reads_no_selector_test.rego
+@@ -0,0 +1,141 @@
++package custom.regal.rules.selectors["reads-no-selector_test"]
++
++import data.custom.regal.rules.selectors["reads-no-selector"] as rule
++
++lib_module := regal.parse_module("lib.rego", `package lib
++
++at(path) := [f | some f in input; f.path == path]
++
++workflows := at(".github/workflows/x.yml")
++
++everything := [f | some f in input]
++
++known := {"a.yml"}
++
++paths_of(x) := [f.path | some f in everything][x]
++
++first(x) := at("a.yml")[x]
++`)
++
++# Entries as Regal hands them on, each with the file it came from.
++filed(from_lib, from_rule) := {object.union(e, {"aggregate_source": {"file": file}}) |
++	some [entries, file] in [[from_lib, "lib.rego"], [from_rule, "rules/x.rego"]]
++	some e in entries
++}
++
++test_a_rule_reading_through_no_selector_is_refused if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", `package rules.x
++
++import data.lib
++
++deny contains m if {
++	some f in input
++	m := f.path
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	count(r) == 1
++	some v in r
++	v.title == "reads-no-selector"
++	v.location.row == 1
++}
++
++test_a_rule_reading_through_a_selector_is_not if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", `package rules.x
++
++import data.lib
++
++deny contains m if {
++	count(lib.workflows) == 0
++	m := "nothing"
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	r == set()
++}
++
++test_a_rule_reading_only_what_lib_knows_without_the_input_is_refused if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", `package rules.x
++
++import data.lib
++
++deny contains m if {
++	some m in lib.known
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	count(r) == 1
++}
++
++test_a_rule_reading_through_a_selector_of_the_whole_input_is_not if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", `package rules.x
++
++import data.lib
++
++deny contains m if {
++	count(lib.everything) == 0
++	m := "nothing"
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	r == set()
++}
++
++test_a_rule_reading_through_a_helper_reads_where_its_selectors_do if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", ` package rules.x
++
++import data.lib
++
++deny contains m if {
++	m := lib.paths_of(0)
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	r == set()
++}
++
++test_a_helper_reaching_only_a_selector_that_picks_by_path_reads_nowhere_named if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", ` package rules.x
++
++import data.lib
++
++deny contains m if {
++	m := lib.first(0).path
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	count(r) == 1
++}
++
++test_a_rules_tests_are_not_a_rule if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", ` package rules.x_test
++
++import data.lib
++
++test_x if {
++	true
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	r == set()
++}
++
++test_a_package_other_than_lib_is_no_selector if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", `package rules.x
++
++deny contains m if {
++	count(data.other.workflows) == 0
++	m := "nothing"
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	count(r) == 1
++}
+diff --git a/.regal/rules/custom/regal/rules/selectors/refuses-reading-nothing/refuses_reading_nothing.rego b/.regal/rules/custom/regal/rules/selectors/refuses-reading-nothing/refuses_reading_nothing.rego
+new file mode 100644
+index 00000000..55149372
+--- /dev/null
++++ b/.regal/rules/custom/regal/rules/selectors/refuses-reading-nothing/refuses_reading_nothing.rego
+@@ -0,0 +1,25 @@
++# METADATA
++# description: A configuration rule refuses to have read nothing, for every place it reads
++# custom:
++#   category: selectors
++package custom.regal.rules.selectors["refuses-reading-nothing"]
++
++import data.custom.regal.places
++import data.custom.regal.selectors
++import data.regal.result
++
++aggregate contains result.aggregate(rego.metadata.chain(), selectors.collected)
++
++# METADATA
++# schemas:
++#   - input: schema.regal.aggregate
++aggregate_report contains violation if {
++	some entry in places.rule_files
++	refused := {p | some uses in entry.aggregate_data.refusals; some use in uses; some p in places.of(places.lib, use)}
++	some p, rows in places.read_at(places.lib, entry)
++	not p in refused
++	violation := object.union(
++		result.fail(rego.metadata.chain(), places.located(entry, min(rows))),
++		{"description": $"Nothing refuses {p} reading nothing: write a deny that fires when it reads nothing there, by count(...) == 0 or by not"},
++	)
++}
+diff --git a/.regal/rules/custom/regal/rules/selectors/refuses-reading-nothing/refuses_reading_nothing_test.rego b/.regal/rules/custom/regal/rules/selectors/refuses-reading-nothing/refuses_reading_nothing_test.rego
+new file mode 100644
+index 00000000..34717808
+--- /dev/null
++++ b/.regal/rules/custom/regal/rules/selectors/refuses-reading-nothing/refuses_reading_nothing_test.rego
+@@ -0,0 +1,135 @@
++package custom.regal.rules.selectors["refuses-reading-nothing_test"]
++
++import data.custom.regal.rules.selectors["refuses-reading-nothing"] as rule
++
++lib_module := regal.parse_module("lib.rego", `package lib
++
++at(path) := [f | some f in input; f.path == path]
++
++workflows := at(".github/workflows/x.yml")
++
++everything := [f | some f in input]
++
++known := {"a.yml"}
++
++paths_of(x) := [f.path | some f in everything][x]
++
++first(x) := at("a.yml")[x]
++`)
++
++# Entries as Regal hands them on, each with the file it came from.
++filed(from_lib, from_rule) := {object.union(e, {"aggregate_source": {"file": file}}) |
++	some [entries, file] in [[from_lib, "lib.rego"], [from_rule, "rules/x.rego"]]
++	some e in entries
++}
++
++test_a_place_nothing_refuses_reading_nothing_is_refused if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", `package rules.x
++
++import data.lib
++
++deny contains m if {
++	some f in lib.at("a.yml")
++	f.contents.bad
++	m := f.path
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	count(r) == 1
++	some v in r
++	v.title == "refuses-reading-nothing"
++	contains(v.description, `lib.at("a.yml")`)
++	v.location.row == 6
++}
++
++test_a_count_in_a_deny_that_iterates_refuses_nothing if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", `package rules.x
++
++import data.lib
++
++deny contains m if {
++	some f in lib.at("a.yml")
++	count(lib.workflows) == 0
++	m := f.path
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	{v.description | some v in r} == {
++		`Nothing refuses lib.at("a.yml") reading nothing: write a deny that fires when it reads nothing there, by count(...) == 0 or by not`,
++		`Nothing refuses lib.workflows reading nothing: write a deny that fires when it reads nothing there, by count(...) == 0 or by not`,
++	}
++}
++
++test_a_count_or_a_not_through_the_rules_of_the_file_refuses if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", `package rules.x
++
++import data.lib
++
++config := "a.yml"
++
++read := [f | some f in lib.at(config)]
++
++flows contains file if some file, _ in lib.workflows
++
++deny contains m if {
++	count(read) != 1
++	m := "a.yml was not read"
++}
++
++deny contains m if {
++	not flows["x.yml"]
++	m := "x.yml was not read"
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	r == set()
++}
++
++test_only_a_deny_refuses if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", ` package rules.x
++
++import data.lib as l
++
++read_nothing if count(l.workflows) == 0
++
++deny contains m if {
++	some f in l.workflows
++	m := f.path
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	count(r) == 1
++}
++
++test_a_deny_that_walks_iterates if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", ` package rules.x
++
++import data.lib
++
++deny contains m if {
++	walk(lib.workflows, [_, v])
++	count(lib.workflows) == 0
++	m := v
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	count(r) == 1
++}
++
++test_a_place_read_through_data_is_a_place if {
++	from_lib := rule.aggregate with input as lib_module
++	from_rule := rule.aggregate with input as regal.parse_module("rules/x.rego", ` package rules.x
++
++deny contains m if {
++	some f in data.lib.workflows
++	m := f.path
++}
++`)
++	r := rule.aggregate_report with input.aggregate as filed(from_lib, from_rule)
++	count(r) == 1
++}
+diff --git a/.regal/rules/custom/regal/selectors/reads.rego b/.regal/rules/custom/regal/selectors/reads.rego
+new file mode 100644
+index 00000000..3152407c
+--- /dev/null
++++ b/.regal/rules/custom/regal/selectors/reads.rego
+@@ -0,0 +1,182 @@
++# METADATA
++# description: |
++#   What a policy file reads through lib, collected for the selector rules.
++#   A configuration rule reads its files only through lib's selectors, so
++#   the places it reads are named in it: the selectors it names, and the
++#   path it gives one that picks files by a path. Each of the rules beside
++#   this one asks one thing of what this collects.
++package custom.regal.selectors
++
++# The names a file gives package lib: lib, or the alias it imports it as.
++aliases contains object.get(imp, "alias", "lib") if {
++	some imp in input.imports
++	[{"type": "var", "value": "data"}, {"type": "string", "value": "lib"}] == [
++	{"type": term.type, "value": term.value} |
++		some term in imp.path.value
++	]
++}
++
++# The lib rule a reference names, through an alias or through data.
++lib_name(ref) := ref[1].value if {
++	ref[0].type == "var"
++	ref[0].value in aliases
++	ref[1].type == "string"
++}
++
++lib_name(ref) := ref[2].value if {
++	ref[0].type == "var"
++	ref[0].value == "data"
++	ref[1].value == "lib"
++	ref[2].type == "string"
++}
++
++# A rule of this file that is one written-out string: config := "a/b.yml".
++constants[rule.head.ref[0].value] := rule.head.value.value if {
++	some rule in input.rules
++	count(rule.head.ref) == 1
++	not rule.head.args
++	rule.head.value.type == "string"
++}
++
++# What a call gives a selector: a path written out, in place or as a
++# constant, or one worked out as the rule runs.
++default given(_) := {"computed": true}
++
++given(call) := {"path": call[1].value} if call[1].type == "string"
++
++given(call) := {"path": constants[call[1].value]} if {
++	call[1].type == "var"
++	constants[call[1].value]
++}
++
++# Every use of lib in a piece of syntax: each reference to a lib rule, and
++# each call of one with what it is given. Whether a name is a selector is
++# lib's to say, so the reports decide which count.
++uses_in(node) := {use |
++	walk(node, [_, term])
++	use := _use(term)
++}
++
++_use(term) := {"name": name} if {
++	term.type == "ref"
++	name := lib_name(term.value)
++}
++
++_use(term) := object.union({"name": name}, given(term.value)) if {
++	term.type == "call"
++	term.value[0].type == "ref"
++	name := lib_name(term.value[0].value)
++}
++
++# The rules this file declares, each by the other rules of this file it
++# names.
++locals[name] := {term.value |
++	some rule in input.rules
++	rule.head.ref[0].value == name
++	walk(rule, [_, term])
++	term.type == "var"
++	term.value != name
++	term.value in declared
++} if {
++	some name in declared
++}
++
++declared contains rule.head.ref[0].value if some rule in input.rules
++
++# What a rule of this file reads through lib, itself or through the rules
++# it names.
++reached(names) := {use |
++	some name in graph.reachable(locals, names)
++	some rule in input.rules
++	rule.head.ref[0].value == name
++	some use in uses_in(rule)
++}
++
++# A refusal of reading nothing: a deny that does not iterate, so it can fire
++# when there is nothing to iterate, and asks either how many there are,
++# count(what) == 0 or != 1, or that something is not there, not what. What
++# it reaches through lib is what it shows was read.
++refusals contains uses if {
++	some rule in input.rules
++	rule.head.ref[0].value == "deny"
++	not _iterates(rule)
++	some expr in rule.body
++	some what in _asked(expr)
++	uses := uses_in(what) | reached({term.value |
++		walk(what, [_, term])
++		term.type == "var"
++		term.value in declared
++	})
++}
++
++# A body iterates where it declares a variable: some, or walk.
++_iterates(rule) if {
++	some expr in rule.body
++	expr.terms.symbols
++}
++
++_iterates(rule) if {
++	some expr in rule.body
++	expr.terms[0].value[0].value == "walk"
++}
++
++_asked(expr) := [term |
++	expr.terms[0].value[0].value in {"equal", "neq", "lt", "lte", "gt", "gte"}
++	some term in array.slice(expr.terms, 1, 3)
++	term.type == "call"
++	term.value[0].value[0].value == "count"
++] if not expr.negated
++
++_asked(expr) := [expr.terms] if expr.negated
++
++# The facts about lib a reader needs: each rule by name, whether it takes
++# arguments, whether it names the input, and the lib rules it names.
++lib_rules[name] := {
++	"function": _function(name),
++	"reads": _reads(name),
++	"names": names,
++} if {
++	some name, names in locals
++}
++
++default _function(_) := false
++
++_function(name) if {
++	some rule in input.rules
++	rule.head.ref[0].value == name
++	count(object.get(rule.head, "args", [])) > 0
++}
++
++default _reads(_) := false
++
++_reads(name) if {
++	some rule in input.rules
++	rule.head.ref[0].value == name
++	walk(rule, [_, term])
++	term.type == "var"
++	term.value == "input"
++}
++
++# Each use as written, where it is written.
++written contains object.union(use, {"location": row_col(term.location)}) if {
++	walk(input.rules, [_, term])
++	use := _use(term)
++}
++
++package_name := concat(".", [term.value | some i, term in input["package"].path; i > 0])
++
++# What every selector rule collects of a file.
++collected := {
++	"package": package_name,
++	"written": written,
++	"refusals": refusals,
++	"lib": _lib,
++	"location": row_col(input["package"].location),
++}
++
++default _lib := {}
++
++_lib := lib_rules if package_name == "lib"
++
++# A location as Regal writes it, row:col:end-row:end-col, as [row, col].
++row_col(location) := [to_number(n) | some n in array.slice(split(location, ":"), 0, 2)]
+diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
+index ca49cfbb..cafc9a62 100644
+--- a/docs/epochs/16-fast-feedback.md
++++ b/docs/epochs/16-fast-feedback.md
+@@ -911,9 +911,38 @@ repository's own.
+   on a pin or a value a routine change moves (#951); a policy test no mutant
+   can break says so in its own body, `byTable(t)`, and the shared
+   `unprovable:` list goes (#822); the sensitive-path gate watches `policy/`
+-  (#838); and [17](17-assurance.md)'s piece 10 for Conftest: each of the 22
+-  rules with no "read nothing" refusal gets one, and the four policy tests
+-  about selectors go with their mutants, rather than being renamed first.
++  (#838); and [17](17-assurance.md)'s piece 10 for Conftest.
++- **What the selector policy test checked moves, and none of it is lost
++  (agreed 2026-12-11).** `TestEverySelectorARuleReadsThroughIsProved`
++  checked five things, and a "read nothing" refusal replaces one of them, so
++  each moves to the home that already does its kind of check, and the test
++  and its parser go:
++  - no rule hands a selector a path worked out as it runs: a custom Regal
++    rule, because how a rule is written is the linter's question;
++  - every rule reads through a selector: a second custom Regal rule;
++  - every place a rule reads is proved: a "read nothing" refusal for each
++    place, where a rule has none, and decision 19's mutant of it;
++  - a rule reads a file that is not there today: a behaviour test of the
++    Conftest harness, which plants one in a fixture;
++  - every exclusion in `lib` exempts something: each is a silencing, and
++    names the mutant that takes it out and is refused, in
++    `tests/silencers.yml`'s scheme.
++
++  Built 2026-12-11. The Regal rules are under `.regal/rules`, in Regal's
++  own layout, and read every policy file together as aggregate rules:
++  `computed-selector-path`, `reads-no-selector`, `refuses-reading-nothing`
++  and `exclusion-names-its-mutant`, the last refusing an exclusion in a
++  selector that carries no `exempts: proved by <mutant>` on its line.
++  `TestRegalsCustomRulesPassTheirTests` runs their tests; Regal's own lint
++  is not asked of them, since a custom rule names the library Regal hands
++  it only when it runs it. A refusal of reading nothing is a deny that does
++  not iterate and asks `count(...)` of a place, or that something is `not`
++  there: 33 places in 30 rules had none, and each now has one, its test and
++  its mutant, the mutant either breaking the selector in `lib` or
++  misspelling the rule's path, now written once as a constant.
++  `TestTheRulesReadAFileNobodyHasWrittenYet` plants a workflow in a copy of
++  the repository and has Conftest judge it. A silencing's `proved by` may
++  name a mutant, as `<guard>.<name>`, which must be in `tests/mutations`.
+ 
+ ## Depends on
+ 
+diff --git a/infrastructure/configs/scheduled-workflows.yaml b/infrastructure/configs/scheduled-workflows.yaml
+index 30940c9f..6fca59ed 100644
+--- a/infrastructure/configs/scheduled-workflows.yaml
++++ b/infrastructure/configs/scheduled-workflows.yaml
+@@ -220,6 +220,7 @@ spec:
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/deploy-infrastructure.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/expedite.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/integration-tests.yml/runs?event=schedule&status=completed&per_page=1
++        - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/mutation-tests.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/scorecard.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/security-patrol.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/site-sweep.yml/runs?event=schedule&status=completed&per_page=1
+@@ -322,7 +323,7 @@ spec:
+               the schedule but does the work it is behind on.
+         - alert: ScheduledWorkflowHasNotRunWhenDue
+           expr: >-
+-            changes(scheduled_workflow:latest_run_number{instance=~"integration-tests.yml|site-sweep.yml"}[30h:15m]) == 0
++            changes(scheduled_workflow:latest_run_number{instance=~"integration-tests.yml|mutation-tests.yml|site-sweep.yml"}[30h:15m]) == 0
+             and on (instance)
+             count_over_time(scheduled_workflow:latest_run_number[30h:15m]) >= 100
+           labels:
+diff --git a/policy/conftest/lib/lib.rego b/policy/conftest/lib/lib.rego
+index 04798ca1..a82e4d04 100644
+--- a/policy/conftest/lib/lib.rego
++++ b/policy/conftest/lib/lib.rego
+@@ -343,7 +343,7 @@ uses contains [file, where, ref] if {
+ 	count(where) > 0
+ 	where[count(where) - 1] == "uses"
+ 	is_string(ref)
+-	not in_actions_probe(file, where)
++	not in_actions_probe(file, where) # exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses
+ }
+ 
+ # actions_probe is the job that proves the repository's allowed-actions
+@@ -372,7 +372,7 @@ in_actions_probe(file, where) if {
+ # that holds these to a list refuses it rather than passing it by.
+ outside_actions contains action if {
+ 	some [_, _, ref] in uses
+-	not startswith(ref, "$/")
++	not startswith(ref, "$/") # exempts: proved by TestTheConfigurationRulesHold.the-repositorys-own-actions-taken-for-outside-ones
+ 	action := split(ref, "@")[0]
+ 	count(split(action, "/")) >= 2
+ }
+diff --git a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego
+index 429cddc7..19ff1108 100644
+--- a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego
++++ b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego
+@@ -30,7 +30,9 @@ package rules.allowed_actions_probe
+ import data.lib
+ import rego.v1
+ 
+-suppliers := [f.contents | some f in lib.at("scripts/approved-suppliers.yml")]
++suppliers_list := "scripts/approved-suppliers.yml"
++
++suppliers := [f.contents | some f in lib.at(suppliers_list)]
+ 
+ # allowed is every action the setting allows, named as a step names one: its
+ # repository, and the path in it when not at the root - as
+@@ -67,6 +69,11 @@ pinned := `^[^@]+@[0-9a-f]{40}$`
+ # never is the one condition a probe's step has: a run's first attempt is 1.
+ never := "github.run_attempt == '0'"
+ 
++deny contains msg if {
++	count(lib.at(suppliers_list)) == 0
++	msg := "the suppliers list was not read, so which job proves the allowed-actions setting was not checked"
++}
++
+ deny contains msg if {
+ 	count(probe) == 0
+ 	msg := "no job proves the allowed-actions setting after the estate converges: the suppliers list's actions_probe names no job of a workflow, as <workflow file>/<job>"
+diff --git a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego
+index 11c7edbd..3da2723b 100644
+--- a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego
++++ b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego
+@@ -91,3 +91,8 @@ test_a_probe_that_does_not_follow_the_converge_is_refused if {
+ 	}}}
+ 	denies(allowed_actions_probe.deny, "does not need the job that converges the estate") with input as [suppliers, elsewhere]
+ }
++
++test_reading_nothing_through_at_scripts_approved_suppliers_yml_is_refused if {
++	some msg in allowed_actions_probe.deny with input as []
++	msg == "the suppliers list was not read, so which job proves the allowed-actions setting was not checked"
++}
+diff --git a/policy/conftest/rules/client_skew/client_skew.rego b/policy/conftest/rules/client_skew/client_skew.rego
+index c9dcf047..2e5bb877 100644
+--- a/policy/conftest/rules/client_skew/client_skew.rego
++++ b/policy/conftest/rules/client_skew/client_skew.rego
+@@ -22,7 +22,9 @@ package rules.client_skew
+ import data.lib
+ import rego.v1
+ 
+-pins := object.union_n([f.contents | some f in lib.at("scripts/versions.env")])
++versions_file := "scripts/versions.env"
++
++pins := object.union_n([f.contents | some f in lib.at(versions_file)])
+ 
+ # Each client, the cluster it talks to, and what drifting past a minor costs.
+ pairs := [
+@@ -47,6 +49,11 @@ within_a_minor(a, b) if {
+ 	abs(a[1] - b[1]) <= 1
+ }
+ 
++deny contains msg if {
++	count(lib.at(versions_file)) == 0
++	msg := "scripts/versions.env was not read, so no client was held to the cluster it talks to"
++}
++
+ deny contains msg if {
+ 	some pair in pairs
+ 	some key in [pair.client_key, pair.cluster_key]
+diff --git a/policy/conftest/rules/client_skew/client_skew_test.rego b/policy/conftest/rules/client_skew/client_skew_test.rego
+index 76f82171..e2d07c2d 100644
+--- a/policy/conftest/rules/client_skew/client_skew_test.rego
++++ b/policy/conftest/rules/client_skew/client_skew_test.rego
+@@ -40,3 +40,8 @@ test_a_pin_that_is_not_a_version_is_refused if {
+ test_no_versions_file_is_refused if {
+ 	denies(client_skew.deny, "could not find KUBECTL_VERSION") with input as []
+ }
++
++test_reading_nothing_through_at_scripts_versions_env_is_refused if {
++	some msg in client_skew.deny with input as []
++	msg == "scripts/versions.env was not read, so no client was held to the cluster it talks to"
++}
+diff --git a/policy/conftest/rules/database_instances_move/database_instances_move.rego b/policy/conftest/rules/database_instances_move/database_instances_move.rego
+index 0ab0bddf..6d67f256 100644
+--- a/policy/conftest/rules/database_instances_move/database_instances_move.rego
++++ b/policy/conftest/rules/database_instances_move/database_instances_move.rego
+@@ -13,6 +13,11 @@ package rules.database_instances_move
+ import data.lib
+ import rego.v1
+ 
++deny contains msg if {
++	count(lib.objects) == 0
++	msg := "nothing Flux applies was read, so no database was asked where its instances live"
++}
++
+ deny contains msg if {
+ 	some f in lib.objects
+ 	f.contents.kind == "Cluster"
+diff --git a/policy/conftest/rules/database_instances_move/database_instances_move_test.rego b/policy/conftest/rules/database_instances_move/database_instances_move_test.rego
+index 35eac6fd..5a8d995f 100644
+--- a/policy/conftest/rules/database_instances_move/database_instances_move_test.rego
++++ b/policy/conftest/rules/database_instances_move/database_instances_move_test.rego
+@@ -28,3 +28,8 @@ test_a_window_that_reuses_the_volume_is_refused if {
+ test_a_database_on_storage_that_outlives_a_machine_need_not_rebuild if {
+ 	count(rule.deny) == 0 with input as [driver, database("kept", {})]
+ }
++
++test_reading_nothing_through_objects_is_refused if {
++	some msg in rule.deny with input as []
++	msg == "nothing Flux applies was read, so no database was asked where its instances live"
++}
+diff --git a/policy/conftest/rules/dispatch_inputs/dispatch_inputs.rego b/policy/conftest/rules/dispatch_inputs/dispatch_inputs.rego
+index 138ee192..c583bd7e 100644
+--- a/policy/conftest/rules/dispatch_inputs/dispatch_inputs.rego
++++ b/policy/conftest/rules/dispatch_inputs/dispatch_inputs.rego
+@@ -27,6 +27,11 @@ writes(perms) := {$"may {level} {scope}" | some scope, level in perms; not level
+ 	perms != {}
+ }
+ 
++deny contains msg if {
++	count(lib.workflows) == 0
++	msg := "no workflow was read, so no dispatched input was checked"
++}
++
+ deny contains msg if {
+ 	some file, doc in lib.workflows
+ 	dispatched(doc)
+diff --git a/policy/conftest/rules/dispatch_inputs/dispatch_inputs_test.rego b/policy/conftest/rules/dispatch_inputs/dispatch_inputs_test.rego
+index ec2396be..4ab0a014 100644
+--- a/policy/conftest/rules/dispatch_inputs/dispatch_inputs_test.rego
++++ b/policy/conftest/rules/dispatch_inputs/dispatch_inputs_test.rego
+@@ -44,3 +44,8 @@ test_a_dispatched_job_with_write_all_is_refused if {
+ 	some msg in dispatch_inputs.deny with input as [dispatched({"publish": {"permissions": "write-all"}})]
+ 	contains(msg, "has permissions: write-all")
+ }
++
++test_reading_nothing_through_workflows_is_refused if {
++	some msg in dispatch_inputs.deny with input as []
++	msg == "no workflow was read, so no dispatched input was checked"
++}
+diff --git a/policy/conftest/rules/format_lane_go/format_lane_go.rego b/policy/conftest/rules/format_lane_go/format_lane_go.rego
+index 485f0d6b..7fbb5cb0 100644
+--- a/policy/conftest/rules/format_lane_go/format_lane_go.rego
++++ b/policy/conftest/rules/format_lane_go/format_lane_go.rego
+@@ -37,6 +37,11 @@ reads_the_pin(job) if {
+ 	v == "${{ env.GO_VERSION }}"
+ }
+ 
++deny contains msg if {
++	count(lib.actions) == 0
++	msg := "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
++}
++
+ deny contains msg if {
+ 	count(lanes) == 0
+ 	msg := "no job runs the Format lane's task, so the lane's Go cannot be read"
+diff --git a/policy/conftest/rules/format_lane_go/format_lane_go_test.rego b/policy/conftest/rules/format_lane_go/format_lane_go_test.rego
+index cf0ad70e..e52c5f82 100644
+--- a/policy/conftest/rules/format_lane_go/format_lane_go_test.rego
++++ b/policy/conftest/rules/format_lane_go/format_lane_go_test.rego
+@@ -37,9 +37,14 @@ test_a_shared_action_that_takes_a_version_is_refused if {
+ }
+ 
+ test_a_lane_that_reads_go_version_itself_passes if {
+-	count(format_lane_go.deny) == 0 with input as [taskfile, lane([{"uses": "actions/setup-go@0123", "with": {"go-version": "${{ env.GO_VERSION }}"}}, run])]
++	count(format_lane_go.deny) == 0 with input as [setup_go, taskfile, lane([{"uses": "actions/setup-go@0123", "with": {"go-version": "${{ env.GO_VERSION }}"}}, run])]
+ }
+ 
+ test_no_job_running_the_lane_is_refused if {
+ 	denies(format_lane_go.deny, "no job runs the Format lane's task") with input as [setup_go, taskfile]
+ }
++
++test_reading_nothing_through_actions_is_refused if {
++	some msg in format_lane_go.deny with input as []
++	msg == "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
++}
+diff --git a/policy/conftest/rules/holds/holds.rego b/policy/conftest/rules/holds/holds.rego
+index f5505a1d..80d91c72 100644
+--- a/policy/conftest/rules/holds/holds.rego
++++ b/policy/conftest/rules/holds/holds.rego
+@@ -20,12 +20,16 @@ package rules.holds
+ import data.lib
+ import rego.v1
+ 
++application_files := "application.json"
++
++core_file := "modules/infrastructure/core.json"
++
+ core := "core"
+ 
+ # Every holds entry, as [owner, entry]: the core's, and each application's,
+ # by the directory its declaration is in.
+ declared contains [core, entry] if {
+-	some f in lib.at("modules/infrastructure/core.json")
++	some f in lib.at(core_file)
+ 	some entry in f.contents.holds
+ }
+ 
+@@ -35,7 +39,7 @@ declared contains [name, entry] if {
+ }
+ 
+ applications contains [parts[2], f.contents] if {
+-	some f in lib.named("application.json")
++	some f in lib.named(application_files)
+ 	parts := split(f.path, "/")
+ 	count(parts) == 4
+ 	parts[0] == "modules"
+@@ -74,6 +78,16 @@ keeps(doc) if {
+ 	path[count(path) - 1] in {"volumeClaimTemplate", "volumeClaimTemplates"}
+ }
+ 
++deny contains msg if {
++	count(lib.at(core_file)) == 0
++	msg := "modules/infrastructure/core.json was not read, so what the core holds was not checked"
++}
++
++deny contains msg if {
++	count(lib.named(application_files)) == 0
++	msg := "no application.json was read, so what each application holds was not checked"
++}
++
+ deny contains msg if {
+ 	some [path, who, held, _] in keepers
+ 	count({e | some [who_declared, e] in declared; who_declared == who; e.held_by == held}) == 0
+diff --git a/policy/conftest/rules/holds/holds_test.rego b/policy/conftest/rules/holds/holds_test.rego
+index b25acb1d..86fe3017 100644
+--- a/policy/conftest/rules/holds/holds_test.rego
++++ b/policy/conftest/rules/holds/holds_test.rego
+@@ -64,3 +64,13 @@ test_nothing_to_read_is_refused if {
+ 	denies(holds.deny, "found nothing in the repository that declares storage") with input as []
+ 	denies(holds.deny, "the storage driver's release declares no class") with input as []
+ }
++
++test_reading_nothing_through_at_modules_infrastructure_core_json_is_refused if {
++	some msg in holds.deny with input as []
++	msg == "modules/infrastructure/core.json was not read, so what the core holds was not checked"
++}
++
++test_reading_nothing_through_named_application_json_is_refused if {
++	some msg in holds.deny with input as []
++	msg == "no application.json was read, so what each application holds was not checked"
++}
+diff --git a/policy/conftest/rules/hook_tasks/hook_tasks.rego b/policy/conftest/rules/hook_tasks/hook_tasks.rego
+index eceb3292..3cab87b5 100644
+--- a/policy/conftest/rules/hook_tasks/hook_tasks.rego
++++ b/policy/conftest/rules/hook_tasks/hook_tasks.rego
+@@ -12,11 +12,13 @@ package rules.hook_tasks
+ import data.lib
+ import rego.v1
+ 
++task_file := "taskfile.yml"
++
+ config := [f | some f in lib.at(".pre-commit-config.yaml")]
+ 
+ hooks := [hook | some f in config; some repo in object.get(f.contents, "repos", []); some hook in object.get(repo, "hooks", [])]
+ 
+-tasks := object.get([f | some f in lib.at("taskfile.yml")][0].contents, "tasks", {})
++tasks := object.get([f | some f in lib.at(task_file)][0].contents, "tasks", {})
+ 
+ invoked contains [hook.id, fields[1]] if {
+ 	some hook in hooks
+@@ -25,6 +27,11 @@ invoked contains [hook.id, fields[1]] if {
+ 	fields[0] == "task"
+ }
+ 
++deny contains msg if {
++	count(lib.at(task_file)) == 0
++	msg := "taskfile.yml was not read, so no task a hook invokes was found to exist"
++}
++
+ deny contains msg if {
+ 	some [id, name] in invoked
+ 	not tasks[name]
+diff --git a/policy/conftest/rules/hook_tasks/hook_tasks_test.rego b/policy/conftest/rules/hook_tasks/hook_tasks_test.rego
+index 318ea41d..5c6612a6 100644
+--- a/policy/conftest/rules/hook_tasks/hook_tasks_test.rego
++++ b/policy/conftest/rules/hook_tasks/hook_tasks_test.rego
+@@ -33,3 +33,8 @@ test_an_internal_task_is_refused if {
+ test_no_task_invoked_is_refused if {
+ 	denies(hook_tasks.deny, "no hook invokes a task") with input as [config([object.union(guard, {"entry": "./guard.sh"})]), tasks]
+ }
++
++test_reading_nothing_through_at_taskfile_yml_is_refused if {
++	some msg in hook_tasks.deny with input as []
++	msg == "taskfile.yml was not read, so no task a hook invokes was found to exist"
++}
+diff --git a/policy/conftest/rules/local_action_refs/local_action_refs.rego b/policy/conftest/rules/local_action_refs/local_action_refs.rego
+index b8ef89d3..1b642a5f 100644
+--- a/policy/conftest/rules/local_action_refs/local_action_refs.rego
++++ b/policy/conftest/rules/local_action_refs/local_action_refs.rego
+@@ -12,6 +12,11 @@ package rules.local_action_refs
+ import data.lib
+ import rego.v1
+ 
++deny contains msg if {
++	count(lib.uses) == 0
++	msg := "no use of an action was read, so no relative path to one of this repository's own was looked for"
++}
++
+ deny contains msg if {
+ 	count(lib.workflows) == 0
+ 	msg := "found no workflows, so none was read for how it reaches a local action"
+diff --git a/policy/conftest/rules/local_action_refs/local_action_refs_test.rego b/policy/conftest/rules/local_action_refs/local_action_refs_test.rego
+index 4a774505..1cfa75d5 100644
+--- a/policy/conftest/rules/local_action_refs/local_action_refs_test.rego
++++ b/policy/conftest/rules/local_action_refs/local_action_refs_test.rego
+@@ -4,7 +4,7 @@ import data.rules.local_action_refs
+ import rego.v1
+ 
+ base := {"defaults": {"run": {"shell": "bash"}}, "concurrency": {"group": "g-${{ github.ref }}"}, "jobs": {
+-	"mint": {"steps": [{"with": {"client-id": "${{ secrets.A_BOT_CLIENT_ID }}"}}]},
++	"mint": {"steps": [{"uses": "$/.github/actions/versions", "with": {"client-id": "${{ secrets.A_BOT_CLIENT_ID }}"}}]},
+ 	"converge": {"steps": [{"name": "Converge", "env": {"GH_TOKEN": "${{ github.token }}"}, "run": "./toolshed/contractor converge-site -site x"}]},
+ }}
+ 
+@@ -37,3 +37,8 @@ test_no_workflow_is_refused if {
+ 	some msg in local_action_refs.deny with input as []
+ 	contains(msg, "found no workflows")
+ }
++
++test_reading_nothing_through_uses_is_refused if {
++	some msg in local_action_refs.deny with input as []
++	msg == "no use of an action was read, so no relative path to one of this repository's own was looked for"
++}
+diff --git a/policy/conftest/rules/offline_jobs/offline_jobs.rego b/policy/conftest/rules/offline_jobs/offline_jobs.rego
+index 378fbed9..e26af53d 100644
+--- a/policy/conftest/rules/offline_jobs/offline_jobs.rego
++++ b/policy/conftest/rules/offline_jobs/offline_jobs.rego
+@@ -23,6 +23,11 @@ key(file, name) := $"{parts[count(parts) - 1]}/{name}" if parts := split(file, "
+ 
+ offline_steps(job) := [s | some s in object.get(job, "steps", []); s.uses == "$/.github/workflows/offline"]
+ 
++deny contains msg if {
++	count(lib.jobs) == 0
++	msg := "no job of any workflow was read, so no offline job was found to run with no network"
++}
++
+ deny contains msg if {
+ 	count(declared) == 0
+ 	msg := "no job in the egress section is offline, so nothing runs a pull request's check with no network"
+diff --git a/policy/conftest/rules/offline_jobs/offline_jobs_test.rego b/policy/conftest/rules/offline_jobs/offline_jobs_test.rego
+index dcdf49da..c94546a4 100644
+--- a/policy/conftest/rules/offline_jobs/offline_jobs_test.rego
++++ b/policy/conftest/rules/offline_jobs/offline_jobs_test.rego
+@@ -46,3 +46,8 @@ test_a_declared_job_no_workflow_has_is_refused if {
+ test_no_offline_job_is_refused if {
+ 	says(offline_jobs.deny, "no job in the egress section is offline") with input as [list("block"), workflow([mobilize, offline])]
+ }
++
++test_reading_nothing_through_jobs_is_refused if {
++	some msg in offline_jobs.deny with input as []
++	msg == "no job of any workflow was read, so no offline job was found to run with no network"
++}
+diff --git a/policy/conftest/rules/plan_custom_blocks/plan_custom_blocks.rego b/policy/conftest/rules/plan_custom_blocks/plan_custom_blocks.rego
+index 55d7b80a..a9997c24 100644
+--- a/policy/conftest/rules/plan_custom_blocks/plan_custom_blocks.rego
++++ b/policy/conftest/rules/plan_custom_blocks/plan_custom_blocks.rego
+@@ -33,6 +33,11 @@ found contains address if {
+ 
+ declared := [d | some f in lib.at(declarations); some d in object.get(f.contents, "opentofu", [])]
+ 
++deny contains msg if {
++	count(lib.at(declarations)) == 0
++	msg := "tests/custom-blocks.yml was not read, so no resource declared in a root was given its reason"
++}
++
+ deny contains msg if {
+ 	count(roots) < 3
+ 	msg := $"found {count(roots)} plan(s) of a root, so the enumeration has stopped matching"
+diff --git a/policy/conftest/rules/plan_custom_blocks/plan_custom_blocks_test.rego b/policy/conftest/rules/plan_custom_blocks/plan_custom_blocks_test.rego
+index bdfcffb2..462c6235 100644
+--- a/policy/conftest/rules/plan_custom_blocks/plan_custom_blocks_test.rego
++++ b/policy/conftest/rules/plan_custom_blocks/plan_custom_blocks_test.rego
+@@ -43,3 +43,8 @@ test_too_few_roots_is_refused if {
+ 	some msg in plan_custom_blocks.deny with input as [roots[0], listing([])]
+ 	contains(msg, "found 1 plan(s) of a root")
+ }
++
++test_reading_nothing_through_at_declarations_is_refused if {
++	some msg in plan_custom_blocks.deny with input as []
++	msg == "tests/custom-blocks.yml was not read, so no resource declared in a root was given its reason"
++}
+diff --git a/policy/conftest/rules/plan_flux_source_secret/plan_flux_source_secret.rego b/policy/conftest/rules/plan_flux_source_secret/plan_flux_source_secret.rego
+index 3a407d6f..446f77f4 100644
+--- a/policy/conftest/rules/plan_flux_source_secret/plan_flux_source_secret.rego
++++ b/policy/conftest/rules/plan_flux_source_secret/plan_flux_source_secret.rego
+@@ -55,6 +55,11 @@ created contains name if {
+ 	name := m.name
+ }
+ 
++deny contains msg if {
++	count(lib.flux) == 0
++	msg := "no Flux source was read, so no secret one names was checked"
++}
++
+ deny contains msg if {
+ 	some [path, name] in named
+ 	not name in created
+diff --git a/policy/conftest/rules/plan_flux_source_secret/plan_flux_source_secret_test.rego b/policy/conftest/rules/plan_flux_source_secret/plan_flux_source_secret_test.rego
+index cd8f4d00..db1819a0 100644
+--- a/policy/conftest/rules/plan_flux_source_secret/plan_flux_source_secret_test.rego
++++ b/policy/conftest/rules/plan_flux_source_secret/plan_flux_source_secret_test.rego
+@@ -42,3 +42,8 @@ test_too_few_manifests_is_refused if {
+ 	some msg in plan_flux_source_secret.deny with input as [secret("registry")]
+ 	contains(msg, "only 0 manifest(s) Flux applies were read")
+ }
++
++test_reading_nothing_through_flux_is_refused if {
++	some msg in plan_flux_source_secret.deny with input as []
++	msg == "no Flux source was read, so no secret one names was checked"
++}
+diff --git a/policy/conftest/rules/plan_free_plan/plan_free_plan.rego b/policy/conftest/rules/plan_free_plan/plan_free_plan.rego
+index 5e5d2f1f..c47172ea 100644
+--- a/policy/conftest/rules/plan_free_plan/plan_free_plan.rego
++++ b/policy/conftest/rules/plan_free_plan/plan_free_plan.rego
+@@ -54,6 +54,11 @@ counted contains counted_call if {
+ 	counted_call := parts[1]
+ }
+ 
++deny contains msg if {
++	count(lib.plan_module_calls) == 0
++	msg := "no module call was read from a plan, so no Worker was counted against the free plan"
++}
++
+ deny contains msg if {
+ 	some [address, call] in workers
+ 	call != ""
+diff --git a/policy/conftest/rules/plan_free_plan/plan_free_plan_test.rego b/policy/conftest/rules/plan_free_plan/plan_free_plan_test.rego
+index 9876f60f..177539fa 100644
+--- a/policy/conftest/rules/plan_free_plan/plan_free_plan_test.rego
++++ b/policy/conftest/rules/plan_free_plan/plan_free_plan_test.rego
+@@ -37,3 +37,8 @@ test_nothing_to_read_is_refused if {
+ 	denies(plan_free_plan.deny, "no Worker is in the estate's plan") with input as []
+ 	denies(plan_free_plan.deny, "free_plan_use output reads no module") with input as []
+ }
++
++test_reading_nothing_through_plan_module_calls_is_refused if {
++	some msg in plan_free_plan.deny with input as []
++	msg == "no module call was read from a plan, so no Worker was counted against the free plan"
++}
+diff --git a/policy/conftest/rules/plan_released_modules/plan_released_modules.rego b/policy/conftest/rules/plan_released_modules/plan_released_modules.rego
+index 6fef719e..27e74b3d 100644
+--- a/policy/conftest/rules/plan_released_modules/plan_released_modules.rego
++++ b/policy/conftest/rules/plan_released_modules/plan_released_modules.rego
+@@ -25,6 +25,8 @@ package rules.plan_released_modules
+ import data.lib
+ import rego.v1
+ 
++site_versions := "management/versions.json"
++
+ handed := {"release", "digest", "unreleased"}
+ 
+ site_plans contains path if {
+@@ -39,10 +41,20 @@ checkout(path) := given if {
+ 	given != ""
+ }
+ 
+-lines := object.union_n([f.contents | some f in lib.at("management/versions.json")])
++lines := object.union_n([f.contents | some f in lib.at(site_versions)])
+ 
+ sites := object.union_n([f.contents.sites | some f in lib.at("config/management.tpl.json")])
+ 
++deny contains msg if {
++	count(lib.at(site_versions)) == 0
++	msg := "management/versions.json was not read, so which release each site runs was not checked"
++}
++
++deny contains msg if {
++	count(lib.plan_module_calls) == 0
++	msg := "no module call was read from a plan, so no site was held to its release"
++}
++
+ deny contains msg if {
+ 	some path in site_plans
+ 	some name in handed
+diff --git a/policy/conftest/rules/plan_released_modules/plan_released_modules_test.rego b/policy/conftest/rules/plan_released_modules/plan_released_modules_test.rego
+index 31e562ed..117cf522 100644
+--- a/policy/conftest/rules/plan_released_modules/plan_released_modules_test.rego
++++ b/policy/conftest/rules/plan_released_modules/plan_released_modules_test.rego
+@@ -65,3 +65,13 @@ test_nothing_to_read_is_refused if {
+ 	denies(plan_released_modules.deny, "no site's plan was read") with input as []
+ 	denies(plan_released_modules.deny, "the config template declares no site") with input as []
+ }
++
++test_reading_nothing_through_at_management_versions_json_is_refused if {
++	some msg in plan_released_modules.deny with input as []
++	msg == "management/versions.json was not read, so which release each site runs was not checked"
++}
++
++test_reading_nothing_through_plan_module_calls_is_refused if {
++	some msg in plan_released_modules.deny with input as []
++	msg == "no module call was read from a plan, so no site was held to its release"
++}
+diff --git a/policy/conftest/rules/plan_required_checks/plan_required_checks.rego b/policy/conftest/rules/plan_required_checks/plan_required_checks.rego
+index 2fae3576..bee919ec 100644
+--- a/policy/conftest/rules/plan_required_checks/plan_required_checks.rego
++++ b/policy/conftest/rules/plan_required_checks/plan_required_checks.rego
+@@ -53,6 +53,11 @@ waits_on(file, gate) := graph.reachable(
+ 	{gate},
+ )
+ 
++deny contains msg if {
++	count(lib.jobs) == 0
++	msg := "no job of any workflow was read, so no required check was found to be one"
++}
++
+ deny contains msg if {
+ 	count(checks) == 0
+ 	msg := "no ruleset in any plan holds a merge to a check, so nothing here says which checks a merge is held to"
+diff --git a/policy/conftest/rules/plan_required_checks/plan_required_checks_test.rego b/policy/conftest/rules/plan_required_checks/plan_required_checks_test.rego
+index c8dd0fdc..e23e3c48 100644
+--- a/policy/conftest/rules/plan_required_checks/plan_required_checks_test.rego
++++ b/policy/conftest/rules/plan_required_checks/plan_required_checks_test.rego
+@@ -62,3 +62,8 @@ test_a_required_job_that_is_not_a_gate_holds_nothing_else if {
+ 	i := [lanes({"gate": {"name": "gate"}, "b": {}}), plan([ruleset(["gate"])])]
+ 	count(plan_required_checks.deny) == 0 with input as i
+ }
++
++test_reading_nothing_through_jobs_is_refused if {
++	some msg in plan_required_checks.deny with input as []
++	msg == "no job of any workflow was read, so no required check was found to be one"
++}
+diff --git a/policy/conftest/rules/plan_runner_group/plan_runner_group.rego b/policy/conftest/rules/plan_runner_group/plan_runner_group.rego
+index 1b30e37c..6fc6ce9d 100644
+--- a/policy/conftest/rules/plan_runner_group/plan_runner_group.rego
++++ b/policy/conftest/rules/plan_runner_group/plan_runner_group.rego
+@@ -103,6 +103,11 @@ scale_sets contains [f.contents.spec.values.runnerGroup, f.contents.spec.values.
+ 	f.contents.spec.chart.spec.chart == "gha-runner-scale-set"
+ }
+ 
++deny contains msg if {
++	count(lib.objects) == 0
++	msg := "nothing Flux applies was read, so no runner set was found for a workflow to ask for"
++}
++
+ deny contains msg if {
+ 	some r in groups
+ 	r.values.visibility != "selected"
+diff --git a/policy/conftest/rules/plan_runner_group/plan_runner_group_test.rego b/policy/conftest/rules/plan_runner_group/plan_runner_group_test.rego
+index 74a3c30c..f1416f14 100644
+--- a/policy/conftest/rules/plan_runner_group/plan_runner_group_test.rego
++++ b/policy/conftest/rules/plan_runner_group/plan_runner_group_test.rego
+@@ -132,3 +132,8 @@ test_nothing_to_read_is_refused if {
+ 	denies(plan_runner_group.deny, "no workflow asks for the estate's runner") with input as []
+ 	denies(plan_runner_group.deny, "only 0 workflow(s) were read") with input as []
+ }
++
++test_reading_nothing_through_objects_is_refused if {
++	some msg in plan_runner_group.deny with input as []
++	msg == "nothing Flux applies was read, so no runner set was found for a workflow to ask for"
++}
+diff --git a/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained.rego b/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained.rego
+index 1614c309..6dfc7f07 100644
+--- a/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained.rego
++++ b/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained.rego
+@@ -79,6 +79,11 @@ changed(c) := {k |
+ 	unknown != false
+ }
+ 
++deny contains msg if {
++	count(lib.plan_changes) == 0
++	msg := "no change was read from a plan, so none was asked whether it takes a machine down undrained"
++}
++
+ deny contains msg if {
+ 	count(lib.change_plans) == 0
+ 	msg := "no plan of what a change would do is in any input, so this checked nothing"
+diff --git a/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained_test.rego b/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained_test.rego
+index 1a3c3983..1c0739b5 100644
+--- a/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained_test.rego
++++ b/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained_test.rego
+@@ -84,3 +84,8 @@ test_another_kind_of_resource_is_not_a_machine if {
+ test_a_plan_with_nothing_said_of_its_changes_is_refused if {
+ 	denies(rule.deny, "checked nothing") with input as [{"path": "site.plan.json", "contents": {"planned_values": {}}}]
+ }
++
++test_reading_nothing_through_plan_changes_is_refused if {
++	some msg in rule.deny with input as []
++	msg == "no change was read from a plan, so none was asked whether it takes a machine down undrained"
++}
+diff --git a/policy/conftest/rules/privileged_workspace/privileged_workspace.rego b/policy/conftest/rules/privileged_workspace/privileged_workspace.rego
+index 012ab9aa..77705075 100644
+--- a/policy/conftest/rules/privileged_workspace/privileged_workspace.rego
++++ b/policy/conftest/rules/privileged_workspace/privileged_workspace.rego
+@@ -20,6 +20,11 @@ read contains trigger if {
+ 	some trigger in lib.triggers(doc)
+ }
+ 
++deny contains msg if {
++	count(lib.runnable) == 0
++	msg := "no workflow or action was read, so no privileged run was checked for what it runs"
++}
++
+ deny contains msg if {
+ 	count(read) == 0
+ 	msg := "no workflow's triggers could be read, so no privileged run could be found - the reading has stopped matching"
+diff --git a/policy/conftest/rules/privileged_workspace/privileged_workspace_test.rego b/policy/conftest/rules/privileged_workspace/privileged_workspace_test.rego
+index 0be74d37..e7c4804e 100644
+--- a/policy/conftest/rules/privileged_workspace/privileged_workspace_test.rego
++++ b/policy/conftest/rules/privileged_workspace/privileged_workspace_test.rego
+@@ -37,3 +37,8 @@ test_no_privileged_workflow_at_all_passes if {
+ 	plain := {"path": ".github/workflows/p.yml", "contents": {"true": {"push": {}}, "jobs": {"j": {"steps": [{"run": "true"}]}}}}
+ 	count(privileged_workspace.deny) == 0 with input as [plain]
+ }
++
++test_reading_nothing_through_runnable_is_refused if {
++	some msg in privileged_workspace.deny with input as []
++	msg == "no workflow or action was read, so no privileged run was checked for what it runs"
++}
+diff --git a/policy/conftest/rules/releases/releases.rego b/policy/conftest/rules/releases/releases.rego
+index 6a88a6af..e9daceb1 100644
+--- a/policy/conftest/rules/releases/releases.rego
++++ b/policy/conftest/rules/releases/releases.rego
+@@ -25,6 +25,11 @@ sources contains f if {
+ 
+ ref(f) := object.get(object.get(f.contents, "spec", {}), "ref", {})
+ 
++deny contains msg if {
++	count(lib.objects) == 0
++	msg := "nothing Flux applies was read, so no release was checked for its digest"
++}
++
+ deny contains msg if {
+ 	some f in sources
+ 	given := object.get(ref(f), "digest", "")
+diff --git a/policy/conftest/rules/releases/releases_test.rego b/policy/conftest/rules/releases/releases_test.rego
+index 46eb4625..ffe011b2 100644
+--- a/policy/conftest/rules/releases/releases_test.rego
++++ b/policy/conftest/rules/releases/releases_test.rego
+@@ -40,3 +40,8 @@ test_nothing_pinned_is_both if {
+ test_flux_own_definitions_are_not_a_release if {
+ 	count(releases.deny) == 0 with input as [{"path": "infrastructure/flux-system/gotk-components.yaml", "contents": {"kind": "OCIRepository", "metadata": {"name": "x"}}}]
+ }
++
++test_reading_nothing_through_objects_is_refused if {
++	some msg in releases.deny with input as []
++	msg == "nothing Flux applies was read, so no release was checked for its digest"
++}
+diff --git a/policy/conftest/rules/rendered_layer_variables/rendered_layer_variables.rego b/policy/conftest/rules/rendered_layer_variables/rendered_layer_variables.rego
+index 92612bb0..f089d148 100644
+--- a/policy/conftest/rules/rendered_layer_variables/rendered_layer_variables.rego
++++ b/policy/conftest/rules/rendered_layer_variables/rendered_layer_variables.rego
+@@ -82,6 +82,11 @@ carried(layer, v, written, plans) if {
+ 	count(carriers) == count(plans)
+ }
+ 
++deny contains msg if {
++	count(lib.plan) == 0
++	msg := "no plan was read, so no layer was checked for the variables it names"
++}
++
+ deny contains msg if {
+ 	some [layer, docs] in layers
+ 	some v in named(docs)
+diff --git a/policy/conftest/rules/rendered_layer_variables/rendered_layer_variables_test.rego b/policy/conftest/rules/rendered_layer_variables/rendered_layer_variables_test.rego
+index 9e86dae5..c168897f 100644
+--- a/policy/conftest/rules/rendered_layer_variables/rendered_layer_variables_test.rego
++++ b/policy/conftest/rules/rendered_layer_variables/rendered_layer_variables_test.rego
+@@ -98,3 +98,8 @@ test_nothing_to_read_is_refused if {
+ 	denies(rendered_layer_variables.deny, "no layer Flux applies was rendered") with input as []
+ 	denies(rendered_layer_variables.deny, "no layer names a variable") with input as array.concat([layer("configs", [], [])], vars)
+ }
++
++test_reading_nothing_through_plan_is_refused if {
++	some msg in rendered_layer_variables.deny with input as []
++	msg == "no plan was read, so no layer was checked for the variables it names"
++}
+diff --git a/policy/conftest/rules/rendered_platform_dependencies/rendered_platform_dependencies.rego b/policy/conftest/rules/rendered_platform_dependencies/rendered_platform_dependencies.rego
+index 4c8d64ee..122244e2 100644
+--- a/policy/conftest/rules/rendered_platform_dependencies/rendered_platform_dependencies.rego
++++ b/policy/conftest/rules/rendered_platform_dependencies/rendered_platform_dependencies.rego
+@@ -133,6 +133,11 @@ where("", name) := name
+ 
+ where(ns, name) := $"{ns}/{name}" if ns != ""
+ 
++deny contains msg if {
++	count(lib.plan) == 0
++	msg := "no plan was read, so what Flux applies was not held to what a release makes"
++}
++
+ deny contains msg if {
+ 	some [layer, kind, ns, name] in needs
+ 	not made_by_manifest(kind, ns, name)
+diff --git a/policy/conftest/rules/rendered_platform_dependencies/rendered_platform_dependencies_test.rego b/policy/conftest/rules/rendered_platform_dependencies/rendered_platform_dependencies_test.rego
+index d271ab0a..2d7a3dba 100644
+--- a/policy/conftest/rules/rendered_platform_dependencies/rendered_platform_dependencies_test.rego
++++ b/policy/conftest/rules/rendered_platform_dependencies/rendered_platform_dependencies_test.rego
+@@ -74,3 +74,8 @@ test_nothing_to_read_is_refused if {
+ 	denies(rendered_platform_dependencies.deny, "nothing Flux applies was read as needing anything") with input as []
+ 	denies(rendered_platform_dependencies.deny, "no site's plan was made with the release it runs") with input as array.concat([layer(docs)], [plan("site", made)])
+ }
++
++test_reading_nothing_through_plan_is_refused if {
++	some msg in rendered_platform_dependencies.deny with input as []
++	msg == "no plan was read, so what Flux applies was not held to what a release makes"
++}
+diff --git a/policy/conftest/rules/root_paths/root_paths.rego b/policy/conftest/rules/root_paths/root_paths.rego
+index 32fc848f..07134a7e 100644
+--- a/policy/conftest/rules/root_paths/root_paths.rego
++++ b/policy/conftest/rules/root_paths/root_paths.rego
+@@ -28,6 +28,11 @@ climbs contains [f.path, m[0], count(split(m[1], "/..")) - 1] if {
+ 	some m in regex.find_all_string_submatch_n(`\$\{path\.module\}((?:/\.\.)+)`, v, -1)
+ }
+ 
++deny contains msg if {
++	count(lib.opentofu) == 0
++	msg := "no OpenTofu file was read, so no way out of a directory was checked"
++}
++
+ deny contains msg if {
+ 	some [path, how, levels] in climbs
+ 	levels != dir_depth(path)
+diff --git a/policy/conftest/rules/root_paths/root_paths_test.rego b/policy/conftest/rules/root_paths/root_paths_test.rego
+index f674297c..570c86c8 100644
+--- a/policy/conftest/rules/root_paths/root_paths_test.rego
++++ b/policy/conftest/rules/root_paths/root_paths_test.rego
+@@ -20,3 +20,8 @@ test_the_way_to_the_top_and_staying_inside_pass if {
+ 	not found(root_paths.deny) with input as file("one/two/a.tf", `${file("${path.module}/files/x")}`)
+ 	not found(root_paths.deny) with input as file("one/two/three/a.tf", `${file("${path.module}/../../../x")}`)
+ }
++
++test_reading_nothing_through_opentofu_is_refused if {
++	some msg in root_paths.deny with input as []
++	msg == "no OpenTofu file was read, so no way out of a directory was checked"
++}
+diff --git a/policy/conftest/rules/runner_namespaces/runner_namespaces.rego b/policy/conftest/rules/runner_namespaces/runner_namespaces.rego
+index efaa6edf..520be3dc 100644
+--- a/policy/conftest/rules/runner_namespaces/runner_namespaces.rego
++++ b/policy/conftest/rules/runner_namespaces/runner_namespaces.rego
+@@ -91,6 +91,11 @@ granted contains [namespace, account] if {
+ 	account := subject.name
+ }
+ 
++deny contains msg if {
++	count(lib.facts) == 0
++	msg := "no facts file was read, so no runner set was held to its namespace"
++}
++
+ deny contains msg if {
+ 	some [f, want, what] in belongs
+ 	got := object.get(f.contents.metadata, "namespace", "")
+diff --git a/policy/conftest/rules/runner_namespaces/runner_namespaces_test.rego b/policy/conftest/rules/runner_namespaces/runner_namespaces_test.rego
+index bd81e032..c7d0e8bf 100644
+--- a/policy/conftest/rules/runner_namespaces/runner_namespaces_test.rego
++++ b/policy/conftest/rules/runner_namespaces/runner_namespaces_test.rego
+@@ -94,3 +94,8 @@ test_nothing_to_read_is_refused if {
+ 	denies(runner_namespaces.deny, "no pull-request pool was read") with input as [fact]
+ 	denies(runner_namespaces.deny, "gives no system namespace") with input as []
+ }
++
++test_reading_nothing_through_facts_is_refused if {
++	some msg in runner_namespaces.deny with input as []
++	msg == "no facts file was read, so no runner set was held to its namespace"
++}
+diff --git a/policy/conftest/rules/scheduled_deadlines/scheduled_deadlines.rego b/policy/conftest/rules/scheduled_deadlines/scheduled_deadlines.rego
+index f2c3c384..487c9acd 100644
+--- a/policy/conftest/rules/scheduled_deadlines/scheduled_deadlines.rego
++++ b/policy/conftest/rules/scheduled_deadlines/scheduled_deadlines.rego
+@@ -66,6 +66,11 @@ deadlines contains [file, object.get(r.labels, "asked_for", "")] if {
+ 	some file in split(m[1], "|")
+ }
+ 
++deny contains msg if {
++	count(lib.objects) == 0
++	msg := "nothing Flux applies was read, so no scheduled workflow was checked for its deadline"
++}
++
+ deny contains msg if {
+ 	some [file, cron] in crons
+ 	count(split(trim_space(cron), " ")) != 5
+diff --git a/policy/conftest/rules/scheduled_deadlines/scheduled_deadlines_test.rego b/policy/conftest/rules/scheduled_deadlines/scheduled_deadlines_test.rego
+index 7d53d851..1c70a64a 100644
+--- a/policy/conftest/rules/scheduled_deadlines/scheduled_deadlines_test.rego
++++ b/policy/conftest/rules/scheduled_deadlines/scheduled_deadlines_test.rego
+@@ -78,3 +78,8 @@ test_a_deadline_for_no_scheduled_workflow_is_refused if {
+ test_no_scheduled_workflow_is_refused if {
+ 	denies(scheduled_deadlines.deny, "no workflow was found with a schedule") with input as [good_rules]
+ }
++
++test_reading_nothing_through_objects_is_refused if {
++	some msg in scheduled_deadlines.deny with input as []
++	msg == "nothing Flux applies was read, so no scheduled workflow was checked for its deadline"
++}
+diff --git a/policy/conftest/rules/served_in_the_clear/served_in_the_clear.rego b/policy/conftest/rules/served_in_the_clear/served_in_the_clear.rego
+index 69176da6..0e801d60 100644
+--- a/policy/conftest/rules/served_in_the_clear/served_in_the_clear.rego
++++ b/policy/conftest/rules/served_in_the_clear/served_in_the_clear.rego
+@@ -27,6 +27,11 @@ served contains [f.path, f.contents.metadata.name, object.get(f.contents.spec, "
+ 	not address in {"", "None"}
+ }
+ 
++deny contains msg if {
++	count(lib.objects) == 0
++	msg := "nothing Flux applies was read, so nothing a device reaches was checked for how it is served"
++}
++
+ deny contains msg if {
+ 	some [path, service, ports] in served
+ 	some p in ports
+diff --git a/policy/conftest/rules/served_in_the_clear/served_in_the_clear_test.rego b/policy/conftest/rules/served_in_the_clear/served_in_the_clear_test.rego
+index 5f4ea095..7d331d17 100644
+--- a/policy/conftest/rules/served_in_the_clear/served_in_the_clear_test.rego
++++ b/policy/conftest/rules/served_in_the_clear/served_in_the_clear_test.rego
+@@ -33,3 +33,8 @@ test_only_a_port_named_https_is_taken_as_served_over_it if {
+ 	refused := served_in_the_clear.deny with input as [service("x", {"clusterIP": "${A}", "ports": [{"name": "HTTPS", "protocol": "TCP"}, {"name": "http", "protocol": "SCTP"}]})]
+ 	count(refused) == 2
+ }
++
++test_reading_nothing_through_objects_is_refused if {
++	some msg in served_in_the_clear.deny with input as []
++	msg == "nothing Flux applies was read, so nothing a device reaches was checked for how it is served"
++}
+diff --git a/policy/conftest/rules/supplier_actions/supplier_actions.rego b/policy/conftest/rules/supplier_actions/supplier_actions.rego
+index b3e45a99..a0bfb87b 100644
+--- a/policy/conftest/rules/supplier_actions/supplier_actions.rego
++++ b/policy/conftest/rules/supplier_actions/supplier_actions.rego
+@@ -70,6 +70,16 @@ runs contains [name(caller), name(r)] if {
+ 	some r in called
+ }
+ 
++deny contains msg if {
++	count(lib.uses) == 0
++	msg := "no use of an action was read, so none was held to the suppliers list"
++}
++
++deny contains msg if {
++	count(lib.outside_actions) == 0
++	msg := "no action from outside this repository was read, so the suppliers list was held to nothing"
++}
++
+ deny contains msg if {
+ 	count(listed) == 0
+ 	msg := "the approved suppliers list names no action, so nothing says what a job may run"
+diff --git a/policy/conftest/rules/supplier_actions/supplier_actions_test.rego b/policy/conftest/rules/supplier_actions/supplier_actions_test.rego
+index 9ff134f9..b730198e 100644
+--- a/policy/conftest/rules/supplier_actions/supplier_actions_test.rego
++++ b/policy/conftest/rules/supplier_actions/supplier_actions_test.rego
+@@ -103,3 +103,13 @@ test_each_path_run_by_one_of_its_callers_passes if {
+ 	g := object.union(runs_of, {at("actions/fetch"): [at("someone/installs/restore")], at("someone/installs/restore"): []})
+ 	count(supplier_actions.deny) == 0 with input as [list(l), used, fetched(g)]
+ }
++
++test_reading_nothing_through_uses_is_refused if {
++	some msg in supplier_actions.deny with input as []
++	msg == "no use of an action was read, so none was held to the suppliers list"
++}
++
++test_reading_nothing_through_outside_actions_is_refused if {
++	some msg in supplier_actions.deny with input as []
++	msg == "no action from outside this repository was read, so the suppliers list was held to nothing"
++}
+diff --git a/policy/conftest/rules/supplier_charts/supplier_charts.rego b/policy/conftest/rules/supplier_charts/supplier_charts.rego
+index ac704911..973cc0c0 100644
+--- a/policy/conftest/rules/supplier_charts/supplier_charts.rego
++++ b/policy/conftest/rules/supplier_charts/supplier_charts.rego
+@@ -5,12 +5,14 @@ package rules.supplier_charts
+ import data.lib
+ import rego.v1
+ 
++suppliers_list := "scripts/approved-suppliers.yml"
++
+ flux contains f if {
+ 	some f in lib.flux
+ 	endswith(f.path, ".yaml")
+ }
+ 
+-list := [f.contents | some f in lib.at("scripts/approved-suppliers.yml")][0]
++list := [f.contents | some f in lib.at(suppliers_list)][0]
+ 
+ # The repository's own address, from the source its Flux reads it from.
+ own := $"{m[1]}/{m[2]}" if {
+@@ -35,6 +37,11 @@ charted contains [path, u] if {
+ 	not startswith(u, "oci://${RELEASE_REPOSITORY}-")
+ }
+ 
++deny contains msg if {
++	count(lib.at(suppliers_list)) == 0
++	msg := "the suppliers list was not read, so no chart repository was checked against it"
++}
++
+ deny contains msg if {
+ 	not own
+ 	msg := "the flux-system GitRepository names no repository on GitHub, so the repository's own address is unknown"
+diff --git a/policy/conftest/rules/supplier_charts/supplier_charts_test.rego b/policy/conftest/rules/supplier_charts/supplier_charts_test.rego
+index 8ac9ba60..fd973c06 100644
+--- a/policy/conftest/rules/supplier_charts/supplier_charts_test.rego
++++ b/policy/conftest/rules/supplier_charts/supplier_charts_test.rego
+@@ -68,3 +68,8 @@ test_no_repository_of_its_own_is_refused if {
+ test_no_chart_source_is_refused if {
+ 	denies(supplier_charts.deny, "no chart sources found in what Flux applies") with input as applied([list({}), own])
+ }
++
++test_reading_nothing_through_at_scripts_approved_suppliers_yml_is_refused if {
++	some msg in supplier_charts.deny with input as []
++	msg == "the suppliers list was not read, so no chart repository was checked against it"
++}
+diff --git a/policy/conftest/rules/supplier_images/supplier_images.rego b/policy/conftest/rules/supplier_images/supplier_images.rego
+index 8ab2771c..569b5830 100644
+--- a/policy/conftest/rules/supplier_images/supplier_images.rego
++++ b/policy/conftest/rules/supplier_images/supplier_images.rego
+@@ -14,7 +14,9 @@ package rules.supplier_images
+ import data.lib
+ import rego.v1
+ 
+-list := [f.contents | some f in lib.at("scripts/approved-suppliers.yml")][0]
++suppliers_list := "scripts/approved-suppliers.yml"
++
++list := [f.contents | some f in lib.at(suppliers_list)][0]
+ 
+ flux contains f if {
+ 	some f in lib.flux
+@@ -61,6 +63,11 @@ unpinned contains [path, ref] if {
+ 	not contains(ref, "@sha256:")
+ }
+ 
++deny contains msg if {
++	count(lib.at(suppliers_list)) == 0
++	msg := "the suppliers list was not read, so no image was checked against it"
++}
++
+ deny contains msg if {
+ 	count(remote) == 0
+ 	msg := "no image references found in what Flux applies, so this rule proves nothing"
+diff --git a/policy/conftest/rules/supplier_images/supplier_images_test.rego b/policy/conftest/rules/supplier_images/supplier_images_test.rego
+index 11bd800f..428e445d 100644
+--- a/policy/conftest/rules/supplier_images/supplier_images_test.rego
++++ b/policy/conftest/rules/supplier_images/supplier_images_test.rego
+@@ -78,3 +78,8 @@ test_a_stale_exemption_is_refused if {
+ test_no_image_reference_is_refused if {
+ 	denies(supplier_images.deny, "no image references found in what Flux applies") with input as applied([list({})])
+ }
++
++test_reading_nothing_through_at_scripts_approved_suppliers_yml_is_refused if {
++	some msg in supplier_images.deny with input as []
++	msg == "the suppliers list was not read, so no image was checked against it"
++}
+diff --git a/policy/conftest/rules/version_exports/version_exports.rego b/policy/conftest/rules/version_exports/version_exports.rego
+index 28d28a7a..578b0851 100644
+--- a/policy/conftest/rules/version_exports/version_exports.rego
++++ b/policy/conftest/rules/version_exports/version_exports.rego
+@@ -18,7 +18,9 @@ package rules.version_exports
+ import data.lib
+ import rego.v1
+ 
+-pins := [f.contents | some f in lib.at("scripts/versions.env")][0]
++versions_file := "scripts/versions.env"
++
++pins := [f.contents | some f in lib.at(versions_file)][0]
+ 
+ exporter := [f | some f in lib.at(".github/actions/versions/action.yml")]
+ 
+@@ -30,6 +32,11 @@ restricts(f) if {
+ 	contains(v, "_VERSION=[A-Za-z0-9][A-Za-z0-9._+-]*$")
+ }
+ 
++deny contains msg if {
++	count(lib.at(versions_file)) == 0
++	msg := "scripts/versions.env was not read, so no pin was found a workflow can read"
++}
++
+ deny contains msg if {
+ 	count(exporter) == 0
+ 	msg := ".github/actions/versions/action.yml is missing. Without it a workflow cannot read scripts/versions.env, and the only way to give a job a version is to declare one - which is what this rule forbids."
+diff --git a/policy/conftest/rules/version_exports/version_exports_test.rego b/policy/conftest/rules/version_exports/version_exports_test.rego
+index 36b87919..cdd4dbdb 100644
+--- a/policy/conftest/rules/version_exports/version_exports_test.rego
++++ b/policy/conftest/rules/version_exports/version_exports_test.rego
+@@ -34,3 +34,8 @@ test_an_exporter_that_writes_anything_is_refused if {
+ test_no_exporter_is_refused if {
+ 	denies(version_exports.deny, "is missing") with input as [pins]
+ }
++
++test_reading_nothing_through_at_scripts_versions_env_is_refused if {
++	some msg in version_exports.deny with input as []
++	msg == "scripts/versions.env was not read, so no pin was found a workflow can read"
++}
+diff --git a/policy/conftest/rules/version_pins/version_pins.rego b/policy/conftest/rules/version_pins/version_pins.rego
+index 0d1e3c36..1befb336 100644
+--- a/policy/conftest/rules/version_pins/version_pins.rego
++++ b/policy/conftest/rules/version_pins/version_pins.rego
+@@ -73,6 +73,11 @@ inputs contains [file, key, v] if {
+ 	regex.match(setup_input, key)
+ }
+ 
++deny contains msg if {
++	count(lib.workflows) == 0
++	msg := "no workflow was read, so none was checked for a pin of its own"
++}
++
+ deny contains msg if {
+ 	count(pins) == 0
+ 	msg := "versions.env declares nothing, so this rule proves nothing"
+diff --git a/policy/conftest/rules/version_pins/version_pins_test.rego b/policy/conftest/rules/version_pins/version_pins_test.rego
+index 1fdbce8d..99f19497 100644
+--- a/policy/conftest/rules/version_pins/version_pins_test.rego
++++ b/policy/conftest/rules/version_pins/version_pins_test.rego
+@@ -49,3 +49,8 @@ test_a_restated_setup_version_is_refused if {
+ test_too_few_setup_inputs_is_refused if {
+ 	denies(version_pins.deny, "found only 1 version input(s)") with input as [pins, wf({"jobs": {"j": {"steps": [{"with": {"go-version": "${{ env.GO_VERSION }}"}}]}}})]
+ }
++
++test_reading_nothing_through_workflows_is_refused if {
++	some msg in version_pins.deny with input as []
++	msg == "no workflow was read, so none was checked for a pin of its own"
++}
+diff --git a/policy/conftest/rules/watcher_runs/watcher_runs.rego b/policy/conftest/rules/watcher_runs/watcher_runs.rego
+index b357aed8..b994fb40 100644
+--- a/policy/conftest/rules/watcher_runs/watcher_runs.rego
++++ b/policy/conftest/rules/watcher_runs/watcher_runs.rego
+@@ -25,6 +25,11 @@ tells_nothing_checked_out(doc) if {
+ 	where[count(where) - 1] == "checkout"
+ }
+ 
++deny contains msg if {
++	count(lib.workflows) == 0
++	msg := "no workflow was read, so none started by another was checked"
++}
++
+ deny contains msg if {
+ 	some [file, doc] in watchers
+ 	some step in all_steps(doc)
+diff --git a/policy/conftest/rules/watcher_runs/watcher_runs_test.rego b/policy/conftest/rules/watcher_runs/watcher_runs_test.rego
+index 72ec4de2..0d2a74f0 100644
+--- a/policy/conftest/rules/watcher_runs/watcher_runs_test.rego
++++ b/policy/conftest/rules/watcher_runs/watcher_runs_test.rego
+@@ -51,3 +51,8 @@ test_a_watchers_job_is_held_to_the_same_permissions if {
+ 	denies(watcher_runs.deny, "in its job read, does not spell out its permissions") with input as [watcher(jobs)]
+ 	denies(watcher_runs.deny, "in its job write, may write contents") with input as [watcher(jobs)]
+ }
++
++test_reading_nothing_through_workflows_is_refused if {
++	some msg in watcher_runs.deny with input as []
++	msg == "no workflow was read, so none started by another was checked"
++}
+diff --git a/tests/coverage-exemptions.yml b/tests/coverage-exemptions.yml
+index 67c572cd..d45fc862 100644
+--- a/tests/coverage-exemptions.yml
++++ b/tests/coverage-exemptions.yml
+@@ -252,7 +252,7 @@ files:
+     uncovered: 3
+     covered_by: nothing
+   - path: security/patrol.go
+-    uncovered: 6
++    uncovered: 5
+     covered_by: nothing
+   - path: superintendent/enforce-push.go
+     uncovered: 1
+diff --git a/tests/go/repo/configuration_rules_test.go b/tests/go/repo/configuration_rules_test.go
+index 6ab9be6b..cb322e93 100644
+--- a/tests/go/repo/configuration_rules_test.go
++++ b/tests/go/repo/configuration_rules_test.go
+@@ -42,6 +42,17 @@ const conftestRules = "policy/conftest"
+ // conftestInputs is every tracked file of a kind the declaration hands to
+ // Conftest, except the code rules and their examples.
+ func conftestInputs(t *testing.T) []string {
++	t.Helper()
++	files := conftestInputsOf(t, repository(t))
++	if len(files) < 100 {
++		t.Fatalf("only %d files are handed to conftest, which is not this repository - the enumeration has stopped matching", len(files))
++	}
++	return files
++}
++
++// conftestInputsOf is every file of a tree the harness hands Conftest: each
++// tracked file of a kind tests/languages.yml says Conftest parses.
++func conftestInputsOf(t *testing.T, tree *parsed.Tree) []string {
+ 	t.Helper()
+ 	kinds := map[string]bool{}
+ 	for _, g := range loadLanguages(t).Governed {
+@@ -53,18 +64,35 @@ func conftestInputs(t *testing.T) []string {
+ 		t.Fatal("tests/languages.yml hands no kind of file to conftest, so the configuration rules would read nothing")
+ 	}
+ 	var files []string
+-	for _, rel := range trackedFiles(t) {
++	for _, rel := range tree.Files(t) {
+ 		if kinds[kindOf(rel)] && !isCodeRuleFile(rel) {
+ 			files = append(files, rel)
+ 		}
+ 	}
+ 	sort.Strings(files)
+-	if len(files) < 100 {
+-		t.Fatalf("only %d files are handed to conftest, which is not this repository - the enumeration has stopped matching", len(files))
+-	}
+ 	return files
+ }
+ 
++// A rule reads a file nobody has written yet. The harness hands Conftest
++// every file of a kind it parses, by what the file is and not from a list,
++// so a workflow planted where there was none is judged with the rest: here
++// by the rule every workflow is held to, which names it.
++func TestTheRulesReadAFileNobodyHasWrittenYet(t *testing.T) {
++	heavy(t, "copies the repository, plants a workflow in it, and runs conftest on it")
++	const planted = ".github/workflows/planted.yml"
++	tree := repository(t).Copy(t)
++	tree.Write(t, planted, "on: push\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo planted\n")
++	tree.Index(t)
++	inputs := conftestInputsOf(t, tree)
++	if !slices.Contains(inputs, planted) {
++		t.Fatalf("the harness does not hand Conftest %s, a workflow planted where there was none: it hands %v", planted, inputs)
++	}
++	stdout, stderr, _ := tree.Invoke(parsed.Run{Env: []string{"NO_COLOR=1"}}, conftestProgram, "test", "--policy", parsed.Here(conftestRules), "--combine", planted)
++	if want := planted + " does not set a pipefail shell"; !strings.Contains(string(stdout), want) {
++		t.Errorf("Conftest was handed %s and no rule judged it: nothing said %q\n\n%s%s", planted, want, stdout, stderr)
++	}
++}
++
+ // runConftest runs the policy engine in the repository with the given
+ // arguments, and gives what it said and whether it passed.
+ func runConftest(t *testing.T, args ...string) (string, bool) {
+@@ -167,6 +195,36 @@ func TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem(t *testing.T)
+ 	}
+ }
+ 
++// regalRules is where Regal finds the rules this repository adds to its
++// own: what a configuration rule reads through lib, asked of every file
++// together (epoch 16, decision 21).
++const regalRules = ".regal/rules"
++
++// The rules this repository adds to Regal do what their tests say, and are
++// formatted as OPA formats Rego. Regal's lint is not asked of them: a
++// custom rule names Regal's own library, which Regal hands it only when it
++// runs it, so its lint cannot resolve them, and the tests would fail first.
++func TestRegalsCustomRulesPassTheirTests(t *testing.T) {
++	heavy(t, "runs the custom rules' tests with regal")
++	for _, p := range []string{regalProgram, opaProgram} {
++		if _, err := exec.LookPath(p); err != nil {
++			t.Fatalf("%s is not on PATH; take delivery of it: scripts/take-delivery.sh %s", p, p)
++		}
++	}
++	tree := repository(t)
++	stdout, stderr, err := tree.Invoke(parsed.Run{Env: []string{"NO_COLOR=1"}}, regalProgram, "test", regalRules)
++	if err != nil {
++		t.Errorf("a custom Regal rule fails its tests: %v\n\n%s%s", err, stdout, stderr)
++	}
++	if !strings.Contains(string(stdout), "PASS") {
++		t.Errorf("regal test ran no tests of %s, so no custom rule has shown it reports anything:\n\n%s%s", regalRules, stdout, stderr)
++	}
++	stdout, stderr, err = tree.Invoke(parsed.Run{}, opaProgram, "fmt", "--list", "--fail", regalRules)
++	if err != nil {
++		t.Errorf("a custom Regal rule is not formatted as opa fmt writes it (run opa fmt -w %s): %v\n\n%s%s", regalRules, err, stdout, stderr)
++	}
++}
++
+ // opaProgram is the policy engine itself, delivered by scripts/take-delivery.sh:
+ // Conftest runs the rules on it, and this reads them with it.
+ const opaProgram = "opa"
+@@ -185,6 +243,13 @@ func parseRego(t *testing.T, rel string) regoTree {
+ 	return regoTree{regoPackage(whole), whole}
+ }
+ 
++// termValue is the value a syntax tree's term holds, when it is text.
++func termValue(node any) string {
++	term, _ := node.(map[string]any)
++	s, _ := term["value"].(string)
++	return s
++}
++
+ // regoPackage is the package a policy file's syntax tree declares, past data.
+ func regoPackage(tree any) string {
+ 	root, _ := tree.(map[string]any)
+diff --git a/tests/go/repo/references_test.go b/tests/go/repo/references_test.go
+index 67a7254d..2cc32b2a 100644
+--- a/tests/go/repo/references_test.go
++++ b/tests/go/repo/references_test.go
+@@ -28,13 +28,14 @@ import (
+ // is a function, not a test, and is not read. A name wrapped across two
+ // comment lines is joined before it is judged.
+ //
+-// WHAT IT DOES NOT READ. The epoch records and the ledger's history are what
+-// happened, and name what was there at the time; the files .gitattributes
++// WHAT IT DOES NOT READ. The epoch records, the ledger's history and the
++// quality report are what happened, and name what was there at the time; the files .gitattributes
+ // marks vendored are somebody else's; a patch is a diff, both halves at once;
+ // a code rule's example is written to be refused, and names what it likes.
+ 
+-// historyPrefixes are where a name is a record of the past, not a claim.
+-var historyPrefixes = []string{"docs/epochs/", ledgerEntries + "/", ledgerEntries + ".yml"}
++// historyPrefixes are where a name is a record of the past, not a claim. The
++// quality report counts what failed, by name, as read at the commit it says.
++var historyPrefixes = []string{"docs/epochs/", ledgerEntries + "/", ledgerEntries + ".yml", "docs/ai-quality-report.md"}
+ 
+ var (
+ 	testNamed     = regexp.MustCompile(`(^|[^.\w])(Test[A-Z][A-Za-z0-9_]*)`)
+diff --git a/tests/go/repo/selectors_test.go b/tests/go/repo/selectors_test.go
+deleted file mode 100644
+index 5d371133..00000000
+--- a/tests/go/repo/selectors_test.go
++++ /dev/null
+@@ -1,521 +0,0 @@
+-package repo
+-
+-import (
+-	"encoding/base64"
+-	"encoding/json"
+-	"fmt"
+-	"homelab/tests/parsed"
+-	"os"
+-	"os/exec"
+-	"path/filepath"
+-	"sort"
+-	"strings"
+-	"testing"
+-)
+-
+-// The places a configuration rule reads, proved one by one.
+-//
+-// A rule reads its files only through the selectors in lib
+-// (TestOnlyTheSelectorsReadTheInput). So the places it reads are named: the
+-// selectors it uses, and what it gives the ones that take a path. Its own
+-// tests cannot show it reads them - a Rego test hands a rule an input it made
+-// up, with whatever paths it likes - so, as for the code rules (#779), the
+-// ledger holds the places, one proof for each:
+-//
+-//   - every selector a rule reads through, by a proof of that rule whose
+-//     broken file the selector picks. Which files a selector picks is asked
+-//     of OPA, on Conftest's own reading of the broken file, so nothing here
+-//     says it a second way.
+-//   - every exclusion in a selector, by a proof that takes it out and is
+-//     refused: an exclusion is an exemption.
+-//   - a file nobody has written yet, by a proof that plants one.
+-//
+-// A selector's argument is written out, so the place is known before the
+-// rule runs; a path worked out at run time is a place nothing can name.
+-
+-// selectorUse is one place a rule reads through lib: a selector, and what it
+-// was given if it takes an argument.
+-type selectorUse struct {
+-	Name     string
+-	Arg      string
+-	Computed bool
+-}
+-
+-// libRules is what lib declares: each rule by name, whether it takes
+-// arguments, the input-reading rules it reaches, and the exclusions in it.
+-type libRules struct {
+-	function   map[string]bool
+-	reads      map[string]bool            // names the input itself
+-	references map[string]map[string]bool // other lib rules its bodies name
+-	negations  map[string][]string        // the text of each `not` in its bodies
+-}
+-
+-func readLib(tree any) libRules {
+-	l := libRules{map[string]bool{}, map[string]bool{}, map[string]map[string]bool{}, map[string][]string{}}
+-	root, _ := tree.(map[string]any)
+-	rules, _ := root["rules"].([]any)
+-	for _, r := range rules {
+-		rule, _ := r.(map[string]any)
+-		head, _ := rule["head"].(map[string]any)
+-		name, _ := head["name"].(string)
+-		if name == "" {
+-			continue
+-		}
+-		if args, ok := head["args"].([]any); ok && len(args) > 0 {
+-			l.function[name] = true
+-		}
+-		// The whole rule, head and body: a function's comprehension is in its
+-		// head.
+-		if readsInput(rule) > 0 {
+-			l.reads[name] = true
+-		}
+-		if l.references[name] == nil {
+-			l.references[name] = map[string]bool{}
+-		}
+-		for _, v := range varsIn(rule) {
+-			l.references[name][v] = true
+-		}
+-		body, _ := rule["body"].([]any)
+-		for _, e := range body {
+-			expr, _ := e.(map[string]any)
+-			if negated, _ := expr["negated"].(bool); negated {
+-				if text := locationText(expr); text != "" {
+-					l.negations[name] = append(l.negations[name], text)
+-				}
+-			}
+-		}
+-	}
+-	for name, refs := range l.references {
+-		for v := range refs {
+-			if _, declared := l.references[v]; !declared || v == name {
+-				delete(refs, v)
+-			}
+-		}
+-	}
+-	return l
+-}
+-
+-// base is the rules that read the input which a lib rule reaches, itself
+-// among them if it reads it.
+-func (l libRules) base(name string) []string {
+-	seen, found := map[string]bool{}, map[string]bool{}
+-	var visit func(string)
+-	visit = func(n string) {
+-		if seen[n] {
+-			return
+-		}
+-		seen[n] = true
+-		if l.reads[n] {
+-			found[n] = true
+-		}
+-		for m := range l.references[n] {
+-			visit(m)
+-		}
+-	}
+-	visit(name)
+-	var out []string
+-	for n := range found {
+-		out = append(out, n)
+-	}
+-	sort.Strings(out)
+-	return out
+-}
+-
+-// varsIn is every variable a syntax tree names.
+-func varsIn(node any) []string {
+-	var out []string
+-	switch v := node.(type) {
+-	case map[string]any:
+-		if v["type"] == "var" {
+-			if s, ok := v["value"].(string); ok {
+-				out = append(out, s)
+-			}
+-		}
+-		for _, child := range v {
+-			out = append(out, varsIn(child)...)
+-		}
+-	case []any:
+-		for _, child := range v {
+-			out = append(out, varsIn(child)...)
+-		}
+-	}
+-	return out
+-}
+-
+-// locationText is the source an expression was parsed from, which OPA keeps
+-// beside it.
+-func locationText(expr map[string]any) string {
+-	loc, _ := expr["location"].(map[string]any)
+-	text, _ := loc["text"].(string)
+-	b, err := base64.StdEncoding.DecodeString(text)
+-	if err != nil {
+-		return ""
+-	}
+-	return strings.TrimSpace(string(b))
+-}
+-
+-// libNamesIn is every name a policy file gives package lib: lib itself, an
+-// alias it imports it as, and data, through which it can be reached whole.
+-func libNamesIn(tree any) map[string]bool {
+-	names := map[string]bool{}
+-	root, _ := tree.(map[string]any)
+-	imports, _ := root["imports"].([]any)
+-	for _, i := range imports {
+-		imp, _ := i.(map[string]any)
+-		path, _ := imp["path"].(map[string]any)
+-		parts, _ := path["value"].([]any)
+-		if len(parts) == 2 && termValue(parts[0]) == "data" && termValue(parts[1]) == "lib" {
+-			alias, _ := imp["alias"].(string)
+-			if alias == "" {
+-				alias = "lib"
+-			}
+-			names[alias] = true
+-		}
+-	}
+-	return names
+-}
+-
+-func termValue(node any) string {
+-	term, _ := node.(map[string]any)
+-	s, _ := term["value"].(string)
+-	return s
+-}
+-
+-// selectorUses is every selector a rule's file reads through, as lib names
+-// them: a reference to one, or a call to one that takes an argument.
+-func selectorUses(tree any, l libRules) []selectorUse {
+-	names := libNamesIn(tree)
+-	constants := constantsIn(tree)
+-	selector := func(ref []any) string {
+-		switch {
+-		case len(ref) >= 2 && names[termValue(ref[0])]:
+-			return termValue(ref[1])
+-		case len(ref) >= 3 && termValue(ref[0]) == "data" && termValue(ref[1]) == "lib":
+-			return termValue(ref[2])
+-		}
+-		return ""
+-	}
+-	var uses []selectorUse
+-	var walk func(any)
+-	walk = func(node any) {
+-		switch v := node.(type) {
+-		case map[string]any:
+-			if v["type"] == "call" {
+-				call, _ := v["value"].([]any)
+-				if len(call) > 0 {
+-					op, _ := call[0].(map[string]any)
+-					ref, _ := op["value"].([]any)
+-					if name := selector(ref); name != "" && l.function[name] {
+-						use := selectorUse{Name: name}
+-						if l.reads[name] {
+-							// A selector that picks files by what it is given.
+-							use.Computed = true
+-							if len(call) > 1 {
+-								arg, _ := call[1].(map[string]any)
+-								switch {
+-								case arg["type"] == "string":
+-									use.Arg, use.Computed = termValue(arg), false
+-								case arg["type"] == "var" && constants[termValue(arg)] != "":
+-									use.Arg, use.Computed = constants[termValue(arg)], false
+-								}
+-							}
+-						}
+-						uses = append(uses, use)
+-						for _, a := range call[1:] {
+-							walk(a)
+-						}
+-						return
+-					}
+-				}
+-			}
+-			if v["type"] == "ref" {
+-				ref, _ := v["value"].([]any)
+-				if name := selector(ref); name != "" {
+-					if _, declared := l.references[name]; declared && !l.function[name] {
+-						uses = append(uses, selectorUse{Name: name})
+-					}
+-				}
+-			}
+-			for _, child := range v {
+-				walk(child)
+-			}
+-		case []any:
+-			for _, child := range v {
+-				walk(child)
+-			}
+-		}
+-	}
+-	walk(tree)
+-	return uses
+-}
+-
+-// constantsIn is every rule of a file that is one written-out string, by
+-// name: `config := ".github/dependabot.yml"`.
+-func constantsIn(tree any) map[string]string {
+-	out := map[string]string{}
+-	root, _ := tree.(map[string]any)
+-	rules, _ := root["rules"].([]any)
+-	for _, r := range rules {
+-		rule, _ := r.(map[string]any)
+-		head, _ := rule["head"].(map[string]any)
+-		value, _ := head["value"].(map[string]any)
+-		name, _ := head["name"].(string)
+-		if _, takesArgs := head["args"]; !takesArgs && value["type"] == "string" && name != "" {
+-			out[name] = termValue(value)
+-		}
+-	}
+-	return out
+-}
+-
+-// place is how a selector is asked, in Rego, whether it picks anything.
+-func place(name, arg string) string {
+-	if arg == "" {
+-		return "data.lib." + name
+-	}
+-	return fmt.Sprintf("data.lib.%s(%q)", name, arg)
+-}
+-
+-// madeFrom is the place a proof breaks to reach a place a rule reads. A plan
+-// is made from the OpenTofu, by the rule harness, so a rule over the plan -
+-// what it makes, its configuration, its module calls, outputs or variables - is
+-// proved by breaking a file lib.opentofu picks, which the harness plans
+-// again; a rule over the layers Flux applies is proved by breaking a
+-// manifest lib.objects picks, which the harness renders again; every other
+-// place is broken where it is.
+-func madeFrom(p string) string {
+-	for _, readsAPlan := range []string{"plan", "pinned_plan", "plan_configuration", "plan_module_calls", "plan_outputs", "plan_variables"} {
+-		if p == place(readsAPlan, "") {
+-			return place("opentofu", "")
+-		}
+-	}
+-	// What the pinned actions run is fetched for the actions the workflows
+-	// and this repository's own actions name.
+-	if p == place("what_pinned_actions_run", "") {
+-		return place("runnable", "")
+-	}
+-	// What Flux applies is rendered from the manifests, the same way.
+-	if p == place("rendered_layers", "") {
+-		return place("objects", "")
+-	}
+-	return p
+-}
+-
+-// placesOf is every place a rule reads: each selector it names that picks
+-// files, as narrow as the selector it names rather than the one beneath it,
+-// so a selector's own exclusions are its places' too. A helper
+-// that takes an argument and reaches a selector, as steps_of reaches
+-// actions, reads where the selectors it reaches do.
+-func placesOf(uses []selectorUse, l libRules) map[string]bool {
+-	out := map[string]bool{}
+-	for _, u := range uses {
+-		switch {
+-		case l.function[u.Name] && l.reads[u.Name]:
+-			if !u.Computed {
+-				out[place(u.Name, u.Arg)] = true
+-			}
+-		case l.function[u.Name]:
+-			for _, b := range l.base(u.Name) {
+-				if !l.function[b] {
+-					out[place(b, "")] = true
+-				}
+-			}
+-		case len(l.base(u.Name)) > 0:
+-			out[place(u.Name, "")] = true
+-		}
+-	}
+-	return out
+-}
+-
+-// picks is which of the places pick a proof's broken file: the file as the
+-// proof leaves it, read by Conftest the way it reads the repository, and the
+-// places asked of OPA with lib as their only policy.
+-func picks(t *testing.T, libRel string, m mutation, places map[string]bool) map[string]bool {
+-	t.Helper()
+-	tree := repository(t)
+-	var scratch *parsed.Tree
+-	if m.Creates() {
+-		scratch = tree.CopyOf(t)
+-	} else {
+-		scratch = tree.CopyOf(t, m.File)
+-	}
+-	scratch.Apply(t, m)
+-	input, _, err := scratch.Invoke(parsed.Run{}, conftestProgram, "parse", "--combine", m.File)
+-	if err != nil {
+-		t.Fatalf("conftest could not read %s as %s leaves it: %v", m.File, m.Source, err)
+-	}
+-	var asked []string
+-	for p := range places {
+-		asked = append(asked, fmt.Sprintf("%q: count(%s) > 0", p, p))
+-	}
+-	sort.Strings(asked)
+-	out, _, err := tree.Invoke(parsed.Run{Stdin: string(input)}, opaProgram, "eval", "--format", "json", "--stdin-input", "-d", parsed.Here(libRel), "{"+strings.Join(asked, ", ")+"}")
+-	if err != nil {
+-		t.Fatalf("opa could not ask lib's selectors about %s: %v", m.File, err)
+-	}
+-	var answer struct {
+-		Result []struct {
+-			Expressions []struct {
+-				Value map[string]bool `json:"value"`
+-			} `json:"expressions"`
+-		} `json:"result"`
+-	}
+-	if err := json.Unmarshal(out, &answer); err != nil || len(answer.Result) != 1 || len(answer.Result[0].Expressions) != 1 {
+-		t.Fatalf("opa's answer about %s could not be read: %v\n%s", m.File, err, out)
+-	}
+-	return answer.Result[0].Expressions[0].Value
+-}
+-
+-func TestEverySelectorARuleReadsThroughIsProved(t *testing.T) {
+-	heavy(t, "reads each proof's broken file with conftest and asks opa which selectors pick it")
+-	files := policyFiles(t)
+-	var libRel string
+-	var lib libRules
+-	places := map[string]map[string]bool{}
+-	for rel, tree := range files {
+-		switch {
+-		case tree.Package == "lib":
+-			libRel, lib = rel, readLib(tree.Tree)
+-		}
+-	}
+-	if libRel == "" {
+-		t.Fatalf("no policy file is package lib")
+-	}
+-	for rel, tree := range files {
+-		rule, ok := strings.CutPrefix(tree.Package, "rules.")
+-		if !ok || isTestPackage(tree.Package) {
+-			continue
+-		}
+-		uses := selectorUses(tree.Tree, lib)
+-		for _, u := range uses {
+-			if u.Computed {
+-				t.Errorf("%s gives lib.%s a path it works out as it runs. Write the path out, or pick the files by what they are (lib.named), so the place it reads can be named and proved.", rel, u.Name)
+-			}
+-		}
+-		places[rule] = placesOf(uses, lib)
+-		if len(places[rule]) == 0 {
+-			t.Errorf("%s reads no file through any selector, so it judges nothing", rel)
+-		}
+-	}
+-
+-	var proofs []mutation
+-	for _, m := range readLedger(t).Mutations {
+-		if m.Guard == configurationRulesHarness {
+-			proofs = append(proofs, m)
+-		}
+-	}
+-	fluxApplies := map[string]bool{}
+-	for _, rel := range repository(t).Flux(t).Files {
+-		fluxApplies[rel] = true
+-	}
+-	covered := map[string]map[string]bool{}
+-	planted := false
+-	for _, m := range proofs {
+-		planted = planted || m.Creates()
+-		if strings.HasSuffix(m.File, ".rego") || len(places[m.Rule]) == 0 {
+-			continue // it breaks a rule, not a file a rule reads
+-		}
+-		if covered[m.Rule] == nil {
+-			covered[m.Rule] = map[string]bool{}
+-		}
+-		ask := map[string]bool{}
+-		for p := range places[m.Rule] {
+-			ask[madeFrom(p)] = true
+-		}
+-		picked := picks(t, libRel, m, ask)
+-		for p := range places[m.Rule] {
+-			// What Flux applies is picked by the list the rule harness hands
+-			// in, which one file read alone does not carry: a proof reaches
+-			// it by breaking a file Flux applies.
+-			if picked[madeFrom(p)] || (p == place("flux", "") && fluxApplies[m.File]) {
+-				covered[m.Rule][p] = true
+-			}
+-		}
+-	}
+-	if !planted {
+-		t.Errorf("no proof of %s plants a file, so nothing shows a configuration rule reads a file that is not there today", configurationRulesHarness)
+-	}
+-	var missing []string
+-	for rule, ps := range places {
+-		for p := range ps {
+-			if !covered[rule][p] {
+-				missing = append(missing, fmt.Sprintf("%s reads through %s, and no proof of it breaks a file that picks", rule, p))
+-			}
+-		}
+-	}
+-	sort.Strings(missing)
+-	for _, m := range missing {
+-		t.Error(m)
+-	}
+-	for name, texts := range lib.negations {
+-		if len(lib.base(name)) == 0 {
+-			continue // a helper, which picks no file
+-		}
+-		for _, text := range texts {
+-			proved := false
+-			for _, m := range proofs {
+-				if m.File == libRel && strings.Contains(m.Find, text) && !strings.Contains(m.Replace, text) {
+-					proved = true
+-				}
+-			}
+-			if !proved {
+-				t.Errorf("lib's selector %s excludes with %q, and no proof takes the exclusion out and is refused, so nothing shows it exempts anything", name, text)
+-			}
+-		}
+-	}
+-}
+-
+-func TestSelectorUsesFindsLibByEveryNameAFileGivesIt(t *testing.T) {
+-	light(t)
+-	dir := t.TempDir()
+-	parse := func(src string) any {
+-		t.Helper()
+-		file := filepath.Join(dir, "x.rego")
+-		if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+-			t.Fatal(err)
+-		}
+-		out, err := exec.Command(opaProgram, "parse", "--format", "json", "--json-include", "locations", file).Output()
+-		if err != nil {
+-			t.Fatalf("opa parse: %v", err)
+-		}
+-		var tree any
+-		if err := json.Unmarshal(out, &tree); err != nil {
+-			t.Fatal(err)
+-		}
+-		return tree
+-	}
+-	lib := readLib(parse(`package lib
+-import rego.v1
+-objects contains f if { some f in input; is_object(f.contents) }
+-named(n) := [f | some f in input; endswith(f.path, n)]
+-kinds contains f.contents.kind if { some f in objects }
+-triggers(doc) := {doc}
+-`))
+-	if !lib.function["named"] || !lib.reads["named"] || lib.reads["kinds"] || lib.function["kinds"] {
+-		t.Fatalf("lib read wrong: %+v", lib)
+-	}
+-	if got := lib.base("kinds"); len(got) != 1 || got[0] != "objects" {
+-		t.Errorf("kinds reaches %v, want objects", got)
+-	}
+-	uses := selectorUses(parse(`package rules.x
+-import data.lib as l
+-import rego.v1
+-name := "kustomization.yaml"
+-deny contains "a" if { some f in l.objects; some g in l.named(name); some h in data.lib.kinds }
+-deny contains "b" if { some f in l.named(sprintf("%s", ["y"])); l.triggers(f) }
+-`), lib)
+-	places := placesOf(uses, lib)
+-	for _, want := range []string{"data.lib.objects", `data.lib.named("kustomization.yaml")`, "data.lib.kinds"} {
+-		if !places[want] {
+-			t.Errorf("places %v lack %s", places, want)
+-		}
+-	}
+-	computed := 0
+-	for _, u := range uses {
+-		if u.Computed {
+-			computed++
+-		}
+-	}
+-	if computed != 1 {
+-		t.Errorf("%d uses were computed, want the one sprintf: %+v", computed, uses)
+-	}
+-}
+diff --git a/tests/go/repo/suppressions_test.go b/tests/go/repo/suppressions_test.go
+index d2a176e5..eeb01952 100644
+--- a/tests/go/repo/suppressions_test.go
++++ b/tests/go/repo/suppressions_test.go
+@@ -64,8 +64,11 @@ func readSilencers(t *testing.T) silencers {
+ 	return s
+ }
+ 
+-// provedBy is how a silencing names its guard.
+-var provedBy = regexp.MustCompile(`proved by (Test[A-Za-z0-9_]+)`)
++// provedBy is how a silencing names its guard, or one mutant of a guard:
++// the guard, a dot, and the mutant's name in tests/mutations without .yml.
++// An exclusion in a selector of lib is proved by the mutant that takes it
++// out and is refused (epoch 16, decision 21).
++var provedBy = regexp.MustCompile(`proved by (Test[A-Za-z0-9_]+(?:\.[A-Za-z0-9-]+)*)`)
+ 
+ // guardsHere is every test this package declares, by name. The package is
+ // the directory a test runs in.
+@@ -89,6 +92,13 @@ func guardsHere(t *testing.T) map[string]bool {
+ 	if len(guards) == 0 {
+ 		t.Fatal("found no guards in this package, so no silencing could name one")
+ 	}
++	// And every mutant, by its guard and its name: one silencing names the
++	// mutant that shows what it exempts.
++	for _, rel := range tree.Files(t) {
++		if name, ok := strings.CutPrefix(rel, ledgerEntries+"/"); ok && strings.HasSuffix(name, ".yml") {
++			guards[strings.TrimSuffix(name, ".yml")] = true
++		}
++	}
+ 	return guards
+ }
+ 
+@@ -100,11 +110,14 @@ func unproved(comment string, guards map[string]bool) string {
+ 		return "names no guard"
+ 	}
+ 	// A reason may rest on more than one guard; `and` before a second name names the rest.
+-	for _, more := range regexp.MustCompile(`\band (Test[A-Za-z0-9_]+)`).FindAllStringSubmatch(comment, -1) {
++	for _, more := range regexp.MustCompile(`\band (Test[A-Za-z0-9_]+(?:\.[A-Za-z0-9-]+)*)`).FindAllStringSubmatch(comment, -1) {
+ 		cited = append(cited, more)
+ 	}
+ 	for _, m := range cited {
+ 		if !guards[m[1]] {
++			if strings.Contains(m[1], ".") {
++				return "names " + m[1] + ", and there is no mutant of that name in " + ledgerEntries
++			}
+ 			return "names " + m[1] + ", and there is no guard of that name"
+ 		}
+ 	}
+diff --git a/tests/mutations.yml b/tests/mutations.yml
+index 40b8304c..57c72437 100644
+--- a/tests/mutations.yml
++++ b/tests/mutations.yml
+@@ -171,8 +171,6 @@ unprovable:
+     reason: table
+   - test: TestReadsInputCountsTheInputAndNothingThatSaysIt
+     reason: table
+-  - test: TestSelectorUsesFindsLibByEveryNameAFileGivesIt
+-    reason: table
+   - test: TestAPullRequestKillsWhatItTouchedAndASampleOfTheRest
+     reason: table
+   - test: TestOutputOfKeepsOneTestsLinesFromAnInterleavedRun
+@@ -405,3 +403,10 @@ unprovable:
+   # closure is an assignment too.
+   - path: tests/go/repo/pinned_endpoints_test.go
+     reason: go-source
++  # The harness reads a file nobody has written yet: what it proves is the
++  # harness's own Go, which the ledger cannot reach. Proved by hand with
++  # -count=1 (2026-12-11): listing the repository's tracked files in
++  # conftestInputsOf, rather than the tree's it is given, made it name the
++  # planted workflow.
++  - test: TestTheRulesReadAFileNobodyHasWrittenYet
++    reason: go-source
+diff --git a/tests/mutations/TestEverySelectorARuleReadsThroughIsProved.a-path-worked-out-as-it-runs.yml b/tests/mutations/TestEverySelectorARuleReadsThroughIsProved.a-path-worked-out-as-it-runs.yml
+deleted file mode 100644
+index 57d03e95..00000000
+--- a/tests/mutations/TestEverySelectorARuleReadsThroughIsProved.a-path-worked-out-as-it-runs.yml
++++ /dev/null
+@@ -1,8 +0,0 @@
+-guard: TestEverySelectorARuleReadsThroughIsProved
+-file: policy/conftest/rules/hook_tasks/hook_tasks.rego
+-find: 'lib.at("taskfile.yml")'
+-replace: 'lib.at(concat("", ["taskfile", ".yml"]))'
+-mentions: "gives lib.at a path it works out as it runs"
+-why: >
+-  A path built at run time is a place nothing can name before the rule runs,
+-  so no proof can be asked to break a file there.
+diff --git a/tests/mutations/TestEverySelectorARuleReadsThroughIsProved.a-proof-named-for-another-rule.yml b/tests/mutations/TestEverySelectorARuleReadsThroughIsProved.a-proof-named-for-another-rule.yml
+deleted file mode 100644
+index 29a9f3b5..00000000
+--- a/tests/mutations/TestEverySelectorARuleReadsThroughIsProved.a-proof-named-for-another-rule.yml
++++ /dev/null
+@@ -1,8 +0,0 @@
+-guard: TestEverySelectorARuleReadsThroughIsProved
+-file: tests/mutations/TestTheConfigurationRulesHold.the-break-glass-identity-in-the-template.yml
+-find: "rule: break_glass_identity\n"
+-replace: "rule: plan_required_checks\n"
+-mentions: 'break_glass_identity reads through data.lib.at("config/management.tpl.json"), and no proof'
+-why: >
+-  A proof proves the rule it names. Named for another, the one proof that
+-  breaks the file this rule reads leaves that place unproved.
+diff --git a/tests/mutations/TestEverySelectorARuleReadsThroughIsProved.an-exclusion-nothing-proves.yml b/tests/mutations/TestEverySelectorARuleReadsThroughIsProved.an-exclusion-nothing-proves.yml
+deleted file mode 100644
+index 41825c03..00000000
+--- a/tests/mutations/TestEverySelectorARuleReadsThroughIsProved.an-exclusion-nothing-proves.yml
++++ /dev/null
+@@ -1,9 +0,0 @@
+-guard: TestEverySelectorARuleReadsThroughIsProved
+-file: policy/conftest/lib/lib.rego
+-find: "\tis_object(f.contents)\n\tis_string(f.contents.kind)\n"
+-replace: "\tis_object(f.contents)\n\tis_string(f.contents.kind)\n\tnot startswith(f.path, \"tests/\")\n"
+-mentions: "excludes with"
+-why: >
+-  An exclusion in a selector is an exemption for every rule reading through
+-  it. One that no proof shows exempting anything is a hole waiting for
+-  something to fall in.
+diff --git a/tests/mutations/TestEverySilencedFindingNamesTheGuardThatProvesItMayBe.an-exclusion-naming-a-mutant-that-is-gone.yml b/tests/mutations/TestEverySilencedFindingNamesTheGuardThatProvesItMayBe.an-exclusion-naming-a-mutant-that-is-gone.yml
+new file mode 100644
+index 00000000..197a62ab
+--- /dev/null
++++ b/tests/mutations/TestEverySilencedFindingNamesTheGuardThatProvesItMayBe.an-exclusion-naming-a-mutant-that-is-gone.yml
+@@ -0,0 +1,8 @@
++guard: TestEverySilencedFindingNamesTheGuardThatProvesItMayBe
++file: policy/conftest/lib/lib.rego
++find: "# exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses\n"
++replace: "# exempts: proved by TestTheConfigurationRulesHold.a-probe-taken-for-uses\n"
++mentions: "there is no mutant of that name"
++why: >
++  A mutant renamed or removed leaves the exclusion it proved naming
++  nothing, and an exemption whose proof is gone is one nobody checks.
+diff --git a/tests/mutations/TestRegalsCustomRulesPassTheirTests.a-refusal-that-never-fires.yml b/tests/mutations/TestRegalsCustomRulesPassTheirTests.a-refusal-that-never-fires.yml
+new file mode 100644
+index 00000000..0fa30773
+--- /dev/null
++++ b/tests/mutations/TestRegalsCustomRulesPassTheirTests.a-refusal-that-never-fires.yml
+@@ -0,0 +1,8 @@
++guard: TestRegalsCustomRulesPassTheirTests
++file: .regal/rules/custom/regal/rules/selectors/refuses-reading-nothing/refuses_reading_nothing.rego
++find: "\tnot p in refused\n"
++replace: "\tp in refused\n"
++mentions: "a custom Regal rule fails its tests"
++why: >
++  A custom rule that reports the opposite of what it says passes every
++  lint it is asked into; only its own tests can show it reports anything.
+diff --git a/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.a-path-worked-out-as-it-runs.yml b/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.a-path-worked-out-as-it-runs.yml
+new file mode 100644
+index 00000000..fa4d2ce6
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.a-path-worked-out-as-it-runs.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem
++file: policy/conftest/rules/root_paths/root_paths.rego
++find: "\tsome f in lib.opentofu\n\twalk(f.contents, [_, v])\n"
++replace: "\tsome f in lib.at(concat(\"\", [\"main\", \".tf\"]))\n\twalk(f.contents, [_, v])\n"
++mentions: "computed-selector-path"
++why: >
++  A path a rule works out as it runs is a place nothing can name before the
++  rule runs, so nothing can show the rule reads it, or that it refuses
++  reading nothing there.
+diff --git a/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.a-place-read-without-refusing-nothing.yml b/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.a-place-read-without-refusing-nothing.yml
+new file mode 100644
+index 00000000..5eb9e66c
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.a-place-read-without-refusing-nothing.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem
++file: policy/conftest/rules/watcher_runs/watcher_runs.rego
++find: "deny contains msg if {\n\tcount(lib.workflows) == 0\n"
++replace: "deny contains msg if {\n\tsome file, _ in lib.workflows\n\tfile == \"\"\n"
++mentions: "refuses-reading-nothing"
++why: >
++  A rule that reads a place and does not refuse reading nothing there
++  passes the day the place moves or is misspelt, exactly as it passes on a
++  repository that keeps the rule. A deny that iterates over the place fires
++  for what it finds, and so never for nothing.
+diff --git a/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.a-rule-reading-no-selector.yml b/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.a-rule-reading-no-selector.yml
+new file mode 100644
+index 00000000..6bc8e65f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.a-rule-reading-no-selector.yml
+@@ -0,0 +1,15 @@
++guard: TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem
++file: policy/conftest/rules/planted/planted.rego
++create: |
++  # A rule that judges nothing it could name.
++  package rules.planted
++
++  deny contains msg if {
++      some f in input
++      f.path == "planted"
++      msg := f.path
++  }
++mentions: "reads-no-selector"
++why: >
++  A rule that reads through no selector reads no file, so it passes on
++  every repository and judges none of them.
+diff --git a/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.an-exclusion-naming-no-mutant.yml b/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.an-exclusion-naming-no-mutant.yml
+new file mode 100644
+index 00000000..530a5f22
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem.an-exclusion-naming-no-mutant.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem
++file: policy/conftest/lib/lib.rego
++find: "\tnot startswith(ref, \"$/\") # exempts: proved by TestTheConfigurationRulesHold.the-repositorys-own-actions-taken-for-outside-ones\n"
++replace: "\tnot startswith(ref, \"$/\")\n"
++mentions: "exclusion-names-its-mutant"
++why: >
++  An exclusion in a selector exempts what it excludes from every rule
++  reading through it. One that names no mutant is an exemption nothing
++  shows exempts anything.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AChartRepositoryIsApproved.reads-nothing-at-a-misspelt-suppliers-list.yml b/tests/mutations/TestTheConfigurationRulesHold.AChartRepositoryIsApproved.reads-nothing-at-a-misspelt-suppliers-list.yml
+new file mode 100644
+index 00000000..96e7b25f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AChartRepositoryIsApproved.reads-nothing-at-a-misspelt-suppliers-list.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_charts
++file: policy/conftest/rules/supplier_charts/supplier_charts.rego
++find: 'suppliers_list := "scripts/approved-suppliers.yml"'
++replace: 'suppliers_list := "scripts/approved-supplier.yml"'
++mentions: "the suppliers list was not read, so no chart repository was checked against it"
++why: >
++  A path written wrong, or a file moved, leaves
++  scripts/approved-suppliers.yml unread, and a rule reading nothing passes
++  as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AFileReachesOutsideItsDirectoryFromTheTop.reads-nothing-through-opentofu.yml b/tests/mutations/TestTheConfigurationRulesHold.AFileReachesOutsideItsDirectoryFromTheTop.reads-nothing-through-opentofu.yml
+new file mode 100644
+index 00000000..f237b196
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AFileReachesOutsideItsDirectoryFromTheTop.reads-nothing-through-opentofu.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: root_paths
++file: policy/conftest/lib/lib.rego
++find: "\tendswith(f.path, \".tf\")\n}"
++replace: "\tendswith(f.path, \".tofu\")\n}"
++mentions: "no OpenTofu file was read, so no way out of a directory was checked"
++why: >
++  If OpenTofu files are picked by an extension none has, lib.opentofu picks
++  nothing, and a rule reading through it would pass on a repository it
++  never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.APlanTakesNoMachineDownUndrained.reads-nothing-through-plan-changes.yml b/tests/mutations/TestTheConfigurationRulesHold.APlanTakesNoMachineDownUndrained.reads-nothing-through-plan-changes.yml
+new file mode 100644
+index 00000000..d6a9edfe
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.APlanTakesNoMachineDownUndrained.reads-nothing-through-plan-changes.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: plan_takes_no_machine_down_undrained
++file: policy/conftest/lib/lib.rego
++find: "\tis_array(f.contents.resource_changes)\n\tsome c in f.contents.resource_changes\n"
++replace: "\tis_array(f.contents.resource_change)\n\tsome c in f.contents.resource_change\n"
++mentions: "no change was read from a plan, so none was asked whether it takes a machine down undrained"
++why: >
++  If a plan's changes are read from a field no plan has, lib.plan_changes
++  picks nothing, and a rule reading through it would pass on a repository
++  it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AResourceOutsideAModuleIsDeclared.reads-nothing-at-a-misspelt-declarations.yml b/tests/mutations/TestTheConfigurationRulesHold.AResourceOutsideAModuleIsDeclared.reads-nothing-at-a-misspelt-declarations.yml
+new file mode 100644
+index 00000000..401d6abd
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AResourceOutsideAModuleIsDeclared.reads-nothing-at-a-misspelt-declarations.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: plan_custom_blocks
++file: policy/conftest/rules/plan_custom_blocks/plan_custom_blocks.rego
++find: 'declarations := "tests/custom-blocks.yml"'
++replace: 'declarations := "tests/custom-block.yml"'
++mentions: "tests/custom-blocks.yml was not read, so no resource declared in a root was given its reason"
++why: >
++  A path written wrong, or a file moved, leaves tests/custom-blocks.yml
++  unread, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.reads-nothing-through-workflows.yml b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.reads-nothing-through-workflows.yml
+new file mode 100644
+index 00000000..e01336a0
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.reads-nothing-through-workflows.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: watcher_runs
++file: policy/conftest/lib/lib.rego
++find: "\tstartswith(f.path, \".github/workflows/\")\n"
++replace: "\tstartswith(f.path, \".github/workflow/\")\n"
++mentions: "no workflow was read, so none started by another was checked"
++why: >
++  If the workflows are looked for in a directory that is not theirs,
++  lib.workflows picks nothing, and a rule reading through it would pass on
++  a repository it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AWorkflowThatTakesInputsCanPublishNothing.reads-nothing-through-workflows.yml b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowThatTakesInputsCanPublishNothing.reads-nothing-through-workflows.yml
+new file mode 100644
+index 00000000..780d0274
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowThatTakesInputsCanPublishNothing.reads-nothing-through-workflows.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: dispatch_inputs
++file: policy/conftest/lib/lib.rego
++find: "\tstartswith(f.path, \".github/workflows/\")\n"
++replace: "\tstartswith(f.path, \".github/workflow/\")\n"
++mentions: "no workflow was read, so no dispatched input was checked"
++why: >
++  If the workflows are looked for in a directory that is not theirs,
++  lib.workflows picks nothing, and a rule reading through it would pass on
++  a repository it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AnImageIsApprovedAndPinned.reads-nothing-at-a-misspelt-suppliers-list.yml b/tests/mutations/TestTheConfigurationRulesHold.AnImageIsApprovedAndPinned.reads-nothing-at-a-misspelt-suppliers-list.yml
+new file mode 100644
+index 00000000..6248d9ec
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AnImageIsApprovedAndPinned.reads-nothing-at-a-misspelt-suppliers-list.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_images
++file: policy/conftest/rules/supplier_images/supplier_images.rego
++find: 'suppliers_list := "scripts/approved-suppliers.yml"'
++replace: 'suppliers_list := "scripts/approved-supplier.yml"'
++mentions: "the suppliers list was not read, so no image was checked against it"
++why: >
++  A path written wrong, or a file moved, leaves
++  scripts/approved-suppliers.yml unread, and a rule reading nothing passes
++  as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AnOfflineJobRunsWithNoNetwork.reads-nothing-through-jobs.yml b/tests/mutations/TestTheConfigurationRulesHold.AnOfflineJobRunsWithNoNetwork.reads-nothing-through-jobs.yml
+new file mode 100644
+index 00000000..030f5497
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AnOfflineJobRunsWithNoNetwork.reads-nothing-through-jobs.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: offline_jobs
++file: policy/conftest/lib/lib.rego
++find: "\tsome name, job in doc.jobs\n}"
++replace: "\tsome name, job in doc.job\n}"
++mentions: "no job of any workflow was read, so no offline job was found to run with no network"
++why: >
++  If a workflow's jobs are read from a key no workflow has, lib.jobs picks
++  nothing, and a rule reading through it would pass on a repository it
++  never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.DatabaseInstancesMove.reads-nothing-through-objects.yml b/tests/mutations/TestTheConfigurationRulesHold.DatabaseInstancesMove.reads-nothing-through-objects.yml
+new file mode 100644
+index 00000000..24fffbec
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.DatabaseInstancesMove.reads-nothing-through-objects.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: database_instances_move
++file: policy/conftest/lib/lib.rego
++find: "\tis_object(f.contents)\n\tis_string(f.contents.kind)\n}"
++replace: "\tis_object(f.contents)\n\tis_string(f.contents.kinds)\n}"
++mentions: "nothing Flux applies was read, so no database was asked where its instances live"
++why: >
++  If every Kubernetes object is read by a field no object has, lib.objects
++  picks nothing, and a rule reading through it would pass on a repository
++  it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EachClientIsWithinOneMinorOfItsCluster.reads-nothing-at-a-misspelt-versions-file.yml b/tests/mutations/TestTheConfigurationRulesHold.EachClientIsWithinOneMinorOfItsCluster.reads-nothing-at-a-misspelt-versions-file.yml
+new file mode 100644
+index 00000000..6eabecd1
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EachClientIsWithinOneMinorOfItsCluster.reads-nothing-at-a-misspelt-versions-file.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: client_skew
++file: policy/conftest/rules/client_skew/client_skew.rego
++find: 'versions_file := "scripts/versions.env"'
++replace: 'versions_file := "scripts/version.env"'
++mentions: "scripts/versions.env was not read, so no client was held to the cluster it talks to"
++why: >
++  A path written wrong, or a file moved, leaves scripts/versions.env
++  unread, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-through-facts.yml b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-through-facts.yml
+new file mode 100644
+index 00000000..7df90f84
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-through-facts.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_namespaces
++file: policy/conftest/lib/lib.rego
++find: "\tparts[1] == \"facts\"\n"
++replace: "\tparts[1] == \"fact\"\n"
++mentions: "no facts file was read, so no runner set was held to its namespace"
++why: >
++  If the facts are looked for in a directory that is not theirs, lib.facts
++  picks nothing, and a rule reading through it would pass on a repository
++  it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.reads-nothing-through-outside-actions.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.reads-nothing-through-outside-actions.yml
+new file mode 100644
+index 00000000..e6a493e2
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.reads-nothing-through-outside-actions.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_actions
++file: policy/conftest/lib/lib.rego
++find: "\taction := split(ref, \"@\")[0]\n"
++replace: "\taction := split(ref, \"@\")[1]\n"
++mentions: "no action from outside this repository was read, so the suppliers list was held to nothing"
++why: >
++  If an outside action is named by the commit it is pinned to rather than
++  its repository, lib.outside_actions picks nothing, and a rule reading
++  through it would pass on a repository it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.reads-nothing-through-uses.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.reads-nothing-through-uses.yml
+new file mode 100644
+index 00000000..5e007e6d
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.reads-nothing-through-uses.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_actions
++file: policy/conftest/lib/lib.rego
++find: "\twhere[count(where) - 1] == \"uses\"\n\tis_string(ref)\n"
++replace: "\twhere[count(where) - 1] == \"use\"\n\tis_string(ref)\n"
++mentions: "no use of an action was read, so none was held to the suppliers list"
++why: >
++  If an action is looked for under a key no step has, lib.uses picks
++  nothing, and a rule reading through it would pass on a repository it
++  never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryCheckAMergeIsHeldToIsAJobThatRuns.reads-nothing-through-jobs.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryCheckAMergeIsHeldToIsAJobThatRuns.reads-nothing-through-jobs.yml
+new file mode 100644
+index 00000000..516a5770
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryCheckAMergeIsHeldToIsAJobThatRuns.reads-nothing-through-jobs.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: plan_required_checks
++file: policy/conftest/lib/lib.rego
++find: "\tsome name, job in doc.jobs\n}"
++replace: "\tsome name, job in doc.job\n}"
++mentions: "no job of any workflow was read, so no required check was found to be one"
++why: >
++  If a workflow's jobs are read from a key no workflow has, lib.jobs picks
++  nothing, and a rule reading through it would pass on a repository it
++  never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryLayerIsGivenEachVariableItNames.reads-nothing-through-plan.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryLayerIsGivenEachVariableItNames.reads-nothing-through-plan.yml
+new file mode 100644
+index 00000000..76539dac
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryLayerIsGivenEachVariableItNames.reads-nothing-through-plan.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: rendered_layer_variables
++file: policy/conftest/lib/lib.rego
++find: "\tis_object(f.contents.planned_values)\n\tsome r in resources_of(f.contents.planned_values)\n"
++replace: "\tis_object(f.contents.planned_value)\n\tsome r in resources_of(f.contents.planned_value)\n"
++mentions: "no plan was read, so no layer was checked for the variables it names"
++why: >
++  If a plan is found by a field no plan has, lib.plan picks nothing, and a
++  rule reading through it would pass on a repository it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryPinnedVersionCanActuallyBeExported.reads-nothing-at-a-misspelt-versions-file.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryPinnedVersionCanActuallyBeExported.reads-nothing-at-a-misspelt-versions-file.yml
+new file mode 100644
+index 00000000..ebb27c77
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryPinnedVersionCanActuallyBeExported.reads-nothing-at-a-misspelt-versions-file.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: version_exports
++file: policy/conftest/rules/version_exports/version_exports.rego
++find: 'versions_file := "scripts/versions.env"'
++replace: 'versions_file := "scripts/version.env"'
++mentions: "scripts/versions.env was not read, so no pin was found a workflow can read"
++why: >
++  A path written wrong, or a file moved, leaves scripts/versions.env
++  unread, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryReleaseIsPinnedByDigest.reads-nothing-through-objects.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryReleaseIsPinnedByDigest.reads-nothing-through-objects.yml
+new file mode 100644
+index 00000000..964d1573
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryReleaseIsPinnedByDigest.reads-nothing-through-objects.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: releases
++file: policy/conftest/lib/lib.rego
++find: "\tis_object(f.contents)\n\tis_string(f.contents.kind)\n}"
++replace: "\tis_object(f.contents)\n\tis_string(f.contents.kinds)\n}"
++mentions: "nothing Flux applies was read, so no release was checked for its digest"
++why: >
++  If every Kubernetes object is read by a field no object has, lib.objects
++  picks nothing, and a rule reading through it would pass on a repository
++  it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.reads-nothing-through-objects.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.reads-nothing-through-objects.yml
+new file mode 100644
+index 00000000..92a1adf1
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.reads-nothing-through-objects.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_deadlines
++file: policy/conftest/lib/lib.rego
++find: "\tis_object(f.contents)\n\tis_string(f.contents.kind)\n}"
++replace: "\tis_object(f.contents)\n\tis_string(f.contents.kinds)\n}"
++mentions: "nothing Flux applies was read, so no scheduled workflow was checked for its deadline"
++why: >
++  If every Kubernetes object is read by a field no object has, lib.objects
++  picks nothing, and a rule reading through it would pass on a repository
++  it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml
+index 59730e7b..41b5909d 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: scheduled_deadlines
+ file: infrastructure/configs/scheduled-workflows.yaml
+-find: 'instance=~"integration-tests.yml|site-sweep.yml"'
+-replace: 'instance=~"integration-tests.yml|site-sweep.yml|security-patrol.yml"'
++find: 'instance=~"integration-tests.yml|mutation-tests.yml|site-sweep.yml"'
++replace: 'instance=~"integration-tests.yml|mutation-tests.yml|site-sweep.yml|security-patrol.yml"'
+ mentions: "either never late or always late"
+ why: >
+   Putting a workflow under the longer deadline is what quiets an alert that
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverySiteRootRunsItsModulesAsReleased.reads-nothing-at-a-misspelt-site-versions.yml b/tests/mutations/TestTheConfigurationRulesHold.EverySiteRootRunsItsModulesAsReleased.reads-nothing-at-a-misspelt-site-versions.yml
+new file mode 100644
+index 00000000..b51f31fd
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverySiteRootRunsItsModulesAsReleased.reads-nothing-at-a-misspelt-site-versions.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: plan_released_modules
++file: policy/conftest/rules/plan_released_modules/plan_released_modules.rego
++find: 'site_versions := "management/versions.json"'
++replace: 'site_versions := "management/version.json"'
++mentions: "management/versions.json was not read, so which release each site runs was not checked"
++why: >
++  A path written wrong, or a file moved, leaves management/versions.json
++  unread, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverySiteRootRunsItsModulesAsReleased.reads-nothing-through-plan-module-calls.yml b/tests/mutations/TestTheConfigurationRulesHold.EverySiteRootRunsItsModulesAsReleased.reads-nothing-through-plan-module-calls.yml
+new file mode 100644
+index 00000000..ed9490f1
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverySiteRootRunsItsModulesAsReleased.reads-nothing-through-plan-module-calls.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: plan_released_modules
++file: policy/conftest/lib/lib.rego
++find: 'object.get(f.contents.configuration.root_module, "module_calls", {})'
++replace: 'object.get(f.contents.configuration.root_module, "module_call", {})'
++mentions: "no module call was read from a plan, so no site was held to its release"
++why: >
++  If a plan's module calls are read from a key no plan has,
++  lib.plan_module_calls picks nothing, and a rule reading through it would
++  pass on a repository it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryTaskAHookInvokesIsInvokable.reads-nothing-at-a-misspelt-task-file.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryTaskAHookInvokesIsInvokable.reads-nothing-at-a-misspelt-task-file.yml
+new file mode 100644
+index 00000000..74d3ac3f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryTaskAHookInvokesIsInvokable.reads-nothing-at-a-misspelt-task-file.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: hook_tasks
++file: policy/conftest/rules/hook_tasks/hook_tasks.rego
++find: 'task_file := "taskfile.yml"'
++replace: 'task_file := "Taskfile.yml"'
++mentions: "taskfile.yml was not read, so no task a hook invokes was found to exist"
++why: >
++  A path written wrong, or a file moved, leaves taskfile.yml unread, and a
++  rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryWorkerIsCountedAgainstTheFreePlan.reads-nothing-through-plan-module-calls.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryWorkerIsCountedAgainstTheFreePlan.reads-nothing-through-plan-module-calls.yml
+new file mode 100644
+index 00000000..e62d2686
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryWorkerIsCountedAgainstTheFreePlan.reads-nothing-through-plan-module-calls.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: plan_free_plan
++file: policy/conftest/lib/lib.rego
++find: 'object.get(f.contents.configuration.root_module, "module_calls", {})'
++replace: 'object.get(f.contents.configuration.root_module, "module_call", {})'
++mentions: "no module call was read from a plan, so no Worker was counted against the free plan"
++why: >
++  If a plan's module calls are read from a key no plan has,
++  lib.plan_module_calls picks nothing, and a rule reading through it would
++  pass on a repository it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryWorkflowOnTheEstatesRunnersIsOneTheirGroupAdmits.reads-nothing-through-objects.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryWorkflowOnTheEstatesRunnersIsOneTheirGroupAdmits.reads-nothing-through-objects.yml
+new file mode 100644
+index 00000000..70a2ece9
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryWorkflowOnTheEstatesRunnersIsOneTheirGroupAdmits.reads-nothing-through-objects.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: plan_runner_group
++file: policy/conftest/lib/lib.rego
++find: "\tis_object(f.contents)\n\tis_string(f.contents.kind)\n}"
++replace: "\tis_object(f.contents)\n\tis_string(f.contents.kinds)\n}"
++mentions: "nothing Flux applies was read, so no runner set was found for a workflow to ask for"
++why: >
++  If every Kubernetes object is read by a field no object has, lib.objects
++  picks nothing, and a rule reading through it would pass on a repository
++  it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverythingThatKeepsDataSaysWhatItHolds.reads-nothing-at-a-misspelt-application-files.yml b/tests/mutations/TestTheConfigurationRulesHold.EverythingThatKeepsDataSaysWhatItHolds.reads-nothing-at-a-misspelt-application-files.yml
+new file mode 100644
+index 00000000..d1794eaa
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverythingThatKeepsDataSaysWhatItHolds.reads-nothing-at-a-misspelt-application-files.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: holds
++file: policy/conftest/rules/holds/holds.rego
++find: 'application_files := "application.json"'
++replace: 'application_files := "applications.json"'
++mentions: "no application.json was read, so what each application holds was not checked"
++why: >
++  A path written wrong, or a file moved, leaves application.json unread,
++  and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverythingThatKeepsDataSaysWhatItHolds.reads-nothing-at-a-misspelt-core-file.yml b/tests/mutations/TestTheConfigurationRulesHold.EverythingThatKeepsDataSaysWhatItHolds.reads-nothing-at-a-misspelt-core-file.yml
+new file mode 100644
+index 00000000..11fa5b26
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverythingThatKeepsDataSaysWhatItHolds.reads-nothing-at-a-misspelt-core-file.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: holds
++file: policy/conftest/rules/holds/holds.rego
++find: 'core_file := "modules/infrastructure/core.json"'
++replace: 'core_file := "modules/infrastructure/cores.json"'
++mentions: "modules/infrastructure/core.json was not read, so what the core holds was not checked"
++why: >
++  A path written wrong, or a file moved, leaves
++  modules/infrastructure/core.json unread, and a rule reading nothing
++  passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.FluxSourcesOnlyNameSecretsThisRepositoryCreates.reads-nothing-through-flux.yml b/tests/mutations/TestTheConfigurationRulesHold.FluxSourcesOnlyNameSecretsThisRepositoryCreates.reads-nothing-through-flux.yml
+new file mode 100644
+index 00000000..4995d2bb
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.FluxSourcesOnlyNameSecretsThisRepositoryCreates.reads-nothing-through-flux.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: plan_flux_source_secret
++file: policy/conftest/lib/lib.rego
++find: "\tis_array(f.contents.flux_applied)\n\tsome p in f.contents.flux_applied\n"
++replace: "\tis_array(f.contents.flux_apply)\n\tsome p in f.contents.flux_apply\n"
++mentions: "no Flux source was read, so no secret one names was checked"
++why: >
++  If what Flux applies is read from a field the harness does not write,
++  lib.flux picks nothing, and a rule reading through it would pass on a
++  repository it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NoPrivilegedRunPutsAPullRequestInTheWorkspace.reads-nothing-through-runnable.yml b/tests/mutations/TestTheConfigurationRulesHold.NoPrivilegedRunPutsAPullRequestInTheWorkspace.reads-nothing-through-runnable.yml
+new file mode 100644
+index 00000000..6f1fc890
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NoPrivilegedRunPutsAPullRequestInTheWorkspace.reads-nothing-through-runnable.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: privileged_workspace
++file: policy/conftest/lib/lib.rego
++find: "runnable[path] := doc if {\n\tsome path, doc in workflows\n}\n\nrunnable[f.path] := f.contents if {\n\tsome f in input\n\tparts := split(f.path, \"/\")\n\tparts[count(parts) - 1] in {\"action.yml\", \"action.yaml\"}\n"
++replace: "runnable[path] := doc if {\n\tsome path, doc in workflows\n\tstartswith(path, \"$/\")\n}\n\nrunnable[f.path] := f.contents if {\n\tsome f in input\n\tparts := split(f.path, \"/\")\n\tparts[count(parts) - 1] in {\"actions.yml\", \"actions.yaml\"}\n"
++mentions: "no workflow or action was read, so no privileged run was checked for what it runs"
++why: >
++  If what GitHub runs is picked by tests no file passes, lib.runnable picks
++  nothing, and a rule reading through it would pass on a repository it
++  never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowReachesALocalActionByARelativePath.reads-nothing-through-uses.yml b/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowReachesALocalActionByARelativePath.reads-nothing-through-uses.yml
+new file mode 100644
+index 00000000..fcd3ceaa
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowReachesALocalActionByARelativePath.reads-nothing-through-uses.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: local_action_refs
++file: policy/conftest/lib/lib.rego
++find: "\twhere[count(where) - 1] == \"uses\"\n\tis_string(ref)\n"
++replace: "\twhere[count(where) - 1] == \"use\"\n\tis_string(ref)\n"
++mentions: "no use of an action was read, so no relative path to one of this repository's own was looked for"
++why: >
++  If an action is looked for under a key no step has, lib.uses picks
++  nothing, and a rule reading through it would pass on a repository it
++  never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.reads-nothing-through-workflows.yml b/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.reads-nothing-through-workflows.yml
+new file mode 100644
+index 00000000..8af1cfca
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.reads-nothing-through-workflows.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: version_pins
++file: policy/conftest/lib/lib.rego
++find: "\tstartswith(f.path, \".github/workflows/\")\n"
++replace: "\tstartswith(f.path, \".github/workflow/\")\n"
++mentions: "no workflow was read, so none was checked for a pin of its own"
++why: >
++  If the workflows are looked for in a directory that is not theirs,
++  lib.workflows picks nothing, and a rule reading through it would pass on
++  a repository it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NothingADeviceReachesIsServedInTheClear.reads-nothing-through-objects.yml b/tests/mutations/TestTheConfigurationRulesHold.NothingADeviceReachesIsServedInTheClear.reads-nothing-through-objects.yml
+new file mode 100644
+index 00000000..1a285867
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NothingADeviceReachesIsServedInTheClear.reads-nothing-through-objects.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: served_in_the_clear
++file: policy/conftest/lib/lib.rego
++find: "\tis_object(f.contents)\n\tis_string(f.contents.kind)\n}"
++replace: "\tis_object(f.contents)\n\tis_string(f.contents.kinds)\n}"
++mentions: "nothing Flux applies was read, so nothing a device reaches was checked for how it is served"
++why: >
++  If every Kubernetes object is read by a field no object has, lib.objects
++  picks nothing, and a rule reading through it would pass on a repository
++  it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.reads-nothing-at-a-misspelt-suppliers-list.yml b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.reads-nothing-at-a-misspelt-suppliers-list.yml
+new file mode 100644
+index 00000000..d1c85a15
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.reads-nothing-at-a-misspelt-suppliers-list.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: allowed_actions_probe
++file: policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego
++find: 'suppliers_list := "scripts/approved-suppliers.yml"'
++replace: 'suppliers_list := "scripts/approved-supplier.yml"'
++mentions: "the suppliers list was not read, so which job proves the allowed-actions setting was not checked"
++why: >
++  A path written wrong, or a file moved, leaves
++  scripts/approved-suppliers.yml unread, and a rule reading nothing passes
++  as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.reads-nothing-through-actions.yml b/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.reads-nothing-through-actions.yml
+new file mode 100644
+index 00000000..78b7d530
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.reads-nothing-through-actions.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: format_lane_go
++file: policy/conftest/lib/lib.rego
++find: "\tparts[count(parts) - 1] in {\"action.yml\", \"action.yaml\"}\n\tdir :="
++replace: "\tparts[count(parts) - 1] in {\"actions.yml\", \"actions.yaml\"}\n\tdir :="
++mentions: "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
++why: >
++  If this repository's actions are looked for by a name none has,
++  lib.actions picks nothing, and a rule reading through it would pass on a
++  repository it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.WhatFluxAppliesNeedsOnlyWhatTheReleaseMakes.reads-nothing-through-plan.yml b/tests/mutations/TestTheConfigurationRulesHold.WhatFluxAppliesNeedsOnlyWhatTheReleaseMakes.reads-nothing-through-plan.yml
+new file mode 100644
+index 00000000..14af5c0d
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.WhatFluxAppliesNeedsOnlyWhatTheReleaseMakes.reads-nothing-through-plan.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: rendered_platform_dependencies
++file: policy/conftest/lib/lib.rego
++find: "\tis_object(f.contents.planned_values)\n\tsome r in resources_of(f.contents.planned_values)\n"
++replace: "\tis_object(f.contents.planned_value)\n\tsome r in resources_of(f.contents.planned_value)\n"
++mentions: "no plan was read, so what Flux applies was not held to what a release makes"
++why: >
++  If a plan is found by a field no plan has, lib.plan picks nothing, and a
++  rule reading through it would pass on a repository it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses.yml b/tests/mutations/TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses.yml
+index a1349edd..669bedd1 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses.yml
+@@ -1,7 +1,7 @@
+ guard: TestTheConfigurationRulesHold
+ rule: action_commits
+ file: policy/conftest/lib/lib.rego
+-find: "\tnot in_actions_probe(file, where)\n"
++find: "\tnot in_actions_probe(file, where) # exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses\n"
+ replace: "\tcount(where) > 1\n"
+ mentions: "actions/checkout is written in 2 places"
+ why: >
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.the-repositorys-own-actions-taken-for-outside-ones.yml b/tests/mutations/TestTheConfigurationRulesHold.the-repositorys-own-actions-taken-for-outside-ones.yml
+index e5355a88..78c865bc 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.the-repositorys-own-actions-taken-for-outside-ones.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.the-repositorys-own-actions-taken-for-outside-ones.yml
+@@ -1,7 +1,7 @@
+ guard: TestTheConfigurationRulesHold
+ rule: supplier_actions
+ file: policy/conftest/lib/lib.rego
+-find: "\tnot startswith(ref, \"$/\")\n"
++find: "\tnot startswith(ref, \"$/\") # exempts: proved by TestTheConfigurationRulesHold.the-repositorys-own-actions-taken-for-outside-ones\n"
+ replace: "\tref != \"\"\n"
+ mentions: "a workflow uses $/.github/workflows/mobilize, which is not in the approved suppliers list"
+ why: >
+diff --git a/tests/silencers.yml b/tests/silencers.yml
+index 2306874a..0abec95e 100644
+--- a/tests/silencers.yml
++++ b/tests/silencers.yml
+@@ -46,8 +46,12 @@ tools:
+ 
+   conftest:
+     arrives_as: [CONFTEST_VERSION]
+-    # A rule is excused for a file by an exception rule in the policy.
+-    marks: ["exception contains"]
++    # A rule is excused for a file by an exception rule in the policy. A
++    # selector in lib exempts what it excludes from every rule reading
++    # through it, so each exclusion in one is marked `exempts:` on its line
++    # and proved by the mutant that takes it out and is refused
++    # (.regal/rules' exclusion-names-its-mutant refuses one unmarked).
++    marks: ["exception contains", "exempts:"]
+ 
+   hadolint:
+     arrives_as: [HADOLINT_VERSION]
