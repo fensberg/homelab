@@ -1,0 +1,2316 @@
+diff --git a/.github/workflows/converge-estate.yml b/.github/workflows/converge-estate.yml
+index 83dda81c..8dd2b6db 100644
+--- a/.github/workflows/converge-estate.yml
++++ b/.github/workflows/converge-estate.yml
+@@ -222,14 +222,6 @@ jobs:
+     steps:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+-        with:
+-          fetch-depth: 0
+-
+-      - name: Read pinned versions
+-        uses: $/.github/actions/versions
+-
+-      - name: Setup Go
+-        uses: $/.github/workflows/setup-go
+ 
+       - name: Mint the pull-request token
+         id: token
+@@ -237,16 +229,18 @@ jobs:
+         with:
+           client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
+           private-key: ${{ secrets.PROCUREMENT_BOT_PRIVATE_KEY }}
+-          # Contents to publish the branch; pull requests to open it.
++          # Contents for the branch GitHub's revert makes; pull requests to
++          # open it.
+           permission-contents: write
+           permission-pull-requests: write
+           owner: ${{ github.repository_owner }}
+           repositories: ${{ github.event.repository.name }}
+ 
++      # GitHub's own revert of the pull request that merged the commit,
++      # signed by GitHub (#1041).
+       - name: Offer the revert
+         env:
+-          GH_TOKEN: ${{ github.token }}
+-          SIGNEDPUSH_TOKEN: ${{ steps.token.outputs.token }}
++          GH_TOKEN: ${{ steps.token.outputs.token }}
+           FAILED: estate
+           WHAT: the estate's converge
+         run: task revert:offer
+diff --git a/.github/workflows/pr-validation.yml b/.github/workflows/pr-validation.yml
+index 93f732d1..0271a287 100644
+--- a/.github/workflows/pr-validation.yml
++++ b/.github/workflows/pr-validation.yml
+@@ -594,14 +594,6 @@ jobs:
+     steps:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+-        with:
+-          fetch-depth: 0
+-
+-      - name: Read pinned versions
+-        uses: $/.github/actions/versions
+-
+-      - name: Setup Go
+-        uses: $/.github/workflows/setup-go
+ 
+       - name: Mint the pull-request token
+         id: token
+@@ -609,16 +601,18 @@ jobs:
+         with:
+           client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
+           private-key: ${{ secrets.PROCUREMENT_BOT_PRIVATE_KEY }}
+-          # Contents to publish the branch; pull requests to open it.
++          # Contents for the branch GitHub's revert makes; pull requests to
++          # open it.
+           permission-contents: write
+           permission-pull-requests: write
+           owner: ${{ github.repository_owner }}
+           repositories: ${{ github.event.repository.name }}
+ 
++      # GitHub's own revert of the pull request that merged the commit,
++      # signed by GitHub (#1041).
+       - name: Offer the revert
+         env:
+-          GH_TOKEN: ${{ github.token }}
+-          SIGNEDPUSH_TOKEN: ${{ steps.token.outputs.token }}
++          GH_TOKEN: ${{ steps.token.outputs.token }}
+           FAILED: main
+           WHAT: main's checks
+         run: task revert:offer
+diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
+index cafc9a62..4dd06df9 100644
+--- a/docs/epochs/16-fast-feedback.md
++++ b/docs/epochs/16-fast-feedback.md
+@@ -806,6 +806,17 @@ and setup actions, and nothing that does work.
+   work beside them holds the job like any other. The allowed-actions probe
+   references `dependency-review-action` and was exempt by that alone, which
+   left its own exemption deciding nothing.
++- **A revert is GitHub's, not ours (agreed 2026-12-11, #1041).** Followed
++  into its tasks, the estate converge's revert offer built signedpush, which
++  its filter did not name. Neither naming the push tool in the filter nor
++  exempting jobs that run only on failure was taken. #891 wrote its own
++  revert because every branch here must hold signed commits and an App
++  cannot sign, so it published through signedpush; GitHub's own revert
++  (`revertPullRequest`) answers that, since GitHub signs the commit it makes.
++  #891 names no standard tool it weighed. Both offers now ask GitHub,
++  with no checkout of history and no build. GitHub names the branch, so an
++  offer is found by its title, which names what failed and the commit, and
++  a commit no pull request merged is refused, having nothing to revert.
+ 
+ ### 19. Nothing a change takes away goes unaccounted (agreed 2026-12-11)
+ 
+diff --git a/policy/conftest/rules/format_lane_go/format_lane_go_test.rego b/policy/conftest/rules/format_lane_go/format_lane_go_test.rego
+index e52c5f82..39405565 100644
+--- a/policy/conftest/rules/format_lane_go/format_lane_go_test.rego
++++ b/policy/conftest/rules/format_lane_go/format_lane_go_test.rego
+@@ -45,6 +45,6 @@ test_no_job_running_the_lane_is_refused if {
+ }
+ 
+ test_reading_nothing_through_actions_is_refused if {
+-	some msg in format_lane_go.deny with input as []
++	some msg in format_lane_go.deny with input as [taskfile, lane([go, run])]
+ 	msg == "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
+ }
+diff --git a/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained.rego b/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained.rego
+index 6dfc7f07..88b19d13 100644
+--- a/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained.rego
++++ b/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained.rego
+@@ -40,6 +40,11 @@ retired_by_the_roll := {"talos_worker"}
+ nothing_to_drain := {"dmz"}
+ 
+ restarted contains c.address if {
++	# A plan that changes nothing is a plan, and the contractor's judge asks this
++	# rule about real ones, so nothing refuses reading no change. What refuses
++	# reading no plan is the deny on lib.change_plans below,
++	# proved by TestTheConfigurationRulesHold.APlanTakesNoMachineDownUndrained.reads-nothing-through-change-plans
++	# regal ignore:refuses-reading-nothing
+ 	some [_, c] in lib.plan_changes
+ 	running_machine(c)
+ 	c.change.actions == ["update"]
+@@ -79,11 +84,6 @@ changed(c) := {k |
+ 	unknown != false
+ }
+ 
+-deny contains msg if {
+-	count(lib.plan_changes) == 0
+-	msg := "no change was read from a plan, so none was asked whether it takes a machine down undrained"
+-}
+-
+ deny contains msg if {
+ 	count(lib.change_plans) == 0
+ 	msg := "no plan of what a change would do is in any input, so this checked nothing"
+diff --git a/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained_test.rego b/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained_test.rego
+index 1c0739b5..bbb62b22 100644
+--- a/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained_test.rego
++++ b/policy/conftest/rules/plan_takes_no_machine_down_undrained/plan_takes_no_machine_down_undrained_test.rego
+@@ -85,7 +85,8 @@ test_a_plan_with_nothing_said_of_its_changes_is_refused if {
+ 	denies(rule.deny, "checked nothing") with input as [{"path": "site.plan.json", "contents": {"planned_values": {}}}]
+ }
+ 
+-test_reading_nothing_through_plan_changes_is_refused if {
+-	some msg in rule.deny with input as []
+-	msg == "no change was read from a plan, so none was asked whether it takes a machine down undrained"
++# The contractor's judge asks this rule about a converge's own plan, and one
++# that changes nothing is the commonest there is.
++test_a_plan_that_changes_nothing_is_not_refused if {
++	count(rule.deny) == 0 with input as [{"path": "site.plan.json", "contents": {"resource_changes": []}}]
+ }
+diff --git a/policy/conftest/rules/version_pins/version_pins.rego b/policy/conftest/rules/version_pins/version_pins.rego
+index 1befb336..5d2a9a70 100644
+--- a/policy/conftest/rules/version_pins/version_pins.rego
++++ b/policy/conftest/rules/version_pins/version_pins.rego
+@@ -25,7 +25,7 @@ open := "{"
+ 
+ close := "}"
+ 
+-pins := [f.contents | some f in lib.at("scripts/versions.env")][0]
++pins := object.union_n([f.contents | some f in lib.at("scripts/versions.env")])
+ 
+ literal := `^["']?[^$\s"']`
+ 
+diff --git a/policy/conftest/rules/version_pins/version_pins_test.rego b/policy/conftest/rules/version_pins/version_pins_test.rego
+index 99f19497..317e4bf4 100644
+--- a/policy/conftest/rules/version_pins/version_pins_test.rego
++++ b/policy/conftest/rules/version_pins/version_pins_test.rego
+@@ -42,6 +42,10 @@ test_no_pins_is_refused if {
+ 	denies(version_pins.deny, "declares nothing") with input as [env({}), exporter, reads]
+ }
+ 
++test_no_versions_file_is_refused if {
++	denies(version_pins.deny, "declares nothing") with input as [exporter, reads]
++}
++
+ test_a_restated_setup_version_is_refused if {
+ 	denies(version_pins.deny, "restates a pinned version: go-version: 1.26.7") with input as [pins, wf({"jobs": setup("1.26.7", "${{ env.NODE_VERSION }}")})]
+ }
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index 05308646..81c715ea 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -989,8 +989,7 @@ egress:
+       - release-assets.githubusercontent.com:443
+ 
+   # As main's revert offer below: whether to offer it is asked of GitHub
+-  # and git, and the revert is made with git and published by signedpush,
+-  # built with Go.
++  # and git, and the revert is GitHub's own, asked of its API.
+   - job: converge-estate.yml/offer-revert
+     policy: block
+     hosts:
+@@ -1004,10 +1003,8 @@ egress:
+     hosts:
+       - api.github.com:443
+       - github.com:443
+-      - go.dev:443
+       - objects.githubusercontent.com:443
+       - release-assets.githubusercontent.com:443
+-      - storage.googleapis.com:443
+ 
+   - job: converge-estate.yml/withdraw-revert
+     policy: block
+@@ -1294,17 +1291,14 @@ egress:
+       - objects.githubusercontent.com:443
+       - release-assets.githubusercontent.com:443
+ 
+-  # The revert is made with git and built into a signed pull request by
+-  # signedpush, which has no dependency to fetch beyond Go itself.
++  # The revert is GitHub's own, asked of its API, which signs it (#1041).
+   - job: pr-validation.yml/open-revert
+     policy: block
+     hosts:
+       - api.github.com:443
+       - github.com:443
+-      - go.dev:443
+       - objects.githubusercontent.com:443
+       - release-assets.githubusercontent.com:443
+-      - storage.googleapis.com:443
+ 
+   - job: pr-validation.yml/withdraw-revert
+     policy: block
+diff --git a/scripts/tasks/revert/context.sh b/scripts/tasks/revert/context.sh
+index 9776135f..69c170d5 100644
+--- a/scripts/tasks/revert/context.sh
++++ b/scripts/tasks/revert/context.sh
+@@ -1,22 +1,23 @@
+ # shellcheck shell=bash
+ #
+-# What every revert task reads, sourced by each: what failed, as one
+-# lower-case word for the branch (main for main's checks, estate for the
+-# estate's converge) and as the offer says it; the commit it failed after;
+-# and the branch an offer for it is made on. Each kind of failure has its own
+-# branch, revert/<failed>-failed-<commit>, so one passing again never
+-# withdraws the offer another still needs.
++# What every revert task reads, sourced by each: what failed, as one word for
++# the offer's title (main for main's checks, estate for the estate's
++# converge) and as the offer says it; the commit it failed after; and how an
++# offer for it is found. GitHub names a revert's branch itself, so an offer
++# is found by its title, which ends "broke <failed> (<commit>)": one kind of
++# failure passing again never withdraws the offer another still needs.
+ : "${FAILED:?FAILED names what failed: main, or estate}" "${WHAT:?WHAT says what failed}"
+-case "$FAILED" in
+-*[!a-z]* | "")
+-	echo "::error::FAILED is '${FAILED}', and is one lower-case word naming what failed" >&2
+-	exit 1
+-	;;
+-esac
+ REPO="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
+ SHA="${GITHUB_SHA:-$(git rev-parse HEAD)}"
+ RUN_URL="${GITHUB_SERVER_URL:-https://github.com}/${REPO}/actions/runs/${GITHUB_RUN_ID:-}"
+ short="${SHA::8}"
+-branch="revert/${FAILED}-failed-${short}"
+-export REPO SHA RUN_URL short branch
++broke="broke ${FAILED} (${short})"
++export REPO SHA RUN_URL short broke
+ : "${GITHUB_OUTPUT:=/dev/stdout}" "${GITHUB_STEP_SUMMARY:=/dev/stderr}"
++
++# The number of the open offer of this commit's revert for this kind of
++# failure, or nothing.
++open_offer() {
++	gh pr list --repo "$REPO" --state open --limit 1000 --json number,title \
++		--jq "[.[] | select((.title | startswith(\"revert: \")) and (.title | endswith(\" ${broke}\")))][0].number // empty"
++}
+diff --git a/scripts/tasks/revert/offer-plan.sh b/scripts/tasks/revert/offer-plan.sh
+index 823d2790..4746a93a 100755
+--- a/scripts/tasks/revert/offer-plan.sh
++++ b/scripts/tasks/revert/offer-plan.sh
+@@ -1,8 +1,8 @@
+ #!/usr/bin/env bash
+ #
+ # task revert:offer:plan: whether to offer the revert of the commit a run on
+-# main failed after. Holds no token: task revert:offer, which makes and
+-# opens it, runs only when this says offer=true.
++# main failed after. Holds no token: task revert:offer, which asks GitHub to
++# open it, runs only when this says offer=true.
+ #
+ # Nothing is reverted by itself: a merge that broke main is taken back by the
+ # operator merging the offer, and one that failed by chance is left, and
+@@ -25,8 +25,9 @@ revert:*)
+ 	exit 1
+ 	;;
+ esac
+-if gh api "repos/${REPO}/git/ref/heads/${branch}" --silent 2>/dev/null; then
+-	echo "::notice::the revert of ${short} is already offered on ${branch}"
++offer="$(open_offer)"
++if [ -n "$offer" ]; then
++	echo "::notice::the revert of ${short} is already offered as #${offer}"
+ 	echo "offer=false" >>"$GITHUB_OUTPUT"
+ 	exit 0
+ fi
+diff --git a/scripts/tasks/revert/offer.sh b/scripts/tasks/revert/offer.sh
+index 232e16ce..cf513cc8 100755
+--- a/scripts/tasks/revert/offer.sh
++++ b/scripts/tasks/revert/offer.sh
+@@ -4,56 +4,56 @@
+ # after, as a pull request for the operator to merge or leave. Run only when
+ # task revert:offer:plan said offer=true.
+ #
+-# The revert is made with plain git on a branch cut from origin/main, and
+-# published through scripts/signedpush, the program the operator publishes
+-# with: every commit on every branch here must be signed, an App cannot hold
+-# a signing key, and GitHub signs a commit it creates through the API with an
+-# installation token. The token is handed to signedpush in its environment,
+-# never on a command line or in .git/config (zizmor's artipacked).
++# The revert is GitHub's own: revertPullRequest opens a pull request taking
++# back the one that merged the commit, as the Revert button does, and GitHub
++# signs the commit it makes. Every branch here must hold signed commits, and
++# an App cannot hold a signing key; this was once a revert made with git and
++# published through scripts/signedpush for that reason, which GitHub's revert
++# answers without a build (#1041). A commit no pull request merged has
++# nothing for GitHub to revert, and is refused.
+ #
+-# Reads FAILED, WHAT, GH_TOKEN and SIGNEDPUSH_TOKEN, an App installation
+-# token with contents and pull-requests write. Writes url= to $GITHUB_OUTPUT
+-# when it is set, else to stdout.
++# Reads FAILED, WHAT and GH_TOKEN, an App installation token with contents
++# and pull-requests write, so the pull request is the App's and its checks
++# run. Writes url= to $GITHUB_OUTPUT when it is set, else to stdout.
+ set -euo pipefail
+-: "${SIGNEDPUSH_TOKEN:?an App installation token, which gets a commit signed}"
+ # shellcheck source=scripts/tasks/revert/context.sh
+ source "$(dirname "$0")/context.sh"
+ 
+-subject="$(git log -1 --format=%s "$SHA")"
+-origin="$(gh api "repos/${REPO}/commits/${SHA}/pulls" --jq '.[0].number // empty')"
+-git switch -q -c "$branch" origin/main
+-if ! git revert --no-commit "$SHA"; then
+-	git revert --abort
+-	echo "::error::${short} no longer reverts cleanly onto main, which has moved on since. Nothing is offered: revert it by hand, or fix forward."
++merged="$(gh api "repos/${REPO}/commits/${SHA}/pulls" \
++	--jq '[.[] | select(.merged_at)][0] // empty | "\(.number) \(.node_id) \(.title)"')"
++if [ -z "$merged" ]; then
++	echo "::error::no pull request merged ${short}, and GitHub reverts a pull request. Nothing is offered: revert it by hand, or fix forward."
+ 	exit 1
+ fi
+-git -c user.name=revert -c user.email=revert@invalid commit -q \
+-	-m "revert: ${subject:0:90}" \
+-	-m "This reverts commit ${SHA}: ${WHAT} failed after it (${RUN_URL})."
++read -r origin id title <<<"$merged"
+ 
+-scratch="$(mktemp -d)"
+-trap 'rm -rf "$scratch"' EXIT
+-printf '%s\n' \
++body="$(printf '%s\n' \
+ 	"## Actions for you" \
+ 	"" \
+ 	"Read the failed run first: ${RUN_URL}" \
+ 	"" \
+-	"- **If the change broke it, merge this.** It takes ${origin:+#${origin}, }${short} out, and main is what it was before." \
++	"- **If the change broke it, merge this.** It takes #${origin}, ${short} out, and main is what it was before." \
+ 	"- **If it failed by chance, do not merge it.** Run the failed jobs again; when they pass, this is closed for you." \
+ 	"" \
+ 	"## What this is" \
+ 	"" \
+-	"${WHAT} failed after ${short} merged: ${subject}" \
++	"${WHAT} failed after ${short} merged: ${title}" \
+ 	"" \
+-	"A merged pull request cannot be reopened. To land the change again once it is fixed, revert this." \
+-	>"$scratch/body.md"
+-go build -C scripts/signedpush -o "$scratch/signedpush" .
+-"$scratch/signedpush" -branch "$branch" -open-pr \
+-	-title "revert: ${origin:+#${origin} }broke ${FAILED} (${short})" \
+-	-body-file "$scratch/body.md" -draft=false
+-url="$(GH_TOKEN="$SIGNEDPUSH_TOKEN" gh pr list --repo "$REPO" --head "$branch" --state open --json url --jq '.[0].url // empty')"
++	"A merged pull request cannot be reopened. To land the change again once it is fixed, revert this.")"
++query="$(
++	cat <<'GRAPHQL'
++mutation($id: ID!, $title: String!, $body: String!) {
++  revertPullRequest(input: {pullRequestId: $id, title: $title, body: $body}) {
++    revertPullRequest { url }
++  }
++}
++GRAPHQL
++)"
++url="$(gh api graphql -f query="$query" \
++	-f id="$id" -f title="revert: #${origin} ${broke}" -f body="$body" \
++	--jq '.data.revertPullRequest.revertPullRequest.url // empty')"
+ if [ -z "$url" ]; then
+-	echo "::error::signedpush published ${branch}, and no pull request is open from it"
++	echo "::error::GitHub was asked to revert #${origin}, and opened no pull request"
+ 	exit 1
+ fi
+ echo "url=${url}" >>"$GITHUB_OUTPUT"
+diff --git a/scripts/tasks/revert/withdraw-plan.sh b/scripts/tasks/revert/withdraw-plan.sh
+index c71ea5f6..6c3b5309 100755
+--- a/scripts/tasks/revert/withdraw-plan.sh
++++ b/scripts/tasks/revert/withdraw-plan.sh
+@@ -10,5 +10,5 @@ set -euo pipefail
+ # shellcheck source=scripts/tasks/revert/context.sh
+ source "$(dirname "$0")/context.sh"
+ 
+-number="$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')"
++number="$(open_offer)"
+ echo "number=${number}" >>"$GITHUB_OUTPUT"
+diff --git a/tests/go/repo/after_merge_triggers_test.go b/tests/go/repo/after_merge_triggers_test.go
+index d7ef0c55..0c77f1e1 100644
+--- a/tests/go/repo/after_merge_triggers_test.go
++++ b/tests/go/repo/after_merge_triggers_test.go
+@@ -6,8 +6,6 @@ import (
+ 	"slices"
+ 	"strings"
+ 	"testing"
+-
+-	"homelab/tests/parsed"
+ )
+ 
+ // A run on main starts on every change to what it is built from.
+@@ -49,7 +47,7 @@ func TestEveryRunOnMainStartsOnWhatItIsBuiltFrom(t *testing.T) {
+ 			continue
+ 		}
+ 		filtered++
+-		for _, dir := range programsBuilt(t, rel, doc) {
++		for _, dir := range programsBuilt(t, rel) {
+ 			for _, d := range uncovered(paths, tree.BuiltFrom(t, dir)) {
+ 				t.Errorf("%s runs the program in %s, which is built from %s, and no path its push filter names covers %s: a change there merges and starts nothing. Add %q to its paths.", rel, dir, d, d, d+"/**")
+ 			}
+@@ -82,33 +80,21 @@ func pushPaths(doc map[string]any) ([]string, bool) {
+ 	return out, true
+ }
+ 
+-// programsBuilt is every directory a step of a workflow builds or runs a Go
+-// program from, by `go build -C dir` or `go run -C dir`.
+-func programsBuilt(t *testing.T, rel string, doc map[string]any) []string {
++// programsBuilt is every directory a job of a workflow builds or runs a Go
++// program from, by `go build -C dir` or `go run -C dir`: in a step's own
++// shell, or in what the task a step runs runs in turn, since a job's work is
++// one task (epoch 16, decision 18).
++func programsBuilt(t *testing.T, rel string) []string {
+ 	t.Helper()
+ 	var out []string
+-	jobs, _ := doc["jobs"].(map[string]any)
+-	for name, j := range jobs {
+-		job, _ := j.(map[string]any)
+-		steps, _ := job["steps"].([]any)
+-		for _, s := range steps {
+-			step, _ := s.(map[string]any)
+-			run := commandOf(step)
+-			if run == "" {
+-				continue
+-			}
+-			commands, err := parsed.WorkflowCommands(rel+" job "+name, run)
++	for name, commands := range jobCommands(t, path.Base(rel)) {
++		for _, c := range commands {
++			dir, builds, err := goBuildDir(c.Words)
+ 			if err != nil {
+-				t.Fatalf("%s job %s runs shell that cannot be read: %v", rel, name, err)
++				t.Errorf("%s job %s: %v", rel, name, err)
+ 			}
+-			for _, c := range commands {
+-				dir, builds, err := goBuildDir(c.Words)
+-				if err != nil {
+-					t.Errorf("%s job %s: %v", rel, name, err)
+-				}
+-				if builds && !slices.Contains(out, dir) {
+-					out = append(out, dir)
+-				}
++			if builds && !slices.Contains(out, dir) {
++				out = append(out, dir)
+ 			}
+ 		}
+ 	}
+@@ -117,11 +103,17 @@ func programsBuilt(t *testing.T, rel string, doc map[string]any) []string {
+ 
+ // goBuildDir is the directory a `go build` or `go run` builds from, when the
+ // command is one: what its -C names. One with no -C, or a -C worked out as it
+-// runs, is an error, as which program it builds cannot be read.
++// runs, is an error, as which program it builds cannot be read. A build to
++// /dev/null only compiles: it leaves no program, so it runs none.
+ func goBuildDir(words []string) (string, bool, error) {
+ 	if len(words) < 2 || words[0] != "go" || (words[1] != "build" && words[1] != "run") {
+ 		return "", false, nil
+ 	}
++	for i, w := range words[2:] {
++		if w == "-o" && i+3 < len(words) && words[i+3] == "/dev/null" {
++			return "", false, nil
++		}
++	}
+ 	for i, w := range words[2:] {
+ 		if w == "-C" && i+3 < len(words) {
+ 			dir := words[i+3]
+diff --git a/tests/go/repo/roll_revert_test.go b/tests/go/repo/roll_revert_test.go
+index 0500799b..a48dd38f 100644
+--- a/tests/go/repo/roll_revert_test.go
++++ b/tests/go/repo/roll_revert_test.go
+@@ -4,6 +4,7 @@ import (
+ 	"os"
+ 	"os/exec"
+ 	"path/filepath"
++	"strconv"
+ 	"strings"
+ 	"testing"
+ 
+@@ -130,27 +131,32 @@ func revertFixture(t *testing.T, subject string, mainMovedOn bool) (root *parsed
+ 	return root, sha
+ }
+ 
+-// revertTools is gh, answering as GitHub would for the given state, and go,
+-// building a signedpush that records what it was asked to publish; both
+-// log what they were asked in the directory returned.
++// revertTools is gh, answering as GitHub would from the JSON in MERGED (the
++// pull requests a commit is in), OPEN (the open pull requests) and REVERTED
++// (what revertPullRequest returns), and running the script's own --jq over
++// it, as gh does. It logs every call in the directory returned, and the
++// arguments of a GraphQL call one per line.
+ func revertTools(t *testing.T) (path, logs string) {
+ 	t.Helper()
++	if _, err := exec.LookPath("jq"); err != nil {
++		t.Fatal("jq is not on PATH; gh's --jq is jq, and this test runs the scripts' own with it")
++	}
+ 	logs = t.TempDir()
+ 	path = fakeTools(t, map[string]string{
+ 		"gh": `echo "$*" >> "` + logs + `/gh"
++expr=""
++args=("$@")
++for ((i = 0; i < ${#args[@]}; i++)); do [ "${args[i]}" = --jq ] && expr="${args[i+1]}"; done
++answer() { if [ -n "$expr" ]; then jq -r "$expr"; else cat; fi; }
+ case "$*" in
+-"api repos/"*"/git/ref/heads/"*) [ "${OFFERED:-false}" = true ] ;;
+-"api repos/"*"/commits/"*"/pulls"*) echo "${ORIGIN_PR:-}" ;;
+-"pr list"*"--json url"*) echo "${URL:-}" ;;
+-"pr list"*"--json number"*) echo "${OPEN:-}" ;;
++"api repos/"*"/commits/"*"/pulls"*) printf '%s' "${MERGED:-[]}" | answer ;;
++"api graphql"*) printf '%s\n' "$@" > "` + logs + `/graphql"
++	none='{"data":{"revertPullRequest":{"revertPullRequest":null}}}'
++	printf '%s' "${REVERTED:-$none}" | answer ;;
++"pr list"*) printf '%s' "${OPEN:-[]}" | answer ;;
+ "pr close"*) ;;
+ *) echo "gh was asked something it was not expected to be: $*" >&2; exit 1 ;;
+ esac
+-`,
+-		"go": `while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
+-printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\n" "$@" > "` + logs + `/signedpush"' \
+-  'while [ $# -gt 0 ]; do [ "$1" = -body-file ] && cp "$2" "` + logs + `/body"; shift; done' > "$out"
+-chmod +x "$out"
+ `,
+ 	})
+ 	return path, logs
+@@ -167,18 +173,38 @@ func runRevert(t *testing.T, root *parsed.Tree, script, path, sha string, env ..
+ 	return string(out) + string(errs), err
+ }
+ 
++// openOffers is OPEN for gh: the offer of this commit's revert for main's
++// checks as number, the estate converge's offer of the same commit, an offer
++// for another commit, and a pull request that is not a revert, whose title
++// ends the same.
++func openOffers(short string, number int) string {
++	offer := func(n int, title string) string {
++		return `{"number":` + strconv.Itoa(n) + `,"title":"` + title + `"}`
++	}
++	list := []string{
++		offer(90, "revert: #42 broke estate ("+short+")"),
++		offer(91, "revert: #41 broke main (00000000)"),
++		offer(92, "fix: what broke main ("+short+")"),
++	}
++	if number > 0 {
++		list = append(list, offer(number, "revert: #42 broke main ("+short+")"))
++	}
++	return "OPEN=[" + strings.Join(list, ",") + "]"
++}
++
+ // A revert is offered for a merge main failed after only when it would take
+-// that merge back: not twice, not of a revert, whose failing says the cause
+-// was elsewhere, and not once main has moved on so far that it no longer
+-// reverts cleanly. What failed is one word, which names the offer's branch.
++// that merge back: not while its offer for the same failure is open, not of
++// a revert, whose failing says the cause was elsewhere, and not once main has
++// moved on so far that it no longer reverts cleanly. Another kind of
++// failure's offer of the same commit is not this one's.
+ func TestARevertIsOfferedOnlyForAMergeItWouldTakeBack(t *testing.T) {
+ 	light(t)
+ 	path, _ := revertTools(t)
+ 	root, sha := revertFixture(t, "feat: the change", false)
+-	if out, err := runRevert(t, root, "scripts/tasks/revert/offer-plan.sh", path, sha); err != nil || !strings.Contains(out, "offer=true\n") {
++	if out, err := runRevert(t, root, "scripts/tasks/revert/offer-plan.sh", path, sha, openOffers(sha[:8], 0)); err != nil || !strings.Contains(out, "offer=true\n") {
+ 		t.Errorf("a merge main failed after was not offered back: %v\n%s", err, out)
+ 	}
+-	if out, err := runRevert(t, root, "scripts/tasks/revert/offer-plan.sh", path, sha, "OFFERED=true"); err != nil || !strings.Contains(out, "offer=false\n") {
++	if out, err := runRevert(t, root, "scripts/tasks/revert/offer-plan.sh", path, sha, openOffers(sha[:8], 17)); err != nil || !strings.Contains(out, "offer=false\n") || !strings.Contains(out, "already offered as #17") {
+ 		t.Errorf("a merge whose revert is already offered was offered again: %v\n%s", err, out)
+ 	}
+ 	reverted, rsha := revertFixture(t, "revert: feat: the change", false)
+@@ -191,76 +217,60 @@ func TestARevertIsOfferedOnlyForAMergeItWouldTakeBack(t *testing.T) {
+ 	}
+ }
+ 
+-// The revert offered is the merge taken back onto main, on the branch named
+-// for what failed and the commit, published signed as a pull request that
+-// says what to do first and names the pull request it takes back. Published
+-// and no pull request open from it is a failure, not an offer.
++// The revert offered is GitHub's own revert of the pull request that merged
++// the commit, titled for that pull request, what failed and the commit, and
++// saying what to do first. A commit no pull request merged has nothing for
++// GitHub to revert, and asking and getting no pull request back is a
++// failure, not an offer.
+ func TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo(t *testing.T) {
+ 	light(t)
+ 	path, logs := revertTools(t)
+ 	root, sha := revertFixture(t, "feat: the change", false)
+ 	short := sha[:8]
+-	out, err := runRevert(t, root, "scripts/tasks/revert/offer.sh", path, sha, "SIGNEDPUSH_TOKEN=s", "ORIGIN_PR=42", "URL=https://example.test/pull/43")
++	merged := `MERGED=[{"number":40,"node_id":"PR_open","title":"feat: another","merged_at":null},` +
++		`{"number":42,"node_id":"PR_x","title":"feat: the change","merged_at":"2026-12-11T00:00:00Z"}]`
++	reverted := `REVERTED={"data":{"revertPullRequest":{"revertPullRequest":{"url":"https://example.test/pull/43"}}}}`
++	out, err := runRevert(t, root, "scripts/tasks/revert/offer.sh", path, sha, merged, reverted)
+ 	if err != nil {
+ 		t.Fatalf("the offer failed: %v\n%s", err, out)
+ 	}
+ 	if !strings.Contains(out, "url=https://example.test/pull/43\n") {
+ 		t.Errorf("the offer does not say where it is:\n%s", out)
+ 	}
+-	branch := "revert/main-failed-" + short
+-	asked, _ := os.ReadFile(filepath.Join(logs, "signedpush"))
+-	for _, want := range []string{"-branch\n" + branch + "\n", "-open-pr\n", "-title\nrevert: #42 broke main (" + short + ")\n"} {
++	asked, _ := os.ReadFile(filepath.Join(logs, "graphql"))
++	for _, want := range []string{"revertPullRequest(input: {pullRequestId: $id", "id=PR_x\n", "title=revert: #42 broke main (" + short + ")\n"} {
+ 		if !strings.Contains(string(asked), want) {
+-			t.Errorf("signedpush was not asked for %q:\n%s", want, asked)
++			t.Errorf("GitHub was not asked for %q:\n%s", want, asked)
+ 		}
+ 	}
+-	body, _ := os.ReadFile(filepath.Join(logs, "body"))
+-	for _, want := range []string{"## Actions for you", "Read the failed run first: https://github.com/o/r/actions/runs/9", "It takes #42, " + short + " out"} {
+-		if !strings.Contains(string(body), want) {
+-			t.Errorf("the offer's body does not say %q:\n%s", want, body)
+-		}
+-	}
+-	tree := func(rev string) string {
+-		t.Helper()
+-		out, errs, err := root.Invoke(parsed.Run{}, "git", "rev-parse", rev+"^{tree}")
+-		if err != nil {
+-			t.Fatalf("%s: %v\n%s", rev, err, errs)
++	for _, want := range []string{"## Actions for you", "Read the failed run first: https://github.com/o/r/actions/runs/9",
++		"It takes #42, " + short + " out", "failed after " + short + " merged: feat: the change"} {
++		if !strings.Contains(string(asked), want) {
++			t.Errorf("the offer's body does not say %q:\n%s", want, asked)
+ 		}
+-		return strings.TrimSpace(string(out))
+-	}
+-	if tree(branch) != tree(sha+"^") {
+-		t.Errorf("the offer's branch is not main with the merge taken back")
+-	}
+-	message, _, _ := root.Invoke(parsed.Run{}, "git", "log", "-1", "--format=%B", branch)
+-	if !strings.HasPrefix(string(message), "revert: feat: the change\n") || !strings.Contains(string(message), "This reverts commit "+sha) {
+-		t.Errorf("the revert's message does not say what it takes back:\n%s", message)
+ 	}
+ 
+-	again, asha := revertFixture(t, "feat: the change", false)
+-	if out, err := runRevert(t, again, "scripts/tasks/revert/offer.sh", path, asha, "SIGNEDPUSH_TOKEN=s"); err == nil || !strings.Contains(out, "no pull request is open from it") {
+-		t.Errorf("an offer that opened no pull request passed: %v\n%s", err, out)
++	unmerged := `MERGED=[{"number":40,"node_id":"PR_open","title":"feat: another","merged_at":null}]`
++	if out, err := runRevert(t, root, "scripts/tasks/revert/offer.sh", path, sha, unmerged, reverted); err == nil || !strings.Contains(out, "no pull request merged "+short) || strings.Contains(out, "url=") {
++		t.Errorf("a commit no pull request merged was offered back: %v\n%s", err, out)
+ 	}
+-	if out, err := runRevert(t, again, "scripts/tasks/revert/offer.sh", path, asha); err == nil || !strings.Contains(out, "an App installation token, which gets a commit signed") {
+-		t.Errorf("an offer with no token to publish with was not refused: %v\n%s", err, out)
++	if out, err := runRevert(t, root, "scripts/tasks/revert/offer.sh", path, sha, merged); err == nil || !strings.Contains(out, "opened no pull request") {
++		t.Errorf("an offer GitHub opened no pull request for passed: %v\n%s", err, out)
+ 	}
+ }
+ 
+-// An offer is withdrawn when what failed passes run again: the open pull
+-// request from the offer's branch is found, and closed with its branch, saying
+-// why.
++// An offer is withdrawn when what failed passes run again: the open offer of
++// this commit's revert for this kind of failure is found by its title, and
++// no other, and closed with its branch, saying why.
+ func TestARevertOfferIsWithdrawnWhenMainPassesAgain(t *testing.T) {
+ 	light(t)
+ 	path, logs := revertTools(t)
+ 	root, sha := revertFixture(t, "feat: the change", false)
+-	branch := "revert/main-failed-" + sha[:8]
+-	if out, err := runRevert(t, root, "scripts/tasks/revert/withdraw-plan.sh", path, sha, "OPEN=17"); err != nil || !strings.Contains(out, "number=17\n") {
++	if out, err := runRevert(t, root, "scripts/tasks/revert/withdraw-plan.sh", path, sha, openOffers(sha[:8], 17)); err != nil || !strings.Contains(out, "number=17\n") {
+ 		t.Errorf("the open offer was not found: %v\n%s", err, out)
+ 	}
+-	if out, err := runRevert(t, root, "scripts/tasks/revert/withdraw-plan.sh", path, sha); err != nil || !strings.Contains(out, "number=\n") {
+-		t.Errorf("with no offer open, one was found: %v\n%s", err, out)
+-	}
+-	if asked, _ := os.ReadFile(filepath.Join(logs, "gh")); !strings.Contains(string(asked), "--head "+branch+" --state open") {
+-		t.Errorf("the offer was not looked for on its own branch, %s:\n%s", branch, asked)
++	if out, err := runRevert(t, root, "scripts/tasks/revert/withdraw-plan.sh", path, sha, openOffers(sha[:8], 0)); err != nil || !strings.Contains(out, "number=\n") {
++		t.Errorf("with no offer open for main's checks and this commit, another was found: %v\n%s", err, out)
+ 	}
+ 	if out, err := runRevert(t, root, "scripts/tasks/revert/withdraw.sh", path, sha, "NUMBER=17"); err != nil {
+ 		t.Fatalf("withdrawing failed: %v\n%s", err, out)
+@@ -273,27 +283,3 @@ func TestARevertOfferIsWithdrawnWhenMainPassesAgain(t *testing.T) {
+ 		t.Errorf("withdrawing no offer was not refused: %v\n%s", err, out)
+ 	}
+ }
+-
+-// What every revert task reads: the branch an offer is made on, named for
+-// what failed and the commit it failed after, so one kind passing again
+-// never withdraws the offer another still needs; and what failed as one
+-// lower-case word, which a branch name can carry.
+-func TestARevertsBranchIsNamedForWhatFailedAndTheCommit(t *testing.T) {
+-	light(t)
+-	path, _ := revertTools(t)
+-	root, sha := revertFixture(t, "feat: the change", false)
+-	for failed, want := range map[string]string{"main": "branch=revert/main-failed-" + sha[:8] + " run=https://github.com/o/r/actions/runs/9", "estate": "branch=revert/estate-failed-" + sha[:8]} {
+-		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "FAILED=" + failed, "WHAT=w", "GITHUB_REPOSITORY=o/r", "GITHUB_SHA=" + sha, "GITHUB_RUN_ID=9"}},
+-			"bash", "-c", `source scripts/tasks/revert/context.sh && echo "branch=$branch run=$RUN_URL"`)
+-		if err != nil || !strings.Contains(string(out), want) {
+-			t.Errorf("FAILED=%s: %v, said %q, and was to say %q\n%s", failed, err, out, want, errs)
+-		}
+-	}
+-	for _, failed := range []string{"Main", "main checks", "main/x", ""} {
+-		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "FAILED=" + failed, "WHAT=w", "GITHUB_REPOSITORY=o/r", "GITHUB_SHA=" + sha}},
+-			"bash", "-c", `source scripts/tasks/revert/context.sh && echo "branch=$branch"`)
+-		if err == nil || strings.Contains(string(out), "branch=") {
+-			t.Errorf("FAILED=%q named a branch: %s%s", failed, out, errs)
+-		}
+-	}
+-}
+diff --git a/tests/mutations/TestARevertOfferIsWithdrawnWhenMainPassesAgain.a-branch-left-behind.yml b/tests/mutations/TestARevertOfferIsWithdrawnWhenMainPassesAgain.a-branch-left-behind.yml
+index f90a9242..3141d99b 100644
+--- a/tests/mutations/TestARevertOfferIsWithdrawnWhenMainPassesAgain.a-branch-left-behind.yml
++++ b/tests/mutations/TestARevertOfferIsWithdrawnWhenMainPassesAgain.a-branch-left-behind.yml
+@@ -4,5 +4,6 @@ find: "--delete-branch \\"
+ replace: "\\"
+ mentions: "was not closed with its branch"
+ why: >
+-  The offer's branch is named for the commit and what failed. Left behind,
+-  the next failure after the same commit finds it and offers nothing.
++  GitHub makes a branch for every revert it opens. Closing the offer
++  without it leaves one branch behind for every failure that passed again,
++  holding a revert nobody will merge.
+diff --git a/tests/mutations/TestARevertOfferIsWithdrawnWhenMainPassesAgain.another-kinds-offer-withdrawn.yml b/tests/mutations/TestARevertOfferIsWithdrawnWhenMainPassesAgain.another-kinds-offer-withdrawn.yml
+new file mode 100644
+index 00000000..2ff409e4
+--- /dev/null
++++ b/tests/mutations/TestARevertOfferIsWithdrawnWhenMainPassesAgain.another-kinds-offer-withdrawn.yml
+@@ -0,0 +1,9 @@
++guard: TestARevertOfferIsWithdrawnWhenMainPassesAgain
++file: scripts/tasks/revert/context.sh
++find: ' and (.title | endswith(\" ${broke}\"))'
++replace: " and true"
++mentions: "with no offer open for main's checks and this commit, another was found"
++why: >
++  The offer is found by its title, which names what failed and the commit.
++  Found by any revert's title, main's checks passing again closes the offer
++  a failed converge still needs, or one for another commit.
+diff --git a/tests/mutations/TestARevertsBranchIsNamedForWhatFailedAndTheCommit.any-word-for-what-failed.yml b/tests/mutations/TestARevertsBranchIsNamedForWhatFailedAndTheCommit.any-word-for-what-failed.yml
+deleted file mode 100644
+index 11f0fbb2..00000000
+--- a/tests/mutations/TestARevertsBranchIsNamedForWhatFailedAndTheCommit.any-word-for-what-failed.yml
++++ /dev/null
+@@ -1,9 +0,0 @@
+-guard: TestARevertsBranchIsNamedForWhatFailedAndTheCommit
+-file: scripts/tasks/revert/context.sh
+-find: '*[!a-z]* | "")'
+-replace: '"")'
+-mentions: "named a branch"
+-why: >
+-  What failed names the offer's branch. A space or a slash in it names a
+-  branch git refuses or one nested under another, and the offer fails after
+-  main has already broken.
+diff --git a/tests/mutations/TestEverySilencedFindingNamesTheGuardThatProvesItMayBe.an-exclusion-naming-a-mutant-that-is-gone.yml b/tests/mutations/TestEverySilencedFindingNamesTheGuardThatProvesItMayBe.an-exclusion-naming-a-mutant-that-is-gone.yml
+index 197a62ab..3aa4653a 100644
+--- a/tests/mutations/TestEverySilencedFindingNamesTheGuardThatProvesItMayBe.an-exclusion-naming-a-mutant-that-is-gone.yml
++++ b/tests/mutations/TestEverySilencedFindingNamesTheGuardThatProvesItMayBe.an-exclusion-naming-a-mutant-that-is-gone.yml
+@@ -1,7 +1,7 @@
+ guard: TestEverySilencedFindingNamesTheGuardThatProvesItMayBe
+ file: policy/conftest/lib/lib.rego
+-find: "# exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses\n"
+-replace: "# exempts: proved by TestTheConfigurationRulesHold.a-probe-taken-for-uses\n"
++find: "probes-witnesses-taken-for-uses\n"
++replace: "probe-taken-for-uses\n"
+ mentions: "there is no mutant of that name"
+ why: >
+   A mutant renamed or removed leaves the exclusion it proved naming
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AChartRepositoryIsApproved.a-source-not-on-github.yml b/tests/mutations/TestTheConfigurationRulesHold.AChartRepositoryIsApproved.a-source-not-on-github.yml
+new file mode 100644
+index 00000000..515375f8
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AChartRepositoryIsApproved.a-source-not-on-github.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_charts
++file: clusters/site0/flux-system/gotk-sync.yaml
++find: "  url: https://github.com/"
++replace: "  url: https://gitlab.com/"
++mentions: "the flux-system GitRepository names no repository on GitHub, so the repository's own address is unknown"
++why: >
++  The repository's own charts are told from a supplier's by its address on
++  GitHub. Unknown, every one of them would be taken for an outside source.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AChartRepositoryIsApproved.reads-nothing-at-a-misread-extension.yml b/tests/mutations/TestTheConfigurationRulesHold.AChartRepositoryIsApproved.reads-nothing-at-a-misread-extension.yml
+new file mode 100644
+index 00000000..2f71e052
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AChartRepositoryIsApproved.reads-nothing-at-a-misread-extension.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_charts
++file: policy/conftest/rules/supplier_charts/supplier_charts.rego
++find: "\tsome f in lib.flux\n\tendswith(f.path, \".yaml\")"
++replace: "\tsome f in lib.flux\n\tendswith(f.path, \".yml\")"
++mentions: "no chart sources found in what Flux applies, so this rule proves nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.APlanTakesNoMachineDownUndrained.reads-nothing-through-change-plans.yml b/tests/mutations/TestTheConfigurationRulesHold.APlanTakesNoMachineDownUndrained.reads-nothing-through-change-plans.yml
+new file mode 100644
+index 00000000..13e585bc
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.APlanTakesNoMachineDownUndrained.reads-nothing-through-change-plans.yml
+@@ -0,0 +1,11 @@
++guard: TestTheConfigurationRulesHold
++rule: plan_takes_no_machine_down_undrained
++file: policy/conftest/lib/lib.rego
++find: "change_plans contains f.path if {\n\tsome f in input\n\tis_object(f.contents)\n\tis_array(f.contents.resource_changes)\n}"
++replace: "change_plans contains f.path if {\n\tsome f in input\n\tis_object(f.contents)\n\tis_array(f.contents.resource_change)\n}"
++mentions: "no plan of what a change would do is in any input, so this checked nothing"
++why: >
++  A plan found by a field no plan has leaves the rule reading no plan, and
++  a rule reading nothing passes every plan as if none took a machine down.
++  A plan that changes nothing is a plan, so this is what says the rule
++  still reads one, and not a count of its changes.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.APlanTakesNoMachineDownUndrained.reads-nothing-through-plan-changes.yml b/tests/mutations/TestTheConfigurationRulesHold.APlanTakesNoMachineDownUndrained.reads-nothing-through-plan-changes.yml
+deleted file mode 100644
+index d6a9edfe..00000000
+--- a/tests/mutations/TestTheConfigurationRulesHold.APlanTakesNoMachineDownUndrained.reads-nothing-through-plan-changes.yml
++++ /dev/null
+@@ -1,10 +0,0 @@
+-guard: TestTheConfigurationRulesHold
+-rule: plan_takes_no_machine_down_undrained
+-file: policy/conftest/lib/lib.rego
+-find: "\tis_array(f.contents.resource_changes)\n\tsome c in f.contents.resource_changes\n"
+-replace: "\tis_array(f.contents.resource_change)\n\tsome c in f.contents.resource_change\n"
+-mentions: "no change was read from a plan, so none was asked whether it takes a machine down undrained"
+-why: >
+-  If a plan's changes are read from a field no plan has, lib.plan_changes
+-  picks nothing, and a rule reading through it would pass on a repository
+-  it never read.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-job-that-may-write.yml b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-job-that-may-write.yml
+new file mode 100644
+index 00000000..0109830a
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-job-that-may-write.yml
+@@ -0,0 +1,26 @@
++guard: TestTheConfigurationRulesHold
++rule: watcher_runs
++file: .github/workflows/planted-watcher.yml
++create: |
++  name: Planted watcher
++  on:
++    workflow_run:
++      workflows: [Anything]
++      types: [completed]
++  permissions:
++    contents: read
++  jobs:
++    watch:
++      runs-on: ubuntu-24.04
++      permissions:
++        contents: write
++      steps:
++        - name: Mobilize
++          uses: $/.github/workflows/mobilize
++          with:
++            checkout: "false"
++mentions: ", in its job watch, may write contents"
++why: >
++  A job of a watcher that may write does so for whoever started the run it
++  watches, whatever the workflow's own permissions say.
++  Planted, because no workflow here is started by another yet.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-reading-the-branch.yml b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-reading-the-branch.yml
+new file mode 100644
+index 00000000..614b0ec4
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-reading-the-branch.yml
+@@ -0,0 +1,31 @@
++guard: TestTheConfigurationRulesHold
++rule: watcher_runs
++file: .github/workflows/planted-watcher.yml
++create: |
++  name: Planted watcher
++  on:
++    workflow_run:
++      workflows: [Anything]
++      types: [completed]
++  permissions:
++    contents: read
++  jobs:
++    watch:
++      runs-on: ubuntu-24.04
++      permissions:
++        contents: read
++      steps:
++        - name: Mobilize
++          uses: $/.github/workflows/mobilize
++          with:
++            checkout: "false"
++        - name: Say
++          env:
++            BRANCH: ${{ github.event.workflow_run.head_branch }}
++          run: echo "$BRANCH"
++mentions: "reads the watched run's head_branch, which whoever started that run may have chosen"
++why: >
++  A branch name is chosen by whoever pushed it, and a watcher runs with
++  the default branch's token. Read, it is that person's text in a
++  privileged run.
++  Planted, because no workflow here is started by another yet.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-that-downloads.yml b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-that-downloads.yml
+new file mode 100644
+index 00000000..f3c6f63f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-that-downloads.yml
+@@ -0,0 +1,29 @@
++guard: TestTheConfigurationRulesHold
++rule: watcher_runs
++file: .github/workflows/planted-watcher.yml
++create: |
++  name: Planted watcher
++  on:
++    workflow_run:
++      workflows: [Anything]
++      types: [completed]
++  permissions:
++    contents: read
++  jobs:
++    watch:
++      runs-on: ubuntu-24.04
++      permissions:
++        contents: read
++      steps:
++        - name: Mobilize
++          uses: $/.github/workflows/mobilize
++          with:
++            checkout: "false"
++        - name: Download
++          uses: actions/download-artifact@0000000000000000000000000000000000000000
++mentions: "checks out or downloads an artifact, so the watched run's code or output reaches a privileged runner"
++why: >
++  A watcher runs with the default branch's token for whatever run it
++  watches, a fork's included. An artifact that run made is that run's
++  output on a privileged runner.
++  Planted, because no workflow here is started by another yet.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-that-may-write.yml b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-that-may-write.yml
+new file mode 100644
+index 00000000..89623562
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-that-may-write.yml
+@@ -0,0 +1,26 @@
++guard: TestTheConfigurationRulesHold
++rule: watcher_runs
++file: .github/workflows/planted-watcher.yml
++create: |
++  name: Planted watcher
++  on:
++    workflow_run:
++      workflows: [Anything]
++      types: [completed]
++  permissions:
++    contents: write
++  jobs:
++    watch:
++      runs-on: ubuntu-24.04
++      permissions:
++        contents: read
++      steps:
++        - name: Mobilize
++          uses: $/.github/workflows/mobilize
++          with:
++            checkout: "false"
++mentions: "may write contents, and it runs with the default branch's token whoever started the run it watches"
++why: >
++  A watcher that may write does so for whoever started the run it watches,
++  a fork's pull request included.
++  Planted, because no workflow here is started by another yet.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-with-no-permissions.yml b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-with-no-permissions.yml
+new file mode 100644
+index 00000000..9f274dde
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowStartedByAnotherTakesNothingFromItButItsOutcome.a-watcher-with-no-permissions.yml
+@@ -0,0 +1,25 @@
++guard: TestTheConfigurationRulesHold
++rule: watcher_runs
++file: .github/workflows/planted-watcher.yml
++create: |
++  name: Planted watcher
++  on:
++    workflow_run:
++      workflows: [Anything]
++      types: [completed]
++  jobs:
++    watch:
++      runs-on: ubuntu-24.04
++      permissions:
++        contents: read
++      steps:
++        - name: Mobilize
++          uses: $/.github/workflows/mobilize
++          with:
++            checkout: "false"
++mentions: "does not spell out its permissions"
++why: >
++  A watcher that does not spell out its permissions gets the repository's
++  default token, whatever that is today, for a run anybody's pull request
++  can start.
++  Planted, because no workflow here is started by another yet.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AnImageIsApprovedAndPinned.an-exemption-nothing-needs.yml b/tests/mutations/TestTheConfigurationRulesHold.AnImageIsApprovedAndPinned.an-exemption-nothing-needs.yml
+new file mode 100644
+index 00000000..4fa2376c
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AnImageIsApprovedAndPinned.an-exemption-nothing-needs.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_images
++file: scripts/approved-suppliers.yml
++find: "exemptions: []\n"
++replace: "exemptions:\n  - path: infrastructure/configs/scheduled-workflows.yaml\n    rule: digest-pinned-images\n    reason: planted\n    trigger: never\n    issue: 1\n"
++mentions: "infrastructure/configs/scheduled-workflows.yaml is exempted from digest pinning but no longer needs to be"
++why: >
++  An exemption that outlives what it excused reads as a live gap, and is
++  the first place the next unpinned image goes unnoticed. Planted, because
++  no exemption is held today.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AnImageIsApprovedAndPinned.reads-nothing-at-a-misread-extension.yml b/tests/mutations/TestTheConfigurationRulesHold.AnImageIsApprovedAndPinned.reads-nothing-at-a-misread-extension.yml
+new file mode 100644
+index 00000000..7d5b964f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.AnImageIsApprovedAndPinned.reads-nothing-at-a-misread-extension.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_images
++file: policy/conftest/rules/supplier_images/supplier_images.rego
++find: "\tsome f in lib.flux\n\tendswith(f.path, \".yaml\")"
++replace: "\tsome f in lib.flux\n\tendswith(f.path, \".yml\")"
++mentions: "no image references found in what Flux applies, so this rule proves nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.a-controller-chart-renamed.yml b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.a-controller-chart-renamed.yml
+new file mode 100644
+index 00000000..f27033fe
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.a-controller-chart-renamed.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_namespaces
++file: infrastructure/controllers/actions-runner-controller.yaml
++find: "      chart: gha-runner-scale-set-controller\n"
++replace: "      chart: gha-runner-scale-set-controllers\n"
++mentions: "no HelmRelease installs the runners' controller, so its namespace was not read"
++why: >
++  The controller is found by its chart. Renamed, nothing holds it to its
++  namespace.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.a-namespace-the-facts-do-not-give.yml b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.a-namespace-the-facts-do-not-give.yml
+new file mode 100644
+index 00000000..59caec25
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.a-namespace-the-facts-do-not-give.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_namespaces
++file: config/facts/runner-namespaces.json
++find: "  \"system\": \"arc-systems\",\n"
++replace: "  \"controller\": \"arc-systems\",\n"
++mentions: "config/facts/runner-namespaces.json gives no system namespace, so where those runners belong cannot be read"
++why: >
++  Where the controller belongs is read from the facts. With no such key,
++  nothing it is held to is said anywhere.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.a-selector-of-a-set-nobody-makes.yml b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.a-selector-of-a-set-nobody-makes.yml
+new file mode 100644
+index 00000000..3f7db880
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.a-selector-of-a-set-nobody-makes.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_namespaces
++file: infrastructure/configs/runner-scale-set.yaml
++find: "      actions.github.com/scale-set-name: homelab-${SITE}\n"
++replace: "      actions.github.com/scale-set-name: homelab-moved-${SITE}\n"
++mentions: "selects the runners of homelab-moved-${SITE}, and no release makes a set of that name, so it selects nothing"
++why: >
++  A selector naming a set nobody makes holds nothing, and the runners it
++  was written for are left without whatever it held them to.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-at-a-misnamed-label.yml b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-at-a-misnamed-label.yml
+new file mode 100644
+index 00000000..7d03511a
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-at-a-misnamed-label.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_namespaces
++file: policy/conftest/rules/runner_namespaces/runner_namespaces.rego
++find: 'set_label := "actions.github.com/scale-set-name"'
++replace: 'set_label := "actions.github.com/scale-set-names"'
++mentions: "nothing selects a set of runners, so where the runners' walls are was not read"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-at-own-sets.yml b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-at-own-sets.yml
+new file mode 100644
+index 00000000..0ec83911
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-at-own-sets.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_namespaces
++file: policy/conftest/rules/runner_namespaces/runner_namespaces.rego
++find: "own_sets contains f if {\n\tsome f in releases(\"gha-runner-scale-set\")"
++replace: "own_sets contains f if {\n\tsome f in releases(\"gha-runner-scale-sets\")"
++mentions: "no set of the estate's own runners was read, so their namespace was not held"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-at-pools.yml b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-at-pools.yml
+new file mode 100644
+index 00000000..c698ae4f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.reads-nothing-at-pools.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_namespaces
++file: policy/conftest/rules/runner_namespaces/runner_namespaces.rego
++find: "pools contains f if {\n\tsome f in releases(\"gha-runner-scale-set\")"
++replace: "pools contains f if {\n\tsome f in releases(\"gha-runner-scale-sets\")"
++mentions: "no pull-request pool was read, so their namespace was not held"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.the-sweeper-told-by-another-flag.yml b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.the-sweeper-told-by-another-flag.yml
+new file mode 100644
+index 00000000..4161da71
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EachRunnerSetIsInItsNamespace.the-sweeper-told-by-another-flag.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_namespaces
++file: infrastructure/controllers/sweeper.yaml
++find: "            - -runners\n"
++replace: "            - -runner\n"
++mentions: "nothing is told where the pull-request runners are, so the sweeper's reading of them was not held"
++why: >
++  The sweeper is held to the pull-request runners' namespace by the flag
++  that tells it. Read by another name, nothing holds it.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.a-caller-that-runs-none-of-it.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.a-caller-that-runs-none-of-it.yml
+new file mode 100644
+index 00000000..96a7f44d
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.a-caller-that-runs-none-of-it.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_actions
++file: scripts/approved-suppliers.yml
++find: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n"
++replace: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n  - action: actions/cache\n    called_by: [actions/checkout]\n    reason: planted\n"
++mentions: "the approved suppliers list says actions/checkout runs actions/cache, and it runs none of it at the commit pinned"
++why: >
++  A called_by the pinned commit does not bear out approves an action for a
++  reason that is not true. Planted, because an entry the list gets wrong
++  is the case, and no real one is wrong.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.a-caller-the-list-does-not-name.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.a-caller-the-list-does-not-name.yml
+new file mode 100644
+index 00000000..9fc964d5
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.a-caller-the-list-does-not-name.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_actions
++file: scripts/approved-suppliers.yml
++find: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n"
++replace: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n  - action: actions/cache\n    called_by: [example/caller]\n    reason: planted\n"
++mentions: "the approved suppliers list says example/caller runs actions/cache, but does not name example/caller itself"
++why: >
++  An action that runs another is approved for it only if it is approved
++  itself. Planted, because an entry the list gets wrong is the case, and
++  no real one is wrong.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.actions-under-another-key.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.actions-under-another-key.yml
+new file mode 100644
+index 00000000..3a40b461
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.actions-under-another-key.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_actions
++file: scripts/approved-suppliers.yml
++find: "\nactions:\n  - action: actions/checkout\n"
++replace: "\naction:\n  - action: actions/checkout\n"
++mentions: "the approved suppliers list names no action, so nothing says what a job may run"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.callers-nobody-uses.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.callers-nobody-uses.yml
+new file mode 100644
+index 00000000..3350e23a
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.callers-nobody-uses.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_actions
++file: scripts/approved-suppliers.yml
++find: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n"
++replace: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n  - action: example/caller\n    reason: planted\n  - action: actions/cache\n    called_by: [example/caller]\n    reason: planted\n"
++mentions: "the approved suppliers list names actions/cache for example/caller, and no workflow uses any of them. Take it off the list."
++why: >
++  An action approved for callers nobody uses is exposure the list claims
++  and nothing takes. Planted, because an entry the list gets wrong is the
++  case, and no real one is wrong.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.callers-that-run-none-of-it.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.callers-that-run-none-of-it.yml
+new file mode 100644
+index 00000000..a10c6002
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.callers-that-run-none-of-it.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_actions
++file: scripts/approved-suppliers.yml
++find: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n"
++replace: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n  - action: actions/cache\n    called_by: [actions/checkout, actions/setup-go]\n    reason: planted\n"
++mentions: "the approved suppliers list says actions/checkout or actions/setup-go runs actions/cache, and none does at the commit pinned"
++why: >
++  A called_by the pinned commits do not bear out approves an action for a
++  reason that is not true. Planted, because an entry the list gets wrong
++  is the case, and no real one is wrong.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.reads-nothing-through-what-pinned-actions-run.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.reads-nothing-through-what-pinned-actions-run.yml
+new file mode 100644
+index 00000000..7da63627
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.reads-nothing-through-what-pinned-actions-run.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_actions
++file: policy/conftest/lib/lib.rego
++find: "\tis_object(f.contents.pinned_actions)\n}"
++replace: "\tis_object(f.contents.pinned_action)\n}"
++mentions: "nothing says what the pinned actions run: PINNED_ACTIONS names no file .github/workflows/offline/pinnedactions wrote"
++why: >
++  What the pinned actions run read from a key the file does not have
++  leaves every action an action runs unchecked, and the rule passes as if
++  each ran nothing it should not.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryAppTokenInputIsFedTheValueItsNameSays.reads-nothing-at-misnamed-inputs.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryAppTokenInputIsFedTheValueItsNameSays.reads-nothing-at-misnamed-inputs.yml
+new file mode 100644
+index 00000000..b756d9fe
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryAppTokenInputIsFedTheValueItsNameSays.reads-nothing-at-misnamed-inputs.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: app_token_inputs
++file: policy/conftest/rules/app_token_inputs/app_token_inputs.rego
++find: 'field in {"client-id", "app-id"}'
++replace: 'field in {"client_id", "app_id"}'
++mentions: "no workflow passes a secret to a GitHub App token input, so the token-input rule checked nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-supplier-nobody-uses.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-supplier-nobody-uses.yml
+new file mode 100644
+index 00000000..124473b1
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-supplier-nobody-uses.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_hooks
++file: scripts/approved-suppliers.yml
++find: "\nhooks:\n  - repo:"
++replace: "\nhooks:\n  - repo: https://github.com/example/unused\n    reason: planted\n  - repo:"
++mentions: "scripts/approved-suppliers.yml declares https://github.com/example/unused and .pre-commit-config.yaml does not use it"
++why: >
++  A supplier nobody takes delivery from makes the list look longer than
++  the exposure is. Planted, because an entry the list gets wrong is the
++  case, and no real one is wrong.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-with-no-reason.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-with-no-reason.yml
+new file mode 100644
+index 00000000..9f68bb7d
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-with-no-reason.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_hooks
++file: scripts/approved-suppliers.yml
++find: "  - repo: https://github.com/rbubley/mirrors-prettier\n    reason: >-\n      Prettier, from the mirror that is still maintained - pre-commit's own is\n      archived at prettier 3.1. Formats JSON, YAML and Markdown.\n"
++replace: "  - repo: https://github.com/rbubley/mirrors-prettier\n    reason: \"\"\n"
++mentions: "https://github.com/rbubley/mirrors-prettier is declared with no reason. The reason is what a reviewer reads"
++why: >
++  An entry with no reason is the supply chain widened without anybody
++  saying why.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.hooks-under-another-key.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.hooks-under-another-key.yml
+new file mode 100644
+index 00000000..9d958832
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.hooks-under-another-key.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_hooks
++file: scripts/approved-suppliers.yml
++find: "\nhooks:\n  - repo:"
++replace: "\nhook:\n  - repo:"
++mentions: "no commit hooks are declared as suppliers, so nothing checks what runs on every commit"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.reads-nothing-at-a-misspelt-config.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.reads-nothing-at-a-misspelt-config.yml
+new file mode 100644
+index 00000000..9aaa0246
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.reads-nothing-at-a-misspelt-config.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_hooks
++file: policy/conftest/rules/supplier_hooks/supplier_hooks.rego
++find: 'lib.at(".pre-commit-config.yaml")'
++replace: 'lib.at(".pre-commit-config.yml")'
++mentions: "no hook repositories were found in .pre-commit-config.yaml. Either the file changed shape"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryHelmReleaseRetriesRatherThanStalling.reads-nothing-at-a-misnamed-kind.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryHelmReleaseRetriesRatherThanStalling.reads-nothing-at-a-misnamed-kind.yml
+new file mode 100644
+index 00000000..47a0dfd5
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryHelmReleaseRetriesRatherThanStalling.reads-nothing-at-a-misnamed-kind.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: helmrelease_remediation
++file: policy/conftest/rules/helmrelease_remediation/helmrelease_remediation.rego
++find: 'f.contents.kind == "HelmRelease"'
++replace: 'f.contents.kind == "HelmReleases"'
++mentions: "no HelmRelease was found, so this checked nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryHostAJobReachesIsAnApprovedSupplier.reads-nothing-at-a-misnamed-key.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryHostAJobReachesIsAnApprovedSupplier.reads-nothing-at-a-misnamed-key.yml
+new file mode 100644
+index 00000000..60a18ba1
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryHostAJobReachesIsAnApprovedSupplier.reads-nothing-at-a-misnamed-key.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_egress
++file: policy/conftest/rules/supplier_egress/supplier_egress.rego
++find: 'object.get(e, "hosts", [])'
++replace: 'object.get(e, "host", [])'
++mentions: "no job in the egress section reaches a host, so this rule proves nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryJobOnTheEstatesRunnersNamesItsSite.a-set-named-once-for-every-site.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryJobOnTheEstatesRunnersNamesItsSite.a-set-named-once-for-every-site.yml
+new file mode 100644
+index 00000000..09b24dbf
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryJobOnTheEstatesRunnersNamesItsSite.a-set-named-once-for-every-site.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_names
++file: infrastructure/configs/runner-scale-set.yaml
++find: "    runnerScaleSetName: homelab-${SITE}\n"
++replace: "    runnerScaleSetName: homelab\n"
++mentions: 'the runner scale set self-hosted is named "homelab". Every site reconciles this manifest'
++why: >
++  Under one fixed name, two sites offer their runners for each other's
++  work, and a converge for one site can run on the other's machines.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryJobOnTheEstatesRunnersNamesItsSite.reads-nothing-through-jobs.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryJobOnTheEstatesRunnersNamesItsSite.reads-nothing-through-jobs.yml
+new file mode 100644
+index 00000000..6adcea0d
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryJobOnTheEstatesRunnersNamesItsSite.reads-nothing-through-jobs.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_names
++file: policy/conftest/lib/lib.rego
++find: "\tsome name, job in doc.jobs\n}"
++replace: "\tsome name, job in doc.job\n}"
++mentions: "no workflow asks for a runner of the estate's, so either nothing runs on the estate or this has stopped reading the workflows"
++why: >
++  A workflow's jobs read from a key no workflow has leave every runner a
++  job asks for unread, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryJobOnTheEstatesRunnersNamesItsSite.the-converge-set-renamed.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryJobOnTheEstatesRunnersNamesItsSite.the-converge-set-renamed.yml
+new file mode 100644
+index 00000000..6c545cb5
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryJobOnTheEstatesRunnersNamesItsSite.the-converge-set-renamed.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_names
++file: infrastructure/configs/runner-scale-set.yaml
++find: "  name: self-hosted\n  namespace: arc-runners\n"
++replace: "  name: self-host\n  namespace: arc-runners\n"
++mentions: "and the one every site's converge runs on (self-hosted) is not among them"
++why: >
++  Every site's converge asks for the set named self-hosted. Renamed, every
++  converge waits for a runner that is not there.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryPinnedVersionCanActuallyBeExported.the-exporter-moved.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryPinnedVersionCanActuallyBeExported.the-exporter-moved.yml
+new file mode 100644
+index 00000000..ddca82b3
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryPinnedVersionCanActuallyBeExported.the-exporter-moved.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: version_exports
++file: policy/conftest/rules/version_exports/version_exports.rego
++find: 'lib.at(".github/actions/versions/action.yml")'
++replace: 'lib.at(".github/actions/versions/action.yaml")'
++mentions: ".github/actions/versions/action.yml is missing. Without it a workflow cannot read scripts/versions.env"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryProviderIsADeclaredSupplier.a-provider-nothing-locks.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryProviderIsADeclaredSupplier.a-provider-nothing-locks.yml
+new file mode 100644
+index 00000000..8235c67a
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryProviderIsADeclaredSupplier.a-provider-nothing-locks.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_providers
++file: scripts/approved-suppliers.yml
++find: "\nproviders:\n  - source: bpg/proxmox\n"
++replace: "\nproviders:\n  - source: example/unused\n    reason: planted\n  - source: bpg/proxmox\n"
++mentions: 'approves the provider "example/unused" and no provider lock locks it'
++why: >
++  An approval that outlives the thing it approved is how a supplier list
++  stops describing what the estate takes. Planted, because no real entry
++  is stale.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryProviderIsADeclaredSupplier.providers-under-another-key.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryProviderIsADeclaredSupplier.providers-under-another-key.yml
+new file mode 100644
+index 00000000..8f9d489a
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryProviderIsADeclaredSupplier.providers-under-another-key.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_providers
++file: scripts/approved-suppliers.yml
++find: "\nproviders:\n"
++replace: "\nprovider:\n"
++mentions: "approved-suppliers.yml declares no providers, so this rule proves nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryProviderIsADeclaredSupplier.reads-nothing-through-provider-locks.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryProviderIsADeclaredSupplier.reads-nothing-through-provider-locks.yml
+new file mode 100644
+index 00000000..e31d078e
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryProviderIsADeclaredSupplier.reads-nothing-through-provider-locks.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_providers
++file: policy/conftest/lib/lib.rego
++find: "\tis_array(each.hashes)\n}"
++replace: "\tis_array(each.hash)\n}"
++mentions: "no provider is locked by any root or module, so this rule proves nothing"
++why: >
++  Provider locks read by a field no lock has leave every provider unread,
++  and a rule reading nothing passes as if every one were approved.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-cron-of-six-fields.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-cron-of-six-fields.yml
+new file mode 100644
+index 00000000..0d4d168f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-cron-of-six-fields.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_deadlines
++file: .github/workflows/scorecard.yml
++find: "    - cron: \"17 4 * * 1\"\n"
++replace: "    - cron: \"0 17 4 * * 1\"\n"
++mentions: 'scorecard.yml is scheduled by "0 17 4 * * 1", which is not five fields'
++why: >
++  How often a workflow is asked for is read from its cron. One of six
++  fields is not a cron GitHub runs, and the deadline held to it means
++  nothing.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-deadline-for-an-unscheduled-workflow.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-deadline-for-an-unscheduled-workflow.yml
+new file mode 100644
+index 00000000..21833518
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-deadline-for-an-unscheduled-workflow.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_deadlines
++file: infrastructure/configs/scheduled-workflows.yaml
++find: 'instance=~"deploy-infrastructure.yml|expedite.yml|security-patrol.yml"'
++replace: 'instance=~"deploy-infrastructure.yml|expedite.yml|security-patrol.yml|pr-validation.yml"'
++mentions: "gives pr-validation.yml a deadline, and no workflow of that name runs on a schedule."
++why: >
++  A deadline for a workflow nothing schedules is one that is always late
++  or never asked about, and it looks like a watch.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-workflow-given-two-deadlines.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-workflow-given-two-deadlines.yml
+new file mode 100644
+index 00000000..0a68dbf0
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-workflow-given-two-deadlines.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_deadlines
++file: infrastructure/configs/scheduled-workflows.yaml
++find: 'instance=~"integration-tests.yml|mutation-tests.yml|site-sweep.yml"'
++replace: 'instance=~"integration-tests.yml|mutation-tests.yml|site-sweep.yml|security-patrol.yml"'
++mentions: "security-patrol.yml is given 2 deadlines in"
++why: >
++  A workflow named in two alerts is held to the looser one in practice,
++  and the tighter one says it is late when it is not.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.an-alert-about-every-workflow.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.an-alert-about-every-workflow.yml
+new file mode 100644
+index 00000000..af9f7fb7
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.an-alert-about-every-workflow.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_deadlines
++file: infrastructure/configs/scheduled-workflows.yaml
++find: 'instance=~"deploy-infrastructure.yml|expedite.yml|security-patrol.yml"'
++replace: 'instance!~"none"'
++mentions: "names no workflow, so it is about every one of them at one deadline"
++why: >
++  An alert that names no workflow holds every one to the same deadline, so
++  the weekly ones are late every day and the hourly ones are never late
++  enough to say so.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.reads-nothing-at-a-misnamed-schedule.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.reads-nothing-at-a-misnamed-schedule.yml
+new file mode 100644
+index 00000000..8e87a1e7
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.reads-nothing-at-a-misnamed-schedule.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_deadlines
++file: policy/conftest/rules/scheduled_deadlines/scheduled_deadlines.rego
++find: 'object.get(on_of(doc), "schedule", [])'
++replace: 'object.get(on_of(doc), "schedules", [])'
++mentions: "no workflow was found with a schedule, so this checked nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.a-provider-with-no-reason.yml b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.a-provider-with-no-reason.yml
+new file mode 100644
+index 00000000..733fa76d
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.a-provider-with-no-reason.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_reasons
++file: scripts/approved-suppliers.yml
++find: "  - source: bpg/proxmox\n    reason: >-\n      The hypervisor. Creates and destroys the VMs, and holds the Proxmox API\n      token and the disk-import SSH credential while doing it.\n"
++replace: "  - source: bpg/proxmox\n    reason: \"\"\n"
++mentions: 'provider "bpg/proxmox" is approved with no reason given'
++why: >
++  An entry with no reason is the supply chain widened without anybody
++  saying why.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.a-registry-with-no-reason.yml b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.a-registry-with-no-reason.yml
+new file mode 100644
+index 00000000..84e6c7af
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.a-registry-with-no-reason.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_reasons
++file: scripts/approved-suppliers.yml
++find: "  - host: ghcr.io\n    reason: >-\n      GitHub's registry. Holds both this estate's own runner image, built from\n      a committed Dockerfile in this repository, and the upstream Flux and\n      Actions Runner Controller images.\n"
++replace: "  - host: ghcr.io\n    reason: \"\"\n"
++mentions: 'registry "ghcr.io" is approved with no reason given'
++why: >
++  An entry with no reason is the supply chain widened without anybody
++  saying why.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-endpoint-with-no-reason.yml b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-endpoint-with-no-reason.yml
+new file mode 100644
+index 00000000..0d7946ca
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-endpoint-with-no-reason.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_reasons
++file: scripts/approved-suppliers.yml
++find: "  - group: source-control\n    reason: >-\n      Cloning, the API, artifact and release downloads. Reached by essentially\n      every job, since the code and the actions both come from here.\n"
++replace: "  - group: source-control\n    reason: \"\"\n"
++mentions: 'endpoint group "source-control" is approved with no reason given'
++why: >
++  An entry with no reason is the supply chain widened without anybody
++  saying why.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-exemption-with-no-issue.yml b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-exemption-with-no-issue.yml
+new file mode 100644
+index 00000000..719abc92
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-exemption-with-no-issue.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_reasons
++file: scripts/approved-suppliers.yml
++find: "exemptions: []\n"
++replace: "exemptions:\n  - path: planted\n    reason: planted\n    trigger: never\n"
++mentions: 'exemption for "planted" names no issue. File the work it defers'
++why: >
++  An exemption with no issue defers work nobody has written down. Planted,
++  because an entry the list gets wrong is the case, and no real one is
++  wrong.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-exemption-with-no-reason.yml b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-exemption-with-no-reason.yml
+new file mode 100644
+index 00000000..a0b5794d
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-exemption-with-no-reason.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_reasons
++file: scripts/approved-suppliers.yml
++find: "exemptions: []\n"
++replace: "exemptions:\n  - path: planted\n    trigger: never\n    issue: 1\n"
++mentions: 'exemption for "planted" gives no reason'
++why: >
++  An exemption with no reason is a check switched off without anybody
++  saying why. Planted, because an entry the list gets wrong is the case,
++  and no real one is wrong.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-exemption-with-no-trigger.yml b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-exemption-with-no-trigger.yml
+new file mode 100644
+index 00000000..5300ff1f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.an-exemption-with-no-trigger.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_reasons
++file: scripts/approved-suppliers.yml
++find: "exemptions: []\n"
++replace: "exemptions:\n  - path: planted\n    reason: planted\n    issue: 1\n"
++mentions: 'exemption for "planted" gives no trigger, so nothing says when it ends'
++why: >
++  An exemption with no trigger is one nothing ends. Planted, because an
++  entry the list gets wrong is the case, and no real one is wrong.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.endpoints-under-another-key.yml b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.endpoints-under-another-key.yml
+new file mode 100644
+index 00000000..f201c847
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.endpoints-under-another-key.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_reasons
++file: scripts/approved-suppliers.yml
++find: "\nendpoints:\n"
++replace: "\nendpoint:\n"
++mentions: "the suppliers list declares no endpoints, so every rule here proves nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.registries-under-another-key.yml b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.registries-under-another-key.yml
+new file mode 100644
+index 00000000..90c49419
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EverySupplierGivesAReason.registries-under-another-key.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: supplier_reasons
++file: scripts/approved-suppliers.yml
++find: "\nregistries:\n"
++replace: "\nregistry:\n"
++mentions: "the suppliers list declares no registries, so every rule here proves nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.a-layer-kustomize-cannot-build.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.a-layer-kustomize-cannot-build.yml
+new file mode 100644
+index 00000000..1a27feac
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.a-layer-kustomize-cannot-build.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: rendered_stand_ins
++file: infrastructure/configs/kustomization.yaml
++find: "  - state-database.yaml\n"
++replace: "  - state-database.yaml\n  - planted-missing.yaml\n"
++mentions: "so the variables it uses were not read"
++why: >
++  A layer kustomize cannot build is one whose variables nothing reads, so
++  a missing stand-in in it would pass.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.a-stand-in-for-a-derived-variable.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.a-stand-in-for-a-derived-variable.yml
+new file mode 100644
+index 00000000..eaebb250
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.a-stand-in-for-a-derived-variable.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: rendered_stand_ins
++file: tests/flux-substitutions.env
++find: "ETCD_ENDPOINTS=[\"192.0.2.10\",\"192.0.2.11\",\"192.0.2.12\"]\n"
++replace: "ETCD_ENDPOINTS=[\"192.0.2.10\",\"192.0.2.11\",\"192.0.2.12\"]\nRELEASE_REPOSITORY=ghcr.io/example/homelab\n"
++mentions: "tests/flux-substitutions.env lists RELEASE_REPOSITORY, which is derived for applications"
++why: >
++  A variable derived for applications needs no line here, and a line for
++  it is one that has to be taken out with the last application that uses
++  it.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.a-stand-in-for-nothing.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.a-stand-in-for-nothing.yml
+new file mode 100644
+index 00000000..4d1ae4b2
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.a-stand-in-for-nothing.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: rendered_stand_ins
++file: tests/flux-substitutions.env
++find: "ETCD_ENDPOINTS=[\"192.0.2.10\",\"192.0.2.11\",\"192.0.2.12\"]\n"
++replace: "ETCD_ENDPOINTS=[\"192.0.2.10\",\"192.0.2.11\",\"192.0.2.12\"]\nPLANTED_STAND_IN=planted\n"
++mentions: "tests/flux-substitutions.env declares PLANTED_STAND_IN, and nothing Flux applies or an application uses it"
++why: >
++  A stand-in for nothing reads as coverage of a variable no manifest uses,
++  and hides that the manifest that needed it never landed.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.reads-nothing-at-a-misnamed-key.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.reads-nothing-at-a-misnamed-key.yml
+new file mode 100644
+index 00000000..d81fb0c2
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.reads-nothing-at-a-misnamed-key.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: rendered_stand_ins
++file: policy/conftest/rules/rendered_stand_ins/rendered_stand_ins.rego
++find: 'object.get(layer, "derived_stand_ins", {})'
++replace: 'object.get(layer, "derived_standins", {})'
++mentions: "no stand-in was derived for the applications, so what validation substitutes into them was not read"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.reads-nothing-at-a-misspelt-env.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.reads-nothing-at-a-misspelt-env.yml
+new file mode 100644
+index 00000000..233fe033
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryVariableFluxSubstitutesHasAStandIn.reads-nothing-at-a-misspelt-env.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: rendered_stand_ins
++file: policy/conftest/rules/rendered_stand_ins/rendered_stand_ins.rego
++find: 'lib.at("tests/flux-substitutions.env")'
++replace: 'lib.at("tests/flux-substitution.env")'
++mentions: "tests/flux-substitutions.env declares no stand-ins, so this checked nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryWorkflowRunsItsShellWithPipefail.reads-nothing-through-workflows.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryWorkflowRunsItsShellWithPipefail.reads-nothing-through-workflows.yml
+new file mode 100644
+index 00000000..6e557130
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryWorkflowRunsItsShellWithPipefail.reads-nothing-through-workflows.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: workflow_pipefail
++file: policy/conftest/lib/lib.rego
++find: "\tstartswith(f.path, \".github/workflows/\")\n"
++replace: "\tstartswith(f.path, \".github/workflow/\")\n"
++mentions: "found no workflows, so no workflow's shell was checked"
++why: >
++  Workflows looked for in a directory that is not theirs leave every shell
++  unread, and a rule reading nothing passes as if every one set pipefail.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-binding-of-nothing.yml b/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-binding-of-nothing.yml
+new file mode 100644
+index 00000000..9fe38515
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-binding-of-nothing.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: uncounted_pods
++file: infrastructure/controllers/uncounted-pods.yaml
++find: "  policyName: uncounted-pods\n"
++replace: "  policyName: uncounted-pod\n"
++mentions: "0 bindings of uncounted-pods were found. A policy nothing binds refuses nothing"
++why: >
++  A policy nothing binds refuses nothing, and it still reads as the
++  refusal of uncounted work.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-policy-of-something-else.yml b/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-policy-of-something-else.yml
+new file mode 100644
+index 00000000..72906722
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-policy-of-something-else.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: uncounted_pods
++file: infrastructure/controllers/uncounted-pods.yaml
++find: "        resources: [\"pods\"]\n"
++replace: "        resources: [\"deployments\"]\n"
++mentions: "the policy's resourceRules do not name pods, so it judges nothing"
++why: >
++  A policy that does not name pods judges something else, and every pod is
++  let in unjudged.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-policy-that-excuses-some.yml b/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-policy-that-excuses-some.yml
+new file mode 100644
+index 00000000..1b03d2dc
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-policy-that-excuses-some.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: uncounted_pods
++file: infrastructure/controllers/uncounted-pods.yaml
++find: "  matchConstraints:\n"
++replace: "  matchConditions:\n    - name: some\n      expression: \"true\"\n  matchConstraints:\n"
++mentions: "the policy sets matchConditions, which excuse a pod from being judged at all"
++why: >
++  A match condition is the quiet way out: a pod it excuses is not refused,
++  and nothing says it was let in.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-policy-that-leaves-some-out.yml b/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-policy-that-leaves-some-out.yml
+new file mode 100644
+index 00000000..df161014
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.a-policy-that-leaves-some-out.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: uncounted_pods
++file: infrastructure/controllers/uncounted-pods.yaml
++find: "  matchConstraints:\n    resourceRules:\n"
++replace: "  matchConstraints:\n    namespaceSelector:\n      matchLabels:\n        judged: \"true\"\n    resourceRules:\n"
++mentions: "the policy's matchConstraints set namespaceSelector, which leaves some pods out"
++why: >
++  A selector on what the policy matches leaves every pod outside it
++  unjudged, and a namespace nobody labelled runs uncounted work.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.the-policy-renamed.yml b/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.the-policy-renamed.yml
+new file mode 100644
+index 00000000..43e5ada9
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NoPodIsLetPastTheRefusalOfUncountedWork.the-policy-renamed.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: uncounted_pods
++file: infrastructure/controllers/uncounted-pods.yaml
++find: "kind: ValidatingAdmissionPolicy\nmetadata:\n  name: uncounted-pods\n"
++replace: "kind: ValidatingAdmissionPolicy\nmetadata:\n  name: uncounted-pod\n"
++mentions: "0 ValidatingAdmissionPolicy named uncounted-pods were found, and the refusal of uncounted work is one"
++why: >
++  The refusal of uncounted work is found by its name. Renamed, nothing
++  reads it, and a policy that judged nothing would pass.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.reads-nothing-at-a-misread-input.yml b/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.reads-nothing-at-a-misread-input.yml
+new file mode 100644
+index 00000000..06cb6545
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.reads-nothing-at-a-misread-input.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: version_pins
++file: policy/conftest/rules/version_pins/version_pins.rego
++find: "[-_]version$`"
++replace: "[-_]versions$`"
++mentions: "version input(s) - the pattern has stopped matching, so this rule proves nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.reads-nothing-at-a-misspelt-versions-file.yml b/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.reads-nothing-at-a-misspelt-versions-file.yml
+new file mode 100644
+index 00000000..89abf6ec
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.reads-nothing-at-a-misspelt-versions-file.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: version_pins
++file: policy/conftest/rules/version_pins/version_pins.rego
++find: 'lib.at("scripts/versions.env")'
++replace: 'lib.at("scripts/version.env")'
++mentions: "versions.env declares nothing, so this rule proves nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NothingADeviceReachesIsServedInTheClear.a-service-with-no-ports-named.yml b/tests/mutations/TestTheConfigurationRulesHold.NothingADeviceReachesIsServedInTheClear.a-service-with-no-ports-named.yml
+new file mode 100644
+index 00000000..f0465955
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NothingADeviceReachesIsServedInTheClear.a-service-with-no-ports-named.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: served_in_the_clear
++file: infrastructure/configs/private-access.yaml
++find: "  ports:\n    - name: https\n      protocol: TCP\n      port: 443\n      targetPort: 8443\n"
++replace: "  ports: []\n"
++mentions: 'is reached by a device and its port "" is not served over HTTPS. Nothing a device reaches is served in the clear. Name its ports'
++why: >
++  A Service that names no port says nothing of how it is served, and a
++  device would reach whatever it listens on in the clear.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NothingIsBuiltOutsideTheToolshed.reads-nothing-at-a-misread-build.yml b/tests/mutations/TestTheConfigurationRulesHold.NothingIsBuiltOutsideTheToolshed.reads-nothing-at-a-misread-build.yml
+new file mode 100644
+index 00000000..35767eb2
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.NothingIsBuiltOutsideTheToolshed.reads-nothing-at-a-misread-build.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: toolshed
++file: policy/conftest/rules/toolshed/toolshed.rego
++find: "`go build -C \\S+ -o (\\S+)`"
++replace: "`go build -C \\S+ -out (\\S+)`"
++mentions: "no builds found in taskfile.yml, so this guards nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsAreNotBestEffort.containers-under-another-key.yml b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsAreNotBestEffort.containers-under-another-key.yml
+new file mode 100644
+index 00000000..ed35831f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsAreNotBestEffort.containers-under-another-key.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_requests
++file: infrastructure/configs/runner-scale-set.yaml
++find: "        containers:\n          - name: runner\n"
++replace: "        container:\n          - name: runner\n"
++mentions: "the runner scale set self-hosted declares no containers, so this rule is asserting nothing"
++why: >
++  Containers the rule cannot read ask for nothing it can see, and a runner
++  with no requests would pass.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsAreNotBestEffort.reads-nothing-at-a-misnamed-chart.yml b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsAreNotBestEffort.reads-nothing-at-a-misnamed-chart.yml
+new file mode 100644
+index 00000000..0f530f7f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsAreNotBestEffort.reads-nothing-at-a-misnamed-chart.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_requests
++file: policy/conftest/rules/runner_requests/runner_requests.rego
++find: 'f.contents.spec.chart.spec.chart == "gha-runner-scale-set"]'
++replace: 'f.contents.spec.chart.spec.chart == "gha-runner-scale-sets"]'
++mentions: "no runner scale set was found, so what its pods ask for cannot be read"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.an-affinity-no-worker-meets.yml b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.an-affinity-no-worker-meets.yml
+new file mode 100644
+index 00000000..5f01b8df
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.an-affinity-no-worker-meets.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_affinity
++file: infrastructure/configs/runner-scale-set.yaml
++find: "        priorityClassName: interactive\n        affinity:\n          nodeAffinity:\n            requiredDuringSchedulingIgnoredDuringExecution:\n              nodeSelectorTerms:\n                - matchExpressions:\n                    - key: node-role.kubernetes.io/control-plane\n                      operator: DoesNotExist\n"
++replace: "        priorityClassName: interactive\n        affinity:\n          nodeAffinity:\n            requiredDuringSchedulingIgnoredDuringExecution:\n              nodeSelectorTerms:\n                - matchExpressions:\n                    - key: kubernetes.io/os\n                      operator: DoesNotExist\n"
++mentions: "self-hosted: a CI runner would not schedule onto a worker either, so this affinity takes CI off the estate rather than moving it."
++why: >
++  An affinity no node meets keeps CI off the control plane by keeping it
++  off everything.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.an-affinity-only-preferred.yml b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.an-affinity-only-preferred.yml
+new file mode 100644
+index 00000000..c5381830
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.an-affinity-only-preferred.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_affinity
++file: infrastructure/configs/runner-scale-set.yaml
++find: "        priorityClassName: interactive\n        affinity:\n          nodeAffinity:\n            requiredDuringSchedulingIgnoredDuringExecution:\n              nodeSelectorTerms:\n                - matchExpressions:\n                    - key: node-role.kubernetes.io/control-plane\n                      operator: DoesNotExist\n"
++replace: "        priorityClassName: interactive\n        affinity:\n          nodeAffinity:\n            preferredDuringSchedulingIgnoredDuringExecution:\n              nodeSelectorTerms:\n                - matchExpressions:\n                    - key: node-role.kubernetes.io/control-plane\n                      operator: DoesNotExist\n"
++mentions: "self-hosted: the runner pod has no required node affinity. A preferred one is not enough"
++why: >
++  A preferred affinity puts CI back on the control plane exactly when the
++  workers are busy, which is when a build is heaviest.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.an-operator-not-modelled.yml b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.an-operator-not-modelled.yml
+new file mode 100644
+index 00000000..59b8c554
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.an-operator-not-modelled.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_affinity
++file: infrastructure/configs/runner-scale-set.yaml
++find: "        priorityClassName: interactive\n        affinity:\n          nodeAffinity:\n            requiredDuringSchedulingIgnoredDuringExecution:\n              nodeSelectorTerms:\n                - matchExpressions:\n                    - key: node-role.kubernetes.io/control-plane\n                      operator: DoesNotExist\n"
++replace: "        priorityClassName: interactive\n        affinity:\n          nodeAffinity:\n            requiredDuringSchedulingIgnoredDuringExecution:\n              nodeSelectorTerms:\n                - matchExpressions:\n                    - key: node-role.kubernetes.io/control-plane\n                      operator: NotIn\n                      values: [\"true\"]\n"
++mentions: 'self-hosted: this rule does not model the "NotIn" operator; teach it before using one'
++why: >
++  An affinity the rule cannot read is one it cannot hold off the control
++  plane, so it refuses rather than guesses.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.reads-nothing-at-a-misnamed-chart.yml b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.reads-nothing-at-a-misnamed-chart.yml
+new file mode 100644
+index 00000000..73243707
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.RunnerPodsCannotScheduleOntoAControlPlane.reads-nothing-at-a-misnamed-chart.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_affinity
++file: policy/conftest/rules/runner_affinity/runner_affinity.rego
++find: 'f.contents.spec.chart.spec.chart == "gha-runner-scale-set"]'
++replace: 'f.contents.spec.chart.spec.chart == "gha-runner-scale-sets"]'
++mentions: "no runner scale set was found, so where its pods may land cannot be read"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-before-the-converge.yml b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-before-the-converge.yml
+new file mode 100644
+index 00000000..190694d5
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-before-the-converge.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: allowed_actions_probe
++file: .github/workflows/converge-estate.yml
++find: "    needs: converge\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions: {}\n"
++replace: "    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions: {}\n"
++mentions: "does not need the job that converges the estate"
++why: >
++  A probe that does not wait for the converge proves the setting as it was
++  before the converge applied it.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-job-with-a-condition.yml b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-job-with-a-condition.yml
+new file mode 100644
+index 00000000..72980bc6
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-job-with-a-condition.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: allowed_actions_probe
++file: .github/workflows/converge-estate.yml
++find: "    needs: converge\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions: {}\n"
++replace: "    needs: converge\n    if: always()\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions: {}\n"
++mentions: "has a condition of its own. The probe is only a probe when its job is set up"
++why: >
++  A probe job with a condition of its own can be skipped, and a skipped
++  probe proves nothing while looking like it passed.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-of-an-action-not-allowed.yml b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-of-an-action-not-allowed.yml
+new file mode 100644
+index 00000000..f24cf314
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-of-an-action-not-allowed.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: allowed_actions_probe
++file: .github/workflows/converge-estate.yml
++find: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n"
++replace: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/cache@9000827ccba6bdab643e8b6fd33ac0654aef8333\n"
++mentions: "the allowed-actions probe references actions/cache, which the setting does not allow, so the probe would fail every converge"
++why: >
++  A probe referencing an action the setting does not allow fails every
++  converge, and the fix someone reaches for is to widen the setting.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-given-inputs.yml b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-given-inputs.yml
+new file mode 100644
+index 00000000..0bde672e
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-given-inputs.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: allowed_actions_probe
++file: .github/workflows/converge-estate.yml
++find: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n"
++replace: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n        with:\n          name: anything\n"
++mentions: "has with. The probe runs nothing and is given nothing"
++why: >
++  A probe step given inputs is a step somebody meant to run. The probe
++  proves the setting by being set up, and nothing more.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-on-a-tag.yml b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-on-a-tag.yml
+new file mode 100644
+index 00000000..8765cf56
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-on-a-tag.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: allowed_actions_probe
++file: .github/workflows/converge-estate.yml
++find: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n"
++replace: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/download-artifact@v4\n"
++mentions: "does not reference an action at a full commit. Each step of the probe only references an action"
++why: >
++  The setting allows actions by commit. A probe step on a tag proves the
++  tag, which is not what any job runs.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-that-could-run.yml b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-that-could-run.yml
+new file mode 100644
+index 00000000..9fb188e3
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-that-could-run.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: allowed_actions_probe
++file: .github/workflows/converge-estate.yml
++find: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n"
++replace: "      - name: actions/download-artifact\n        if: github.run_attempt == '1'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n"
++mentions: "which is worked out when the job runs and is never true. Any other either runs the step"
++why: >
++  A probe step whose condition can be true runs the action, with whatever
++  that does, in a job that was there only to be set up.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheChannelShowsAnAlertsFirstStep.reads-nothing-at-a-misnamed-release.yml b/tests/mutations/TestTheConfigurationRulesHold.TheChannelShowsAnAlertsFirstStep.reads-nothing-at-a-misnamed-release.yml
+new file mode 100644
+index 00000000..a00ecf6e
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheChannelShowsAnAlertsFirstStep.reads-nothing-at-a-misnamed-release.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: alert_channel
++file: policy/conftest/rules/alert_channel/alert_channel.rego
++find: 'f.contents.metadata.name == "kube-prometheus-stack"]'
++replace: 'f.contents.metadata.name == "kube-prometheus-stacks"]'
++mentions: "0 HelmRelease named kube-prometheus-stack were found, so what the channel is shown cannot be read"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.a-question-about-a-renamed-workflow.yml b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.a-question-about-a-renamed-workflow.yml
+new file mode 100644
+index 00000000..1029dc3d
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.a-question-about-a-renamed-workflow.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_workflows
++file: infrastructure/configs/scheduled-workflows.yaml
++find: "actions/workflows/codeql.yml/runs?event=schedule&status=completed&per_page=1\n"
++replace: "actions/workflows/codeql-analysis.yml/runs?event=schedule&status=completed&per_page=1\n"
++mentions: "asks about codeql-analysis.yml, and no workflow of that name runs on a schedule."
++why: >
++  A renamed workflow drops out of the watch without a word: the cluster
++  asks about a name GitHub no longer runs.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.a-question-the-rule-does-not-read.yml b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.a-question-the-rule-does-not-read.yml
+new file mode 100644
+index 00000000..e328a3f6
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.a-question-the-rule-does-not-read.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_workflows
++file: infrastructure/configs/scheduled-workflows.yaml
++find: "actions/workflows/codeql.yml/runs?event=schedule&status=completed&per_page=1\n"
++replace: "actions/workflows/codeql.yml/runs?event=schedule&status=completed&per_page=2\n"
++mentions: "which is not a workflow's latest completed scheduled run. Any other question gets an answer the rule does not read."
++why: >
++  An address that asks something else gets an answer the exporter reads as
++  if it were the latest run, and the deadline is held to the wrong number.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.an-interval-in-seconds.yml b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.an-interval-in-seconds.yml
+new file mode 100644
+index 00000000..e6186e2f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.an-interval-in-seconds.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_allowance
++file: infrastructure/configs/scheduled-workflows.yaml
++find: "  scrapeInterval: 20m\n"
++replace: "  scrapeInterval: 1200s\n"
++mentions: 'asks every "1200s", which is not a number of minutes'
++why: >
++  What the watch costs GitHub's allowance is worked out from minutes. An
++  interval in another unit is one the rule cannot weigh, so it refuses it.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.reads-nothing-at-a-misnamed-trigger.yml b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.reads-nothing-at-a-misnamed-trigger.yml
+new file mode 100644
+index 00000000..ec792823
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.reads-nothing-at-a-misnamed-trigger.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_workflows
++file: policy/conftest/rules/scheduled_workflows/scheduled_workflows.rego
++find: '"schedule" in lib.triggers(doc)'
++replace: '"schedules" in lib.triggers(doc)'
++mentions: "no workflow runs on a schedule, so this checked nothing: the reader has stopped matching"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.the-watch-renamed-out-of-its-allowance.yml b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.the-watch-renamed-out-of-its-allowance.yml
+new file mode 100644
+index 00000000..8814fa1f
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.the-watch-renamed-out-of-its-allowance.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_allowance
++file: infrastructure/configs/scheduled-workflows.yaml
++find: "kind: ScrapeConfig\nmetadata:\n  name: scheduled-workflows\n"
++replace: "kind: ScrapeConfig\nmetadata:\n  name: scheduled-workflow\n"
++mentions: "0 ScrapeConfig named scheduled-workflows were found, so what the asking costs GitHub's allowance cannot be read"
++why: >
++  The watch is found by its name. Renamed, what it costs the allowance is
++  read from nothing, and it could ask often enough to be refused.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.the-watch-renamed.yml b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.the-watch-renamed.yml
+new file mode 100644
+index 00000000..3b5950e4
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.the-watch-renamed.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: scheduled_workflows
++file: infrastructure/configs/scheduled-workflows.yaml
++find: "kind: ScrapeConfig\nmetadata:\n  name: scheduled-workflows\n"
++replace: "kind: ScrapeConfig\nmetadata:\n  name: scheduled-workflow\n"
++mentions: "0 ScrapeConfig named scheduled-workflows were found, and the watch is one"
++why: >
++  The watch is found by its name. Renamed, the rule reads no question
++  asked of GitHub, and every scheduled workflow goes unwatched with
++  nothing saying so.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.a-delivery-before-the-gate.yml b/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.a-delivery-before-the-gate.yml
+new file mode 100644
+index 00000000..f0e3aa27
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.a-delivery-before-the-gate.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: format_lane
++file: taskfile.yml
++find: "      - go run -C scripts/security . guard-deliveries -before-install\n      # pre-commit, and pre-commit-hooks whose checks run as local system\n      # hooks, from scripts/deliveries.lock by hash (#416).\n      - scripts/take-delivery.sh pre-commit pre-commit-hooks\n"
++replace: "      # pre-commit, and pre-commit-hooks whose checks run as local system\n      # hooks, from scripts/deliveries.lock by hash (#416).\n      - scripts/take-delivery.sh pre-commit pre-commit-hooks\n      - go run -C scripts/security . guard-deliveries -before-install\n"
++mentions: 'runs "scripts/take-delivery.sh" before the supplier gate. The gate then reports on code that has already been downloaded'
++why: >
++  Ordering is the whole property. A gate after the delivery reports on
++  code that was already downloaded and had its setup run, which is a
++  receipt rather than a refusal.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheFrontDoorGetsNoCertificates.a-resolver.yml b/tests/mutations/TestTheConfigurationRulesHold.TheFrontDoorGetsNoCertificates.a-resolver.yml
+index 8f1d6328..a32c1323 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.TheFrontDoorGetsNoCertificates.a-resolver.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheFrontDoorGetsNoCertificates.a-resolver.yml
+@@ -3,7 +3,7 @@ rule: front_door_gets_no_certificates
+ file: infrastructure/controllers/traefik.yaml
+ find: "    certificatesResolvers: {}\n"
+ replace: "    certificatesResolvers:\n      own:\n        acme: {}\n"
+-mentions: "certificatesResolvers names one"
++mentions: "certificatesResolvers names one. The front door serves certificates and gets none"
+ why: >
+   The proxy getting its own certificate is one setting and it works, which
+   is why it is the first thing reached for when a certificate is late. It
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheRunnerRunsAPinnedImage.reads-nothing-at-a-misnamed-key.yml b/tests/mutations/TestTheConfigurationRulesHold.TheRunnerRunsAPinnedImage.reads-nothing-at-a-misnamed-key.yml
+new file mode 100644
+index 00000000..a9a1a7d8
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheRunnerRunsAPinnedImage.reads-nothing-at-a-misnamed-key.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_images
++file: policy/conftest/rules/runner_images/runner_images.rego
++find: 'path[count(path) - 1] == "image"'
++replace: 'path[count(path) - 1] == "images"'
++mentions: "the runner scale set self-hosted names no image. Without one the scale set silently falls back"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheRunnerRunsAPinnedImage.the-converge-set-renamed.yml b/tests/mutations/TestTheConfigurationRulesHold.TheRunnerRunsAPinnedImage.the-converge-set-renamed.yml
+new file mode 100644
+index 00000000..abd3fdc7
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheRunnerRunsAPinnedImage.the-converge-set-renamed.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: runner_images
++file: infrastructure/configs/runner-scale-set.yaml
++find: "  name: self-hosted\n  namespace: arc-runners\n"
++replace: "  name: self-host\n  namespace: arc-runners\n"
++mentions: "and the one every site's converge runs on (self-hosted) is not among them"
++why: >
++  Every site's converge asks for the set named self-hosted. Renamed, every
++  converge waits for a runner that is not there, and the image the
++  converge needs is checked on nothing.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheSensitiveGateAsksAboutEverySensitiveChange.the-gate-renamed.yml b/tests/mutations/TestTheConfigurationRulesHold.TheSensitiveGateAsksAboutEverySensitiveChange.the-gate-renamed.yml
+new file mode 100644
+index 00000000..0feab2e4
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheSensitiveGateAsksAboutEverySensitiveChange.the-gate-renamed.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: sensitive_gate_conversation
++file: policy/conftest/rules/sensitive_gate_conversation/sensitive_gate_conversation.rego
++find: 'workflow := ".github/workflows/sensitive-paths.yml"'
++replace: 'workflow := ".github/workflows/sensitive-path.yml"'
++mentions: "is not there, so nothing asks about a sensitive change"
++why: >
++  The gate is read from the workflow by its name. Renamed or gone, nothing
++  says what the gate does, and every rule about it would pass on nothing.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheSensitiveGateCanRefuse.the-gate-renamed.yml b/tests/mutations/TestTheConfigurationRulesHold.TheSensitiveGateCanRefuse.the-gate-renamed.yml
+new file mode 100644
+index 00000000..d41d2a66
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheSensitiveGateCanRefuse.the-gate-renamed.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: sensitive_gate_refuses
++file: policy/conftest/rules/sensitive_gate_refuses/sensitive_gate_refuses.rego
++find: 'workflow := ".github/workflows/sensitive-paths.yml"'
++replace: 'workflow := ".github/workflows/sensitive-path.yml"'
++mentions: "is not there, so whether the gate can refuse cannot be read"
++why: >
++  The gate is read from the workflow by its name. Renamed or gone, nothing
++  says what the gate does, and every rule about it would pass on nothing.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheSensitiveGateUsesNoLabels.the-gate-renamed.yml b/tests/mutations/TestTheConfigurationRulesHold.TheSensitiveGateUsesNoLabels.the-gate-renamed.yml
+new file mode 100644
+index 00000000..4b7ae87b
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheSensitiveGateUsesNoLabels.the-gate-renamed.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: sensitive_gate_labels
++file: policy/conftest/rules/sensitive_gate_labels/sensitive_gate_labels.rego
++find: 'workflow := ".github/workflows/sensitive-paths.yml"'
++replace: 'workflow := ".github/workflows/sensitive-path.yml"'
++mentions: "is not there, so whether it still uses labels cannot be read"
++why: >
++  The gate is read from the workflow by its name. Renamed or gone, nothing
++  says what the gate does, and every rule about it would pass on nothing.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheVaultTokenReachesAJobOnlyThroughTheMaskedAction.reads-nothing-at-a-misnamed-action.yml b/tests/mutations/TestTheConfigurationRulesHold.TheVaultTokenReachesAJobOnlyThroughTheMaskedAction.reads-nothing-at-a-misnamed-action.yml
+new file mode 100644
+index 00000000..7c9aa50e
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheVaultTokenReachesAJobOnlyThroughTheMaskedAction.reads-nothing-at-a-misnamed-action.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: vault_token
++file: policy/conftest/rules/vault_token/vault_token.rego
++find: 'masked := ".github/workflows/masked"'
++replace: 'masked := ".github/workflows/mask"'
++mentions: "no step runs through the masked action, so the vault-token rule checked nothing"
++why: >
++  A name written wrong, or a file that renamed it, leaves the rule reading
++  nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo.a-pull-request-never-merged.yml b/tests/mutations/TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo.a-pull-request-never-merged.yml
+new file mode 100644
+index 00000000..3ce8033c
+--- /dev/null
++++ b/tests/mutations/TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo.a-pull-request-never-merged.yml
+@@ -0,0 +1,9 @@
++guard: TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo
++file: scripts/tasks/revert/offer.sh
++find: "[.[] | select(.merged_at)][0]"
++replace: ".[0]"
++mentions: "a commit no pull request merged was offered back"
++why: >
++  A commit is in every pull request whose branch holds it, merged or not.
++  Taking the first, GitHub is asked to revert a pull request that never
++  merged, and refuses, or the offer names the wrong change.
+diff --git a/tests/mutations/TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo.an-offer-naming-nothing.yml b/tests/mutations/TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo.an-offer-naming-nothing.yml
+index 3c73d027..7ffe7be7 100644
+--- a/tests/mutations/TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo.an-offer-naming-nothing.yml
++++ b/tests/mutations/TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo.an-offer-naming-nothing.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo
+ file: scripts/tasks/revert/offer.sh
+-find: '-title "revert: ${origin:+#${origin} }broke ${FAILED} (${short})"'
+-replace: '-title "revert: broke ${FAILED} (${short})"'
+-mentions: "signedpush was not asked for"
++find: '-f title="revert: #${origin} ${broke}"'
++replace: '-f title="revert: ${broke}"'
++mentions: "GitHub was not asked for"
+ why: >
+   The title is what a person reads in the list of pull requests. Without
+   the pull request it takes back, they have to open it to learn whose
