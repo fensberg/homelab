@@ -784,6 +784,10 @@ and setup actions, and nothing that does work.
   taskfile. A rule whose subject is gone goes with it: `coverage_shim` tied
   the bare `go` floor to the step that asked for it, both are gone, and
   `TestEveryCoverageFloorIsOneALaneMeasures` refuses either coming back.
+- **The dormant workload apply is deleted (agreed 2026-12-10).** It applied
+  `environments/<env>/infrastructure/`, which has never existed, so it had
+  never run. A task nobody can run is not kept for a workload that may come;
+  #561 brings it back as a task when one does. Its path filter went with it.
 - **What a job runs is a sensitive path.** With the work in `taskfile.yml`
   and `scripts/tasks/`, a change there changes what runs under a job's token
   as surely as a change to the workflow did, so both are in

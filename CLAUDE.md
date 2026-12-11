@@ -88,7 +88,7 @@ Each holds the credential for one thing, and none overlaps another:
 | ------------- | ------------------------------------------------ | ---------------------------- |
 | `management`  | the platform itself - `contractor converge-site` | merge touching `management/` |
 | `staging`     | workload deploys                                 | merge to `main`              |
-| `production`  | workload infrastructure (dormant, #561)          | nothing                      |
+| `production`  | nothing yet: its dormant apply went (#561)       | nothing                      |
 | `integration` | the test tiers that need a real estate           | nightly, or dispatch         |
 | `estate`      | the estate itself - `lawyer converge-estate`     | merge touching the estate    |
 
@@ -605,8 +605,8 @@ lives beside its reader (#962).
   which is the only thing here that can notice somebody changed a VM in the
   Proxmox web UI. The destructive e2e tier is absent from CI entirely and is
   run by hand; see `tests/README.md`.
-- `deploy-infrastructure.yml` — applies OpenTofu on a self-hosted runner, and
-  converges the platform. Its filters are `environments/**/infrastructure/**`,
+- `deploy-infrastructure.yml` — converges the platform on a self-hosted
+  runner. Its filters are
   `modules/infrastructure/**`, `management/**`, `config/management.tpl.json`,
   `clusters/**`, `infrastructure/**`, and the contractor it builds and runs
   with what that is built from (`scripts/contractor/**`, `scripts/details/**`).
