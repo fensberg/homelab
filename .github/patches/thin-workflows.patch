@@ -5494,10 +5494,10 @@ index cb99a614..79ff9eaa 100644
  ```
  
 diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
-index 16ca30d7..c38df022 100644
+index 16ca30d7..e943d34d 100644
 --- a/docs/epochs/16-fast-feedback.md
 +++ b/docs/epochs/16-fast-feedback.md
-@@ -739,6 +739,50 @@ such as Kargo, are read before anything is designed, so a standard tool is
+@@ -739,6 +739,61 @@ such as Kargo, are read before anything is designed, so a standard tool is
  not rebuilt. It reuses #963's per-site `flux-system/`. It comes before any
  client's estate (11).
  
@@ -5543,7 +5543,18 @@ index 16ca30d7..c38df022 100644
 +  guard that follows the step through its task (`bypass_merge`,
 +  `expedite_duty`, `contractor_token`), or a Semgrep text rule over every
 +  file (`workflow_tmpdir`). The format lane's rules read its task in the
-+  taskfile.
++  taskfile. A rule whose subject is gone goes with it: `coverage_shim` tied
++  the bare `go` floor to the step that asked for it, both are gone, and
++  `TestEveryCoverageFloorIsOneALaneMeasures` refuses either coming back.
++- **What a job runs is a sensitive path.** With the work in `taskfile.yml`
++  and `scripts/tasks/`, a change there changes what runs under a job's token
++  as surely as a change to the workflow did, so both are in
++  `.github/sensitive-paths` beside `.github/workflows/`.
++- **GitHub's own analysis is exempt only alone.** A job is exempt as GitHub's
++  analysis when every step is its setup or GitHub's own action; one step of
++  work beside them holds the job like any other. The allowed-actions probe
++  references `dependency-review-action` and was exempt by that alone, which
++  left its own exemption deciding nothing.
 +
  ## Depends on
  
@@ -6211,7 +6222,7 @@ index 84d3a7d4..8e7d013b 100644
 +	denies(format_lane.deny, "no job runs a task that runs pre-commit run --all-files") with input as [taskfile([gate]), job]
  }
 diff --git a/policy/conftest/rules/format_lane_go/format_lane_go.rego b/policy/conftest/rules/format_lane_go/format_lane_go.rego
-index 4280cefc..76faf565 100644
+index 4280cefc..485f0d6b 100644
 --- a/policy/conftest/rules/format_lane_go/format_lane_go.rego
 +++ b/policy/conftest/rules/format_lane_go/format_lane_go.rego
 @@ -8,11 +8,18 @@ package rules.format_lane_go
@@ -6231,7 +6242,7 @@ index 4280cefc..76faf565 100644
 +	count(words) == 2
 +	words[0] == "task"
 +	some c in object.get(tasks[words[1]], "cmds", [])
-+	contains(sprintf("%v", [c]), "pre-commit run --all-files")
++	contains($"{c}", "pre-commit run --all-files")
  }
  
  reads_the_pin(job) if {
@@ -7344,7 +7355,7 @@ index 00000000..925c6f2c
 +# ok: nothing-reads-tmpdir
 +unset TMPDIR
 diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
-index 890f6da4..81a5ee70 100644
+index b243f60f..7a025457 100644
 --- a/scripts/approved-suppliers.yml
 +++ b/scripts/approved-suppliers.yml
 @@ -529,14 +529,6 @@ endpoints:
@@ -7749,7 +7760,7 @@ index 890f6da4..81a5ee70 100644
  
    - job: sensitive-paths.yml/tripwire
      pool: builds
-@@ -1512,7 +1628,7 @@ tools:
+@@ -1524,7 +1640,7 @@ tools:
  
        It has a second consumer that matters more than the lane. actionlint finds
        shellcheck by name on PATH and, when it is absent, DISABLES the
@@ -7758,7 +7769,7 @@ index 890f6da4..81a5ee70 100644
        the pre-commit hook cannot report any SC-class finding in a workflow's
        run: block, and report clean instead of reporting that they did not look
        (#398).
-@@ -1726,12 +1842,6 @@ actions:
+@@ -1751,12 +1867,6 @@ actions:
      reason: >-
        Checks out the commit a job is for. Every job's first step, through
        Mobilize.
@@ -7771,7 +7782,7 @@ index 890f6da4..81a5ee70 100644
    - action: actions/create-github-app-token
      reason: >-
        Turns an App's key into a token that lasts an hour, for the few jobs
-@@ -1753,13 +1863,6 @@ actions:
+@@ -1778,13 +1888,6 @@ actions:
      reason: Installs the pinned Node for the jobs that run the TypeScript tests.
    - action: actions/upload-artifact
      reason: Keeps a file a job made, for a later job or for a person to read.
@@ -7785,7 +7796,7 @@ index 890f6da4..81a5ee70 100644
    - action: github/codeql-action
      paths: [init, analyze, upload-sarif]
      reason: >-
-@@ -1805,10 +1908,6 @@ exemptions: []
+@@ -1830,10 +1933,6 @@ exemptions: []
  # One entry for every job that asks for one of the estate's runners, and none
  # for a job that does not.
  work:
@@ -7796,7 +7807,7 @@ index 890f6da4..81a5ee70 100644
    - job: deploy-infrastructure.yml/converge
      kind: cannot-wait
      takes: 5m
-@@ -1863,6 +1962,10 @@ work:
+@@ -1888,6 +1987,10 @@ work:
      kind: cannot-wait
      takes: 1m
  
@@ -7910,7 +7921,7 @@ index 44a074b2..aa630ac4 100644
  	}
  }
 diff --git a/scripts/install-dependencies.sh b/scripts/install-dependencies.sh
-index 760f3b02..05f82735 100755
+index 31449fca..c5e86571 100755
 --- a/scripts/install-dependencies.sh
 +++ b/scripts/install-dependencies.sh
 @@ -88,7 +88,7 @@ fi
@@ -7922,7 +7933,7 @@ index 760f3b02..05f82735 100755
  # when it is absent.
  #
  # Installed from the official tarball rather than apt for the same reason Go
-@@ -451,7 +451,7 @@ step "hadolint and shellcheck (pinned)"
+@@ -436,7 +436,7 @@ step "hadolint and shellcheck (pinned)"
  # actionlint finds shellcheck by NAME on PATH and, when it is not there, it
  # disables the integration and exits 0. Its own help says so: with an empty
  # value, "shellcheck integration will be disabled". So a machine without the
@@ -7931,7 +7942,7 @@ index 760f3b02..05f82735 100755
  # report any SC-class finding in a workflow run: block, and they report clean
  # rather than reporting that they did not look (#398).
  #
-@@ -461,7 +461,7 @@ step "hadolint and shellcheck (pinned)"
+@@ -446,7 +446,7 @@ step "hadolint and shellcheck (pinned)"
  #
  # ubuntu-latest ships shellcheck preinstalled, so CI's actionlint had it and
  # the devbox's did not. That is not hypothetical: a Go formatting check was
@@ -7940,6 +7951,20 @@ index 760f3b02..05f82735 100755
  # exited 0 locally, and CI then failed the Format lane with SC2046 - a real
  # finding, since unquoted command substitution splits on whitespace and, with
  # no files matched at all, gofmt reads stdin and blocks until the job times out.
+@@ -474,6 +474,13 @@ info "taking delivery of opa ${OPA_VERSION}"
+ "$(dirname "$0")/take-delivery.sh" opa
+ ok "opa installed into ~/.local/bin"
+ 
++# Regal, which lints the configuration rules: the push hook runs it over every
++# change to one (rego-lint, TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem),
++# so a workstation without it cannot push a policy change.
++info "taking delivery of regal ${REGAL_VERSION}"
++"$(dirname "$0")/take-delivery.sh" regal
++ok "regal installed into ~/.local/bin"
++
+ # TruffleHog, which the push hook runs over the commits a push would publish
+ # (security guard-secrets), so a workstation without it cannot push.
+ info "taking delivery of trufflehog ${TRUFFLEHOG_VERSION}"
 diff --git a/scripts/tasks/build/context.sh b/scripts/tasks/build/context.sh
 new file mode 100644
 index 00000000..8b282110
@@ -12072,10 +12097,18 @@ index 4adfc2cf..f73dae2d 100644
  		_, hasFloor := floors["go/"+filepath.Base(u.path)]
  		return hasFloor
 diff --git a/tests/go/repo/coverage_gate_test.go b/tests/go/repo/coverage_gate_test.go
-index 3acfae55..2f9ef5a4 100644
+index 3acfae55..2c28e9a7 100644
 --- a/tests/go/repo/coverage_gate_test.go
 +++ b/tests/go/repo/coverage_gate_test.go
-@@ -165,3 +165,117 @@ func TestTheCoverageGateOnlyWritesWhatChangedToTheSummary(t *testing.T) {
+@@ -1,6 +1,7 @@
+ package repo
+ 
+ import (
++	"fmt"
+ 	"homelab/tests/parsed"
+ 	"os"
+ 	"os/exec"
+@@ -165,3 +166,117 @@ func TestTheCoverageGateOnlyWritesWhatChangedToTheSummary(t *testing.T) {
  		t.Errorf("a module above its floor did not reach the job summary: %v", err)
  	}
  }
@@ -12124,9 +12157,9 @@ index 3acfae55..2f9ef5a4 100644
 +			"GIT_CONFIG_GLOBAL=/dev/null", "OWN_LANE_TESTS=^TestOwn$", "GO_COVERAGE_PROFILES=" + t.TempDir()}, env...)},
 +			"bash", "scripts/tasks/test/unit.sh")
 +		if err != nil {
-+			t.Logf("%s%s", out, errs)
++			return fmt.Errorf("%w\n%s%s", err, out, errs)
 +		}
-+		return err
++		return nil
 +	}
 +	if err := run(); err != nil {
 +		t.Fatalf("the unit tier failed: %v", err)
@@ -12701,7 +12734,7 @@ index c764d8a1..2b307d6f 100644
 +	}
 +}
 diff --git a/tests/go/repo/fabricator_test.go b/tests/go/repo/fabricator_test.go
-index 53ab8c9a..bd008040 100644
+index 53ab8c9a..4787e5f8 100644
 --- a/tests/go/repo/fabricator_test.go
 +++ b/tests/go/repo/fabricator_test.go
 @@ -2,6 +2,7 @@ package repo
@@ -13056,7 +13089,7 @@ index 53ab8c9a..bd008040 100644
 +func TestThePackageTaskDescribesAVersionWhetherOrNotItPublished(t *testing.T) {
 +	light(t)
 +	repo, commit := committed(t)
-+	commit(map[string]string{"pkg/release.json": `{"holds": []}`})
++	commit(map[string]string{"pkg/release.json": `{"fixture": true}`})
 +	digest := "sha256:" + strings.Repeat("d", 64)
 +
 +	run := func(needed string) (ok bool, described, logs string) {
@@ -13280,7 +13313,7 @@ index 53ab8c9a..bd008040 100644
 +		"every site already runs it": {nil, "every site already runs v2026.12.1", true},
 +		"already at the gate":        {[]string{"MOVES=1", "OPEN=49"}, "v2026.12.1 is already at the gate", true},
 +		"a release with no digest":   {[]string{"MOVES=1", "DIGEST=none"}, "", false},
-+		"a release of no version":    {[]string{"MOVES=1", "VERSION=latest"}, "", false},
++		"a release with no version":  {[]string{"MOVES=1", "VERSION=latest"}, "", false},
 +	} {
 +		ok, gh, summary, out := run(c.env...)
 +		if ok != c.ok || !strings.Contains(summary, c.says) || strings.Contains(gh, "pr create") || strings.Contains(gh, "git/refs") {
@@ -13832,7 +13865,7 @@ index 5224a0de..88b76f8a 100644
 +	}
 +}
 diff --git a/tests/go/repo/opentofu_roots_test.go b/tests/go/repo/opentofu_roots_test.go
-index 88220cbf..43309ad9 100644
+index 88220cbf..7755986b 100644
 --- a/tests/go/repo/opentofu_roots_test.go
 +++ b/tests/go/repo/opentofu_roots_test.go
 @@ -60,9 +60,9 @@ const estateRootDir = "management/estate"
@@ -13948,7 +13981,7 @@ index 88220cbf..43309ad9 100644
 +	root.WriteExecutable(t, ".github/scripts/placeholder-config.sh", "mkdir -p config && echo '{}' > config/management.placeholder.json\n")
 +	root.WriteExecutable(t, ".github/scripts/application-standins.sh", "echo STANDIN=from-the-applications\n")
 +	root.Write(t, "tests/flux-substitutions.env", "SUBSTITUTED=from-flux\n")
-+	for _, rel := range []string{fluxCore + "/controllers/kustomization.yaml", fluxTree + "/site0/kustomization.yaml",
++	for _, rel := range []string{fluxCore + "controllers/kustomization.yaml", fluxTree + "/site0/kustomization.yaml",
 +		"modules/applications/app/base/kustomization.yaml", "modules/applications/app/staging/kustomization.yaml"} {
 +		root.Write(t, rel, "resources: []\n")
 +	}
@@ -14016,10 +14049,10 @@ index 3cac2184..42b6aafe 100644
  func runPlaceholderConfig(t *testing.T, template string) (stdout string, body []byte, err error) {
  	t.Helper()
 diff --git a/tests/go/repo/plan_comments_test.go b/tests/go/repo/plan_comments_test.go
-index ff1665eb..041c90d3 100644
+index ff1665eb..cffce204 100644
 --- a/tests/go/repo/plan_comments_test.go
 +++ b/tests/go/repo/plan_comments_test.go
-@@ -1,9 +1,16 @@
+@@ -1,9 +1,17 @@
  package repo
  
  import (
@@ -14032,11 +14065,12 @@ index ff1665eb..041c90d3 100644
 +	"strings"
  	"testing"
 +
++	"homelab/contractor/config"
 +	"homelab/tests/parsed"
  )
  
  // Every comment this workflow posts replaces itself rather than appending.
-@@ -112,3 +119,194 @@ The read has stopped matching, so a path that appends could be added without
+@@ -112,3 +120,194 @@ The read has stopped matching, so a path that appends could be added without
  this noticing.`, total)
  	}
  }
@@ -14054,9 +14088,9 @@ index ff1665eb..041c90d3 100644
 +		{"modules/infrastructure/a-module/a-fixture.tf", true},
 +		{"modules/applications/thing/application.json", true},
 +		{fluxTree + "/site0/applications.yaml", true},
-+		{fluxCore + "/controllers/x.yaml", true},
++		{fluxCore + "controllers/x.yaml", true},
 +		{"environments/staging/infrastructure/main.tf", true},
-+		{"config/management.tpl.json", true},
++		{config.TemplateRel, true},
 +		{"config/management.tpl.json.bak", false},
 +		{"config/estate.tpl.json", false},
 +		{"docs/managing.md", false},
@@ -14086,7 +14120,7 @@ index ff1665eb..041c90d3 100644
 +func TestTheSitesAreTheOnesTheConfigDeclares(t *testing.T) {
 +	light(t)
 +	root := repository(t).CopyOf(t, "scripts/tasks/sites.sh")
-+	root.Write(t, "config/management.tpl.json", `{"sites": {"site1": {"octet": 11}, "site0": {"octet": 10}}}`)
++	root.Write(t, config.TemplateRel, `{"sites": {"site1": {"octet": 11}, "site0": {"octet": 10}}}`)
 +	run := func(env ...string) (string, error) {
 +		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + os.Getenv("PATH"),
 +			"GITHUB_OUTPUT=/dev/stdout"}, env...)}, "bash", "scripts/tasks/sites.sh")
@@ -14585,10 +14619,14 @@ index eb49e3e8..200dd163 100644
  		}
  	}
 diff --git a/tests/go/repo/roll_aftermath_test.go b/tests/go/repo/roll_aftermath_test.go
-index 5461634a..70e395e1 100644
+index 5461634a..1962df88 100644
 --- a/tests/go/repo/roll_aftermath_test.go
 +++ b/tests/go/repo/roll_aftermath_test.go
-@@ -9,9 +9,9 @@ import (
+@@ -6,12 +6,13 @@ import (
+ 	"strings"
+ 	"testing"
+ 
++	"homelab/contractor/config"
  	"homelab/tests/parsed"
  )
  
@@ -14601,7 +14639,7 @@ index 5461634a..70e395e1 100644
  
  // fakeIssues is gh as the step uses it: no issue is open, and the one it
  // creates is written into $OUT, a file for each of its title, labels and
-@@ -35,32 +35,9 @@ case "$1 $2" in
+@@ -35,32 +36,9 @@ case "$1 $2" in
  esac
  `
  
@@ -14635,7 +14673,7 @@ index 5461634a..70e395e1 100644
  	scratch, bin, out := t.TempDir(), t.TempDir(), t.TempDir()
  	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fakeIssues), 0o755); err != nil {
  		t.Fatal(err)
-@@ -68,7 +45,7 @@ func stoppedRollIssue(t *testing.T, env ...string) (title, body string) {
+@@ -68,7 +46,7 @@ func stoppedRollIssue(t *testing.T, env ...string) (title, body string) {
  	run := parsed.Run{In: scratch, Bare: true, Env: append(env,
  		"PATH="+bin+":"+os.Getenv("PATH"), "HOME="+scratch, "OUT="+out,
  		"GH_TOKEN=x", "VERSION=v1.13.11", "RUN_URL=https://example.invalid/run")}
@@ -14644,7 +14682,7 @@ index 5461634a..70e395e1 100644
  		t.Fatalf("the step failed: %v\n%s%s", err, stdout, stderr)
  	}
  	read := func(name string) string {
-@@ -126,3 +103,213 @@ func TestAStoppedRollsIssueNamesOnlyAMachineItStoppedOn(t *testing.T) {
+@@ -126,3 +104,213 @@ func TestAStoppedRollsIssueNamesOnlyAMachineItStoppedOn(t *testing.T) {
  		}
  	}
  }
@@ -14660,7 +14698,7 @@ index 5461634a..70e395e1 100644
 +	logs, read := toolLog(t)
 +	root := repository(t).CopyOf(t, "scripts/tasks/converge/site.sh")
 +	root.WriteExecutable(t, "toolshed/contractor", `echo "$*" >> "`+logs+`/contractor"; exit "${CODE:-0}"`+"\n")
-+	root.Write(t, "config/management.tpl.json", `{"sites": {"site0": {}}}`)
++	root.Write(t, config.TemplateRel, `{"sites": {"site0": {}}}`)
 +	run := func(env ...string) error {
 +		t.Helper()
 +		_, _, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + os.Getenv("PATH")}, env...)},
@@ -14682,7 +14720,7 @@ index 5461634a..70e395e1 100644
 +	if !strings.Contains(read("contractor"), "converge-site -site site0 -record-out as-built/site0 -behind-out behind/site0.json") {
 +		t.Errorf("the contractor was not asked to converge the config's only site:\n%s", read("contractor"))
 +	}
-+	root.Write(t, "config/management.tpl.json", `{"sites": {"site0": {}, "site1": {}}}`)
++	root.Write(t, config.TemplateRel, `{"sites": {"site0": {}, "site1": {}}}`)
 +	if err := run(); err == nil {
 +		t.Error("with two sites and none named, a converge ran")
 +	}
@@ -14708,7 +14746,7 @@ index 5461634a..70e395e1 100644
 +		{"every site failed before applying", map[string]string{"site0": "2", "site1": "0"}, "true", []string{"- site0: failed before anything was applied", "- site1: converged"}},
 +		{"main had moved on", map[string]string{"site0": "3", "site1": "2"}, "none", []string{"superseded"}},
 +		{"the cluster was not ready", map[string]string{"site0": "4", "site1": "0"}, "waiting", []string{"the cluster was not ready"}},
-+		{"a converge for the workstation", map[string]string{"site0": "5", "site1": "0"}, "workstation", []string{"a converge for the workstation"}},
++		{"a converge only the workstation can run", map[string]string{"site0": "5", "site1": "0"}, "workstation", []string{"- site0: a converge for the workstation, and nothing was applied"}},
 +		{"a site that may have written", map[string]string{"site0": "1", "site1": "2"}, "false", []string{"- site0: failed with exit 1"}},
 +		{"a site that left no verdict", map[string]string{"site0": "2"}, "false", []string{"- site1: no verdict recorded"}},
 +	} {
@@ -14859,10 +14897,18 @@ index 5461634a..70e395e1 100644
 +	}
 +}
 diff --git a/tests/go/repo/roll_revert_test.go b/tests/go/repo/roll_revert_test.go
-index c6ba5de6..a47b6b9b 100644
+index c6ba5de6..0500799b 100644
 --- a/tests/go/repo/roll_revert_test.go
 +++ b/tests/go/repo/roll_revert_test.go
-@@ -55,7 +55,7 @@ func rollHistory(t *testing.T, before, after, upgradesFrom string) (dir, bump st
+@@ -7,6 +7,7 @@ import (
+ 	"strings"
+ 	"testing"
+ 
++	"homelab/details/gitenv"
+ 	"homelab/tests/parsed"
+ )
+ 
+@@ -55,7 +56,7 @@ func rollHistory(t *testing.T, before, after, upgradesFrom string) (dir, bump st
  
  func rollRevert(t *testing.T, dir, touched string) (string, error) {
  	t.Helper()
@@ -14871,7 +14917,7 @@ index c6ba5de6..a47b6b9b 100644
  	return strings.TrimSpace(string(out)) + string(errs), err
  }
  
-@@ -98,3 +98,201 @@ func TestARollWhoseVersionCannotBeReadIsNotAnswered(t *testing.T) {
+@@ -98,3 +99,201 @@ func TestARollWhoseVersionCannotBeReadIsNotAnswered(t *testing.T) {
  		t.Errorf("a versions file with no Talos version was answered: %s", out)
  	}
  }
@@ -14902,7 +14948,7 @@ index c6ba5de6..a47b6b9b 100644
 +		root.Write(t, "f", "three\n")
 +		root.Commit(t, "feat: main moved on")
 +	}
-+	git("update-ref", "refs/remotes/origin/main", "HEAD")
++	git("update-ref", gitenv.RemoteMain, "HEAD")
 +	return root, sha
 +}
 +
@@ -15016,7 +15062,7 @@ index c6ba5de6..a47b6b9b 100644
 +	if out, err := runRevert(t, again, "scripts/tasks/revert/offer.sh", path, asha, "SIGNEDPUSH_TOKEN=s"); err == nil || !strings.Contains(out, "no pull request is open from it") {
 +		t.Errorf("an offer that opened no pull request passed: %v\n%s", err, out)
 +	}
-+	if out, err := runRevert(t, again, "scripts/tasks/revert/offer.sh", path, asha); err == nil || !strings.Contains(out, "SIGNEDPUSH_TOKEN") {
++	if out, err := runRevert(t, again, "scripts/tasks/revert/offer.sh", path, asha); err == nil || !strings.Contains(out, "an App installation token, which gets a commit signed") {
 +		t.Errorf("an offer with no token to publish with was not refused: %v\n%s", err, out)
 +	}
 +}
@@ -15074,16 +15120,17 @@ index c6ba5de6..a47b6b9b 100644
 +	}
 +}
 diff --git a/tests/go/repo/root_agnostic_test.go b/tests/go/repo/root_agnostic_test.go
-index 12ee323b..5ffa092d 100644
+index 12ee323b..0abc25df 100644
 --- a/tests/go/repo/root_agnostic_test.go
 +++ b/tests/go/repo/root_agnostic_test.go
-@@ -263,6 +263,13 @@ func traversalName(tr hcl.Traversal) string {
+@@ -263,6 +263,14 @@ func traversalName(tr hcl.Traversal) string {
  // path into it names where a manifest is today.
  const fluxTree = harness.FluxTree
  
 +// The core every site runs, beside the Flux tree: the other top Flux applies
-+// from. A fixture written for a script that walks it names it by this.
-+const fluxCore = "infrastructure"
++// from, as the start of a path into it. A fixture written for a script that
++// walks it names it by this.
++const fluxCore = "infrastructure/"
 +
 +// The estate's root, named whole as the scope a site's converge leaves alone.
 +const estateRoot = "management/estate"
@@ -15163,7 +15210,7 @@ index 54e182e3..1b3c680d 100644
  	}
  	return "", false
 diff --git a/tests/go/repo/sensitivepaths_test.go b/tests/go/repo/sensitivepaths_test.go
-index f1f8410d..810db591 100644
+index f1f8410d..d60b0371 100644
 --- a/tests/go/repo/sensitivepaths_test.go
 +++ b/tests/go/repo/sensitivepaths_test.go
 @@ -1,6 +1,8 @@
@@ -15311,7 +15358,7 @@ index f1f8410d..810db591 100644
 +		if convo := g.asking("scripts/attestation ."); len(convo) != 0 {
 +			t.Errorf("a change that touches no sensitive path opened a conversation: %q", convo)
 +		}
-+		if len(g.asking("challenge-keys")) != 1 {
++		if len(g.asking("scripts/security . challenge-keys")) != 1 {
 +			t.Errorf("the keys a change hands out are worked out on every change, and this one's were not: %q", g.asked)
 +		}
 +	})
@@ -16426,6 +16473,24 @@ index d1fa01a9..742ecfb9 100644
 -  pointing at Valve rather than at the line that caused it (#440).
 +  pointing at Valve rather than at the line that caused it (#440). The
 +  line is in a task's script now, where a workflow's step runs it.
+diff --git a/tests/mutations/TestTheCodeRulesHold.the-proofs-read-for-tmpdir.yml b/tests/mutations/TestTheCodeRulesHold.the-proofs-read-for-tmpdir.yml
+new file mode 100644
+index 00000000..10a81be3
+--- /dev/null
++++ b/tests/mutations/TestTheCodeRulesHold.the-proofs-read-for-tmpdir.yml
+@@ -0,0 +1,12 @@
++guard: TestTheCodeRulesHold
++rule: nothing-reads-tmpdir
++file: policy/semgrep/runner-temp.yml
++find: "    paths:\n      exclude:\n        - /tests/mutations/\n"
++replace: "    # Every file is read, the ledger included.
++
++  "
++mentions: "reads $TMPDIR"
++why: >
++  A proof of this rule writes the reference it refuses into its replace, as
++  data that is never run. Read as text without the exclusion, the ledger
++  itself breaks the rule.
 diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheCoverageShimDiesWithTheWorkflowStepThatNeedsIt.97484d98.yml b/tests/mutations/TestTheConfigurationRulesHold.TheCoverageShimDiesWithTheWorkflowStepThatNeedsIt.97484d98.yml
 deleted file mode 100644
 index 3261f8d1..00000000
@@ -17241,14 +17306,14 @@ index 0635181a..9615e38c 100644
  why: >
    What every proof runs in is read from the job that runs the ledger, found
 diff --git a/tests/silencers.yml b/tests/silencers.yml
-index eefd613f..2306874a 100644
+index f329b4c3..2306874a 100644
 --- a/tests/silencers.yml
 +++ b/tests/silencers.yml
 @@ -90,7 +90,7 @@ tools:
          tables: [allowlists]
  
    trivy:
--    arrives_as: [aquasecurity/trivy-action]
+-    arrives_as: [aquasecurity/trivy-action, TRIVY_VERSION]
 +    arrives_as: [TRIVY_VERSION]
      marks: ["trivy:ignore"]
      config:
