@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: alerts
+file: policy/conftest/lib/lib.rego
+find: "\tis_object(f.contents)\n\tis_string(f.contents.kind)\n}"
+replace: "\tis_object(f.contents)\n\tis_string(f.contents.kinds)\n}"
+mentions: "no alert was found in what Flux applies, so this checked nothing"
+why: >
+  Objects read by a field none has leave every alert unread, and a rule
+  reading nothing passes as if every alert said what to try first.

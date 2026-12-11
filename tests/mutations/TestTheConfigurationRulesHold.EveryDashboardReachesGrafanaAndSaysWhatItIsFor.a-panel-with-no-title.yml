@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dashboards
+file: infrastructure/configs/dashboards/where-the-time-goes.json
+find: '"title": "A write, at each layer",'
+replace: '"title": "",'
+mentions: "has a panel with no title"
+why: >
+  A panel with no title is a picture nobody can name in a conversation
+  about what it shows.

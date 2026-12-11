@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dashboards
+file: infrastructure/configs/dashboards/where-the-time-goes.json
+find: "  \"panels\": [\n"
+replace: "  \"panels\": [],\n  \"rows\": [\n"
+mentions: "has no panel"
+why: >
+  A dashboard with no panel answers nothing, and still reaches Grafana
+  looking like one that does.

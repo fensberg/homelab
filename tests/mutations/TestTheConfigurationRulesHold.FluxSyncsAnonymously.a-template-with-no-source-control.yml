@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: gitops
+file: config/management.tpl.json
+find: '  "source_control": {'
+replace: '  "source_controls": {'
+mentions: "the config template no longer declares source_control - this rule is checking the wrong file"
+why: >
+  The rule keeps a git credential out of the template, and knows it reads
+  the template by finding source_control there. Without it, it may be
+  reading the wrong file.

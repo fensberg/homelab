@@ -1,0 +1,19 @@
+guard: TestTheConfigurationRulesHold
+rule: holds
+file: modules/applications/planted/application.json
+create: |
+  {
+    "secrets": {
+      "planted-backup": {
+        "bucket": {
+          "storage": "bucket"
+        }
+      }
+    }
+  }
+mentions: "modules/applications/planted is given a key to a bucket and holds nothing with a copy"
+why: >
+  An application handed a bucket puts something there, and with no hold
+  that has a copy nothing says what it is or how old it may be, so the
+  safety officer cannot refuse a teardown that would lose it. Planted,
+  because no application is declared yet.

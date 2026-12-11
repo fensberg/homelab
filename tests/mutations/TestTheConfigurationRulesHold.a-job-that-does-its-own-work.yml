@@ -3,7 +3,7 @@ rule: one_task_per_job
 file: .github/workflows/site-sweep.yml
 find: "        run: task clean:queue"
 replace: "        run: go run -C scripts/sweeper . queue"
-mentions: 'runs "go run -C scripts/sweeper . queue"'
+mentions: 'runs "go run -C scripts/sweeper . queue" in "'
 why: >
   A job that runs its own commands is a second copy of the work beside the
   task a person runs, and the two copies drift: a lane checked what no local

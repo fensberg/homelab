@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: push_hooks
+file: .pre-commit-config.yaml
+find: "      - id: enforce-push\n"
+replace: "      - id: an-earlier-check\n        name: an earlier check\n        entry: task lint:shell\n        language: system\n        pass_filenames: false\n        stages: [pre-push]\n      - id: enforce-push\n"
+mentions: "should be first so a doomed push fails fast instead of after validate and test"
+why: >
+  A push the guard refuses is doomed from the start. Run after other
+  checks, it is refused only once they have taken their time.

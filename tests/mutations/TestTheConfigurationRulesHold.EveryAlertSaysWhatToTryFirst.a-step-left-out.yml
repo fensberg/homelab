@@ -3,7 +3,7 @@ rule: alerts
 file: infrastructure/configs/host-metrics.yaml
 find: "            first_step: >-\n              Check that the fans turn and the vents are clear.\n"
 replace: "            first_step: \"\"\n"
-mentions: "does not say the first thing to try"
+mentions: "does not say the first thing to try (first_step). Whoever reads an alert is owed what it is"
 why: >
   An alert is written by somebody who knows what it means, at a desk, and
   the step they would take is so plain to them that it is not written. It

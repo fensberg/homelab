@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: app_keys
+file: .github/workflows/security-patrol.yml
+find: "\n  keys:\n"
+replace: "\n  key:\n"
+mentions: 'has no "keys" job, so no App key is proved to still work'
+why: >
+  The patrol's keys job is the one place an App key is used before the day
+  it is needed. Renamed or dropped, every key can stop working unseen.

@@ -3,7 +3,7 @@ rule: network_routes_no_web
 file: modules/infrastructure/cluster/cni/cilium.yaml
 find: "  enable-l7-proxy: \"true\"\n"
 replace: "  enable-l7-proxy: \"true\"\n  enable-gateway-api: \"true\"\n"
-mentions: "sets enable-gateway-api"
+mentions: "sets enable-gateway-api. The network connects pods and says which may speak to which"
 why: >
   The network can route the web and is on every machine already, so turning
   it on looks like using what is there. It makes a second thing that answers

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dashboards
+file: policy/conftest/rules/dashboards/dashboards.rego
+find: "\tf.contents.schemaVersion\n}"
+replace: "\tf.contents.schemaVersions\n}"
+mentions: "no dashboard was found in what Flux applies, so this checked nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

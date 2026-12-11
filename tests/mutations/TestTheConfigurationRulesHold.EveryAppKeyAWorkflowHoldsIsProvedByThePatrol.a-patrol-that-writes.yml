@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: app_keys
+file: .github/workflows/security-patrol.yml
+find: "    permissions:\n      contents: read\n    steps:\n      - name: Mobilize"
+replace: "    permissions:\n      contents: write\n    steps:\n      - name: Mobilize"
+mentions: "the patrol's keys job can write contents. It watches, and proves keys by minting tokens it throws away"
+why: >
+  The patrol runs on a timer with App keys in hand. A job of it that can
+  write is a scheduled writer nobody reviews.

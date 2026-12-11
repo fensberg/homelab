@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cni_mtu
+file: policy/conftest/rules/cni_mtu/cni_mtu.rego
+find: 'lib.named("cilium-values.yaml")'
+replace: 'lib.named("cilium-value.yaml")'
+mentions: "no cilium-values.yaml is beside the rendered CNI, so the values it was rendered from cannot be read"
+why: >
+  A name written wrong, or a manifest that renamed it, leaves the rule
+  reading nothing, and a rule reading nothing passes as if it held.

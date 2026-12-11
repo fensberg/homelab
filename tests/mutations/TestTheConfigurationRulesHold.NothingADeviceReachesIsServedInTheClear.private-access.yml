@@ -3,7 +3,7 @@ rule: served_in_the_clear
 file: infrastructure/configs/private-access.yaml
 find: "    - name: https\n"
 replace: "    - name: http\n"
-mentions: "is not served over HTTPS"
+mentions: "is not served over HTTPS. Nothing a device reaches is served in the clear. Serve the port"
 why: >
   What a device reaches has no login of its own, so whoever is on the path
   between an enrolled device and the site reads everything the site knows

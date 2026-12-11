@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dependabot
+file: policy/conftest/rules/dependabot/dependabot.rego
+find: 'config := ".github/dependabot.yml"'
+replace: 'config := ".github/dependabot.yaml"'
+mentions: "declares no ecosystems, so this rule would pass having read nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.
