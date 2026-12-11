@@ -798,6 +798,81 @@ and setup actions, and nothing that does work.
   references `dependency-review-action` and was exempt by that alone, which
   left its own exemption deciding nothing.
 
+### 19. Nothing a change takes away goes unaccounted (agreed 2026-12-11)
+
+The second pass over piece 3 found four things the move had lost: a ShellCheck
+lane left red, a rule's "found nothing" refusal, the link between the
+Sensitive Paths check and the review it runs, and a step's "no site" error.
+Each was found by comparing main with the branch whole, which nothing did
+while the work was built.
+
+- **Every refusal is tested by a mutant.** A refusal no mutant names can be
+  dropped with no `Removes-mutant` trailer to account for it, which is how
+  bypass_merge's went. A policy test refuses one, with no debt list: about
+  294 refusals get their mutants now.
+- **ShellCheck runs at push** (`task lint:shell`, about a second), so a moved
+  script cannot first meet it in CI.
+- **A patch is checked by the whole pre-push stage** on a copy with it
+  applied, before it is handed over, not only by `-short`.
+- **A piece that moves code compares old with new whole** before it opens its
+  pull request: every job's settings and step conditions, every command, and
+  every refusal of every rule it retires.
+
+### 20. Mutation tests run in full nightly (agreed 2026-12-11)
+
+Amends decisions 2 and 10. They were made without a compute constraint;
+there is one now, and the full set grows by about 294 mutants with
+decision 19.
+
+- **A pull request runs the mutants its change could alter**, as before: it is
+  the one moment the change that blinded a policy test is plain.
+- **The full set runs nightly**, not after every merge. The policy tests
+  themselves still run on every pull request and every merge; only the test
+  of them waits.
+- **A surviving mutant at night holds nothing; it keeps one issue open
+  (amended 2026-12-11).** The nightly opens the issue on its first red night,
+  comments each further red night with the merges since the last green one,
+  and the next green night closes it; nobody closes it by hand. The patrol
+  watches that the nightly still succeeds, as it watches the integration
+  tier, so a night that stops running is not a quiet way to forget. A pull
+  request whose change selects the surviving mutant still fails, so the fix
+  falls to whoever next works there and nobody else waits. `main-failing`
+  reads only `main`'s own lanes. The operator: the intent is that a failing
+  mutation test is not forgotten, not a roadblock that irritates later.
+- **A red nightly integration run holds promotion**, which decision 10 chose
+  for a failing monitor and nothing built: no release reaches a site while
+  the newest one failed, and merges go on.
+
+### 21. Tests are named by their type (agreed 2026-12-11)
+
+The operator is a quality engineer, and the words here were the
+repository's own.
+
+- **Policy test**, not guard: a test in `tests/go/repo` that reads the
+  repository and fails when a rule is broken. Conftest and Semgrep keep their
+  tools' word, **rule**.
+- **Mutant**, not proof: one deliberate break of the repository, in
+  `tests/mutations/`. Together they are the **mutation tests**, not the
+  ledger.
+- **A mutant is killed** when its policy test catches the break, for the
+  reason the mutant states, and **survives** when the policy test misses
+  it. A surviving mutant fails the mutation test. These are the words
+  PIT, Stryker and the mutation-testing literature use; the operator
+  weighed pass and fail and chose the standard, because a reviewer who
+  knows mutation testing reads it without a glossary.
+- **`Removes-mutant:`** is the trailer for taking one away (#814).
+- **The hand-written mutants of the programs' decisions take the same words**
+  (`tests/logic-mutations.yml`), until a Go mutation tool retires them (#948).
+  The `security guard-*` commands and the `guard-secrets` hook keep their
+  names: they are commands, not tests.
+- **Folded into the same work (agreed 2026-12-11):** a mutant may not anchor
+  on a pin or a value a routine change moves (#951); a policy test no mutant
+  can break says so in its own body, `byTable(t)`, and the shared
+  `unprovable:` list goes (#822); the sensitive-path gate watches `policy/`
+  (#838); and [17](17-assurance.md)'s piece 10 for Conftest: each of the 22
+  rules with no "read nothing" refusal gets one, and the four policy tests
+  about selectors go with their mutants, rather than being renamed first.
+
 ## Depends on
 
 - **#772's follow-ups:** the roll proved on site0, for piece 14, which depends
