@@ -148,15 +148,15 @@ there is one more job for the same runners. This stops the timeouts and no more.
 
 ## The target
 
-| Stage        | What runs                                              | Target                                      |
-| ------------ | ------------------------------------------------------ | ------------------------------------------- |
-| Local hooks  | Format, fast guards                                    | Under ten seconds, as now                   |
-| Commit stage | Compile, unit tests, static analysis, changed proofs   | Ten minutes                                 |
-| Merge queue  | The whole commit stage against the latest `main`       | The same, or nothing if the tree was tested |
-| The bake     | Whole ledger, removal, sweeps on each commit to `main` | About half an hour                          |
-| Promotion    | The pin moves when the bake passes                     | Unattended                                  |
-| Nightly      | What truly needs a schedule                            | Alerts                                      |
-| Monitoring   | Runner health, drift, live state                       | Continuous, not CI                          |
+| Stage        | What runs                                            | Target                                      |
+| ------------ | ---------------------------------------------------- | ------------------------------------------- |
+| Local hooks  | Format, fast guards                                  | Under ten seconds, as now                   |
+| Commit stage | Compile, unit tests, static analysis, changed proofs | Ten minutes                                 |
+| Merge queue  | The whole commit stage against the latest `main`     | The same, or nothing if the tree was tested |
+| The bake     | Removal, sweeps on each commit to `main`             | About half an hour                          |
+| Promotion    | The pin moves when the bake passes                   | Unattended                                  |
+| Nightly      | Every mutant (Decision 20), what needs a schedule    | One issue kept open                         |
+| Monitoring   | Runner health, drift, live state                     | Continuous, not CI                          |
 
 Three questions, three schedules. _Is this change right?_ runs on every push.
 _Can our checks be trusted?_ runs on `main` after a merge. _Is the running
@@ -303,6 +303,9 @@ runs the whole commit stage with no path filters. Agreed 2026-10-31.
 **Because:** standard and fastest. A bad guard can reach `main`, and is found in
 about half an hour, and the gate in Decision 10 then closes.
 
+**Amended 2026-12-11 by Decision 20:** every mutant runs at night, not after
+each merge, and the queue runs the pull request's selection.
+
 ### 3. Whether results are reused (open)
 
 Go's cache is standard and is off: it gave a false pass, so `-count=1` stays
@@ -418,6 +421,12 @@ change to a helper a guard calls is not seen, and is answered on main.
 past it. There were no sweeps to move: nothing in the pull request's lanes is
 one. The route to a person is piece 9; until then a failure is a red check on
 the commit.
+
+**Amended 2026-12-11 by Decision 20:** the mutation tests left `main`'s run and
+the four parts. A pull request and the queue kill what the change touched and a
+sample of the rest in one job; the night kills every mutant and keeps one issue
+open while one survives, holding no merge. `main` still runs the removal check
+after a merge.
 
 **A failing monitor cannot be cleared by a tree.** **Chose:** it holds the pin
 and alerts, and merges go on. Agreed 2026-10-31: an unrelated pull request must
@@ -829,6 +838,39 @@ decision 19.
 - **The full set runs nightly**, not after every merge. The policy tests
   themselves still run on every pull request and every merge; only the test
   of them waits.
+- **One job, with a budget, and no shards (agreed 2026-12-11).** The four
+  hand-split parts (`META_PART`) existed so the whole set fit ten minutes on
+  every merge; at night one job costs the same compute. A pull request whose
+  change selects more than the budget runs a sample of it, and the night
+  runs the rest. "Meta" goes with "guard" and "proof".
+- **The sample is seeded by the tree (agreed 2026-12-11).** Mutants the
+  change touches directly always run; the rest of what it selects is drawn
+  at most one per policy test or rule, seeded by the tree, up to the cap,
+  and the run prints its seed and its picks. The same tree draws the same
+  mutants, so a result is reproducible and never looks like a flake;
+  different changes draw different ones, so coverage rotates with no state
+  kept. Round robin needs a memory outside the tree, and random gives a
+  rerun a different answer.
+- **Every run kills at least one mutant (agreed 2026-12-11).** A change that
+  selects none draws one by the seed, so a selection that silently returns
+  nothing cannot pass every pull request until the night.
+- **The cap is a count, sized for a slow runner (agreed 2026-12-11).**
+  Weighting by kind was agreed and then measured: on main's run of
+  2026-12-10 a mutant breaking a file the plans read cost 5.4 s and any
+  other 5.2 s, solved from the four shards' times, because the kept plans
+  absorb what #839 saw. The same shard took 582 s on one run and 1,054 s on
+  another, so the runner is what varies. Sixty mutants fit ten minutes at
+  that worst case. Each mutant's time is printed (`-v`), so a kind that
+  starts to cost more shows. The job's time limit is left to piece 1's
+  declared budget, not set by hand here.
+- **The night's job has two hours (agreed 2026-12-11).** One job killing
+  every mutant takes about 45 minutes, and about 75 once decision 19's are
+  written; it cannot run at all inside the pull request's 35. Piece 1's
+  budget takes this number over too.
+- **The merge queue runs the pull request's selection (agreed 2026-12-11)**,
+  compared with the queue's base, not every mutant: in one job that is over
+  an hour in the queue. Amends decision 2's "the whole commit stage" for this
+  lane only; every mutant runs at night.
 - **A surviving mutant at night holds nothing; it keeps one issue open
   (amended 2026-12-11).** The nightly opens the issue on its first red night,
   comments each further red night with the merges since the last green one,
@@ -909,9 +951,9 @@ repository's own.
 
 ## What stays ours
 
-The guards, the Conftest and Semgrep rules, a changed-only ledger (no standard
-mutation tool targets policy rules), the contractor and `plan-as-built`, whose
-reasons are in epoch 04.
+The guards, the Conftest and Semgrep rules, the mutation tests and their
+runner (no standard mutation tool targets policy rules), the contractor and
+`plan-as-built`, whose reasons are in epoch 04.
 
 ## Deferred
 

@@ -3,11 +3,9 @@ package repo
 import (
 	"flag"
 	"fmt"
-	"hash/fnv"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -220,8 +218,6 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 	heavy(t, "a check on the checks: it copies the repository and runs a guard per mutation, side by side")
 	skipIfInner(t)
 
-	part := readMetaPartOrFail(t)
-
 	since := os.Getenv(changedSinceEnv)
 	change, err := changeSince(t, repository(t), since)
 	if err != nil {
@@ -229,18 +225,12 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 	}
 
 	l := readLedger(t)
-
-	var entries []mutation
-	for _, m := range append(append([]mutation{}, l.Mutations...), applicationMutations(t)...) {
-		if part.proves(m.Source) && change.holds(m) {
-			entries = append(entries, m)
-		}
-	}
-	if len(entries) == 0 && since != "" {
-		t.Skipf("nothing changed since %s reaches a proof; main proves them all after the merge", since)
-	}
-	if len(entries) == 0 {
-		t.Fatalf("part %d of %d of the meta lane holds no proof, so it proves nothing; the ledger was read as %d proofs", part.index, part.total, len(l.Mutations))
+	all := append(append([]mutation{}, l.Mutations...), applicationMutations(t)...)
+	seed := seedOf(t, repository(t))
+	entries, how := choose(all, change, since != "", seed, pullRequestCap)
+	t.Logf("%s; seed %s (%s=%s reruns this draw)", how, seed, seedEnv, seed)
+	for _, m := range entries {
+		t.Logf("  %s", m.Source)
 	}
 
 	bin := testBinary(t)
@@ -427,54 +417,6 @@ func TestRefusedByReadsTheRuleFromEachHarnesssReport(t *testing.T) {
 	}
 }
 
-// metaPartEnv says which of the meta lane's jobs this is, as "<index>/<total>"
-// - GitHub's own count of the jobs it made from one definition, so no number
-// is written down that could stop matching how many there are. The parts
-// share the ledger's proofs. Unset, as at a terminal, one run is all of them.
-const metaPartEnv = "META_PART"
-
-// metaPart is which part of the meta lane a run is. The zero value is the
-// whole of it.
-type metaPart struct{ index, total int }
-
-func readMetaPart(value string) (metaPart, error) {
-	if value == "" {
-		return metaPart{}, nil
-	}
-	i, n, ok := strings.Cut(value, "/")
-	index, errI := strconv.Atoi(i)
-	total, errN := strconv.Atoi(n)
-	if !ok || errI != nil || errN != nil || total < 2 || index < 0 || index >= total {
-		return metaPart{}, fmt.Errorf("%s is %q, which is not a part of the meta lane: it is <index>/<total>, with at least two parts", metaPartEnv, value)
-	}
-	return metaPart{index, total}, nil
-}
-
-// readMetaPartOrFail is this run's part. A part it cannot read fails rather
-// than running everything or nothing: either would say the ledger was proved.
-func readMetaPartOrFail(t *testing.T) metaPart {
-	t.Helper()
-	part, err := readMetaPart(os.Getenv(metaPartEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return part
-}
-
-func (p metaPart) whole() bool { return p.total == 0 }
-
-// proves reports whether this part proves the proof written at source. Each
-// proof falls in exactly one part, by a hash of where it is written, so a
-// proof added or removed moves no other.
-func (p metaPart) proves(source string) bool {
-	if p.whole() {
-		return true
-	}
-	h := fnv.New32a()
-	h.Write([]byte(source))
-	return int(h.Sum32()%uint32(p.total)) == p.index
-}
-
 // A copy is handed the skips this run was given, and nothing when it was
 // given none. Read from the pattern rather than by setting the flag: the
 // flag is the whole binary's, and a guard running beside this one reads it.
@@ -488,50 +430,6 @@ func TestACopyIsSkippedWhatTheLaneSkips(t *testing.T) {
 	}
 	if got := skipsFor("^(TestElsewhere)$"); len(got) != 2 || got[0] != "-test.skip" || got[1] != "^(TestElsewhere)$" {
 		t.Errorf("a copy was handed %v, want the lane's own skip", got)
-	}
-}
-
-func TestReadMetaPartTakesOnlyAPartItCanPlace(t *testing.T) {
-	light(t)
-	for _, c := range []struct {
-		value string
-		want  metaPart
-		ok    bool
-	}{
-		{"", metaPart{}, true},
-		{"0/17", metaPart{0, 17}, true},
-		{"16/17", metaPart{16, 17}, true},
-		{"17/17", metaPart{}, false},
-		{"0/1", metaPart{}, false},
-		{"-1/3", metaPart{}, false},
-		{"3", metaPart{}, false},
-		{"a/b", metaPart{}, false},
-	} {
-		got, err := readMetaPart(c.value)
-		if (err == nil) != c.ok || got != c.want {
-			t.Errorf("readMetaPart(%q) = %v, %v", c.value, got, err)
-		}
-	}
-}
-
-func TestEveryProofFallsInExactlyOnePartOfTheLedger(t *testing.T) {
-	light(t)
-	sources := []string{"TestA.1.yml", "TestA.2.yml", "TestB.x.yml", "modules/applications/a/tests/mutations.yml#0", "", "TestC.long-name-of-a-proof.yml"}
-	for _, total := range []int{2, 4, 17} {
-		for _, s := range sources {
-			held := 0
-			for i := 0; i < total; i++ {
-				if (metaPart{i, total}).proves(s) {
-					held++
-				}
-			}
-			if held != 1 {
-				t.Errorf("%q falls in %d of the %d ledger parts, not one", s, held, total)
-			}
-		}
-	}
-	if !(metaPart{}).proves("TestA.1.yml") {
-		t.Error("the whole of the meta lane does not prove everything")
 	}
 }
 

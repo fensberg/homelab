@@ -544,11 +544,15 @@ lives beside its reader (#962).
   infrastructure** proves the code resolves: `tofu validate` against a
   placeholder config, and `kustomize build` piped through `kubeconform` with
   the Flux substitutions applied. **lint / vet** vets and builds every Go
-  module. **test / mutation** runs the proofs a change could alter on a
-  pull request and the whole ledger on `main` after the merge, beside **test /
-  app removal**, which runs only there. A lane failing on `main` is owed by
-  every pull request until one clears it (`scripts/main-failing.sh`), which is
-  how a fix lands and nothing else does. **test / unit** is the behaviour half
+  module. **test / mutation** kills the mutants a change could alter on a
+  pull request and in the queue: every one it touched, and a sample of the
+  rest drawn by the tree, up to sixty. `mutation-tests.yml` kills every
+  mutant at night, and a night a mutant survives keeps one issue open until
+  a night kills it; it holds no merge (epoch 16, decision 20). **test / app
+  removal** runs only on `main` after the merge. A lane failing on `main` is
+  owed by every pull request until one clears it
+  (`scripts/tasks/gate/main-failing.sh`), which is how a fix lands and nothing
+  else does. **test / unit** is the behaviour half
   of validate: Go unit and
   contract tests and `tofu test` against the fixture corpus, beside **test /
   frontend**, the JavaScript/TypeScript tier, and **test / policy**, the

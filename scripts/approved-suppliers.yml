@@ -1067,6 +1067,30 @@ egress:
       list to transcribe. Egress for these pods has to be controlled at the
       cluster's network layer instead (#411); until then it is uncontrolled
       and unrecorded, and this entry says so rather than implying otherwise.
+  - job: mutation-tests.yml/mutation
+    policy: offline
+    hosts:
+      - api.github.com:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
+      - raw.githubusercontent.com:443
+      - registry.opentofu.org:443
+      - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
+
+  # The night's one issue: opened, added to or closed with gh, and the
+  # merges since the last green night read from the checkout.
+  - job: mutation-tests.yml/report
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
   - job: pr-validation.yml/pool-source
     pool: source
     policy: block
@@ -1226,7 +1250,7 @@ egress:
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
 
-  - job: pr-validation.yml/meta
+  - job: pr-validation.yml/mutation
     policy: offline
     hosts:
       - api.github.com:443

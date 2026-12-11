@@ -69,8 +69,7 @@ func patrol(args []string) int {
 	var (
 		repo         = fs.String("repo", envOr("GITHUB_REPOSITORY", ""), "owner/name to inspect")
 		queuedFor    = fs.Duration("max-queued", 30*time.Minute, "how long a run may sit queued before that is a fault")
-		nightlyEvery = fs.Duration("nightly-within", 30*time.Hour, "the scheduled tier must have finished within this")
-		nightly      = fs.String("nightly-workflow", "integration-tests.yml", "the workflow file whose scheduled runs are the drift check")
+		nightlyEvery = fs.Duration("nightly-within", 30*time.Hour, "each night must have finished within this")
 		converge     = fs.String("converge-workflow", ghapi.ConvergeWorkflow, "the workflow file whose runs on main are the converge")
 	)
 	_ = fs.Parse(args)
@@ -84,11 +83,11 @@ func patrol(args []string) int {
 	}
 	c := &client{repo: *repo, token: token}
 
-	results := []result{
-		c.noRunStuckInTheQueue(*queuedFor),
-		c.scheduledTierIsActuallyRunning(*nightly, *nightlyEvery),
-		c.lastConvergeDidNotFail(*converge),
+	results := []result{c.noRunStuckInTheQueue(*queuedFor)}
+	for _, n := range nights {
+		results = append(results, c.scheduledTierIsActuallyRunning(n, *nightlyEvery))
 	}
+	results = append(results, c.lastConvergeDidNotFail(*converge))
 
 	fmt.Println("estate canary")
 	fmt.Println(strings.Repeat("-", 60))
@@ -305,30 +304,43 @@ func newestSuccess(runs []run) time.Time {
 	return newest
 }
 
+// night is a scheduled workflow something depends on, and what stops being
+// checked when it stops.
+type night struct{ workflow, checks string }
+
+// nights are the scheduled workflows whose absence matters: each is the only
+// place something is checked.
+var nights = []night{
+	{"integration-tests.yml", "drift: the only thing that notices a machine changed by hand"},
+	// Epoch 16, decision 20: a pull request kills a sample of the mutants
+	// it reaches, and only the night kills the rest.
+	{"mutation-tests.yml", "every mutant: the only run of the ones a pull request's sample leaves out"},
+}
+
 // A scheduled workflow that stops running is invisible: there is no failed run
 // to notice, only an absence. This looks for the absence.
 //
-// It asks about ONE workflow, the drift check, and that is the whole point. It
-// used to ask about every scheduled run in the repository, and this patrol is
-// itself a scheduled workflow - so the moment the patrol went green, its own
-// successes would have satisfied the one check that exists to notice the
+// It asks about each night by its own workflow, and that is the whole point.
+// It used to ask about every scheduled run in the repository, and this patrol
+// is itself a scheduled workflow - so the moment the patrol went green, its
+// own successes would have satisfied the one check that exists to notice the
 // nightly had stopped. It was only right before because the patrol was failing
 // too.
-func (c *client) scheduledTierIsActuallyRunning(workflow string, within time.Duration) result {
-	const name = "scheduled tier still completing"
-	runs, err := c.runs(workflow, "event=schedule")
+func (c *client) scheduledTierIsActuallyRunning(n night, within time.Duration) result {
+	name := "night still completing: " + n.workflow
+	runs, err := c.runs(n.workflow, "event=schedule")
 	if err != nil {
 		return result{name, "unknown", "could not ask GitHub: " + err.Error()}
 	}
 	newest := newestSuccess(runs)
 	if newest.IsZero() {
-		return result{name, "fail", "no scheduled run has ever succeeded, so nothing is confirming drift is being checked"}
+		return result{name, "fail", "no scheduled run has ever succeeded, so nothing is checking " + n.checks}
 	}
 	if age := time.Since(newest); age > within {
 		return result{name, "fail", fmt.Sprintf(
 			"last successful scheduled run was %s ago, over the %s limit.\n"+
-				"       The drift check is the only thing that notices a machine changed by hand.",
-			age.Round(time.Hour), within)}
+				"       It checks %s.",
+			age.Round(time.Hour), within, n.checks)}
 	}
 	return result{name, "ok", "last succeeded " + time.Since(newest).Round(time.Hour).String() + " ago"}
 }

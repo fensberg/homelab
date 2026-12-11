@@ -10,26 +10,16 @@
 # which is the files themselves and not the commits that carry them, and
 # asks that the workflow did pass on the pull request's own head.
 #
-# Reads GITHUB_TOKEN, REPO, QUEUED (the queue's branch), MAIN_MUTATION and
-# MAIN_REMOVAL (task gate:main-failing's answers). Writes identical= and
-# whole-ledger= to $GITHUB_OUTPUT when it is set, else to stdout.
+# Reads GITHUB_TOKEN, REPO, QUEUED (the queue's branch) and MAIN_REMOVAL
+# (task gate:main-failing's answer). Writes identical= to $GITHUB_OUTPUT when
+# it is set, else to stdout.
 set -eo pipefail
 : "${GITHUB_OUTPUT:=/dev/stdout}"
 identical=false
-tree="$(git rev-parse 'HEAD^{tree}')"
-proved="$(curl --proto '=https' -fsS -H "Authorization: Bearer ${GITHUB_TOKEN}" -H 'Accept: application/vnd.github+json' \
-	"https://api.github.com/repos/${REPO}/actions/artifacts?name=whole-ledger-${tree}&per_page=100" |
-	jq '[.artifacts[] | select(.expired | not)] | length')"
-if [ "${proved}" -ge 1 ]; then
-	echo "whole-ledger=true" >>"$GITHUB_OUTPUT"
-	echo "::notice::the whole ledger has already passed on this tree, so the queue does not prove it again"
-else
-	echo "whole-ledger=false" >>"$GITHUB_OUTPUT"
-fi
 # The queue names its branch for the pull request at its head:
 # gh-readonly-queue/<base>/pr-<number>-<the commit it sits on>.
 number="$(sed -n 's#^refs/heads/gh-readonly-queue/.*/pr-\([0-9][0-9]*\)-[0-9a-f]*$#\1#p' <<<"${QUEUED}")"
-if [ "${MAIN_MUTATION}" = true ] || [ "${MAIN_REMOVAL}" = true ]; then
+if [ "${MAIN_REMOVAL}" = true ]; then
 	echo "::notice::main is failing, so what would land has to clear it"
 elif [ -z "${number}" ]; then
 	echo "::notice::the queue's branch is not named for one pull request, so everything runs"

@@ -1,13 +1,17 @@
 package repo
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"fmt"
 	"go/ast"
 	"go/token"
+	"os"
 	"path"
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -20,12 +24,18 @@ import (
 // The ledger breaks every guarded file and runs its guard, which is half an
 // hour of runners, and on a pull request most of that was asking questions the
 // change could not have altered. So a pull request proves what it could have
-// changed, and main proves everything after the merge (epoch 16, decision 2).
+// changed, and the night proves everything (epoch 16, decisions 2 and 20).
 //
 // A proof is reached by the file it breaks, the place it is written, the guard
 // it proves, or the rule it names. What this cannot see is a helper a guard
-// calls, so a change to a helper is answered on main. A change to the ledger's
+// calls, so a change to a helper is answered at night. A change to the ledger's
 // own machinery reaches everything: nothing else could say the machinery works.
+//
+// What a pull request reaches can be most of the ledger, which is more than
+// ten minutes. So it kills every mutant its change touched itself, and of the
+// rest at most one for each policy test or rule, drawn by a seed, up to a cap
+// (choose). A run that would kill nothing kills one, so a selection that
+// quietly chose nothing cannot pass every pull request until the night.
 
 // changedSinceEnv is the commit a pull request's run compares itself with.
 // Unset, as on main or at a terminal, the whole ledger runs.
@@ -72,16 +82,116 @@ func reachOf(changed []string, guardsIn func(rel string) []string, environment f
 	return r
 }
 
+// touches reports whether the change touched this proof itself: the file it
+// breaks or the place it is written. Those always run; they are the evidence
+// about this change.
+func (r reach) touches(m mutation) bool {
+	written, _, _ := strings.Cut(m.Source, "#")
+	return r.files[m.File] || r.files[written] || r.files[ledgerEntries+"/"+written]
+}
+
 // holds reports whether the change could have altered this proof's answer.
 func (r reach) holds(m mutation) bool {
-	written, _, _ := strings.Cut(m.Source, "#")
 	return r.whole ||
-		r.files[m.File] ||
-		r.files[written] ||
-		r.files[ledgerEntries+"/"+written] ||
+		r.touches(m) ||
 		r.guards[m.Guard] ||
 		(m.Rule != "" && r.rules[m.Rule]) ||
 		r.harnesses[m.Guard]
+}
+
+// pullRequestCap is how many mutants a pull request's run kills, past the ones
+// its change touched itself. Sized for a slow runner: on main's runs of
+// 2026-12-10 a mutant cost about 5.3 s of a job's time, whatever it broke, and
+// the same job took from 582 s to 1,054 s from one run to the next. Sixty fit
+// ten minutes at that worst case. Each mutant's time is in the run's log (-v).
+const pullRequestCap = 60
+
+// seedEnv draws a run's sample again: the seed a run prints.
+const seedEnv = "MUTANTS_SEED"
+
+// seedOf is the run's seed: the one asked for, or the tree under test, so
+// the same tree always draws the same mutants and a different change draws
+// different ones, with nothing kept between runs.
+func seedOf(t *testing.T, tree *parsed.Tree) string {
+	t.Helper()
+	if s := os.Getenv(seedEnv); s != "" {
+		return s
+	}
+	out, errs, err := tree.Invoke(parsed.Run{}, "git", "rev-parse", "HEAD^{tree}")
+	if err != nil {
+		t.Fatalf("the tree a seed is drawn from could not be read: %v\n%s", err, errs)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// draw is where a name falls under a seed: a fixed order for one seed, and
+// another for the next.
+func draw(seed, name string) uint64 {
+	h := sha256.Sum256([]byte(seed + "\x00" + name))
+	return binary.BigEndian.Uint64(h[:8])
+}
+
+// target is what a mutant is evidence about: its policy test, and the rule or
+// application test it names.
+func target(m mutation) string { return m.Guard + "/" + m.Rule + "/" + m.Test }
+
+// choose is what a run kills, and says how it chose.
+//
+// With no change named (the night, or a terminal) it is everything. With one,
+// it is every mutant the change touched itself, and the rest of what it
+// reaches up to cap: all of it when it fits, otherwise at most one for each
+// target, drawn by the seed. When that is nothing, it is one mutant drawn from
+// all of them.
+func choose(all []mutation, r reach, named bool, seed string, cap int) ([]mutation, string) {
+	if !named {
+		return all, fmt.Sprintf("every mutant, %d", len(all))
+	}
+	var chosen, rest []mutation
+	for _, m := range all {
+		switch {
+		case r.touches(m):
+			chosen = append(chosen, m)
+		case r.holds(m):
+			rest = append(rest, m)
+		}
+	}
+	touched := len(chosen)
+	if touched+len(rest) <= cap {
+		chosen = append(chosen, rest...)
+		if len(chosen) > 0 {
+			return chosen, fmt.Sprintf("every mutant the change reaches, %d", len(chosen))
+		}
+		if len(all) == 0 {
+			return nil, "no mutant at all"
+		}
+		one := all[0]
+		for _, m := range all[1:] {
+			if draw(seed, m.Source) < draw(seed, one.Source) {
+				one = m
+			}
+		}
+		return []mutation{one}, "the change reaches no mutant, so one drawn from them all"
+	}
+	best := map[string]mutation{}
+	for _, m := range rest {
+		k := target(m)
+		if b, ok := best[k]; !ok || draw(seed, m.Source) < draw(seed, b.Source) {
+			best[k] = m
+		}
+	}
+	targets := make([]string, 0, len(best))
+	for k := range best {
+		targets = append(targets, k)
+	}
+	sort.Slice(targets, func(i, j int) bool { return draw(seed, targets[i]) < draw(seed, targets[j]) })
+	for _, k := range targets {
+		if len(chosen) >= cap {
+			break
+		}
+		chosen = append(chosen, best[k])
+	}
+	return chosen, fmt.Sprintf("the %d mutants the change touched and %d drawn of the %d more it reaches, at most one per policy test or rule; the night kills the rest",
+		touched, len(chosen)-touched, len(rest))
 }
 
 // guardsDeclaredIn is the guards a Go test file declares.
@@ -162,8 +272,10 @@ func ledgerTest() string {
 // laneRunsVariable is a lane that runs the tests a taskfile variable names.
 var laneRunsVariable = regexp.MustCompile(`^go test -C tests/go \./repo/ -run "\$([A-Z_]+)"`)
 
-// findLedgerJob is the one job, in any workflow, that runs the ledger: found
-// by what it runs, not by its name or its file. Its actions are followed
+// findLedgerJob is the one job, in any workflow, that runs the ledger against
+// a change: found by what it runs and what it is handed, not by its name or
+// its file. The night runs it too, handed nothing, so it kills every mutant
+// and has no change for a selection to read. Its actions are followed
 // from its steps through every action of this repository they run, so an
 // action added to its steps, or to an action it runs, is part of what the
 // ledger runs in without anybody writing it down.
@@ -202,7 +314,14 @@ func findLedgerJob(t *testing.T) ledgerJob {
 					runs = true
 				}
 			}
-			if runs {
+			compares := false
+			for _, step := range wf.Jobs[name].Steps {
+				if env, ok := step["env"].(map[string]any); ok {
+					_, has := env[changedSinceEnv]
+					compares = compares || has
+				}
+			}
+			if runs && compares {
 				steps := make([]any, 0, len(wf.Jobs[name].Steps))
 				for _, step := range wf.Jobs[name].Steps {
 					steps = append(steps, step)
@@ -212,7 +331,7 @@ func findLedgerJob(t *testing.T) ledgerJob {
 		}
 	}
 	if len(found) != 1 {
-		t.Fatalf("found %d jobs that run %s, and what the ledger runs in is read from the one that does: %v", len(found), test, found)
+		t.Fatalf("found %d jobs that run %s handed %s, and what the ledger runs in is read from the one that is: %v", len(found), test, changedSinceEnv, found)
 	}
 	return found[0]
 }
@@ -453,5 +572,80 @@ func TestTheLedgersJobIsComparedByWhatItIsGiven(t *testing.T) {
 		if same := sameLedgerJob(before, after, "ledger"); same != c.same {
 			t.Errorf("%s: same %v, want %v", c.name, same, c.same)
 		}
+	}
+}
+
+// A pull request kills what its change touched, then a sample of the rest by
+// the seed, at most one per target; the same seed draws the same sample, and
+// a change reaching nothing still kills one.
+func TestAPullRequestKillsWhatItTouchedAndASampleOfTheRest(t *testing.T) {
+	light(t)
+	var all []mutation
+	for g := 0; g < 6; g++ {
+		for i := 0; i < 10; i++ {
+			all = append(all, mutation{
+				Guard:  fmt.Sprintf("TestG%d", g),
+				File:   fmt.Sprintf("scripts/g%d/f%d.sh", g, i),
+				Source: fmt.Sprintf("TestG%d.m%d.yml", g, i),
+			})
+		}
+	}
+	everything := reach{whole: true, files: map[string]bool{"scripts/g0/f0.sh": true, "scripts/g0/f1.sh": true}}
+	sources := func(ms []mutation) []string {
+		var out []string
+		for _, m := range ms {
+			out = append(out, m.Source)
+		}
+		return out
+	}
+
+	if got, _ := choose(all, everything, false, "s", 10); len(got) != len(all) {
+		t.Errorf("with no change named, %d of %d mutants run, want every one", len(got), len(all))
+	}
+
+	got, how := choose(all, everything, true, "s", 10)
+	if len(got) != 2+6 {
+		t.Errorf("a change reaching all %d killed %d, want the 2 it touched and one for each of the 6 policy tests (%s)", len(all), len(got), how)
+	}
+	if capped, how := choose(all, everything, true, "s", 5); len(capped) != 5 {
+		t.Errorf("a change reaching all %d killed %d, want the cap of 5 (%s)", len(all), len(capped), how)
+	}
+	if !slices.Contains(sources(got), "TestG0.m0.yml") || !slices.Contains(sources(got), "TestG0.m1.yml") {
+		t.Errorf("a mutant the change touched was left out of the run: %v", sources(got))
+	}
+	perTarget := map[string]int{}
+	for _, m := range got[2:] {
+		perTarget[target(m)]++
+	}
+	for k, n := range perTarget {
+		if n > 1 {
+			t.Errorf("%d mutants of %s were drawn; one per policy test or rule spreads the sample", n, k)
+		}
+	}
+
+	again, _ := choose(all, everything, true, "s", 10)
+	if !slices.Equal(sources(got), sources(again)) {
+		t.Errorf("one seed drew two samples, so a rerun can disagree with the run: %v, then %v", sources(got), sources(again))
+	}
+	differs := false
+	for _, seed := range []string{"t", "u", "v", "w"} {
+		other, _ := choose(all, everything, true, seed, 10)
+		differs = differs || !slices.Equal(sources(got), sources(other))
+	}
+	if !differs {
+		t.Error("every seed drew the same sample, so the ones left out are left out on every pull request")
+	}
+
+	if got, _ := choose(all, everything, true, "s", 1); len(got) != 2 {
+		t.Errorf("past the cap, %d ran, want both mutants the change touched", len(got))
+	}
+
+	if got, how := choose(all, reach{}, true, "s", 10); len(got) != 1 {
+		t.Errorf("a change reaching nothing killed %d, want one drawn from them all (%s)", len(got), how)
+	}
+
+	few := reach{guards: map[string]bool{"TestG3": true}}
+	if got, _ := choose(all, few, true, "s", 20); len(got) != 10 {
+		t.Errorf("a change reaching 10 mutants killed %d; under the cap it kills them all", len(got))
 	}
 }

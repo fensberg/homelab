@@ -819,15 +819,15 @@ tasks:
       - GOFLAGS="-timeout=30m -v" go test -C tests/go ./repo/ -run "$REMOVAL_TESTS" -skip "$META_TESTS|$OWN_LANE_TESTS"
 
   test:mutation:
-    desc: "Prove each guard fails when it should: the ledger (PART=i/n of it)"
-    # The proofs a change could alter, compared with PROOFS_CHANGED_SINCE,
-    # and the whole ledger when that is empty. PART=<index>/<total> runs one
-    # part, so the ledger can be shared between jobs; a proof falls in
-    # exactly one.
-    env:
-      META_PART: '{{.PART | default ""}}'
+    desc: "Kill the mutants: those a change reaches, or every one"
+    # The mutants a change could alter, compared with PROOFS_CHANGED_SINCE:
+    # every one it touched, and a sample of the rest drawn by MUTANTS_SEED.
+    # Every mutant when that is empty, as at night. -v puts each mutant's
+    # time in the log.
     cmds:
-      - GOFLAGS=-timeout=30m go test -C tests/go ./repo/ -run "$META_TESTS"
+      # TIMEOUT: the night kills every mutant, which is past a pull
+      # request's half hour.
+      - GOFLAGS="-timeout={{.TIMEOUT | default "30m"}} -v" go test -C tests/go ./repo/ -run "$META_TESTS"
 
   test:shared-actions:
     desc: "The shared actions work where a job calls them"
@@ -1038,6 +1038,11 @@ tasks:
     desc: "Open, or add to, the issue a roll that stopped needs"
     cmds:
       - bash scripts/tasks/report/upgrade.sh
+
+  report:mutation-night:
+    desc: "Open, add to, or close the one issue a night's surviving mutant keeps open"
+    cmds:
+      - bash scripts/tasks/report/mutation-night.sh
 
   # The fabricator (.github/workflows/fabricator.yml): what the repository
   # builds and publishes, and bringing it to the gate. Each step of a build or

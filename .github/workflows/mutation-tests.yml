@@ -1,0 +1,86 @@
+name: "Mutation Tests"
+
+# Every mutant, every night (epoch 16, decision 20). A pull request kills the
+# mutants its change could alter, and a sample of them when it reaches more
+# than fit ten minutes (pr-validation.yml's mutation job); this is where the
+# rest are killed. It holds nothing: a night a mutant survives keeps one
+# issue open, and the next night that kills every mutant closes it. The
+# patrol watches that these nights still succeed, so a night that stops
+# running is not a quiet way to forget.
+on:
+  schedule:
+    # 02:00 UTC, before the integration tier at 04:00, which needs the
+    # estate's own runner; this needs none of it.
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One night at a time: two would race to open the same issue.
+concurrency:
+  group: mutation-tests
+  cancel-in-progress: false
+
+# GitHub's default shell for `run:` is `bash -e {0}`, which has no
+# pipefail: in `a | b` only b's exit status counts, so a failing command
+# feeding a working one is a green step. Naming the shell explicitly gets
+# `bash --noprofile --norc -eo pipefail {0}` instead.
+#
+# policy/conftest/rules/workflow_pipefail/workflow_pipefail.rego asserts this
+# is present.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mutation:
+    name: "test / mutation (every mutant)"
+    # GitHub's runner, for the reason pr-validation.yml's mutation job is
+    # there: no credential, and no runner of the estate's to wait for.
+    runs-on: ubuntu-24.04
+    # Every mutant in one job: about 45 minutes, and about 75 once every
+    # refusal has its mutant (decision 19). Above Go's own bound below, so
+    # a slow run is reported by Go, naming the test. Epoch 16 piece 1 makes
+    # this a declared budget.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+        with:
+          fetch-depth: 0
+
+      - name: Kill every mutant
+        uses: $/.github/workflows/offline
+        with:
+          run: task test:mutation TIMEOUT=115m
+          working-directory: .
+          tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+
+  # Opens, adds to or closes the night's one issue. A job of its own, so the
+  # token that writes issues is never in the job running the repository's
+  # code.
+  report:
+    name: "report the night"
+    needs: [mutation]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+        with:
+          fetch-depth: 0
+
+      - name: Keep the one issue
+        env:
+          RESULT: ${{ needs.mutation.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: task report:mutation-night

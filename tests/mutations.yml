@@ -173,9 +173,7 @@ unprovable:
     reason: table
   - test: TestSelectorUsesFindsLibByEveryNameAFileGivesIt
     reason: table
-  - test: TestReadMetaPartTakesOnlyAPartItCanPlace
-    reason: table
-  - test: TestEveryProofFallsInExactlyOnePartOfTheLedger
+  - test: TestAPullRequestKillsWhatItTouchedAndASampleOfTheRest
     reason: table
   - test: TestOutputOfKeepsOneTestsLinesFromAnInterleavedRun
     reason: table
