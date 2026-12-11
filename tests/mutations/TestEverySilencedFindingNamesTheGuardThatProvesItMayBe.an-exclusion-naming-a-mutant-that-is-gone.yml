@@ -1,7 +1,7 @@
 guard: TestEverySilencedFindingNamesTheGuardThatProvesItMayBe
 file: policy/conftest/lib/lib.rego
-find: "# exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses\n"
-replace: "# exempts: proved by TestTheConfigurationRulesHold.a-probe-taken-for-uses\n"
+find: "probes-witnesses-taken-for-uses\n"
+replace: "probe-taken-for-uses\n"
 mentions: "there is no mutant of that name"
 why: >
   A mutant renamed or removed leaves the exclusion it proved naming

@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_actions
+file: policy/conftest/lib/lib.rego
+find: "\tis_object(f.contents.pinned_actions)\n}"
+replace: "\tis_object(f.contents.pinned_action)\n}"
+mentions: "nothing says what the pinned actions run: PINNED_ACTIONS names no file .github/workflows/offline/pinnedactions wrote"
+why: >
+  What the pinned actions run read from a key the file does not have
+  leaves every action an action runs unchecked, and the rule passes as if
+  each ran nothing it should not.

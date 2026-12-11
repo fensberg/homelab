@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_hooks
+file: scripts/approved-suppliers.yml
+find: "  - repo: https://github.com/rbubley/mirrors-prettier\n    reason: >-\n      Prettier, from the mirror that is still maintained - pre-commit's own is\n      archived at prettier 3.1. Formats JSON, YAML and Markdown.\n"
+replace: "  - repo: https://github.com/rbubley/mirrors-prettier\n    reason: \"\"\n"
+mentions: "https://github.com/rbubley/mirrors-prettier is declared with no reason. The reason is what a reviewer reads"
+why: >
+  An entry with no reason is the supply chain widened without anybody
+  saying why.

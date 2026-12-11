@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_charts
+file: clusters/site0/flux-system/gotk-sync.yaml
+find: "  url: https://github.com/"
+replace: "  url: https://gitlab.com/"
+mentions: "the flux-system GitRepository names no repository on GitHub, so the repository's own address is unknown"
+why: >
+  The repository's own charts are told from a supplier's by its address on
+  GitHub. Unknown, every one of them would be taken for an outside source.

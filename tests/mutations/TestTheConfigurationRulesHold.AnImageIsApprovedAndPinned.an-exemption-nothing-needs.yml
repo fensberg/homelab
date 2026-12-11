@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_images
+file: scripts/approved-suppliers.yml
+find: "exemptions: []\n"
+replace: "exemptions:\n  - path: infrastructure/configs/scheduled-workflows.yaml\n    rule: digest-pinned-images\n    reason: planted\n    trigger: never\n    issue: 1\n"
+mentions: "infrastructure/configs/scheduled-workflows.yaml is exempted from digest pinning but no longer needs to be"
+why: >
+  An exemption that outlives what it excused reads as a live gap, and is
+  the first place the next unpinned image goes unnoticed. Planted, because
+  no exemption is held today.

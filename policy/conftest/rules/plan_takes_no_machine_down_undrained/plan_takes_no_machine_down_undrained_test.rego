@@ -85,7 +85,8 @@ test_a_plan_with_nothing_said_of_its_changes_is_refused if {
 	denies(rule.deny, "checked nothing") with input as [{"path": "site.plan.json", "contents": {"planned_values": {}}}]
 }
 
-test_reading_nothing_through_plan_changes_is_refused if {
-	some msg in rule.deny with input as []
-	msg == "no change was read from a plan, so none was asked whether it takes a machine down undrained"
+# The contractor's judge asks this rule about a converge's own plan, and one
+# that changes nothing is the commonest there is.
+test_a_plan_that_changes_nothing_is_not_refused if {
+	count(rule.deny) == 0 with input as [{"path": "site.plan.json", "contents": {"resource_changes": []}}]
 }

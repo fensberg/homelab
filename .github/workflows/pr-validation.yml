@@ -594,14 +594,6 @@ jobs:
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
-        with:
-          fetch-depth: 0
-
-      - name: Read pinned versions
-        uses: $/.github/actions/versions
-
-      - name: Setup Go
-        uses: $/.github/workflows/setup-go
 
       - name: Mint the pull-request token
         id: token
@@ -609,16 +601,18 @@ jobs:
         with:
           client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PROCUREMENT_BOT_PRIVATE_KEY }}
-          # Contents to publish the branch; pull requests to open it.
+          # Contents for the branch GitHub's revert makes; pull requests to
+          # open it.
           permission-contents: write
           permission-pull-requests: write
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
 
+      # GitHub's own revert of the pull request that merged the commit,
+      # signed by GitHub (#1041).
       - name: Offer the revert
         env:
-          GH_TOKEN: ${{ github.token }}
-          SIGNEDPUSH_TOKEN: ${{ steps.token.outputs.token }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
           FAILED: main
           WHAT: main's checks
         run: task revert:offer

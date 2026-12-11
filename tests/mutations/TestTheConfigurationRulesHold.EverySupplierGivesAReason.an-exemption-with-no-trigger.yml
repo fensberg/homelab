@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_reasons
+file: scripts/approved-suppliers.yml
+find: "exemptions: []\n"
+replace: "exemptions:\n  - path: planted\n    reason: planted\n    issue: 1\n"
+mentions: 'exemption for "planted" gives no trigger, so nothing says when it ends'
+why: >
+  An exemption with no trigger is one nothing ends. Planted, because an
+  entry the list gets wrong is the case, and no real one is wrong.

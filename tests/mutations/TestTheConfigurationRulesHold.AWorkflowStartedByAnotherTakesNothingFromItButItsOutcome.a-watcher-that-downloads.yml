@@ -1,0 +1,29 @@
+guard: TestTheConfigurationRulesHold
+rule: watcher_runs
+file: .github/workflows/planted-watcher.yml
+create: |
+  name: Planted watcher
+  on:
+    workflow_run:
+      workflows: [Anything]
+      types: [completed]
+  permissions:
+    contents: read
+  jobs:
+    watch:
+      runs-on: ubuntu-24.04
+      permissions:
+        contents: read
+      steps:
+        - name: Mobilize
+          uses: $/.github/workflows/mobilize
+          with:
+            checkout: "false"
+        - name: Download
+          uses: actions/download-artifact@0000000000000000000000000000000000000000
+mentions: "checks out or downloads an artifact, so the watched run's code or output reaches a privileged runner"
+why: >
+  A watcher runs with the default branch's token for whatever run it
+  watches, a fork's included. An artifact that run made is that run's
+  output on a privileged runner.
+  Planted, because no workflow here is started by another yet.

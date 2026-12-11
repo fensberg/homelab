@@ -806,6 +806,17 @@ and setup actions, and nothing that does work.
   work beside them holds the job like any other. The allowed-actions probe
   references `dependency-review-action` and was exempt by that alone, which
   left its own exemption deciding nothing.
+- **A revert is GitHub's, not ours (agreed 2026-12-11, #1041).** Followed
+  into its tasks, the estate converge's revert offer built signedpush, which
+  its filter did not name. Neither naming the push tool in the filter nor
+  exempting jobs that run only on failure was taken. #891 wrote its own
+  revert because every branch here must hold signed commits and an App
+  cannot sign, so it published through signedpush; GitHub's own revert
+  (`revertPullRequest`) answers that, since GitHub signs the commit it makes.
+  #891 names no standard tool it weighed. Both offers now ask GitHub,
+  with no checkout of history and no build. GitHub names the branch, so an
+  offer is found by its title, which names what failed and the commit, and
+  a commit no pull request merged is refused, having nothing to revert.
 
 ### 19. Nothing a change takes away goes unaccounted (agreed 2026-12-11)
 

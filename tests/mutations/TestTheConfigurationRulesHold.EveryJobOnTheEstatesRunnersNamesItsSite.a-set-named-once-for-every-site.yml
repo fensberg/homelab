@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_names
+file: infrastructure/configs/runner-scale-set.yaml
+find: "    runnerScaleSetName: homelab-${SITE}\n"
+replace: "    runnerScaleSetName: homelab\n"
+mentions: 'the runner scale set self-hosted is named "homelab". Every site reconciles this manifest'
+why: >
+  Under one fixed name, two sites offer their runners for each other's
+  work, and a converge for one site can run on the other's machines.

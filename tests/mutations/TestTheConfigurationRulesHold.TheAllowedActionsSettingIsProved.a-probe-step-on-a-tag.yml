@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: allowed_actions_probe
+file: .github/workflows/converge-estate.yml
+find: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n"
+replace: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/download-artifact@v4\n"
+mentions: "does not reference an action at a full commit. Each step of the probe only references an action"
+why: >
+  The setting allows actions by commit. A probe step on a tag proves the
+  tag, which is not what any job runs.

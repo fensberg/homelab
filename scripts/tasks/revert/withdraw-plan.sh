@@ -10,5 +10,5 @@ set -euo pipefail
 # shellcheck source=scripts/tasks/revert/context.sh
 source "$(dirname "$0")/context.sh"
 
-number="$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')"
+number="$(open_offer)"
 echo "number=${number}" >>"$GITHUB_OUTPUT"

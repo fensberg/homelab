@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_namespaces
+file: infrastructure/configs/runner-scale-set.yaml
+find: "      actions.github.com/scale-set-name: homelab-${SITE}\n"
+replace: "      actions.github.com/scale-set-name: homelab-moved-${SITE}\n"
+mentions: "selects the runners of homelab-moved-${SITE}, and no release makes a set of that name, so it selects nothing"
+why: >
+  A selector naming a set nobody makes holds nothing, and the runners it
+  was written for are left without whatever it held them to.

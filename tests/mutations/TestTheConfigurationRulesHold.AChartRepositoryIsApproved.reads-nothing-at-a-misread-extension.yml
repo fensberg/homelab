@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_charts
+file: policy/conftest/rules/supplier_charts/supplier_charts.rego
+find: "\tsome f in lib.flux\n\tendswith(f.path, \".yaml\")"
+replace: "\tsome f in lib.flux\n\tendswith(f.path, \".yml\")"
+mentions: "no chart sources found in what Flux applies, so this rule proves nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

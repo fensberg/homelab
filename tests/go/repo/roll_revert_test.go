@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -130,27 +131,32 @@ func revertFixture(t *testing.T, subject string, mainMovedOn bool) (root *parsed
 	return root, sha
 }
 
-// revertTools is gh, answering as GitHub would for the given state, and go,
-// building a signedpush that records what it was asked to publish; both
-// log what they were asked in the directory returned.
+// revertTools is gh, answering as GitHub would from the JSON in MERGED (the
+// pull requests a commit is in), OPEN (the open pull requests) and REVERTED
+// (what revertPullRequest returns), and running the script's own --jq over
+// it, as gh does. It logs every call in the directory returned, and the
+// arguments of a GraphQL call one per line.
 func revertTools(t *testing.T) (path, logs string) {
 	t.Helper()
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Fatal("jq is not on PATH; gh's --jq is jq, and this test runs the scripts' own with it")
+	}
 	logs = t.TempDir()
 	path = fakeTools(t, map[string]string{
 		"gh": `echo "$*" >> "` + logs + `/gh"
+expr=""
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do [ "${args[i]}" = --jq ] && expr="${args[i+1]}"; done
+answer() { if [ -n "$expr" ]; then jq -r "$expr"; else cat; fi; }
 case "$*" in
-"api repos/"*"/git/ref/heads/"*) [ "${OFFERED:-false}" = true ] ;;
-"api repos/"*"/commits/"*"/pulls"*) echo "${ORIGIN_PR:-}" ;;
-"pr list"*"--json url"*) echo "${URL:-}" ;;
-"pr list"*"--json number"*) echo "${OPEN:-}" ;;
+"api repos/"*"/commits/"*"/pulls"*) printf '%s' "${MERGED:-[]}" | answer ;;
+"api graphql"*) printf '%s\n' "$@" > "` + logs + `/graphql"
+	none='{"data":{"revertPullRequest":{"revertPullRequest":null}}}'
+	printf '%s' "${REVERTED:-$none}" | answer ;;
+"pr list"*) printf '%s' "${OPEN:-[]}" | answer ;;
 "pr close"*) ;;
 *) echo "gh was asked something it was not expected to be: $*" >&2; exit 1 ;;
 esac
-`,
-		"go": `while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
-printf '%s\n' '#!/usr/bin/env bash' 'printf "%s\n" "$@" > "` + logs + `/signedpush"' \
-  'while [ $# -gt 0 ]; do [ "$1" = -body-file ] && cp "$2" "` + logs + `/body"; shift; done' > "$out"
-chmod +x "$out"
 `,
 	})
 	return path, logs
@@ -167,18 +173,38 @@ func runRevert(t *testing.T, root *parsed.Tree, script, path, sha string, env ..
 	return string(out) + string(errs), err
 }
 
+// openOffers is OPEN for gh: the offer of this commit's revert for main's
+// checks as number, the estate converge's offer of the same commit, an offer
+// for another commit, and a pull request that is not a revert, whose title
+// ends the same.
+func openOffers(short string, number int) string {
+	offer := func(n int, title string) string {
+		return `{"number":` + strconv.Itoa(n) + `,"title":"` + title + `"}`
+	}
+	list := []string{
+		offer(90, "revert: #42 broke estate ("+short+")"),
+		offer(91, "revert: #41 broke main (00000000)"),
+		offer(92, "fix: what broke main ("+short+")"),
+	}
+	if number > 0 {
+		list = append(list, offer(number, "revert: #42 broke main ("+short+")"))
+	}
+	return "OPEN=[" + strings.Join(list, ",") + "]"
+}
+
 // A revert is offered for a merge main failed after only when it would take
-// that merge back: not twice, not of a revert, whose failing says the cause
-// was elsewhere, and not once main has moved on so far that it no longer
-// reverts cleanly. What failed is one word, which names the offer's branch.
+// that merge back: not while its offer for the same failure is open, not of
+// a revert, whose failing says the cause was elsewhere, and not once main has
+// moved on so far that it no longer reverts cleanly. Another kind of
+// failure's offer of the same commit is not this one's.
 func TestARevertIsOfferedOnlyForAMergeItWouldTakeBack(t *testing.T) {
 	light(t)
 	path, _ := revertTools(t)
 	root, sha := revertFixture(t, "feat: the change", false)
-	if out, err := runRevert(t, root, "scripts/tasks/revert/offer-plan.sh", path, sha); err != nil || !strings.Contains(out, "offer=true\n") {
+	if out, err := runRevert(t, root, "scripts/tasks/revert/offer-plan.sh", path, sha, openOffers(sha[:8], 0)); err != nil || !strings.Contains(out, "offer=true\n") {
 		t.Errorf("a merge main failed after was not offered back: %v\n%s", err, out)
 	}
-	if out, err := runRevert(t, root, "scripts/tasks/revert/offer-plan.sh", path, sha, "OFFERED=true"); err != nil || !strings.Contains(out, "offer=false\n") {
+	if out, err := runRevert(t, root, "scripts/tasks/revert/offer-plan.sh", path, sha, openOffers(sha[:8], 17)); err != nil || !strings.Contains(out, "offer=false\n") || !strings.Contains(out, "already offered as #17") {
 		t.Errorf("a merge whose revert is already offered was offered again: %v\n%s", err, out)
 	}
 	reverted, rsha := revertFixture(t, "revert: feat: the change", false)
@@ -191,76 +217,60 @@ func TestARevertIsOfferedOnlyForAMergeItWouldTakeBack(t *testing.T) {
 	}
 }
 
-// The revert offered is the merge taken back onto main, on the branch named
-// for what failed and the commit, published signed as a pull request that
-// says what to do first and names the pull request it takes back. Published
-// and no pull request open from it is a failure, not an offer.
+// The revert offered is GitHub's own revert of the pull request that merged
+// the commit, titled for that pull request, what failed and the commit, and
+// saying what to do first. A commit no pull request merged has nothing for
+// GitHub to revert, and asking and getting no pull request back is a
+// failure, not an offer.
 func TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo(t *testing.T) {
 	light(t)
 	path, logs := revertTools(t)
 	root, sha := revertFixture(t, "feat: the change", false)
 	short := sha[:8]
-	out, err := runRevert(t, root, "scripts/tasks/revert/offer.sh", path, sha, "SIGNEDPUSH_TOKEN=s", "ORIGIN_PR=42", "URL=https://example.test/pull/43")
+	merged := `MERGED=[{"number":40,"node_id":"PR_open","title":"feat: another","merged_at":null},` +
+		`{"number":42,"node_id":"PR_x","title":"feat: the change","merged_at":"2026-12-11T00:00:00Z"}]`
+	reverted := `REVERTED={"data":{"revertPullRequest":{"revertPullRequest":{"url":"https://example.test/pull/43"}}}}`
+	out, err := runRevert(t, root, "scripts/tasks/revert/offer.sh", path, sha, merged, reverted)
 	if err != nil {
 		t.Fatalf("the offer failed: %v\n%s", err, out)
 	}
 	if !strings.Contains(out, "url=https://example.test/pull/43\n") {
 		t.Errorf("the offer does not say where it is:\n%s", out)
 	}
-	branch := "revert/main-failed-" + short
-	asked, _ := os.ReadFile(filepath.Join(logs, "signedpush"))
-	for _, want := range []string{"-branch\n" + branch + "\n", "-open-pr\n", "-title\nrevert: #42 broke main (" + short + ")\n"} {
+	asked, _ := os.ReadFile(filepath.Join(logs, "graphql"))
+	for _, want := range []string{"revertPullRequest(input: {pullRequestId: $id", "id=PR_x\n", "title=revert: #42 broke main (" + short + ")\n"} {
 		if !strings.Contains(string(asked), want) {
-			t.Errorf("signedpush was not asked for %q:\n%s", want, asked)
+			t.Errorf("GitHub was not asked for %q:\n%s", want, asked)
 		}
 	}
-	body, _ := os.ReadFile(filepath.Join(logs, "body"))
-	for _, want := range []string{"## Actions for you", "Read the failed run first: https://github.com/o/r/actions/runs/9", "It takes #42, " + short + " out"} {
-		if !strings.Contains(string(body), want) {
-			t.Errorf("the offer's body does not say %q:\n%s", want, body)
+	for _, want := range []string{"## Actions for you", "Read the failed run first: https://github.com/o/r/actions/runs/9",
+		"It takes #42, " + short + " out", "failed after " + short + " merged: feat: the change"} {
+		if !strings.Contains(string(asked), want) {
+			t.Errorf("the offer's body does not say %q:\n%s", want, asked)
 		}
-	}
-	tree := func(rev string) string {
-		t.Helper()
-		out, errs, err := root.Invoke(parsed.Run{}, "git", "rev-parse", rev+"^{tree}")
-		if err != nil {
-			t.Fatalf("%s: %v\n%s", rev, err, errs)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	if tree(branch) != tree(sha+"^") {
-		t.Errorf("the offer's branch is not main with the merge taken back")
-	}
-	message, _, _ := root.Invoke(parsed.Run{}, "git", "log", "-1", "--format=%B", branch)
-	if !strings.HasPrefix(string(message), "revert: feat: the change\n") || !strings.Contains(string(message), "This reverts commit "+sha) {
-		t.Errorf("the revert's message does not say what it takes back:\n%s", message)
 	}
 
-	again, asha := revertFixture(t, "feat: the change", false)
-	if out, err := runRevert(t, again, "scripts/tasks/revert/offer.sh", path, asha, "SIGNEDPUSH_TOKEN=s"); err == nil || !strings.Contains(out, "no pull request is open from it") {
-		t.Errorf("an offer that opened no pull request passed: %v\n%s", err, out)
+	unmerged := `MERGED=[{"number":40,"node_id":"PR_open","title":"feat: another","merged_at":null}]`
+	if out, err := runRevert(t, root, "scripts/tasks/revert/offer.sh", path, sha, unmerged, reverted); err == nil || !strings.Contains(out, "no pull request merged "+short) || strings.Contains(out, "url=") {
+		t.Errorf("a commit no pull request merged was offered back: %v\n%s", err, out)
 	}
-	if out, err := runRevert(t, again, "scripts/tasks/revert/offer.sh", path, asha); err == nil || !strings.Contains(out, "an App installation token, which gets a commit signed") {
-		t.Errorf("an offer with no token to publish with was not refused: %v\n%s", err, out)
+	if out, err := runRevert(t, root, "scripts/tasks/revert/offer.sh", path, sha, merged); err == nil || !strings.Contains(out, "opened no pull request") {
+		t.Errorf("an offer GitHub opened no pull request for passed: %v\n%s", err, out)
 	}
 }
 
-// An offer is withdrawn when what failed passes run again: the open pull
-// request from the offer's branch is found, and closed with its branch, saying
-// why.
+// An offer is withdrawn when what failed passes run again: the open offer of
+// this commit's revert for this kind of failure is found by its title, and
+// no other, and closed with its branch, saying why.
 func TestARevertOfferIsWithdrawnWhenMainPassesAgain(t *testing.T) {
 	light(t)
 	path, logs := revertTools(t)
 	root, sha := revertFixture(t, "feat: the change", false)
-	branch := "revert/main-failed-" + sha[:8]
-	if out, err := runRevert(t, root, "scripts/tasks/revert/withdraw-plan.sh", path, sha, "OPEN=17"); err != nil || !strings.Contains(out, "number=17\n") {
+	if out, err := runRevert(t, root, "scripts/tasks/revert/withdraw-plan.sh", path, sha, openOffers(sha[:8], 17)); err != nil || !strings.Contains(out, "number=17\n") {
 		t.Errorf("the open offer was not found: %v\n%s", err, out)
 	}
-	if out, err := runRevert(t, root, "scripts/tasks/revert/withdraw-plan.sh", path, sha); err != nil || !strings.Contains(out, "number=\n") {
-		t.Errorf("with no offer open, one was found: %v\n%s", err, out)
-	}
-	if asked, _ := os.ReadFile(filepath.Join(logs, "gh")); !strings.Contains(string(asked), "--head "+branch+" --state open") {
-		t.Errorf("the offer was not looked for on its own branch, %s:\n%s", branch, asked)
+	if out, err := runRevert(t, root, "scripts/tasks/revert/withdraw-plan.sh", path, sha, openOffers(sha[:8], 0)); err != nil || !strings.Contains(out, "number=\n") {
+		t.Errorf("with no offer open for main's checks and this commit, another was found: %v\n%s", err, out)
 	}
 	if out, err := runRevert(t, root, "scripts/tasks/revert/withdraw.sh", path, sha, "NUMBER=17"); err != nil {
 		t.Fatalf("withdrawing failed: %v\n%s", err, out)
@@ -271,29 +281,5 @@ func TestARevertOfferIsWithdrawnWhenMainPassesAgain(t *testing.T) {
 	}
 	if out, err := runRevert(t, root, "scripts/tasks/revert/withdraw.sh", path, sha); err == nil || !strings.Contains(out, "the offer to withdraw") {
 		t.Errorf("withdrawing no offer was not refused: %v\n%s", err, out)
-	}
-}
-
-// What every revert task reads: the branch an offer is made on, named for
-// what failed and the commit it failed after, so one kind passing again
-// never withdraws the offer another still needs; and what failed as one
-// lower-case word, which a branch name can carry.
-func TestARevertsBranchIsNamedForWhatFailedAndTheCommit(t *testing.T) {
-	light(t)
-	path, _ := revertTools(t)
-	root, sha := revertFixture(t, "feat: the change", false)
-	for failed, want := range map[string]string{"main": "branch=revert/main-failed-" + sha[:8] + " run=https://github.com/o/r/actions/runs/9", "estate": "branch=revert/estate-failed-" + sha[:8]} {
-		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "FAILED=" + failed, "WHAT=w", "GITHUB_REPOSITORY=o/r", "GITHUB_SHA=" + sha, "GITHUB_RUN_ID=9"}},
-			"bash", "-c", `source scripts/tasks/revert/context.sh && echo "branch=$branch run=$RUN_URL"`)
-		if err != nil || !strings.Contains(string(out), want) {
-			t.Errorf("FAILED=%s: %v, said %q, and was to say %q\n%s", failed, err, out, want, errs)
-		}
-	}
-	for _, failed := range []string{"Main", "main checks", "main/x", ""} {
-		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "FAILED=" + failed, "WHAT=w", "GITHUB_REPOSITORY=o/r", "GITHUB_SHA=" + sha}},
-			"bash", "-c", `source scripts/tasks/revert/context.sh && echo "branch=$branch"`)
-		if err == nil || strings.Contains(string(out), "branch=") {
-			t.Errorf("FAILED=%q named a branch: %s%s", failed, out, errs)
-		}
 	}
 }

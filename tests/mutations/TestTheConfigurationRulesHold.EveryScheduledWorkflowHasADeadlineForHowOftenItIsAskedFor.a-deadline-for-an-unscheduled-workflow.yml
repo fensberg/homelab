@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: scheduled_deadlines
+file: infrastructure/configs/scheduled-workflows.yaml
+find: 'instance=~"deploy-infrastructure.yml|expedite.yml|security-patrol.yml"'
+replace: 'instance=~"deploy-infrastructure.yml|expedite.yml|security-patrol.yml|pr-validation.yml"'
+mentions: "gives pr-validation.yml a deadline, and no workflow of that name runs on a schedule."
+why: >
+  A deadline for a workflow nothing schedules is one that is always late
+  or never asked about, and it looks like a watch.

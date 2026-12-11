@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: rendered_stand_ins
+file: tests/flux-substitutions.env
+find: "ETCD_ENDPOINTS=[\"192.0.2.10\",\"192.0.2.11\",\"192.0.2.12\"]\n"
+replace: "ETCD_ENDPOINTS=[\"192.0.2.10\",\"192.0.2.11\",\"192.0.2.12\"]\nRELEASE_REPOSITORY=ghcr.io/example/homelab\n"
+mentions: "tests/flux-substitutions.env lists RELEASE_REPOSITORY, which is derived for applications"
+why: >
+  A variable derived for applications needs no line here, and a line for
+  it is one that has to be taken out with the last application that uses
+  it.

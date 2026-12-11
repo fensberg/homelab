@@ -25,7 +25,7 @@ open := "{"
 
 close := "}"
 
-pins := [f.contents | some f in lib.at("scripts/versions.env")][0]
+pins := object.union_n([f.contents | some f in lib.at("scripts/versions.env")])
 
 literal := `^["']?[^$\s"']`
 

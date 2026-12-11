@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # task revert:offer:plan: whether to offer the revert of the commit a run on
-# main failed after. Holds no token: task revert:offer, which makes and
-# opens it, runs only when this says offer=true.
+# main failed after. Holds no token: task revert:offer, which asks GitHub to
+# open it, runs only when this says offer=true.
 #
 # Nothing is reverted by itself: a merge that broke main is taken back by the
 # operator merging the offer, and one that failed by chance is left, and
@@ -25,8 +25,9 @@ revert:*)
 	exit 1
 	;;
 esac
-if gh api "repos/${REPO}/git/ref/heads/${branch}" --silent 2>/dev/null; then
-	echo "::notice::the revert of ${short} is already offered on ${branch}"
+offer="$(open_offer)"
+if [ -n "$offer" ]; then
+	echo "::notice::the revert of ${short} is already offered as #${offer}"
 	echo "offer=false" >>"$GITHUB_OUTPUT"
 	exit 0
 fi

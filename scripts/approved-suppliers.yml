@@ -989,8 +989,7 @@ egress:
       - release-assets.githubusercontent.com:443
 
   # As main's revert offer below: whether to offer it is asked of GitHub
-  # and git, and the revert is made with git and published by signedpush,
-  # built with Go.
+  # and git, and the revert is GitHub's own, asked of its API.
   - job: converge-estate.yml/offer-revert
     policy: block
     hosts:
@@ -1004,10 +1003,8 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
-      - go.dev:443
       - objects.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
-      - storage.googleapis.com:443
 
   - job: converge-estate.yml/withdraw-revert
     policy: block
@@ -1294,17 +1291,14 @@ egress:
       - objects.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
 
-  # The revert is made with git and built into a signed pull request by
-  # signedpush, which has no dependency to fetch beyond Go itself.
+  # The revert is GitHub's own, asked of its API, which signs it (#1041).
   - job: pr-validation.yml/open-revert
     policy: block
     hosts:
       - api.github.com:443
       - github.com:443
-      - go.dev:443
       - objects.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
-      - storage.googleapis.com:443
 
   - job: pr-validation.yml/withdraw-revert
     policy: block

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_names
+file: policy/conftest/lib/lib.rego
+find: "\tsome name, job in doc.jobs\n}"
+replace: "\tsome name, job in doc.job\n}"
+mentions: "no workflow asks for a runner of the estate's, so either nothing runs on the estate or this has stopped reading the workflows"
+why: >
+  A workflow's jobs read from a key no workflow has leave every runner a
+  job asks for unread, and a rule reading nothing passes as if it held.

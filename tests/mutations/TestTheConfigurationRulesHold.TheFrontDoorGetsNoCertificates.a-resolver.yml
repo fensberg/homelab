@@ -3,7 +3,7 @@ rule: front_door_gets_no_certificates
 file: infrastructure/controllers/traefik.yaml
 find: "    certificatesResolvers: {}\n"
 replace: "    certificatesResolvers:\n      own:\n        acme: {}\n"
-mentions: "certificatesResolvers names one"
+mentions: "certificatesResolvers names one. The front door serves certificates and gets none"
 why: >
   The proxy getting its own certificate is one setting and it works, which
   is why it is the first thing reached for when a certificate is late. It

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: version_exports
+file: policy/conftest/rules/version_exports/version_exports.rego
+find: 'lib.at(".github/actions/versions/action.yml")'
+replace: 'lib.at(".github/actions/versions/action.yaml")'
+mentions: ".github/actions/versions/action.yml is missing. Without it a workflow cannot read scripts/versions.env"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

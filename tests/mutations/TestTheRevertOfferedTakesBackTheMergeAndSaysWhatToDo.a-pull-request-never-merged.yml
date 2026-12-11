@@ -1,0 +1,9 @@
+guard: TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo
+file: scripts/tasks/revert/offer.sh
+find: "[.[] | select(.merged_at)][0]"
+replace: ".[0]"
+mentions: "a commit no pull request merged was offered back"
+why: >
+  A commit is in every pull request whose branch holds it, merged or not.
+  Taking the first, GitHub is asked to revert a pull request that never
+  merged, and refuses, or the offer names the wrong change.

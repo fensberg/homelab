@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: allowed_actions_probe
+file: .github/workflows/converge-estate.yml
+find: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n"
+replace: "      - name: actions/download-artifact\n        if: github.run_attempt == '1'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n"
+mentions: "which is worked out when the job runs and is never true. Any other either runs the step"
+why: >
+  A probe step whose condition can be true runs the action, with whatever
+  that does, in a job that was there only to be set up.

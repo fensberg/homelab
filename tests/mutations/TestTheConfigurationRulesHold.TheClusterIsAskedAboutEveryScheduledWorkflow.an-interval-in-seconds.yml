@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: scheduled_allowance
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "  scrapeInterval: 20m\n"
+replace: "  scrapeInterval: 1200s\n"
+mentions: 'asks every "1200s", which is not a number of minutes'
+why: >
+  What the watch costs GitHub's allowance is worked out from minutes. An
+  interval in another unit is one the rule cannot weigh, so it refuses it.

@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_reasons
+file: scripts/approved-suppliers.yml
+find: "exemptions: []\n"
+replace: "exemptions:\n  - path: planted\n    trigger: never\n    issue: 1\n"
+mentions: 'exemption for "planted" gives no reason'
+why: >
+  An exemption with no reason is a check switched off without anybody
+  saying why. Planted, because an entry the list gets wrong is the case,
+  and no real one is wrong.

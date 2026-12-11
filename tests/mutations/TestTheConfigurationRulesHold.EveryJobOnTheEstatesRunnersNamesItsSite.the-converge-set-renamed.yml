@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_names
+file: infrastructure/configs/runner-scale-set.yaml
+find: "  name: self-hosted\n  namespace: arc-runners\n"
+replace: "  name: self-host\n  namespace: arc-runners\n"
+mentions: "and the one every site's converge runs on (self-hosted) is not among them"
+why: >
+  Every site's converge asks for the set named self-hosted. Renamed, every
+  converge waits for a runner that is not there.

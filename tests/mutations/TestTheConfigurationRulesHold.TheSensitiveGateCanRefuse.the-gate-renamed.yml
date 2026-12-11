@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: sensitive_gate_refuses
+file: policy/conftest/rules/sensitive_gate_refuses/sensitive_gate_refuses.rego
+find: 'workflow := ".github/workflows/sensitive-paths.yml"'
+replace: 'workflow := ".github/workflows/sensitive-path.yml"'
+mentions: "is not there, so whether the gate can refuse cannot be read"
+why: >
+  The gate is read from the workflow by its name. Renamed or gone, nothing
+  says what the gate does, and every rule about it would pass on nothing.

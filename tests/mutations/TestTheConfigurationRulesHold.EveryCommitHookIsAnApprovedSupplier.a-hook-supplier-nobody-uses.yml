@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_hooks
+file: scripts/approved-suppliers.yml
+find: "\nhooks:\n  - repo:"
+replace: "\nhooks:\n  - repo: https://github.com/example/unused\n    reason: planted\n  - repo:"
+mentions: "scripts/approved-suppliers.yml declares https://github.com/example/unused and .pre-commit-config.yaml does not use it"
+why: >
+  A supplier nobody takes delivery from makes the list look longer than
+  the exposure is. Planted, because an entry the list gets wrong is the
+  case, and no real one is wrong.

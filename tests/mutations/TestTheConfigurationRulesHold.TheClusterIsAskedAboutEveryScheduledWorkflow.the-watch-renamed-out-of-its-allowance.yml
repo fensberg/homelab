@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: scheduled_allowance
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "kind: ScrapeConfig\nmetadata:\n  name: scheduled-workflows\n"
+replace: "kind: ScrapeConfig\nmetadata:\n  name: scheduled-workflow\n"
+mentions: "0 ScrapeConfig named scheduled-workflows were found, so what the asking costs GitHub's allowance cannot be read"
+why: >
+  The watch is found by its name. Renamed, what it costs the allowance is
+  read from nothing, and it could ask often enough to be refused.

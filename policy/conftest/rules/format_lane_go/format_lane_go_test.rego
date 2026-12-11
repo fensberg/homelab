@@ -45,6 +45,6 @@ test_no_job_running_the_lane_is_refused if {
 }
 
 test_reading_nothing_through_actions_is_refused if {
-	some msg in format_lane_go.deny with input as []
+	some msg in format_lane_go.deny with input as [taskfile, lane([go, run])]
 	msg == "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
 }

@@ -4,5 +4,6 @@ find: "--delete-branch \\"
 replace: "\\"
 mentions: "was not closed with its branch"
 why: >
-  The offer's branch is named for the commit and what failed. Left behind,
-  the next failure after the same commit finds it and offers nothing.
+  GitHub makes a branch for every revert it opens. Closing the offer
+  without it leaves one branch behind for every failure that passed again,
+  holding a revert nobody will merge.

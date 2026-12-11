@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_reasons
+file: scripts/approved-suppliers.yml
+find: "exemptions: []\n"
+replace: "exemptions:\n  - path: planted\n    reason: planted\n    trigger: never\n"
+mentions: 'exemption for "planted" names no issue. File the work it defers'
+why: >
+  An exemption with no issue defers work nobody has written down. Planted,
+  because an entry the list gets wrong is the case, and no real one is
+  wrong.

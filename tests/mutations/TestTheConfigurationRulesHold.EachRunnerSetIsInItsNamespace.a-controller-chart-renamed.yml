@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_namespaces
+file: infrastructure/controllers/actions-runner-controller.yaml
+find: "      chart: gha-runner-scale-set-controller\n"
+replace: "      chart: gha-runner-scale-set-controllers\n"
+mentions: "no HelmRelease installs the runners' controller, so its namespace was not read"
+why: >
+  The controller is found by its chart. Renamed, nothing holds it to its
+  namespace.

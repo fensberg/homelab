@@ -1,8 +1,8 @@
 guard: TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo
 file: scripts/tasks/revert/offer.sh
-find: '-title "revert: ${origin:+#${origin} }broke ${FAILED} (${short})"'
-replace: '-title "revert: broke ${FAILED} (${short})"'
-mentions: "signedpush was not asked for"
+find: '-f title="revert: #${origin} ${broke}"'
+replace: '-f title="revert: ${broke}"'
+mentions: "GitHub was not asked for"
 why: >
   The title is what a person reads in the list of pull requests. Without
   the pull request it takes back, they have to open it to learn whose
