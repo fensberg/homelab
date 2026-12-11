@@ -1,3 +1,1578 @@
+diff --git a/.github/patches/mutation-tests-at-night.patch b/.github/patches/mutation-tests-at-night.patch
+deleted file mode 100644
+index e8edaa33..00000000
+--- a/.github/patches/mutation-tests-at-night.patch
++++ /dev/null
+@@ -1,1569 +0,0 @@
+-diff --git a/.github/workflows/mutation-tests.yml b/.github/workflows/mutation-tests.yml
+-new file mode 100644
+-index 00000000..80332b06
+---- /dev/null
+-+++ b/.github/workflows/mutation-tests.yml
+-@@ -0,0 +1,86 @@
+-+name: "Mutation Tests"
+-+
+-+# Every mutant, every night (epoch 16, decision 20). A pull request kills the
+-+# mutants its change could alter, and a sample of them when it reaches more
+-+# than fit ten minutes (pr-validation.yml's mutation job); this is where the
+-+# rest are killed. It holds nothing: a night a mutant survives keeps one
+-+# issue open, and the next night that kills every mutant closes it. The
+-+# patrol watches that these nights still succeed, so a night that stops
+-+# running is not a quiet way to forget.
+-+on:
+-+  schedule:
+-+    # 02:00 UTC, before the integration tier at 04:00, which needs the
+-+    # estate's own runner; this needs none of it.
+-+    - cron: "0 2 * * *"
+-+  workflow_dispatch:
+-+
+-+permissions:
+-+  contents: read
+-+
+-+# One night at a time: two would race to open the same issue.
+-+concurrency:
+-+  group: mutation-tests
+-+  cancel-in-progress: false
+-+
+-+# GitHub's default shell for `run:` is `bash -e {0}`, which has no
+-+# pipefail: in `a | b` only b's exit status counts, so a failing command
+-+# feeding a working one is a green step. Naming the shell explicitly gets
+-+# `bash --noprofile --norc -eo pipefail {0}` instead.
+-+#
+-+# policy/conftest/rules/workflow_pipefail/workflow_pipefail.rego asserts this
+-+# is present.
+-+defaults:
+-+  run:
+-+    shell: bash
+-+
+-+jobs:
+-+  mutation:
+-+    name: "test / mutation (every mutant)"
+-+    # GitHub's runner, for the reason pr-validation.yml's mutation job is
+-+    # there: no credential, and no runner of the estate's to wait for.
+-+    runs-on: ubuntu-24.04
+-+    # Every mutant in one job: about 45 minutes, and about 75 once every
+-+    # refusal has its mutant (decision 19). Above Go's own bound below, so
+-+    # a slow run is reported by Go, naming the test. Epoch 16 piece 1 makes
+-+    # this a declared budget.
+-+    timeout-minutes: 120
+-+    permissions:
+-+      contents: read
+-+    steps:
+-+      - name: Mobilize
+-+        uses: $/.github/workflows/mobilize
+-+        with:
+-+          fetch-depth: 0
+-+
+-+      - name: Kill every mutant
+-+        uses: $/.github/workflows/offline
+-+        with:
+-+          run: task test:mutation TIMEOUT=115m
+-+          working-directory: .
+-+          tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+-+
+-+  # Opens, adds to or closes the night's one issue. A job of its own, so the
+-+  # token that writes issues is never in the job running the repository's
+-+  # code.
+-+  report:
+-+    name: "report the night"
+-+    needs: [mutation]
+-+    if: always()
+-+    runs-on: ubuntu-24.04
+-+    timeout-minutes: 5
+-+    permissions:
+-+      contents: read
+-+      issues: write
+-+      actions: read
+-+    steps:
+-+      - name: Mobilize
+-+        uses: $/.github/workflows/mobilize
+-+        with:
+-+          fetch-depth: 0
+-+
+-+      - name: Keep the one issue
+-+        env:
+-+          RESULT: ${{ needs.mutation.result }}
+-+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+-+          GH_TOKEN: ${{ github.token }}
+-+        run: task report:mutation-night
+-diff --git a/.github/workflows/pr-validation.yml b/.github/workflows/pr-validation.yml
+-index 0857b8c0..93f732d1 100644
+---- a/.github/workflows/pr-validation.yml
+-+++ b/.github/workflows/pr-validation.yml
+-@@ -1,8 +1,9 @@
+- name: "PR Validation"
+- 
+- on:
+--  # After a merge, main runs what a pull request does not: the whole ledger
+--  # and the removal check, and nothing that has already passed on this tree.
+-+  # After a merge, main runs what a pull request does not: the removal check,
+-+  # and nothing that has already passed on this tree. The mutation tests run
+-+  # in full at night instead (mutation-tests.yml).
+-   # A failure here is a failing check on the commit, and every pull request
+-   # then runs that lane on its own tree, so only one that clears it can land
+-   # (main-failing).
+-@@ -86,7 +87,6 @@ jobs:
+-       contents: read
+-       actions: read
+-     outputs:
+--      mutation: ${{ steps.read.outputs.mutation }}
+-       removal: ${{ steps.read.outputs.removal }}
+-     steps:
+-       - name: Mobilize
+-@@ -128,9 +128,6 @@ jobs:
+-       actions: read
+-     outputs:
+-       identical: ${{ steps.compare.outputs.identical }}
+--      # Whether the whole ledger has already passed on the tree the queue
+--      # would land, in any run: the queue then does not prove it again (#885).
+--      whole-ledger: ${{ steps.compare.outputs.whole-ledger }}
+-     steps:
+-       - name: Mobilize
+-         uses: $/.github/workflows/mobilize
+-@@ -141,7 +138,6 @@ jobs:
+-           GITHUB_TOKEN: ${{ github.token }}
+-           REPO: ${{ github.repository }}
+-           QUEUED: ${{ github.event.merge_group.head_ref }}
+--          MAIN_MUTATION: ${{ needs.main-failing.outputs.mutation }}
+-           MAIN_REMOVAL: ${{ needs.main-failing.outputs.removal }}
+-         run: task gate:already-tested
+- 
+-@@ -385,7 +381,7 @@ jobs:
+-     needs: [main-failing, already-tested]
+-     if: ${{ !cancelled() && needs.main-failing.outputs.removal == 'true' && needs.already-tested.outputs.identical != 'true' }}
+-     name: "test / app removal"
+--    # GitHub's runner, for the reason the ledger's parts are there (meta).
+-+    # GitHub's runner, for the reason the mutation lane is there (mutation).
+-     runs-on: ubuntu-24.04
+-     # Bounded so a stuck job cannot bill a metered vendor for six hours,
+-     # which is what GitHub's default timeout allows; above Go's own bound
+-@@ -407,41 +403,28 @@ jobs:
+-           working-directory: .
+-           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+- 
+--  meta:
+--    # On a pull request, the proofs its change could alter, and the whole
+--    # ledger where main is failing it (main-failing). In the queue, the whole
+--    # ledger, always - even when the queue would land exactly what the pull
+--    # request tested, which proved only part of it - unless the whole ledger
+--    # has already passed on that tree (already-tested). And on main after a
+--    # merge. A change whose reach the pull request could not see is proved
+--    # before it lands, not after: #879 passed its part and broke main (#885).
+--    needs: [main-failing, already-tested]
+--    if: ${{ !cancelled() && needs.main-failing.result == 'success' && (github.event_name == 'merge_group' && needs.already-tested.outputs.whole-ledger != 'true' || github.event_name != 'merge_group') }}
+--    name: "test / mutation (${{ matrix.part }} of ${{ strategy.job-total }})"
+--    # GitHub's runner, a machine for each part: the job holds no credential,
+--    # and on the untrusted worker the four parts and the removal check
+--    # together waited for a processor most of the time and ran out of time
+--    # (#855; epoch 16, decision 1).
+-+  mutation:
+-+    # The mutants a change could alter: on a pull request compared with its
+-+    # base, and in the queue with the queue's base. Every one it touched
+-+    # itself runs, and of the rest a sample drawn by a seed from the tree,
+-+    # up to a cap (epoch 16, decision 20). Every mutant runs at night
+-+    # (mutation-tests.yml), not here: a pull request that would land past a
+-+    # mutant surviving at night is not held, and the night keeps an issue
+-+    # open until a night kills it again. Skipped in the queue when it would
+-+    # land exactly what the pull request tested (already-tested).
+-+    needs: [already-tested]
+-+    if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
+-+    name: "test / mutation"
+-+    # GitHub's runner: the job holds no credential, and on the untrusted
+-+    # worker the mutation tests and the removal check together waited for a
+-+    # processor most of the time and ran out of time (#855; epoch 16,
+-+    # decision 1).
+-     runs-on: ubuntu-24.04
+--    # The parts share the ledger's proofs, each in a job of its own. One job,
+--    # it ran past ten minutes. Each job learns which part it is from GitHub's
+--    # own count (META_PART, below), so no number written here can come to
+--    # disagree with how many parts there are, and a proof falls in exactly
+--    # one of them.
+--    #
+--    # Four ledger parts, each on a GitHub runner of its own. Each part pays
+--    # its own setup before it proves anything, so more parts buy less. Always
+--    # four, however little a change reaches: what it reaches is known
+--    # only once Go has read it, and one change can reach the whole ledger,
+--    # which does not fit in one job's limit below (#854).
+--    strategy:
+--      fail-fast: false
+--      matrix:
+--        part: [1, 2, 3, 4]
+-     # Bounded so a stuck job cannot bill a metered vendor for six hours,
+-     # which is what GitHub's default timeout allows. Above the tests' own
+-     # bound below, so that a slow run is reported by Go, naming the test,
+--    # rather than cut off by the runner.
+-+    # rather than cut off by the runner. Epoch 16 piece 1 makes this a
+-+    # declared budget.
+-     timeout-minutes: 35
+-     permissions:
+-       contents: read
+-@@ -451,20 +434,17 @@ jobs:
+-         with:
+-           fetch-depth: 0
+- 
+--      - name: Prove the guards fail when they should
+-+      - name: Kill the mutants the change could alter
+-         uses: $/.github/workflows/offline
+-         with:
+-           run: task test:mutation
+-           working-directory: .
+-           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+--          env: PART PROOFS_CHANGED_SINCE
+-+          env: PROOFS_CHANGED_SINCE
+-         env:
+--          # Which part this job is, as <index>/<total>; empty for one job,
+--          # which is then the whole ledger.
+--          PART: ${{ strategy.job-total > 1 && format('{0}/{1}', strategy.job-index, strategy.job-total) || '' }}
+--          # What this run compares itself with: a pull request's base. Empty -
+--          # the whole ledger - in the queue, on main, and where main is failing it.
+--          PROOFS_CHANGED_SINCE: ${{ needs.main-failing.outputs.mutation != 'true' && github.event.pull_request.base.sha || '' }}
+-+          # What this run compares itself with: the pull request's base, or
+-+          # the queue's.
+-+          PROOFS_CHANGED_SINCE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+- 
+-   test-js:
+-     # Skipped, which the queue reads as passed, when the queue would land
+-@@ -516,7 +496,7 @@ jobs:
+-         vet,
+-         invariants,
+-         removal,
+--        meta,
+-+        mutation,
+-         test-js,
+-         policy,
+-         dockerfiles,
+-@@ -544,12 +524,9 @@ jobs:
+-         env:
+-           NEEDS: ${{ toJSON(needs) }}
+-           IDENTICAL: ${{ needs.already-tested.outputs.identical }}
+--          WHOLE: ${{ needs.already-tested.outputs.whole-ledger }}
+--          LEDGER: ${{ needs.meta.result }}
+-           GATE: ${{ needs.already-tested.result }}
+-           EVENT: ${{ github.event_name }}
+-           REMOVAL: ${{ needs.main-failing.outputs.removal }}
+--          MUTATION: ${{ needs.main-failing.outputs.mutation }}
+-           GITHUB_TOKEN: ${{ github.token }}
+-           REPO: ${{ github.repository }}
+-         run: task gate:all-passed
+-@@ -565,18 +542,6 @@ jobs:
+-           if-no-files-found: error
+-           retention-days: 30
+- 
+--      # When this run proved the whole ledger - every part, compared with
+--      # nothing - the tree is kept by that name too, so a queue landing it
+--      # does not prove the ledger again (#885).
+--      - name: Keep the tree the whole ledger passed on
+--        if: needs.meta.result == 'success' && (github.event_name != 'pull_request' || needs.main-failing.outputs.mutation == 'true')
+--        uses: $/.github/workflows/upload-artifact
+--        with:
+--          name: whole-ledger-${{ steps.gate.outputs.tree }}
+--          path: tested/tree
+--          if-no-files-found: error
+--          retention-days: 30
+--
+-   # WHEN MAIN FAILS AFTER A MERGE, THE MERGE IS OFFERED BACK (#885).
+-   #
+-   # A change can pass its own pull request and the queue and still break
+-diff --git a/CLAUDE.md b/CLAUDE.md
+-index aa79356c..70c65fb8 100644
+---- a/CLAUDE.md
+-+++ b/CLAUDE.md
+-@@ -544,11 +544,15 @@ lives beside its reader (#962).
+-   infrastructure** proves the code resolves: `tofu validate` against a
+-   placeholder config, and `kustomize build` piped through `kubeconform` with
+-   the Flux substitutions applied. **lint / vet** vets and builds every Go
+--  module. **test / mutation** runs the proofs a change could alter on a
+--  pull request and the whole ledger on `main` after the merge, beside **test /
+--  app removal**, which runs only there. A lane failing on `main` is owed by
+--  every pull request until one clears it (`scripts/main-failing.sh`), which is
+--  how a fix lands and nothing else does. **test / unit** is the behaviour half
+-+  module. **test / mutation** kills the mutants a change could alter on a
+-+  pull request and in the queue: every one it touched, and a sample of the
+-+  rest drawn by the tree, up to sixty. `mutation-tests.yml` kills every
+-+  mutant at night, and a night a mutant survives keeps one issue open until
+-+  a night kills it; it holds no merge (epoch 16, decision 20). **test / app
+-+  removal** runs only on `main` after the merge. A lane failing on `main` is
+-+  owed by every pull request until one clears it
+-+  (`scripts/tasks/gate/main-failing.sh`), which is how a fix lands and nothing
+-+  else does. **test / unit** is the behaviour half
+-   of validate: Go unit and
+-   contract tests and `tofu test` against the fixture corpus, beside **test /
+-   frontend**, the JavaScript/TypeScript tier, and **test / policy**, the
+-diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
+-index 119a3de5..ca49cfbb 100644
+---- a/docs/epochs/16-fast-feedback.md
+-+++ b/docs/epochs/16-fast-feedback.md
+-@@ -148,15 +148,15 @@ there is one more job for the same runners. This stops the timeouts and no more.
+- 
+- ## The target
+- 
+--| Stage        | What runs                                              | Target                                      |
+--| ------------ | ------------------------------------------------------ | ------------------------------------------- |
+--| Local hooks  | Format, fast guards                                    | Under ten seconds, as now                   |
+--| Commit stage | Compile, unit tests, static analysis, changed proofs   | Ten minutes                                 |
+--| Merge queue  | The whole commit stage against the latest `main`       | The same, or nothing if the tree was tested |
+--| The bake     | Whole ledger, removal, sweeps on each commit to `main` | About half an hour                          |
+--| Promotion    | The pin moves when the bake passes                     | Unattended                                  |
+--| Nightly      | What truly needs a schedule                            | Alerts                                      |
+--| Monitoring   | Runner health, drift, live state                       | Continuous, not CI                          |
+-+| Stage        | What runs                                            | Target                                      |
+-+| ------------ | ---------------------------------------------------- | ------------------------------------------- |
+-+| Local hooks  | Format, fast guards                                  | Under ten seconds, as now                   |
+-+| Commit stage | Compile, unit tests, static analysis, changed proofs | Ten minutes                                 |
+-+| Merge queue  | The whole commit stage against the latest `main`     | The same, or nothing if the tree was tested |
+-+| The bake     | Removal, sweeps on each commit to `main`             | About half an hour                          |
+-+| Promotion    | The pin moves when the bake passes                   | Unattended                                  |
+-+| Nightly      | Every mutant (Decision 20), what needs a schedule    | One issue kept open                         |
+-+| Monitoring   | Runner health, drift, live state                     | Continuous, not CI                          |
+- 
+- Three questions, three schedules. _Is this change right?_ runs on every push.
+- _Can our checks be trusted?_ runs on `main` after a merge. _Is the running
+-@@ -303,6 +303,9 @@ runs the whole commit stage with no path filters. Agreed 2026-10-31.
+- **Because:** standard and fastest. A bad guard can reach `main`, and is found in
+- about half an hour, and the gate in Decision 10 then closes.
+- 
+-+**Amended 2026-12-11 by Decision 20:** every mutant runs at night, not after
+-+each merge, and the queue runs the pull request's selection.
+-+
+- ### 3. Whether results are reused (open)
+- 
+- Go's cache is standard and is off: it gave a false pass, so `-count=1` stays
+-@@ -419,6 +422,12 @@ past it. There were no sweeps to move: nothing in the pull request's lanes is
+- one. The route to a person is piece 9; until then a failure is a red check on
+- the commit.
+- 
+-+**Amended 2026-12-11 by Decision 20:** the mutation tests left `main`'s run and
+-+the four parts. A pull request and the queue kill what the change touched and a
+-+sample of the rest in one job; the night kills every mutant and keeps one issue
+-+open while one survives, holding no merge. `main` still runs the removal check
+-+after a merge.
+-+
+- **A failing monitor cannot be cleared by a tree.** **Chose:** it holds the pin
+- and alerts, and merges go on. Agreed 2026-10-31: an unrelated pull request must
+- be able to land, and so must a fix.
+-@@ -829,6 +838,39 @@ decision 19.
+- - **The full set runs nightly**, not after every merge. The policy tests
+-   themselves still run on every pull request and every merge; only the test
+-   of them waits.
+-+- **One job, with a budget, and no shards (agreed 2026-12-11).** The four
+-+  hand-split parts (`META_PART`) existed so the whole set fit ten minutes on
+-+  every merge; at night one job costs the same compute. A pull request whose
+-+  change selects more than the budget runs a sample of it, and the night
+-+  runs the rest. "Meta" goes with "guard" and "proof".
+-+- **The sample is seeded by the tree (agreed 2026-12-11).** Mutants the
+-+  change touches directly always run; the rest of what it selects is drawn
+-+  at most one per policy test or rule, seeded by the tree, up to the cap,
+-+  and the run prints its seed and its picks. The same tree draws the same
+-+  mutants, so a result is reproducible and never looks like a flake;
+-+  different changes draw different ones, so coverage rotates with no state
+-+  kept. Round robin needs a memory outside the tree, and random gives a
+-+  rerun a different answer.
+-+- **Every run kills at least one mutant (agreed 2026-12-11).** A change that
+-+  selects none draws one by the seed, so a selection that silently returns
+-+  nothing cannot pass every pull request until the night.
+-+- **The cap is a count, sized for a slow runner (agreed 2026-12-11).**
+-+  Weighting by kind was agreed and then measured: on main's run of
+-+  2026-12-10 a mutant breaking a file the plans read cost 5.4 s and any
+-+  other 5.2 s, solved from the four shards' times, because the kept plans
+-+  absorb what #839 saw. The same shard took 582 s on one run and 1,054 s on
+-+  another, so the runner is what varies. Sixty mutants fit ten minutes at
+-+  that worst case. Each mutant's time is printed (`-v`), so a kind that
+-+  starts to cost more shows. The job's time limit is left to piece 1's
+-+  declared budget, not set by hand here.
+-+- **The night's job has two hours (agreed 2026-12-11).** One job killing
+-+  every mutant takes about 45 minutes, and about 75 once decision 19's are
+-+  written; it cannot run at all inside the pull request's 35. Piece 1's
+-+  budget takes this number over too.
+-+- **The merge queue runs the pull request's selection (agreed 2026-12-11)**,
+-+  compared with the queue's base, not every mutant: in one job that is over
+-+  an hour in the queue. Amends decision 2's "the whole commit stage" for this
+-+  lane only; every mutant runs at night.
+- - **A surviving mutant at night holds nothing; it keeps one issue open
+-   (amended 2026-12-11).** The nightly opens the issue on its first red night,
+-   comments each further red night with the merges since the last green one,
+-@@ -909,9 +951,9 @@ repository's own.
+- 
+- ## What stays ours
+- 
+--The guards, the Conftest and Semgrep rules, a changed-only ledger (no standard
+--mutation tool targets policy rules), the contractor and `plan-as-built`, whose
+--reasons are in epoch 04.
+-+The guards, the Conftest and Semgrep rules, the mutation tests and their
+-+runner (no standard mutation tool targets policy rules), the contractor and
+-+`plan-as-built`, whose reasons are in epoch 04.
+- 
+- ## Deferred
+- 
+-diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+-index 7a025457..05308646 100644
+---- a/scripts/approved-suppliers.yml
+-+++ b/scripts/approved-suppliers.yml
+-@@ -1067,6 +1067,30 @@ egress:
+-       list to transcribe. Egress for these pods has to be controlled at the
+-       cluster's network layer instead (#411); until then it is uncontrolled
+-       and unrecorded, and this entry says so rather than implying otherwise.
+-+  - job: mutation-tests.yml/mutation
+-+    policy: offline
+-+    hosts:
+-+      - api.github.com:443
+-+      - ghcr.io:443
+-+      - github.com:443
+-+      - objects.githubusercontent.com:443
+-+      - pkg-containers.githubusercontent.com:443
+-+      - proxy.golang.org:443
+-+      - raw.githubusercontent.com:443
+-+      - registry.opentofu.org:443
+-+      - release-assets.githubusercontent.com:443
+-+      - storage.googleapis.com:443
+-+
+-+  # The night's one issue: opened, added to or closed with gh, and the
+-+  # merges since the last green night read from the checkout.
+-+  - job: mutation-tests.yml/report
+-+    policy: block
+-+    hosts:
+-+      - api.github.com:443
+-+      - github.com:443
+-+      - objects.githubusercontent.com:443
+-+      - release-assets.githubusercontent.com:443
+-+
+-   - job: pr-validation.yml/pool-source
+-     pool: source
+-     policy: block
+-@@ -1226,7 +1250,7 @@ egress:
+-       - release-assets.githubusercontent.com:443
+-       - storage.googleapis.com:443
+- 
+--  - job: pr-validation.yml/meta
+-+  - job: pr-validation.yml/mutation
+-     policy: offline
+-     hosts:
+-       - api.github.com:443
+-diff --git a/scripts/security/patrol.go b/scripts/security/patrol.go
+-index ada52451..1f47126a 100644
+---- a/scripts/security/patrol.go
+-+++ b/scripts/security/patrol.go
+-@@ -69,8 +69,7 @@ func patrol(args []string) int {
+- 	var (
+- 		repo         = fs.String("repo", envOr("GITHUB_REPOSITORY", ""), "owner/name to inspect")
+- 		queuedFor    = fs.Duration("max-queued", 30*time.Minute, "how long a run may sit queued before that is a fault")
+--		nightlyEvery = fs.Duration("nightly-within", 30*time.Hour, "the scheduled tier must have finished within this")
+--		nightly      = fs.String("nightly-workflow", "integration-tests.yml", "the workflow file whose scheduled runs are the drift check")
+-+		nightlyEvery = fs.Duration("nightly-within", 30*time.Hour, "each night must have finished within this")
+- 		converge     = fs.String("converge-workflow", ghapi.ConvergeWorkflow, "the workflow file whose runs on main are the converge")
+- 	)
+- 	_ = fs.Parse(args)
+-@@ -84,11 +83,11 @@ func patrol(args []string) int {
+- 	}
+- 	c := &client{repo: *repo, token: token}
+- 
+--	results := []result{
+--		c.noRunStuckInTheQueue(*queuedFor),
+--		c.scheduledTierIsActuallyRunning(*nightly, *nightlyEvery),
+--		c.lastConvergeDidNotFail(*converge),
+-+	results := []result{c.noRunStuckInTheQueue(*queuedFor)}
+-+	for _, n := range nights {
+-+		results = append(results, c.scheduledTierIsActuallyRunning(n, *nightlyEvery))
+- 	}
+-+	results = append(results, c.lastConvergeDidNotFail(*converge))
+- 
+- 	fmt.Println("estate canary")
+- 	fmt.Println(strings.Repeat("-", 60))
+-@@ -305,30 +304,43 @@ func newestSuccess(runs []run) time.Time {
+- 	return newest
+- }
+- 
+-+// night is a scheduled workflow something depends on, and what stops being
+-+// checked when it stops.
+-+type night struct{ workflow, checks string }
+-+
+-+// nights are the scheduled workflows whose absence matters: each is the only
+-+// place something is checked.
+-+var nights = []night{
+-+	{"integration-tests.yml", "drift: the only thing that notices a machine changed by hand"},
+-+	// Epoch 16, decision 20: a pull request kills a sample of the mutants
+-+	// it reaches, and only the night kills the rest.
+-+	{"mutation-tests.yml", "every mutant: the only run of the ones a pull request's sample leaves out"},
+-+}
+-+
+- // A scheduled workflow that stops running is invisible: there is no failed run
+- // to notice, only an absence. This looks for the absence.
+- //
+--// It asks about ONE workflow, the drift check, and that is the whole point. It
+--// used to ask about every scheduled run in the repository, and this patrol is
+--// itself a scheduled workflow - so the moment the patrol went green, its own
+--// successes would have satisfied the one check that exists to notice the
+-+// It asks about each night by its own workflow, and that is the whole point.
+-+// It used to ask about every scheduled run in the repository, and this patrol
+-+// is itself a scheduled workflow - so the moment the patrol went green, its
+-+// own successes would have satisfied the one check that exists to notice the
+- // nightly had stopped. It was only right before because the patrol was failing
+- // too.
+--func (c *client) scheduledTierIsActuallyRunning(workflow string, within time.Duration) result {
+--	const name = "scheduled tier still completing"
+--	runs, err := c.runs(workflow, "event=schedule")
+-+func (c *client) scheduledTierIsActuallyRunning(n night, within time.Duration) result {
+-+	name := "night still completing: " + n.workflow
+-+	runs, err := c.runs(n.workflow, "event=schedule")
+- 	if err != nil {
+- 		return result{name, "unknown", "could not ask GitHub: " + err.Error()}
+- 	}
+- 	newest := newestSuccess(runs)
+- 	if newest.IsZero() {
+--		return result{name, "fail", "no scheduled run has ever succeeded, so nothing is confirming drift is being checked"}
+-+		return result{name, "fail", "no scheduled run has ever succeeded, so nothing is checking " + n.checks}
+- 	}
+- 	if age := time.Since(newest); age > within {
+- 		return result{name, "fail", fmt.Sprintf(
+- 			"last successful scheduled run was %s ago, over the %s limit.\n"+
+--				"       The drift check is the only thing that notices a machine changed by hand.",
+--			age.Round(time.Hour), within)}
+-+				"       It checks %s.",
+-+			age.Round(time.Hour), within, n.checks)}
+- 	}
+- 	return result{name, "ok", "last succeeded " + time.Since(newest).Round(time.Hour).String() + " ago"}
+- }
+-diff --git a/scripts/security/patrol_test.go b/scripts/security/patrol_test.go
+-index 32dde32c..5d6108a4 100644
+---- a/scripts/security/patrol_test.go
+-+++ b/scripts/security/patrol_test.go
+-@@ -2,6 +2,7 @@ package main
+- 
+- import (
+- 	"errors"
+-+	"fmt"
+- 	"net/http"
+- 	"net/http/httptest"
+- 	"strings"
+-@@ -203,3 +204,34 @@ func TestTheConvergeIsFoundByItsWorkflowAndNotByWhatItsRunsAreCalled(t *testing.
+- 		t.Errorf("with GitHub not answering: %s", got.status)
+- 	}
+- }
+-+
+-+// Each night is asked about by its own workflow, and its result names it: two
+-+// nights reported under one name would hide which one stopped, and one asked
+-+// about another's runs would be satisfied by the other's successes.
+-+func TestEachNightIsAskedAboutItsOwnRuns(t *testing.T) {
+-+	var asked []string
+-+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+-+		asked = append(asked, r.URL.Path)
+-+		fmt.Fprintf(w, `{"workflow_runs":[{"status":"completed","conclusion":"success","updated_at":%q}]}`, time.Now().Add(-time.Hour).Format(time.RFC3339))
+-+	}))
+-+	defer srv.Close()
+-+	c := &client{api: srv.URL, repo: "o/r", token: "t"}
+-+	if len(nights) < 2 {
+-+		t.Fatalf("the patrol watches %d night(s); the integration tier and the mutation tests are both nights", len(nights))
+-+	}
+-+	seen := map[string]bool{}
+-+	for _, n := range nights {
+-+		asked = nil
+-+		r := c.scheduledTierIsActuallyRunning(n, 30*time.Hour)
+-+		if r.status != "ok" || !strings.Contains(r.name, n.workflow) {
+-+			t.Errorf("%s: reported %+v, want ok under a name naming it", n.workflow, r)
+-+		}
+-+		if len(asked) != 1 || !strings.Contains(asked[0], "/actions/workflows/"+n.workflow+"/runs") {
+-+			t.Errorf("%s: asked %v, want its own runs", n.workflow, asked)
+-+		}
+-+		if seen[r.name] {
+-+			t.Errorf("two nights report as %q", r.name)
+-+		}
+-+		seen[r.name] = true
+-+	}
+-+}
+-diff --git a/scripts/tasks/gate/all-passed.sh b/scripts/tasks/gate/all-passed.sh
+-index f717ac55..8291bae3 100755
+---- a/scripts/tasks/gate/all-passed.sh
+-+++ b/scripts/tasks/gate/all-passed.sh
+-@@ -4,19 +4,18 @@
+- # explicitly from the lanes' results; and the tree that passed, recorded in
+- # tested/tree for the artifacts the queue and the ledger look for.
+- #
+--# Reads NEEDS (the job's needs, as JSON), IDENTICAL and WHOLE (task
+--# gate:already-tested's answers), LEDGER and GATE (the ledger's and the
+--# comparison's results), EVENT, REMOVAL and MUTATION (task
+--# gate:main-failing's answers as the run began), GITHUB_TOKEN and REPO.
+-+# Reads NEEDS (the job's needs, as JSON), IDENTICAL (task
+-+# gate:already-tested's answer), GATE (the comparison's result), EVENT,
+-+# REMOVAL (task gate:main-failing's answer as the run began), GITHUB_TOKEN and
+-+# REPO.
+- # Writes tree= to $GITHUB_OUTPUT when it is set, else to stdout.
+- set -eo pipefail
+- : "${GITHUB_OUTPUT:=/dev/stdout}"
+- 
+- # What this run tested: the branch merged with main, which is what a
+- # pull_request run checks out. The queue looks for this tree, so it reruns
+--# nothing unless main has moved (already-tested); and when this run proved
+--# the whole ledger, a queue landing the same tree does not prove it again
+--# (#885). Recorded first, and uploaded only when the gate passes.
+-+# nothing unless main has moved (already-tested). Recorded first, and
+-+# uploaded only when the gate passes.
+- mkdir -p tested
+- git rev-parse 'HEAD^{tree}' | tee tested/tree
+- echo "tree=$(cat tested/tree)" >>"$GITHUB_OUTPUT"
+-@@ -26,10 +25,6 @@ echo "tree=$(cat tested/tree)" >>"$GITHUB_OUTPUT"
+- # main came to owe since then would never run (#856).
+- if [ "${EVENT}" != "push" ]; then
+- 	now="$(GITHUB_OUTPUT=/dev/stdout bash "$(dirname "$0")/main-failing.sh")"
+--	if grep -qx 'mutation=true' <<<"${now}" && [ "${MUTATION}" != "true" ]; then
+--		echo "::error::main is now failing the ledger, and this run did not run all of it. Push, or update the branch, to run it."
+--		exit 1
+--	fi
+- 	if grep -qx 'removal=true' <<<"${now}" && [ "${REMOVAL}" != "true" ]; then
+- 		echo "::error::main is now failing the removal check, and this run did not run it. Push, or update the branch, to run it."
+- 		exit 1
+-@@ -39,26 +34,15 @@ fi
+- # the lanes were skipped for it: said by the comparison itself, and
+- # only when the comparison succeeded.
+- if [ "${GATE}" = "success" ] && [ "${IDENTICAL}" = "true" ]; then
+--	# The pull request proved part of the ledger; the queue proves the
+--	# whole of it, unless it already passed on this tree.
+--	if [ "${LEDGER}" = "success" ] || { [ "${LEDGER}" = "skipped" ] && [ "${WHOLE}" = "true" ]; }; then
+--		echo "already tested: nothing was run again but the whole ledger"
+--		exit 0
+--	fi
+--	echo "::error::the whole ledger finished as ${LEDGER} on what the queue would land"
+--	exit 1
+-+	echo "already tested: nothing was run again"
+-+	exit 0
+- fi
+- # Every need this run owes, and not the comparison, which does not
+- # run on a pull request. Main owes only what runs after a merge, and
+- # the removal check is owed elsewhere only while main is failing it.
+--# The ledger is skipped, and passes, where the whole of it has
+--# already passed on this tree.
+--if [ "${LEDGER}" = "skipped" ] && [ "${WHOLE}" = "true" ]; then
+--	NEEDS="$(jq 'del(.meta)' <<<"${NEEDS}")"
+--fi
+- failed="$(jq -r --arg event "${EVENT}" --arg removal "${REMOVAL}" '
+-   del(."already-tested")
+--  | if $event == "push" then with_entries(select(.key | IN("main-failing", "removal", "meta"))) else . end
+-+  | if $event == "push" then with_entries(select(.key | IN("main-failing", "removal"))) else . end
+-   | if $removal == "true" then . else del(.removal) end
+-   | to_entries[] | select(.value.result != "success") | "\(.key) finished as \(.value.result)"' <<<"${NEEDS}")"
+- if [ -n "${failed}" ]; then
+-diff --git a/scripts/tasks/gate/already-tested.sh b/scripts/tasks/gate/already-tested.sh
+-index 49624f73..7bf66e40 100755
+---- a/scripts/tasks/gate/already-tested.sh
+-+++ b/scripts/tasks/gate/already-tested.sh
+-@@ -10,26 +10,16 @@
+- # which is the files themselves and not the commits that carry them, and
+- # asks that the workflow did pass on the pull request's own head.
+- #
+--# Reads GITHUB_TOKEN, REPO, QUEUED (the queue's branch), MAIN_MUTATION and
+--# MAIN_REMOVAL (task gate:main-failing's answers). Writes identical= and
+--# whole-ledger= to $GITHUB_OUTPUT when it is set, else to stdout.
+-+# Reads GITHUB_TOKEN, REPO, QUEUED (the queue's branch) and MAIN_REMOVAL
+-+# (task gate:main-failing's answer). Writes identical= to $GITHUB_OUTPUT when
+-+# it is set, else to stdout.
+- set -eo pipefail
+- : "${GITHUB_OUTPUT:=/dev/stdout}"
+- identical=false
+--tree="$(git rev-parse 'HEAD^{tree}')"
+--proved="$(curl --proto '=https' -fsS -H "Authorization: Bearer ${GITHUB_TOKEN}" -H 'Accept: application/vnd.github+json' \
+--	"https://api.github.com/repos/${REPO}/actions/artifacts?name=whole-ledger-${tree}&per_page=100" |
+--	jq '[.artifacts[] | select(.expired | not)] | length')"
+--if [ "${proved}" -ge 1 ]; then
+--	echo "whole-ledger=true" >>"$GITHUB_OUTPUT"
+--	echo "::notice::the whole ledger has already passed on this tree, so the queue does not prove it again"
+--else
+--	echo "whole-ledger=false" >>"$GITHUB_OUTPUT"
+--fi
+- # The queue names its branch for the pull request at its head:
+- # gh-readonly-queue/<base>/pr-<number>-<the commit it sits on>.
+- number="$(sed -n 's#^refs/heads/gh-readonly-queue/.*/pr-\([0-9][0-9]*\)-[0-9a-f]*$#\1#p' <<<"${QUEUED}")"
+--if [ "${MAIN_MUTATION}" = true ] || [ "${MAIN_REMOVAL}" = true ]; then
+-+if [ "${MAIN_REMOVAL}" = true ]; then
+- 	echo "::notice::main is failing, so what would land has to clear it"
+- elif [ -z "${number}" ]; then
+- 	echo "::notice::the queue's branch is not named for one pull request, so everything runs"
+-diff --git a/scripts/tasks/gate/main-failing.sh b/scripts/tasks/gate/main-failing.sh
+-index 010f92ac..5cea4898 100755
+---- a/scripts/tasks/gate/main-failing.sh
+-+++ b/scripts/tasks/gate/main-failing.sh
+-@@ -3,11 +3,13 @@
+- # task gate:main-failing: what main is failing, as the outputs of
+- # pr-validation.yml's main-failing job.
+- #
+--# The ledger and the removal check run after a merge, because they take half an
+--# hour and are checks on checks (epoch 16, decisions 2 and 10). When one fails
+--# on main, every pull request runs it, on its own tree: one that clears it can
+--# land, which is how a fix gets in, and any other cannot. So nothing else has to
+--# stop merges, and nothing has to be told a pull request is a fix.
+-+# The removal check runs after a merge, because it takes half an hour and is a
+-+# check on the checks (epoch 16, decisions 2 and 10). When it fails on main,
+-+# every pull request runs it, on its own tree: one that clears it can land,
+-+# which is how a fix gets in, and any other cannot. So nothing else has to stop
+-+# merges, and nothing has to be told a pull request is a fix. The mutation
+-+# tests run in full at night instead, and a surviving mutant there holds
+-+# nothing: it keeps one issue open (decision 20).
+- #
+- # Reads the newest finished run on main and ignores one that was cancelled,
+- # which says nothing. A run being rerun is not finished, and is read as the
+-@@ -16,10 +18,8 @@
+- #
+- # Prints, for $GITHUB_OUTPUT:
+- #   removal   true when the removal check should run
+--#   mutation  true when the whole ledger should run, not only what changed
+- set -euo pipefail
+- 
+--whole=false
+- removal=false
+- 
+- api() {
+-@@ -30,7 +30,6 @@ api() {
+- }
+- 
+- if [ "${EVENT}" = "push" ]; then
+--	whole=true
+- 	removal=true
+- else
+- 	runs="$(api 'workflows/pr-validation.yml/runs?event=push&branch=main&per_page=20')"
+-@@ -44,10 +43,6 @@ else
+- 			echo "main's run is being rerun, so this reads the attempt before it" >&2
+- 		fi
+- 		failing="$(jq -r '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name' <<<"${jobs}")"
+--		if grep -q '^test / mutation' <<<"${failing}"; then
+--			whole=true
+--			echo "main is failing the ledger, so this runs all of it" >&2
+--		fi
+- 		if grep -q '^test / app removal$' <<<"${failing}"; then
+- 			removal=true
+- 			echo "main is failing the removal check, so this runs it" >&2
+-@@ -55,5 +50,4 @@ else
+- 	fi
+- fi
+- 
+--echo "mutation=${whole}"
+- echo "removal=${removal}"
+-diff --git a/scripts/tasks/report/mutation-night.sh b/scripts/tasks/report/mutation-night.sh
+-new file mode 100755
+-index 00000000..8ef6c026
+---- /dev/null
+-+++ b/scripts/tasks/report/mutation-night.sh
+-@@ -0,0 +1,58 @@
+-+#!/usr/bin/env bash
+-+#
+-+# task report:mutation-night: what the night's mutation tests found, kept in
+-+# one issue (epoch 16, decision 20).
+-+#
+-+# A night a mutant survives opens the issue, or comments on the one already
+-+# open, naming the merges since the last night that killed every mutant. A
+-+# night that kills every one closes it, so nobody closes it by hand. A night
+-+# that did not finish says nothing about a mutant: the patrol watches that
+-+# the nights still succeed.
+-+#
+-+# Nothing is held: a pull request whose change selects the surviving mutant
+-+# fails on its own, and every other one lands.
+-+#
+-+# Reads RESULT (the mutation job's result), RUN_URL, and GH_TOKEN, which may
+-+# read runs and open, comment on and close issues. Run in a checkout of the
+-+# commit the night tested, with its history.
+-+set -euo pipefail
+-+: "${RESULT:?RESULT is how the mutation job of the night finished}" "${RUN_URL:?}"
+-+
+-+title="A mutant survives the night's mutation tests"
+-+existing="$(gh issue list --state open --search "in:title \"${title}\"" --json number --jq '.[0].number // empty')"
+-+
+-+case "${RESULT}" in
+-+success)
+-+	if [ -n "${existing}" ]; then
+-+		gh issue close "${existing}" --comment "Every mutant was killed tonight, so this closes: ${RUN_URL}"
+-+	fi
+-+	;;
+-+failure)
+-+	# The commit the last green night tested. This run is not finished, so
+-+	# it is not among them.
+-+	since="$(gh run list --workflow mutation-tests.yml --status success --limit 1 --json headSha --jq '.[0].headSha // empty')"
+-+	if [ -z "${since}" ]; then
+-+		merges="No night has killed every mutant yet, so every merge is a candidate."
+-+	else
+-+		merges="$(git log --format='- %h %s' "${since}..HEAD")"
+-+		[ -n "${merges}" ] || merges="Nothing has merged since the last night that killed every mutant, so look at what the tests run on: the image, the tools, the runner."
+-+	fi
+-+	body="$(printf '%s\n' \
+-+		"A mutant survived: the policy test it names no longer catches the break it was written for. The run says which, under the words still passes with, or why it failed for another reason." \
+-+		"" \
+-+		"Merged since the last night that killed every mutant:" \
+-+		"${merges}" \
+-+		"" \
+-+		"Nothing is held. A pull request whose change selects this mutant fails until it is fixed; fix the policy test, not the mutant. This issue closes itself on the first night that kills every mutant." \
+-+		"" \
+-+		"Run: ${RUN_URL}")"
+-+	if [ -n "${existing}" ]; then
+-+		gh issue comment "${existing}" --body "${body}"
+-+	else
+-+		gh issue create --title "${title}" --label "priority:P2,type:correctness,epoch:16" --body "${body}"
+-+	fi
+-+	;;
+-+*)
+-+	echo "the night's mutation tests finished as ${RESULT}, which says nothing about a mutant; the patrol watches that the nights succeed"
+-+	;;
+-+esac
+-diff --git a/taskfile.yml b/taskfile.yml
+-index fb63cfa0..850a6bba 100644
+---- a/taskfile.yml
+-+++ b/taskfile.yml
+-@@ -819,15 +819,15 @@ tasks:
+-       - GOFLAGS="-timeout=30m -v" go test -C tests/go ./repo/ -run "$REMOVAL_TESTS" -skip "$META_TESTS|$OWN_LANE_TESTS"
+- 
+-   test:mutation:
+--    desc: "Prove each guard fails when it should: the ledger (PART=i/n of it)"
+--    # The proofs a change could alter, compared with PROOFS_CHANGED_SINCE,
+--    # and the whole ledger when that is empty. PART=<index>/<total> runs one
+--    # part, so the ledger can be shared between jobs; a proof falls in
+--    # exactly one.
+--    env:
+--      META_PART: '{{.PART | default ""}}'
+-+    desc: "Kill the mutants: those a change reaches, or every one"
+-+    # The mutants a change could alter, compared with PROOFS_CHANGED_SINCE:
+-+    # every one it touched, and a sample of the rest drawn by MUTANTS_SEED.
+-+    # Every mutant when that is empty, as at night. -v puts each mutant's
+-+    # time in the log.
+-     cmds:
+--      - GOFLAGS=-timeout=30m go test -C tests/go ./repo/ -run "$META_TESTS"
+-+      # TIMEOUT: the night kills every mutant, which is past a pull
+-+      # request's half hour.
+-+      - GOFLAGS="-timeout={{.TIMEOUT | default "30m"}} -v" go test -C tests/go ./repo/ -run "$META_TESTS"
+- 
+-   test:shared-actions:
+-     desc: "The shared actions work where a job calls them"
+-@@ -1039,6 +1039,11 @@ tasks:
+-     cmds:
+-       - bash scripts/tasks/report/upgrade.sh
+- 
+-+  report:mutation-night:
+-+    desc: "Open, add to, or close the one issue a night's surviving mutant keeps open"
+-+    cmds:
+-+      - bash scripts/tasks/report/mutation-night.sh
+-+
+-   # The fabricator (.github/workflows/fabricator.yml): what the repository
+-   # builds and publishes, and bringing it to the gate. Each step of a build or
+-   # a package is a script of its own under scripts/tasks/, which
+-diff --git a/tests/go/repo/main_failing_test.go b/tests/go/repo/main_failing_test.go
+-index 88b76f8a..81a703b4 100644
+---- a/tests/go/repo/main_failing_test.go
+-+++ b/tests/go/repo/main_failing_test.go
+-@@ -42,15 +42,15 @@ func TestAPullRequestRunsWhatMainIsFailing(t *testing.T) {
+- 		want                    []string
+- 	}{
+- 		{"main is green", "pull_request", finished, `{"jobs":[{"name":"test / app removal","conclusion":"success"}]}`,
+--			[]string{"mutation=false", "removal=false"}},
+-+			[]string{"removal=false"}},
+- 		{"main has never run", "pull_request", `{"workflow_runs": []}`, "",
+--			[]string{"mutation=false", "removal=false"}},
+-+			[]string{"removal=false"}},
+- 		{"the removal check is failing", "pull_request", finished, `{"jobs":[{"name":"test / app removal","conclusion":"failure"}]}`,
+--			[]string{"mutation=false", "removal=true"}},
+--		{"a part of the ledger is failing", "merge_group", finished, `{"jobs":[{"name":"test / mutation (3 of 4)","conclusion":"timed_out"}]}`,
+--			[]string{"mutation=true", "removal=false"}},
+-+			[]string{"removal=true"}},
+-+		{"a mutation lane failing on main is owed by nobody", "merge_group", finished, `{"jobs":[{"name":"test / mutation","conclusion":"failure"}]}`,
+-+			[]string{"removal=false"}},
+- 		{"on main", "push", "", "",
+--			[]string{"mutation=true", "removal=true"}},
+-+			[]string{"removal=true"}},
+- 	} {
+- 		out, err := mainFailing(t, c.event, c.runs, c.jobs)
+- 		if err != nil {
+-@@ -62,6 +62,11 @@ func TestAPullRequestRunsWhatMainIsFailing(t *testing.T) {
+- 				t.Errorf("%s: said %q, want %q", c.name, out, w)
+- 			}
+- 		}
+-+		// The mutation tests run in full at night, and a surviving mutant
+-+		// there holds no pull request (epoch 16, decision 20).
+-+		if strings.Contains(out, "mutation=") {
+-+			t.Errorf("%s: said %q, which makes a pull request owe the mutation tests that only the night runs in full", c.name, out)
+-+		}
+- 	}
+- }
+- 
+-@@ -71,14 +76,12 @@ func TestAPullRequestRunsWhatMainIsFailing(t *testing.T) {
+- func TestARerunOfAFailureOnMainStillCounts(t *testing.T) {
+- 	light(t)
+- 	const rerunning = `{"workflow_runs":[{"id":7,"status":"in_progress","conclusion":null,"run_attempt":2},{"id":6,"status":"completed","conclusion":"success","run_attempt":1}]}`
+--	out, err := mainFailing(t, "pull_request", rerunning, `{"jobs":[]}`, `{"jobs":[{"name":"test / mutation (2 of 4)","conclusion":"failure"},{"name":"test / app removal","conclusion":"timed_out"}]}`)
+-+	out, err := mainFailing(t, "pull_request", rerunning, `{"jobs":[]}`, `{"jobs":[{"name":"test / app removal","conclusion":"timed_out"}]}`)
+- 	if err != nil {
+- 		t.Fatalf("%v\n%s", err, out)
+- 	}
+--	for _, w := range []string{"mutation=true", "removal=true"} {
+--		if !strings.Contains(out, w) {
+--			t.Errorf("main's failed run is being rerun and a pull request was told %q, want %q", out, w)
+--		}
+-+	if !strings.Contains(out, "removal=true") {
+-+		t.Errorf("main's failed run is being rerun and a pull request was told %q, want removal=true", out)
+- 	}
+- }
+- 
+-@@ -100,9 +103,9 @@ func TestNotKnowingWhatMainIsFailingFails(t *testing.T) {
+- func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
+- 	light(t)
+- 	root := repository(t).CopyOf(t, "scripts/tasks/gate/all-passed.sh")
+--	root.Write(t, "scripts/tasks/gate/main-failing.sh", `printf '%s\n' "mutation=${NOW_MUTATION:-false}" "removal=${NOW_REMOVAL:-false}"`+"\n")
+-+	root.Write(t, "scripts/tasks/gate/main-failing.sh", `printf '%s\n' "removal=${NOW_REMOVAL:-false}"`+"\n")
+- 	root.Commit(t, "base")
+--	const passed = `{"already-tested":{"result":"success"},"main-failing":{"result":"success"},"unit":{"result":"success"},"meta":{"result":"success"},"removal":{"result":"success"}}`
+-+	const passed = `{"already-tested":{"result":"success"},"main-failing":{"result":"success"},"unit":{"result":"success"},"mutation":{"result":"success"},"removal":{"result":"success"}}`
+- 	failing := func(lane, result string) string {
+- 		return strings.Replace(passed, `"`+lane+`":{"result":"success"}`, `"`+lane+`":{"result":"`+result+`"}`, 1)
+- 	}
+-@@ -110,8 +113,8 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
+- 		t.Helper()
+- 		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{
+- 			"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GITHUB_OUTPUT=/dev/stdout",
+--			"EVENT=pull_request", "NEEDS=" + passed, "IDENTICAL=false", "WHOLE=false",
+--			"LEDGER=success", "GATE=skipped", "REMOVAL=false", "MUTATION=false",
+-+			"EVENT=pull_request", "NEEDS=" + passed, "IDENTICAL=false",
+-+			"GATE=skipped", "REMOVAL=false",
+- 		}, env...)}, "bash", "scripts/tasks/gate/all-passed.sh")
+- 		return string(out) + string(errs), err
+- 	}
+-@@ -126,14 +129,11 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
+- 		{"the removal check owed and failed", "removal finished as failure", []string{"REMOVAL=true", "NEEDS=" + failing("removal", "failure")}},
+- 		{"the comparison is not read on a pull request", "", []string{"NEEDS=" + failing("already-tested", "skipped")}},
+- 		{"on main, a lane only a pull request runs", "", []string{"EVENT=push", "NEEDS=" + failing("unit", "skipped")}},
+--		{"on main, the ledger failed", "meta finished as failure", []string{"EVENT=push", "NEEDS=" + failing("meta", "failure")}},
+--		{"the ledger skipped because it passed on this tree", "", []string{"LEDGER=skipped", "WHOLE=true", "NEEDS=" + failing("meta", "skipped")}},
+--		{"the ledger skipped and never passed", "meta finished as skipped", []string{"LEDGER=skipped", "NEEDS=" + failing("meta", "skipped")}},
+--		{"the queue lands what passed", "", []string{"GATE=success", "IDENTICAL=true", "NEEDS=" + failing("unit", "skipped")}},
+--		{"the queue lands what passed, the whole ledger already proved", "", []string{"GATE=success", "IDENTICAL=true", "LEDGER=skipped", "WHOLE=true", "NEEDS=" + failing("unit", "skipped")}},
+--		{"the queue lands what passed, and the whole ledger failed", "the whole ledger finished as failure", []string{"GATE=success", "IDENTICAL=true", "LEDGER=failure"}},
+--		{"main came to fail the ledger since the run began", "main is now failing the ledger", []string{"NOW_MUTATION=true"}},
+--		{"main came to fail the ledger, and this run ran all of it", "", []string{"NOW_MUTATION=true", "MUTATION=true"}},
+-+		{"on main, the removal check failed", "removal finished as failure", []string{"EVENT=push", "REMOVAL=true", "NEEDS=" + failing("removal", "failure")}},
+-+		{"on main, the mutation lane does not run", "", []string{"EVENT=push", "NEEDS=" + failing("mutation", "skipped")}},
+-+		{"the mutation lane failed", "mutation finished as failure", []string{"NEEDS=" + failing("mutation", "failure")}},
+-+		{"the mutation lane skipped", "mutation finished as skipped", []string{"NEEDS=" + failing("mutation", "skipped")}},
+-+		{"the queue lands what passed", "", []string{"GATE=success", "IDENTICAL=true", "NEEDS=" + failing("mutation", "skipped")}},
+- 		{"main came to fail the removal check since the run began", "main is now failing the removal check", []string{"NOW_REMOVAL=true"}},
+- 	} {
+- 		out, err := gate(c.env...)
+-@@ -159,8 +159,7 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
+- 
+- // Whether the queue is being asked to test what a pull request already
+- // passed: the pull request at the queue's head, by the tree its run kept,
+--// and only while main is failing nothing. And whether the whole ledger has
+--// already passed on this tree, so the queue does not prove it again.
+-+// and only while main is failing nothing.
+- func TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed(t *testing.T) {
+- 	light(t)
+- 	root := repository(t).CopyOf(t, "scripts/tasks/gate/already-tested.sh")
+-@@ -177,7 +176,6 @@ func TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed(t *testing.T) {
+- 	rev("update-ref", "refs/pull/7/head", head)
+- 	rev("remote", "add", "origin", ".")
+- 	path := fakeTools(t, map[string]string{"curl": `case "$*" in
+--*name=whole-ledger-*) printf '%s' "$WHOLE" ;;
+- *name=tested-tree-*) printf '%s' "$KEPT" ;;
+- *) exit 22 ;;
+- esac
+-@@ -191,7 +189,7 @@ esac
+- 		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{
+- 			"PATH=" + path, "HOME=" + t.TempDir(), "GITHUB_OUTPUT=/dev/stdout", "GIT_CONFIG_GLOBAL=/dev/null",
+- 			"GITHUB_TOKEN=t", "REPO=o/r", "QUEUED=refs/heads/gh-readonly-queue/main/pr-7-0123abcd",
+--			"MAIN_MUTATION=false", "MAIN_REMOVAL=false", "WHOLE=" + none, "KEPT=" + kept(head),
+-+			"MAIN_REMOVAL=false", "KEPT=" + kept(head),
+- 		}, env...)}, "bash", "scripts/tasks/gate/already-tested.sh")
+- 		if err != nil {
+- 			t.Fatalf("the step failed with %v: %v\n%s%s", env, err, out, errs)
+-@@ -205,11 +203,8 @@ esac
+- 		{"what passed at the pull request's head", "identical=true", nil},
+- 		{"a tree passed at another head", "identical=false", []string{"KEPT=" + kept(strings.Repeat("0", 40))}},
+- 		{"a tree kept only in an expired artifact", "identical=false", []string{"KEPT=" + none}},
+--		{"main failing the ledger", "identical=false", []string{"MAIN_MUTATION=true"}},
+- 		{"main failing the removal check", "identical=false", []string{"MAIN_REMOVAL=true"}},
+- 		{"a queue branch of no one pull request", "identical=false", []string{"QUEUED=refs/heads/gh-readonly-queue/main/something-else"}},
+--		{"the whole ledger not yet passed", "whole-ledger=false", nil},
+--		{"the whole ledger passed on this tree", "whole-ledger=true", []string{"WHOLE=" + kept(head)}},
+- 	} {
+- 		if out := run(c.env...); !strings.Contains(out, c.want+"\n") {
+- 			t.Errorf("%s: said\n%s\nand was to say %s", c.name, out, c.want)
+-diff --git a/tests/go/repo/mutation_ledger_test.go b/tests/go/repo/mutation_ledger_test.go
+-index a6c64911..1467dd9c 100644
+---- a/tests/go/repo/mutation_ledger_test.go
+-+++ b/tests/go/repo/mutation_ledger_test.go
+-@@ -3,11 +3,9 @@ package repo
+- import (
+- 	"flag"
+- 	"fmt"
+--	"hash/fnv"
+- 	"os"
+- 	"path/filepath"
+- 	"regexp"
+--	"strconv"
+- 	"strings"
+- 	"sync"
+- 	"testing"
+-@@ -220,8 +218,6 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
+- 	heavy(t, "a check on the checks: it copies the repository and runs a guard per mutation, side by side")
+- 	skipIfInner(t)
+- 
+--	part := readMetaPartOrFail(t)
+--
+- 	since := os.Getenv(changedSinceEnv)
+- 	change, err := changeSince(t, repository(t), since)
+- 	if err != nil {
+-@@ -229,18 +225,12 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
+- 	}
+- 
+- 	l := readLedger(t)
+--
+--	var entries []mutation
+--	for _, m := range append(append([]mutation{}, l.Mutations...), applicationMutations(t)...) {
+--		if part.proves(m.Source) && change.holds(m) {
+--			entries = append(entries, m)
+--		}
+--	}
+--	if len(entries) == 0 && since != "" {
+--		t.Skipf("nothing changed since %s reaches a proof; main proves them all after the merge", since)
+--	}
+--	if len(entries) == 0 {
+--		t.Fatalf("part %d of %d of the meta lane holds no proof, so it proves nothing; the ledger was read as %d proofs", part.index, part.total, len(l.Mutations))
+-+	all := append(append([]mutation{}, l.Mutations...), applicationMutations(t)...)
+-+	seed := seedOf(t, repository(t))
+-+	entries, how := choose(all, change, since != "", seed, pullRequestCap)
+-+	t.Logf("%s; seed %s (%s=%s reruns this draw)", how, seed, seedEnv, seed)
+-+	for _, m := range entries {
+-+		t.Logf("  %s", m.Source)
+- 	}
+- 
+- 	bin := testBinary(t)
+-@@ -427,54 +417,6 @@ func TestRefusedByReadsTheRuleFromEachHarnesssReport(t *testing.T) {
+- 	}
+- }
+- 
+--// metaPartEnv says which of the meta lane's jobs this is, as "<index>/<total>"
+--// - GitHub's own count of the jobs it made from one definition, so no number
+--// is written down that could stop matching how many there are. The parts
+--// share the ledger's proofs. Unset, as at a terminal, one run is all of them.
+--const metaPartEnv = "META_PART"
+--
+--// metaPart is which part of the meta lane a run is. The zero value is the
+--// whole of it.
+--type metaPart struct{ index, total int }
+--
+--func readMetaPart(value string) (metaPart, error) {
+--	if value == "" {
+--		return metaPart{}, nil
+--	}
+--	i, n, ok := strings.Cut(value, "/")
+--	index, errI := strconv.Atoi(i)
+--	total, errN := strconv.Atoi(n)
+--	if !ok || errI != nil || errN != nil || total < 2 || index < 0 || index >= total {
+--		return metaPart{}, fmt.Errorf("%s is %q, which is not a part of the meta lane: it is <index>/<total>, with at least two parts", metaPartEnv, value)
+--	}
+--	return metaPart{index, total}, nil
+--}
+--
+--// readMetaPartOrFail is this run's part. A part it cannot read fails rather
+--// than running everything or nothing: either would say the ledger was proved.
+--func readMetaPartOrFail(t *testing.T) metaPart {
+--	t.Helper()
+--	part, err := readMetaPart(os.Getenv(metaPartEnv))
+--	if err != nil {
+--		t.Fatal(err)
+--	}
+--	return part
+--}
+--
+--func (p metaPart) whole() bool { return p.total == 0 }
+--
+--// proves reports whether this part proves the proof written at source. Each
+--// proof falls in exactly one part, by a hash of where it is written, so a
+--// proof added or removed moves no other.
+--func (p metaPart) proves(source string) bool {
+--	if p.whole() {
+--		return true
+--	}
+--	h := fnv.New32a()
+--	h.Write([]byte(source))
+--	return int(h.Sum32()%uint32(p.total)) == p.index
+--}
+--
+- // A copy is handed the skips this run was given, and nothing when it was
+- // given none. Read from the pattern rather than by setting the flag: the
+- // flag is the whole binary's, and a guard running beside this one reads it.
+-@@ -491,50 +433,6 @@ func TestACopyIsSkippedWhatTheLaneSkips(t *testing.T) {
+- 	}
+- }
+- 
+--func TestReadMetaPartTakesOnlyAPartItCanPlace(t *testing.T) {
+--	light(t)
+--	for _, c := range []struct {
+--		value string
+--		want  metaPart
+--		ok    bool
+--	}{
+--		{"", metaPart{}, true},
+--		{"0/17", metaPart{0, 17}, true},
+--		{"16/17", metaPart{16, 17}, true},
+--		{"17/17", metaPart{}, false},
+--		{"0/1", metaPart{}, false},
+--		{"-1/3", metaPart{}, false},
+--		{"3", metaPart{}, false},
+--		{"a/b", metaPart{}, false},
+--	} {
+--		got, err := readMetaPart(c.value)
+--		if (err == nil) != c.ok || got != c.want {
+--			t.Errorf("readMetaPart(%q) = %v, %v", c.value, got, err)
+--		}
+--	}
+--}
+--
+--func TestEveryProofFallsInExactlyOnePartOfTheLedger(t *testing.T) {
+--	light(t)
+--	sources := []string{"TestA.1.yml", "TestA.2.yml", "TestB.x.yml", "modules/applications/a/tests/mutations.yml#0", "", "TestC.long-name-of-a-proof.yml"}
+--	for _, total := range []int{2, 4, 17} {
+--		for _, s := range sources {
+--			held := 0
+--			for i := 0; i < total; i++ {
+--				if (metaPart{i, total}).proves(s) {
+--					held++
+--				}
+--			}
+--			if held != 1 {
+--				t.Errorf("%q falls in %d of the %d ledger parts, not one", s, held, total)
+--			}
+--		}
+--	}
+--	if !(metaPart{}).proves("TestA.1.yml") {
+--		t.Error("the whole of the meta lane does not prove everything")
+--	}
+--}
+--
+- // unbrokenRun is a guard's answer on the unbroken tree, asked once.
+- type unbrokenRun struct {
+- 	once   sync.Once
+-diff --git a/tests/go/repo/mutation_night_test.go b/tests/go/repo/mutation_night_test.go
+-new file mode 100644
+-index 00000000..23ffd235
+---- /dev/null
+-+++ b/tests/go/repo/mutation_night_test.go
+-@@ -0,0 +1,115 @@
+-+package repo
+-+
+-+import (
+-+	"os"
+-+	"path/filepath"
+-+	"strings"
+-+	"testing"
+-+
+-+	"homelab/tests/parsed"
+-+)
+-+
+-+// mutationNightTask keeps the one issue a night's surviving mutant opens
+-+// (epoch 16, decision 20).
+-+const mutationNightTask = "report/mutation-night.sh"
+-+
+-+// fakeNightIssues is gh as the step uses it. OPEN is the issue already open,
+-+// if any, and GREEN the commit the last green night tested; what the step
+-+// does is written into $OUT, one file for each verb.
+-+const fakeNightIssues = `#!/usr/bin/env bash
+-+set -euo pipefail
+-+case "$1 $2" in
+-+  "issue list") printf '%s' "${OPEN:-}" ;;
+-+  "run list") printf '%s' "${GREEN:-}" ;;
+-+  "issue create"|"issue comment"|"issue close")
+-+    verb="$2"; shift 2
+-+    [ "$verb" = create ] || { printf '%s' "$1" > "$OUT/$verb-number"; shift; }
+-+    while [ $# -gt 0 ]; do
+-+      case "$1" in
+-+        --title) printf '%s' "$2" > "$OUT/$verb-title" ;;
+-+        --label) printf '%s' "$2" > "$OUT/$verb-labels" ;;
+-+        --body|--comment) printf '%s' "$2" > "$OUT/$verb-body" ;;
+-+        *) echo "gh issue $verb: unknown flag $1" >&2; exit 1 ;;
+-+      esac
+-+      shift 2
+-+    done ;;
+-+  *) echo "the stand-in gh does not answer: $*" >&2; exit 1 ;;
+-+esac
+-+`
+-+
+-+// A night that kills every mutant closes the open issue; one a mutant
+-+// survives opens it, or comments on the one open, naming the merges since
+-+// the last green night; one that did not finish says nothing.
+-+func TestTheNightKeepsOneIssueOpenWhileAMutantSurvives(t *testing.T) {
+-+	light(t)
+-+	root := repository(t).CopyOf(t, "scripts/tasks/"+mutationNightTask)
+-+	root.Commit(t, "the last green night")
+-+	green, errs, err := root.Invoke(parsed.Run{}, "git", "rev-parse", "HEAD")
+-+	if err != nil {
+-+		t.Fatalf("%v\n%s", err, errs)
+-+	}
+-+	root.Write(t, "x", "y\n")
+-+	root.Commit(t, "a merge since")
+-+
+-+	bin := t.TempDir()
+-+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fakeNightIssues), 0o755); err != nil {
+-+		t.Fatal(err)
+-+	}
+-+	night := func(env ...string) map[string]string {
+-+		t.Helper()
+-+		out := t.TempDir()
+-+		run := parsed.Run{Bare: true, Env: append([]string{
+-+			"PATH=" + bin + ":" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "OUT=" + out,
+-+			"GIT_CONFIG_GLOBAL=/dev/null", "GH_TOKEN=x", "RUN_URL=https://example.invalid/run",
+-+		}, env...)}
+-+		if stdout, stderr, err := root.Invoke(run, "bash", "scripts/tasks/"+mutationNightTask); err != nil {
+-+			t.Fatalf("the step failed with %v: %v\n%s%s", env, err, stdout, stderr)
+-+		}
+-+		did := map[string]string{}
+-+		entries, err := os.ReadDir(out)
+-+		if err != nil {
+-+			t.Fatal(err)
+-+		}
+-+		for _, e := range entries {
+-+			b, err := os.ReadFile(filepath.Join(out, e.Name()))
+-+			if err != nil {
+-+				t.Fatal(err)
+-+			}
+-+			did[e.Name()] = string(b)
+-+		}
+-+		return did
+-+	}
+-+
+-+	if did := night("RESULT=success"); len(did) != 0 {
+-+		t.Errorf("a green night with no issue open did %v, want nothing", did)
+-+	}
+-+	if did := night("RESULT=success", "OPEN=12"); did["close-number"] != "12" {
+-+		t.Errorf("a green night left the open issue open: %v", did)
+-+	}
+-+
+-+	did := night("RESULT=failure", "GREEN="+strings.TrimSpace(string(green)))
+-+	if did["create-title"] == "" || did["comment-body"] != "" {
+-+		t.Fatalf("a red night with none open did not open one issue: %v", did)
+-+	}
+-+	if !strings.Contains(did["create-body"], "a merge since") || strings.Contains(did["create-body"], "the last green night\n") {
+-+		t.Errorf("the issue does not name only the merges since the last green night:\n%s", did["create-body"])
+-+	}
+-+	if !strings.Contains(did["create-body"], "https://example.invalid/run") {
+-+		t.Errorf("the issue does not link the night's run:\n%s", did["create-body"])
+-+	}
+-+
+-+	did = night("RESULT=failure", "OPEN=12", "GREEN="+strings.TrimSpace(string(green)))
+-+	if did["comment-number"] != "12" || did["create-title"] != "" {
+-+		t.Errorf("a second red night did not add to the issue open: %v", did)
+-+	}
+-+
+-+	if did := night("RESULT=failure"); !strings.Contains(did["create-body"], "No night has killed every mutant yet") {
+-+		t.Errorf("a red night with no green one before it does not say so:\n%s", did["create-body"])
+-+	}
+-+
+-+	for _, r := range []string{"cancelled", "skipped"} {
+-+		if did := night("RESULT="+r, "OPEN=12"); len(did) != 0 {
+-+			t.Errorf("a night that finished as %s did %v; it says nothing about a mutant", r, did)
+-+		}
+-+	}
+-+}
+-diff --git a/tests/go/repo/proofs_reached_test.go b/tests/go/repo/proofs_reached_test.go
+-index ab3a6e14..3bea3133 100644
+---- a/tests/go/repo/proofs_reached_test.go
+-+++ b/tests/go/repo/proofs_reached_test.go
+-@@ -1,13 +1,17 @@
+- package repo
+- 
+- import (
+-+	"crypto/sha256"
+-+	"encoding/binary"
+- 	"fmt"
+- 	"go/ast"
+- 	"go/token"
+-+	"os"
+- 	"path"
+- 	"reflect"
+- 	"regexp"
+- 	"runtime"
+-+	"slices"
+- 	"sort"
+- 	"strings"
+- 	"testing"
+-@@ -20,12 +24,18 @@ import (
+- // The ledger breaks every guarded file and runs its guard, which is half an
+- // hour of runners, and on a pull request most of that was asking questions the
+- // change could not have altered. So a pull request proves what it could have
+--// changed, and main proves everything after the merge (epoch 16, decision 2).
+-+// changed, and the night proves everything (epoch 16, decisions 2 and 20).
+- //
+- // A proof is reached by the file it breaks, the place it is written, the guard
+- // it proves, or the rule it names. What this cannot see is a helper a guard
+--// calls, so a change to a helper is answered on main. A change to the ledger's
+-+// calls, so a change to a helper is answered at night. A change to the ledger's
+- // own machinery reaches everything: nothing else could say the machinery works.
+-+//
+-+// What a pull request reaches can be most of the ledger, which is more than
+-+// ten minutes. So it kills every mutant its change touched itself, and of the
+-+// rest at most one for each policy test or rule, drawn by a seed, up to a cap
+-+// (choose). A run that would kill nothing kills one, so a selection that
+-+// quietly chose nothing cannot pass every pull request until the night.
+- 
+- // changedSinceEnv is the commit a pull request's run compares itself with.
+- // Unset, as on main or at a terminal, the whole ledger runs.
+-@@ -72,18 +82,118 @@ func reachOf(changed []string, guardsIn func(rel string) []string, environment f
+- 	return r
+- }
+- 
+-+// touches reports whether the change touched this proof itself: the file it
+-+// breaks or the place it is written. Those always run; they are the evidence
+-+// about this change.
+-+func (r reach) touches(m mutation) bool {
+-+	written, _, _ := strings.Cut(m.Source, "#")
+-+	return r.files[m.File] || r.files[written] || r.files[ledgerEntries+"/"+written]
+-+}
+-+
+- // holds reports whether the change could have altered this proof's answer.
+- func (r reach) holds(m mutation) bool {
+--	written, _, _ := strings.Cut(m.Source, "#")
+- 	return r.whole ||
+--		r.files[m.File] ||
+--		r.files[written] ||
+--		r.files[ledgerEntries+"/"+written] ||
+-+		r.touches(m) ||
+- 		r.guards[m.Guard] ||
+- 		(m.Rule != "" && r.rules[m.Rule]) ||
+- 		r.harnesses[m.Guard]
+- }
+- 
+-+// pullRequestCap is how many mutants a pull request's run kills, past the ones
+-+// its change touched itself. Sized for a slow runner: on main's runs of
+-+// 2026-12-10 a mutant cost about 5.3 s of a job's time, whatever it broke, and
+-+// the same job took from 582 s to 1,054 s from one run to the next. Sixty fit
+-+// ten minutes at that worst case. Each mutant's time is in the run's log (-v).
+-+const pullRequestCap = 60
+-+
+-+// seedEnv draws a run's sample again: the seed a run prints.
+-+const seedEnv = "MUTANTS_SEED"
+-+
+-+// seedOf is the run's seed: the one asked for, or the tree under test, so
+-+// the same tree always draws the same mutants and a different change draws
+-+// different ones, with nothing kept between runs.
+-+func seedOf(t *testing.T, tree *parsed.Tree) string {
+-+	t.Helper()
+-+	if s := os.Getenv(seedEnv); s != "" {
+-+		return s
+-+	}
+-+	out, errs, err := tree.Invoke(parsed.Run{}, "git", "rev-parse", "HEAD^{tree}")
+-+	if err != nil {
+-+		t.Fatalf("the tree a seed is drawn from could not be read: %v\n%s", err, errs)
+-+	}
+-+	return strings.TrimSpace(string(out))
+-+}
+-+
+-+// draw is where a name falls under a seed: a fixed order for one seed, and
+-+// another for the next.
+-+func draw(seed, name string) uint64 {
+-+	h := sha256.Sum256([]byte(seed + "\x00" + name))
+-+	return binary.BigEndian.Uint64(h[:8])
+-+}
+-+
+-+// target is what a mutant is evidence about: its policy test, and the rule or
+-+// application test it names.
+-+func target(m mutation) string { return m.Guard + "/" + m.Rule + "/" + m.Test }
+-+
+-+// choose is what a run kills, and says how it chose.
+-+//
+-+// With no change named (the night, or a terminal) it is everything. With one,
+-+// it is every mutant the change touched itself, and the rest of what it
+-+// reaches up to cap: all of it when it fits, otherwise at most one for each
+-+// target, drawn by the seed. When that is nothing, it is one mutant drawn from
+-+// all of them.
+-+func choose(all []mutation, r reach, named bool, seed string, cap int) ([]mutation, string) {
+-+	if !named {
+-+		return all, fmt.Sprintf("every mutant, %d", len(all))
+-+	}
+-+	var chosen, rest []mutation
+-+	for _, m := range all {
+-+		switch {
+-+		case r.touches(m):
+-+			chosen = append(chosen, m)
+-+		case r.holds(m):
+-+			rest = append(rest, m)
+-+		}
+-+	}
+-+	touched := len(chosen)
+-+	if touched+len(rest) <= cap {
+-+		chosen = append(chosen, rest...)
+-+		if len(chosen) > 0 {
+-+			return chosen, fmt.Sprintf("every mutant the change reaches, %d", len(chosen))
+-+		}
+-+		if len(all) == 0 {
+-+			return nil, "no mutant at all"
+-+		}
+-+		one := all[0]
+-+		for _, m := range all[1:] {
+-+			if draw(seed, m.Source) < draw(seed, one.Source) {
+-+				one = m
+-+			}
+-+		}
+-+		return []mutation{one}, "the change reaches no mutant, so one drawn from them all"
+-+	}
+-+	best := map[string]mutation{}
+-+	for _, m := range rest {
+-+		k := target(m)
+-+		if b, ok := best[k]; !ok || draw(seed, m.Source) < draw(seed, b.Source) {
+-+			best[k] = m
+-+		}
+-+	}
+-+	targets := make([]string, 0, len(best))
+-+	for k := range best {
+-+		targets = append(targets, k)
+-+	}
+-+	sort.Slice(targets, func(i, j int) bool { return draw(seed, targets[i]) < draw(seed, targets[j]) })
+-+	for _, k := range targets {
+-+		if len(chosen) >= cap {
+-+			break
+-+		}
+-+		chosen = append(chosen, best[k])
+-+	}
+-+	return chosen, fmt.Sprintf("the %d mutants the change touched and %d drawn of the %d more it reaches, at most one per policy test or rule; the night kills the rest",
+-+		touched, len(chosen)-touched, len(rest))
+-+}
+-+
+- // guardsDeclaredIn is the guards a Go test file declares.
+- func guardsDeclaredIn(t *testing.T, tree *parsed.Tree, rel string) []string {
+- 	t.Helper()
+-@@ -455,3 +565,78 @@ func TestTheLedgersJobIsComparedByWhatItIsGiven(t *testing.T) {
+- 		}
+- 	}
+- }
+-+
+-+// A pull request kills what its change touched, then a sample of the rest by
+-+// the seed, at most one per target; the same seed draws the same sample, and
+-+// a change reaching nothing still kills one.
+-+func TestAPullRequestKillsWhatItTouchedAndASampleOfTheRest(t *testing.T) {
+-+	light(t)
+-+	var all []mutation
+-+	for g := 0; g < 6; g++ {
+-+		for i := 0; i < 10; i++ {
+-+			all = append(all, mutation{
+-+				Guard:  fmt.Sprintf("TestG%d", g),
+-+				File:   fmt.Sprintf("scripts/g%d/f%d.sh", g, i),
+-+				Source: fmt.Sprintf("TestG%d.m%d.yml", g, i),
+-+			})
+-+		}
+-+	}
+-+	everything := reach{whole: true, files: map[string]bool{"scripts/g0/f0.sh": true, "scripts/g0/f1.sh": true}}
+-+	sources := func(ms []mutation) []string {
+-+		var out []string
+-+		for _, m := range ms {
+-+			out = append(out, m.Source)
+-+		}
+-+		return out
+-+	}
+-+
+-+	if got, _ := choose(all, everything, false, "s", 10); len(got) != len(all) {
+-+		t.Errorf("with no change named, %d of %d mutants run, want every one", len(got), len(all))
+-+	}
+-+
+-+	got, how := choose(all, everything, true, "s", 10)
+-+	if len(got) != 2+6 {
+-+		t.Errorf("a change reaching all %d killed %d, want the 2 it touched and one for each of the 6 policy tests (%s)", len(all), len(got), how)
+-+	}
+-+	if capped, how := choose(all, everything, true, "s", 5); len(capped) != 5 {
+-+		t.Errorf("a change reaching all %d killed %d, want the cap of 5 (%s)", len(all), len(capped), how)
+-+	}
+-+	if !slices.Contains(sources(got), "TestG0.m0.yml") || !slices.Contains(sources(got), "TestG0.m1.yml") {
+-+		t.Errorf("a mutant the change touched was left out of the run: %v", sources(got))
+-+	}
+-+	perTarget := map[string]int{}
+-+	for _, m := range got[2:] {
+-+		perTarget[target(m)]++
+-+	}
+-+	for k, n := range perTarget {
+-+		if n > 1 {
+-+			t.Errorf("%d mutants of %s were drawn; one per policy test or rule spreads the sample", n, k)
+-+		}
+-+	}
+-+
+-+	again, _ := choose(all, everything, true, "s", 10)
+-+	if !slices.Equal(sources(got), sources(again)) {
+-+		t.Errorf("one seed drew two samples, so a rerun can disagree with the run: %v, then %v", sources(got), sources(again))
+-+	}
+-+	differs := false
+-+	for _, seed := range []string{"t", "u", "v", "w"} {
+-+		other, _ := choose(all, everything, true, seed, 10)
+-+		differs = differs || !slices.Equal(sources(got), sources(other))
+-+	}
+-+	if !differs {
+-+		t.Error("every seed drew the same sample, so the ones left out are left out on every pull request")
+-+	}
+-+
+-+	if got, _ := choose(all, everything, true, "s", 1); len(got) != 2 {
+-+		t.Errorf("past the cap, %d ran, want both mutants the change touched", len(got))
+-+	}
+-+
+-+	if got, how := choose(all, reach{}, true, "s", 10); len(got) != 1 {
+-+		t.Errorf("a change reaching nothing killed %d, want one drawn from them all (%s)", len(got), how)
+-+	}
+-+
+-+	few := reach{guards: map[string]bool{"TestG3": true}}
+-+	if got, _ := choose(all, few, true, "s", 20); len(got) != 10 {
+-+		t.Errorf("a change reaching 10 mutants killed %d; under the cap it kills them all", len(got))
+-+	}
+-+}
+-diff --git a/tests/mutations.yml b/tests/mutations.yml
+-index ad5294a9..40b8304c 100644
+---- a/tests/mutations.yml
+-+++ b/tests/mutations.yml
+-@@ -173,9 +173,7 @@ unprovable:
+-     reason: table
+-   - test: TestSelectorUsesFindsLibByEveryNameAFileGivesIt
+-     reason: table
+--  - test: TestReadMetaPartTakesOnlyAPartItCanPlace
+--    reason: table
+--  - test: TestEveryProofFallsInExactlyOnePartOfTheLedger
+-+  - test: TestAPullRequestKillsWhatItTouchedAndASampleOfTheRest
+-     reason: table
+-   - test: TestOutputOfKeepsOneTestsLinesFromAnInterleavedRun
+-     reason: table
+-diff --git a/tests/mutations/TestTheConfigurationRulesHold.an-offline-job-no-workflow-has.yml b/tests/mutations/TestTheConfigurationRulesHold.an-offline-job-no-workflow-has.yml
+-index fe5b6ab7..f45f9f88 100644
+---- a/tests/mutations/TestTheConfigurationRulesHold.an-offline-job-no-workflow-has.yml
+-+++ b/tests/mutations/TestTheConfigurationRulesHold.an-offline-job-no-workflow-has.yml
+-@@ -1,9 +1,9 @@
+- guard: TestTheConfigurationRulesHold
+- rule: offline_jobs
+- file: scripts/approved-suppliers.yml
+--find: "  - job: pr-validation.yml/meta\n    policy: offline\n"
+--replace: "  - job: pr-validation.yml/ledger\n    policy: offline\n"
+--mentions: "declares pr-validation.yml/ledger offline, and no workflow has that job"
+-+find: "  - job: pr-validation.yml/mutation\n    policy: offline\n"
+-+replace: "  - job: pr-validation.yml/mutations\n    policy: offline\n"
+-+mentions: "declares pr-validation.yml/mutations offline, and no workflow has that job"
+- why: >
+-   A job renamed in the workflow and not in the list is no longer held to
+-   running offline: its entry names nothing and the job is under no entry.
+-diff --git a/tests/mutations/TestTheConfigurationRulesHold.an-offline-job-with-a-step-of-its-own.yml b/tests/mutations/TestTheConfigurationRulesHold.an-offline-job-with-a-step-of-its-own.yml
+-index e30f1914..d009524e 100644
+---- a/tests/mutations/TestTheConfigurationRulesHold.an-offline-job-with-a-step-of-its-own.yml
+-+++ b/tests/mutations/TestTheConfigurationRulesHold.an-offline-job-with-a-step-of-its-own.yml
+-@@ -1,9 +1,9 @@
+- guard: TestTheConfigurationRulesHold
+- rule: offline_jobs
+- file: .github/workflows/pr-validation.yml
+--find: "      - name: Prove the guards fail when they should\n        uses: $/.github/workflows/offline\n"
+--replace: "      - name: Take delivery on the runner\n        run: go mod download\n\n      - name: Prove the guards fail when they should\n        uses: $/.github/workflows/offline\n"
+--mentions: "pr-validation.yml/meta is offline, and its step 2 (Take delivery on the runner) runs on the runner"
+-+find: "      - name: Kill the mutants the change could alter\n        uses: $/.github/workflows/offline\n"
+-+replace: "      - name: Take delivery on the runner\n        run: go mod download\n\n      - name: Kill the mutants the change could alter\n        uses: $/.github/workflows/offline\n"
+-+mentions: "pr-validation.yml/mutation is offline, and its step 2 (Take delivery on the runner) runs on the runner"
+- why: >
+-   A step of an offline job's own runs on the runner, which has a network:
+-   the pull request's code it runs could reach anything. The plausible way
+-diff --git a/tests/mutations/TestTheNightKeepsOneIssueOpenWhileAMutantSurvives.a-green-night-that-closes-nothing.yml b/tests/mutations/TestTheNightKeepsOneIssueOpenWhileAMutantSurvives.a-green-night-that-closes-nothing.yml
+-new file mode 100644
+-index 00000000..83ea6aab
+---- /dev/null
+-+++ b/tests/mutations/TestTheNightKeepsOneIssueOpenWhileAMutantSurvives.a-green-night-that-closes-nothing.yml
+-@@ -0,0 +1,10 @@
+-+guard: TestTheNightKeepsOneIssueOpenWhileAMutantSurvives
+-+file: scripts/tasks/report/mutation-night.sh
+-+find: 'gh issue close "${existing}"'
+-+replace: 'echo "${existing}"'
+-+mentions: "a green night left the open issue open"
+-+why: >
+-+  The issue closes itself on the first night that kills every mutant, and
+-+  nobody closes it by hand. A night that leaves it open says a mutant
+-+  survives when none does, and an issue that never closes is one nobody
+-+  reads.
 diff --git a/.github/workflows/mutation-tests.yml b/.github/workflows/mutation-tests.yml
 new file mode 100644
 index 00000000..80332b06
@@ -527,7 +2102,7 @@ index ada52451..1f47126a 100644
  	return result{name, "ok", "last succeeded " + time.Since(newest).Round(time.Hour).String() + " ago"}
  }
 diff --git a/scripts/security/patrol_test.go b/scripts/security/patrol_test.go
-index 32dde32c..5d6108a4 100644
+index 32dde32c..99d05027 100644
 --- a/scripts/security/patrol_test.go
 +++ b/scripts/security/patrol_test.go
 @@ -2,6 +2,7 @@ package main
@@ -564,7 +2139,7 @@ index 32dde32c..5d6108a4 100644
 +		if r.status != "ok" || !strings.Contains(r.name, n.workflow) {
 +			t.Errorf("%s: reported %+v, want ok under a name naming it", n.workflow, r)
 +		}
-+		if len(asked) != 1 || !strings.Contains(asked[0], "/actions/workflows/"+n.workflow+"/runs") {
++		if len(asked) != 1 || !strings.HasSuffix(asked[0], "/"+n.workflow+"/runs") {
 +			t.Errorf("%s: asked %v, want its own runs", n.workflow, asked)
 +		}
 +		if seen[r.name] {
@@ -1258,7 +2833,7 @@ index 00000000..23ffd235
 +	}
 +}
 diff --git a/tests/go/repo/proofs_reached_test.go b/tests/go/repo/proofs_reached_test.go
-index ab3a6e14..3bea3133 100644
+index ab3a6e14..03e6682f 100644
 --- a/tests/go/repo/proofs_reached_test.go
 +++ b/tests/go/repo/proofs_reached_test.go
 @@ -1,13 +1,17 @@
@@ -1423,7 +2998,45 @@ index ab3a6e14..3bea3133 100644
  // guardsDeclaredIn is the guards a Go test file declares.
  func guardsDeclaredIn(t *testing.T, tree *parsed.Tree, rel string) []string {
  	t.Helper()
-@@ -455,3 +565,78 @@ func TestTheLedgersJobIsComparedByWhatItIsGiven(t *testing.T) {
+@@ -162,8 +272,10 @@ func ledgerTest() string {
+ // laneRunsVariable is a lane that runs the tests a taskfile variable names.
+ var laneRunsVariable = regexp.MustCompile(`^go test -C tests/go \./repo/ -run "\$([A-Z_]+)"`)
+ 
+-// findLedgerJob is the one job, in any workflow, that runs the ledger: found
+-// by what it runs, not by its name or its file. Its actions are followed
++// findLedgerJob is the one job, in any workflow, that runs the ledger against
++// a change: found by what it runs and what it is handed, not by its name or
++// its file. The night runs it too, handed nothing, so it kills every mutant
++// and has no change for a selection to read. Its actions are followed
+ // from its steps through every action of this repository they run, so an
+ // action added to its steps, or to an action it runs, is part of what the
+ // ledger runs in without anybody writing it down.
+@@ -202,7 +314,14 @@ func findLedgerJob(t *testing.T) ledgerJob {
+ 					runs = true
+ 				}
+ 			}
+-			if runs {
++			compares := false
++			for _, step := range wf.Jobs[name].Steps {
++				if env, ok := step["env"].(map[string]any); ok {
++					_, has := env[changedSinceEnv]
++					compares = compares || has
++				}
++			}
++			if runs && compares {
+ 				steps := make([]any, 0, len(wf.Jobs[name].Steps))
+ 				for _, step := range wf.Jobs[name].Steps {
+ 					steps = append(steps, step)
+@@ -212,7 +331,7 @@ func findLedgerJob(t *testing.T) ledgerJob {
+ 		}
+ 	}
+ 	if len(found) != 1 {
+-		t.Fatalf("found %d jobs that run %s, and what the ledger runs in is read from the one that does: %v", len(found), test, found)
++		t.Fatalf("found %d jobs that run %s handed %s, and what the ledger runs in is read from the one that is: %v", len(found), test, changedSinceEnv, found)
+ 	}
+ 	return found[0]
+ }
+@@ -455,3 +574,78 @@ func TestTheLedgersJobIsComparedByWhatItIsGiven(t *testing.T) {
  		}
  	}
  }
