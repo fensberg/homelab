@@ -26,7 +26,7 @@ name: "Expedite"
 # tagging - six steps, none of them a decision, and each one a way to get it
 # wrong (the log prints the local image id right beside the manifest digest).
 #
-# THREE JOBS, BECAUSE THEY COST WILDLY DIFFERENT AMOUNTS.
+# THREE STAGES, BECAUSE THEY COST WILDLY DIFFERENT AMOUNTS.
 #
 #   check    one HTTPS call to Steam's news API. Has Valve posted anything?
 #   deliver  only when check says to look: SteamCMD for the real build id,
@@ -34,6 +34,13 @@ name: "Expedite"
 #   release  at 4am local: merge that pull request, wait for the fabricator
 #            to deliver the release built from it, and merge the delivery if
 #            the Steam build is all that changed
+#
+# Each job's work is one task, the same command a person runs (epoch 16,
+# criterion 10), and its shell is in scripts/tasks/update. Deliver and
+# release are each two jobs: one that decides and holds nothing, and one that
+# mints the procurement App's token and acts, which runs only when there is
+# something to act on. A job that mints a token on a condition is a job
+# doing two things.
 #
 # The first version of this ran the whole check every fifteen minutes, which
 # meant installing a 32-bit library and SteamCMD ninety-six times a day to ask
@@ -149,8 +156,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      look: ${{ steps.ask.outputs.look }}
-      upstreams: ${{ steps.upstreams.outputs.upstreams }}
+      look: ${{ steps.check.outputs.look }}
+      upstreams: ${{ steps.check.outputs.upstreams }}
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
@@ -164,59 +171,11 @@ jobs:
       - name: Setup Go
         uses: $/.github/workflows/setup-go
 
-      # Every application that declares an upstream: where to ask, and the one
-      # line of its own pins file the answer moves. Listed once here and
-      # handed to the jobs below, so none of them reads a declaration itself.
-      - name: List what is expedited
-        id: upstreams
-        run: |
-          set -euo pipefail
-          upstreams="$(go run -C scripts/procurement . expedite-upstreams)"
-          echo "upstreams=${upstreams}" >> "$GITHUB_OUTPUT"
-          jq -r '.[] | "- \(.name): \(.pin) in \(.pins)"' <<<"$upstreams" >> "$GITHUB_STEP_SUMMARY"
-
-      # The doorbell's run at 3am on the first site's clock is the daily
-      # authoritative pass.
-      - name: Is it the authoritative pass
-        id: daily
-        run: |
-          set -euo pipefail
-          zone="$(jq -r '.sites | to_entries | sort_by(.key) | .[0].value.timezone // empty' config/management.tpl.json)"
-          verdict="$(go run -C scripts/procurement . expedite-release-due -zone "$zone" -hour 3)"
-          echo "due=$([ "$verdict" = due ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-
-      - name: Ask whether a supplier has published anything
-        id: ask
+      - name: Check
+        id: check
         env:
-          # The daily pass and a hand dispatch skip the doorbell entirely and go
-          # straight to the authority, so a post nobody saw cannot strand a
-          # server for longer than a day.
-          AUTHORITATIVE: ${{ github.event_name == 'workflow_dispatch' || steps.daily.outputs.due == 'true' }}
-          UPSTREAMS: ${{ steps.upstreams.outputs.upstreams }}
-        run: |
-          set -euo pipefail
-          if [ "$(jq 'length' <<<"$UPSTREAMS")" -eq 0 ]; then
-            echo "no application declares an upstream, so there is nothing to expedite" >> "$GITHUB_STEP_SUMMARY"
-            echo "look=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ "$AUTHORITATIVE" = "true" ]; then
-            echo "taking the authoritative route: SteamCMD decides, not the news feed"
-            echo "look=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # One doorbell per application, and any of them ringing is a reason
-          # to look at them all: SteamCMD is installed once either way. A
-          # window longer than the gap between checks, so a post made just
-          # after one run is still fresh at the next.
-          look=false
-          while IFS= read -r news; do
-            verdict="$(go run -C scripts/procurement . expedite-check -appid "$news" -within 90m)"
-            if [ "$verdict" = look ]; then
-              look=true
-            fi
-          done < <(jq -r '.[].news' <<<"$UPSTREAMS")
-          echo "look=${look}" >> "$GITHUB_OUTPUT"
+          DISPATCHED: ${{ github.event_name == 'workflow_dispatch' }}
+        run: task update:check
 
   deliver:
     name: "Take delivery"
@@ -224,11 +183,13 @@ jobs:
     if: needs.check.outputs.look == 'true'
     runs-on: ubuntu-24.04
     # Bounded so a stuck run cannot bill forever. It asks SteamCMD one
-    # question per application and commits one line for each answer that
-    # changed; the image is the fabricator's to build.
+    # question per application; the image is the fabricator's to build.
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      deliver: ${{ steps.plan.outputs.deliver }}
+      deliveries: ${{ steps.plan.outputs.deliveries }}
     steps:
       # Audit, not block, and this is why: SteamCMD reaches Valve's content
       # servers, which are a changing set of hosts - approved-suppliers.yml
@@ -239,93 +200,31 @@ jobs:
         uses: $/.github/workflows/mobilize
 
       - name: Ask SteamCMD what each build actually is
-        id: build
+        id: plan
         env:
           UPSTREAMS: ${{ needs.check.outputs.upstreams }}
-        run: |
-          set -euo pipefail
+        run: task update:plan
 
-          # SteamCMD is a 32-bit binary, the same reason the Dockerfile
-          # installs this library.
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq lib32gcc-s1 >/dev/null
-
-          steam="$RUNNER_TEMP/steamcmd"
-          mkdir -p "$steam"
-          curl -fsSL -o "$steam/steamcmd.tar.gz" https://media.steampowered.com/client/steamcmd_linux.tar.gz
-          tar -xzf "$steam/steamcmd.tar.gz" -C "$steam"
-          # It updates itself on first run and a request in that same run can
-          # fail; the Dockerfile learned the same thing.
-          "$steam/steamcmd.sh" +quit >/dev/null 2>&1 || true
-
-          # Through scripts/retry.sh rather than a loop of its own.
-          #
-          # This was a hand-rolled `for attempt in 1 2 3`, and it was the second
-          # implementation of one policy - bounded attempts, never a verdict,
-          # every attempt reported. Two is two places for that to drift and the
-          # third would have been written by somebody who knew about neither.
-          #
-          # The helper refuses anything not on its declared list, so a caller
-          # cannot quietly start retrying a check. steamcmd is on that list
-          # because Valve's app_info lookup reports no public build under load,
-          # which has nothing to do with the change being tested.
-          # $RUNNER_TEMP, never $TMPDIR (#440). GitHub-hosted runners do not
-          # set TMPDIR, and under `set -u` the redirect below failed with
-          # "TMPDIR: unbound variable" - so SteamCMD never ran, the parser read
-          # nothing, and every pass from 17 September reported "no public
-          # build". It arrived with #400 on 16 September. Printing the output
-          # on failure is what found it, on its first run; the guess made
-          # before that evidence existed was wrong, and is not carried here.
-          deliveries="[]"
-          while IFS= read -r upstream; do
-            name="$(jq -r '.name' <<<"$upstream")"
-            app="$(jq -r '.app' <<<"$upstream")"
-            pin="$(jq -r '.pin' <<<"$upstream")"
-            pins="$(jq -r '.pins' <<<"$upstream")"
-
-            info=""
-            if scripts/retry.sh 3 15 "$steam/steamcmd.sh" +login anonymous \
-              +app_info_update 1 +app_info_print "$app" +quit >"$RUNNER_TEMP/steam.out" 2>&1; then
-              info="$(cat "$RUNNER_TEMP/steam.out")"
-            fi
-            build="$(awk '/"branches"/ {b=1} b && /"public"/ {p=1} p && /"buildid"/ {gsub(/[^0-9]/, ""); print; exit}' <<<"$info")"
-            if [ -z "$build" ]; then
-              # Keep the evidence (#440). This step used to fail with one line
-              # and the output that would have explained it discarded, and that
-              # is how a week of failures produced nothing anybody could read.
-              # SteamCMD logs in anonymously, so there is no credential in it.
-              echo "::group::What SteamCMD printed (last 80 lines)"
-              tail -n 80 "$RUNNER_TEMP/steam.out" 2>/dev/null || echo "(no output was captured)"
-              echo "::endgroup::"
-              echo "::error::Steam reported no public build for app ${app} (${name}), so there is nothing to compare. SteamCMD's own output is in the group above."
-              exit 1
-            fi
-
-            recorded="$(sed -n "s/^${pin}=\([0-9]*\)\$/\1/p" "$pins" | head -n 1)"
-            echo "${name}: Steam's public build is ${build}; pinned in ${pins}: ${recorded:-nothing}"
-
-            if [ "$build" = "$recorded" ]; then
-              echo "${name}: no delivery, it is already built from ${build}" >> "$GITHUB_STEP_SUMMARY"
-              continue
-            fi
-            echo "${name}: delivery of Steam build ${build}, replacing ${recorded:-nothing}" >> "$GITHUB_STEP_SUMMARY"
-            deliveries="$(jq -c --arg build "$build" --arg recorded "$recorded" '. + [$upstream + {build: $build, recorded: $recorded}]' --argjson upstream "$upstream" <<<"$deliveries")"
-          done < <(jq -c '.[]' <<<"$UPSTREAMS")
-
-          {
-            echo "deliver=$([ "$(jq 'length' <<<"$deliveries")" -gt 0 ] && echo true || echo false)"
-            echo "deliveries=${deliveries}"
-          } >> "$GITHUB_OUTPUT"
+  submit:
+    name: "Submit the delivery"
+    needs: deliver
+    if: needs.deliver.outputs.deliver == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
 
       - name: Mint the expedite token
         id: token
-        if: steps.build.outputs.deliver == 'true'
         uses: $/.github/workflows/app-token
         with:
           client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PROCUREMENT_BOT_PRIVATE_KEY }}
-          # Only what the steps below use, not everything the App was granted
-          # at installation (zizmor's github-app audit). Contents to commit the
+          # Only what the task uses, not everything the App was granted at
+          # installation (zizmor's github-app audit). Contents to commit the
           # pin; pull requests to open one.
           permission-contents: write
           permission-pull-requests: write
@@ -334,94 +233,47 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
 
-      # Through the API rather than git push. A commit created there is signed
-      # by GitHub on the App's behalf, which the ruleset requiring signatures on
-      # every branch accepts; a push from this runner would be unsigned and
-      # refused - the same reasoning scripts/signedpush documents.
       - name: Submit it
-        id: submit
-        if: steps.build.outputs.deliver == 'true'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          DELIVERIES: ${{ steps.build.outputs.deliveries }}
+          DELIVERIES: ${{ needs.deliver.outputs.deliveries }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          while IFS= read -r delivery; do
-            name="$(jq -r '.name' <<<"$delivery")"
-            pin="$(jq -r '.pin' <<<"$delivery")"
-            pins="$(jq -r '.pins' <<<"$delivery")"
-            build="$(jq -r '.build' <<<"$delivery")"
-            recorded="$(jq -r '.recorded' <<<"$delivery")"
-            branch="expedite/${name}-${build}"
+        run: task update
 
-            # A delivery already submitted is picked up again, not submitted
-            # twice - the release window may not have come round yet.
-            pr="$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')"
-            if [ -n "$pr" ]; then
-              echo "${name}: pull request #${pr} already carries this delivery"
-              continue
-            fi
-
-            # Edit main as it is now, not the checkout: main can have moved
-            # since this run started, and the commit's parent is main.
-            base="$(gh api "repos/${REPO}/git/ref/heads/main" --jq .object.sha)"
-            base_tree="$(gh api "repos/${REPO}/git/commits/${base}" --jq .tree.sha)"
-            gh api "repos/${REPO}/contents/${pins}?ref=${base}" --jq .content | base64 -d > "$RUNNER_TEMP/pin.env"
-
-            sed -i -E "s#^${pin}=[0-9]*\$#${pin}=${build}#" "$RUNNER_TEMP/pin.env"
-            if ! grep -qx "${pin}=${build}" "$RUNNER_TEMP/pin.env"; then
-              echo "::error::could not find the ${pin} line in ${pins}; its shape has changed and this needs updating"
-              exit 1
-            fi
-
-            blob="$(gh api "repos/${REPO}/git/blobs" -f content="$(base64 -w0 "$RUNNER_TEMP/pin.env")" -f encoding=base64 --jq .sha)"
-            tree="$(gh api "repos/${REPO}/git/trees" \
-              -f base_tree="$base_tree" \
-              -f "tree[][path]=${pins}" \
-              -f "tree[][mode]=100644" \
-              -f "tree[][type]=blob" \
-              -f "tree[][sha]=${blob}" \
-              --jq .sha)"
-            title="feat(${name}): take delivery of build ${build}"
-            message="$(printf '%s\n' \
-              "$title" \
-              "" \
-              "Its supplier published a new build, and clients refuse a server on an" \
-              "older one. Pins it; the fabricator builds the image and the release" \
-              "from the pin." \
-              "" \
-              "Taken by expediting: ${RUN_URL}")"
-            # No author, committer or signature field: GitHub signs on the App's
-            # behalf and attributes the commit to it.
-            commit="$(gh api "repos/${REPO}/git/commits" -f message="$message" -f tree="$tree" -f "parents[]=${base}" --jq .sha)"
-            gh api "repos/${REPO}/git/refs" -f ref="refs/heads/${branch}" -f sha="$commit" >/dev/null
-
-            url="$(gh pr create --repo "$REPO" --base main --head "$branch" \
-              --title "$title" \
-              --body "$(printf '%s\n' \
-                "## What this is" \
-                "" \
-                "The supplier of ${name} published build **${build}**. Clients update themselves and refuse a server on an older build, so this pins it in \`${pins}\`: \`${recorded:-unknown}\` → \`${build}\`." \
-                "" \
-                "## What happens next" \
-                "" \
-                "Nothing needs you. At 4am on the first site's clock the expediter merges this under its standing order, which covers this one line and refuses anything more. The fabricator then builds the image and the release, procurement delivers it, and the same window merges that delivery if the supplier's build is all that changed. A release carrying anything else waits for a review." \
-                "" \
-                "Taken by expediting: ${RUN_URL}")")"
-            echo "${name}: opened ${url##*/}" >> "$GITHUB_STEP_SUMMARY"
-          done < <(jq -c '.[]' <<<"$DELIVERIES")
-
-  release:
-    name: "Release what is waiting"
-    # After deliver when there is one, on its own when the window comes round
-    # and something is already waiting. always(), because a skipped deliver is
+  window:
+    name: "Is it the release window"
+    # After submit when there is one, on its own when the window comes round
+    # and something is already waiting. always(), because a skipped submit is
     # the ordinary case at 4am.
-    needs: [check, deliver]
+    needs: [check, deliver, submit]
     if: >-
       always() && !cancelled() &&
       (github.event_name == 'workflow_dispatch' ||
        github.event.schedule == '0 * * * *')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+
+      - name: Read pinned versions
+        uses: $/.github/actions/versions
+
+      - name: Setup Go
+        uses: $/.github/workflows/setup-go
+
+      - name: Is it the hour
+        id: due
+        env:
+          DISPATCHED: ${{ github.event_name == 'workflow_dispatch' }}
+        run: task update:due
+
+  release:
+    name: "Release what is waiting"
+    needs: window
+    if: always() && !cancelled() && needs.window.outputs.due == 'true'
     runs-on: ubuntu-24.04
     # Long enough to merge the expediter's pull request, wait for the
     # fabricator to build and deliver the release, and take that too.
@@ -434,35 +286,14 @@ jobs:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
 
-      # Versions come from scripts/versions.env, which is the only place one
-      # is written. See .github/actions/versions for why this is a step
-      # rather than a setup job.
       - name: Read pinned versions
         uses: $/.github/actions/versions
 
       - name: Setup Go
         uses: $/.github/workflows/setup-go
 
-      # 4am on the first site's clock, decided by the program rather than by
-      # the timer, so the hour is right on both sides of a clock change.
-      - name: Is it the hour
-        id: window
-        env:
-          DISPATCHED: ${{ github.event_name == 'workflow_dispatch' }}
-        run: |
-          set -euo pipefail
-          if [ "$DISPATCHED" = "true" ]; then
-            echo "dispatched by hand: releasing now rather than waiting for the window"
-            echo "due=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          zone="$(jq -r '.sites | to_entries | sort_by(.key) | .[0].value.timezone // empty' config/management.tpl.json)"
-          verdict="$(go run -C scripts/procurement . expedite-release-due -zone "$zone")"
-          echo "due=$([ "$verdict" = due ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-
       - name: Mint the expedite token
         id: token
-        if: steps.window.outputs.due == 'true'
         uses: $/.github/workflows/app-token
         with:
           client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
@@ -476,175 +307,9 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
 
-      - name: Find what is waiting
-        id: waiting
-        if: steps.window.outputs.due == 'true'
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          HOLDER: ${{ vars.PROCUREMENT_BOT_LOGIN }}
-        run: |
-          set -euo pipefail
-          # Only what the holder itself opened, from this repository. A branch
-          # name is not an identity: anyone who can push an expedite/ branch
-          # could otherwise put their pull request in front of the bypass.
-          # With no holder configured there is no standing order and nothing
-          # is taken.
-          if [ -z "$HOLDER" ]; then
-            echo "no standing order is configured (PROCUREMENT_BOT_LOGIN is unset), so nothing is released" >> "$GITHUB_STEP_SUMMARY"
-            echo "pr=" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          # The oldest open delivery, so two waiting are taken in the order they
-          # were submitted rather than newest first.
-          pr="$(gh api "repos/${REPO}/pulls?state=open&per_page=100" \
-            --jq '[.[] | select(.user.login == env.HOLDER and .head.repo.full_name == env.REPO and (.head.ref | startswith("expedite/")))] | sort_by(.number) | .[0].number // empty')"
-          if [ -z "$pr" ]; then
-            echo "nothing ${HOLDER} opened is waiting to be released" >> "$GITHUB_STEP_SUMMARY"
-            echo "pr=" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "pr=${pr}" >> "$GITHUB_OUTPUT"
-          gh pr view "$pr" --repo "$REPO" --json title --jq '"releasing #'"$pr"': \(.title)"'
-
-      - name: Wait for every required check
-        if: steps.waiting.outputs.pr != ''
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          PR: ${{ steps.waiting.outputs.pr }}
-        run: |
-          set -euo pipefail
-          # Checks register a few seconds after a pull request opens, and asking
-          # before then is answered "no checks reported". gh answers 0 when
-          # every check has passed and 8 while any is still pending; either
-          # means they are registered.
-          for _ in $(seq 1 20); do
-            rc=0
-            gh pr checks "$PR" --repo "$REPO" --required >/dev/null 2>&1 || rc=$?
-            if [ "$rc" -eq 0 ] || [ "$rc" -eq 8 ]; then break; fi
-            sleep 15
-          done
-          if ! timeout 25m gh pr checks "$PR" --repo "$REPO" --required --watch --interval 30 --fail-fast; then
-            gh pr comment "$PR" --repo "$REPO" --body "A required check did not pass, so expediting is leaving this for a person. If it was the Super-Linter hang (#365), re-running that job is usually enough; merging is then an ordinary review."
-            exit 1
-          fi
-
       - name: Merge under the standing order
-        id: merge
-        if: steps.waiting.outputs.pr != ''
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          PR: ${{ steps.waiting.outputs.pr }}
+          RUNS_TOKEN: ${{ github.token }}
           HOLDER: ${{ vars.PROCUREMENT_BOT_LOGIN }}
-        run: |
-          set -euo pipefail
-          # The bypass skips the whole "protected branches" ruleset - review
-          # and required checks alike, because they are one ruleset. So the
-          # order is judged here, at the point of use, against the exact commit
-          # about to merge, rather than trusted from a check that ran earlier
-          # with whatever PROCUREMENT_BOT_LOGIN said then.
-          read -r author head target <<<"$(gh api "repos/${REPO}/pulls/${PR}" --jq '"\(.user.login) \(.head.sha) \(.base.ref)"')"
-          if [ -z "$HOLDER" ] || [ "$author" != "$HOLDER" ]; then
-            echo "::error::#${PR} was opened by ${author}, and the standing order is held by '${HOLDER}'. Nothing is merged under the bypass for anyone else."
-            exit 1
-          fi
-          base="$(gh api "repos/${REPO}/compare/${target}...${head}" --jq .merge_base_commit.sha)"
-          git fetch --no-tags --depth=1 origin "$base" "$head"
-          # -bypass: this merge skips review, so only what the order covers
-          # passes - a delivery of a release never does.
-          if ! go run -C scripts/superintendent . enforce-standing-order -bypass -author "$author" -base "$base" -head "$head"; then
-            gh pr comment "$PR" --repo "$REPO" --body "Refused under the standing order at merge time: this changes more than the build its supplier published. It waits for a review."
-            exit 1
-          fi
-          title="$(gh pr view "$PR" --repo "$REPO" --json title --jq .title)"
-          # --admin is how a ruleset bypass actor merges: without it gh refuses
-          # on its own side ("the base branch policy prohibits the merge") and
-          # never asks. --match-head-commit makes GitHub refuse if anything was
-          # pushed after the commit judged above.
-          #
-          # An explicit message, kept inside commitlint's line limits, rather
-          # than whatever the repository's squash default assembles from the
-          # pull request body - which carries a table and long lines.
-          if ! gh pr merge "$PR" --repo "$REPO" --squash --admin --match-head-commit "$head" \
-            --subject "${title} (#${PR})" \
-            --body "Merged by expediting under its standing order, in the 4am release window, after every required check passed."; then
-            gh pr comment "$PR" --repo "$REPO" --body "Every required check passed and the change is within the standing order, but GitHub refused the merge. The procurement App is probably not a bypass actor on the \"protected branches\" ruleset; until it is, this waits for a review."
-            exit 1
-          fi
-          echo "merged #${PR}: ${title}" >> "$GITHUB_STEP_SUMMARY"
-          echo "sha=$(gh pr view "$PR" --repo "$REPO" --json mergeCommit --jq .mergeCommit.oid)" >> "$GITHUB_OUTPUT"
-
-      # The pull request just merged only changes what the fabricator builds.
-      # Production moves when the release built from it is delivered, so the
-      # window waits for that delivery rather than leaving it for tomorrow's:
-      # players' clients update the day Valve ships and refuse an older server.
-      - name: Wait for the fabricator to deliver the release
-        if: steps.merge.outputs.sha != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ steps.merge.outputs.sha }}
-        run: |
-          set -euo pipefail
-          run=""
-          for _ in $(seq 1 20); do
-            run="$(gh run list --repo "$REPO" --workflow fabricator.yml --commit "$SHA" --json databaseId --jq '.[0].databaseId // empty')"
-            [ -n "$run" ] && break
-            sleep 15
-          done
-          if [ -z "$run" ]; then
-            echo "::error::the fabricator never started for ${SHA}, so there is no release to take"
-            exit 1
-          fi
-          if ! timeout 60m gh run watch "$run" --repo "$REPO" --exit-status --interval 30 >/dev/null; then
-            echo "::error::the fabricator's run ${run} did not succeed, so its release is left for a person"
-            exit 1
-          fi
-          echo "the fabricator finished run ${run}" >> "$GITHUB_STEP_SUMMARY"
-
-      # Every delivery the holder opened is taken if the release changes
-      # nothing but the Steam build - judged against the commits its releases
-      # were built from, which the registry records. Anything else waits for a
-      # review, however it arrived.
-      - name: Release the deliveries whose only change is the supplier's build
-        if: steps.window.outputs.due == 'true' && !failure()
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          HOLDER: ${{ vars.PROCUREMENT_BOT_LOGIN }}
-        run: |
-          set -euo pipefail
-          if [ -z "$HOLDER" ]; then
-            echo "no standing order is configured, so no delivery is released" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          prs="$(gh api "repos/${REPO}/pulls?state=open&per_page=100" \
-            --jq '[.[] | select(.user.login == env.HOLDER and .head.repo.full_name == env.REPO and (.head.ref | startswith("deliver/")))] | sort_by(.number) | .[].number')"
-          if [ -z "$prs" ]; then
-            echo "no delivery is waiting" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          for pr in $prs; do
-            for _ in $(seq 1 20); do
-              rc=0
-              gh pr checks "$pr" --repo "$REPO" --required >/dev/null 2>&1 || rc=$?
-              if [ "$rc" -eq 0 ] || [ "$rc" -eq 8 ]; then break; fi
-              sleep 15
-            done
-            if ! timeout 20m gh pr checks "$pr" --repo "$REPO" --required --watch --interval 30 --fail-fast >/dev/null; then
-              echo "#${pr}: a required check did not pass, so it is left for a person" >> "$GITHUB_STEP_SUMMARY"
-              continue
-            fi
-            read -r author head target <<<"$(gh api "repos/${REPO}/pulls/${pr}" --jq '"\(.user.login) \(.head.sha) \(.base.ref)"')"
-            base="$(gh api "repos/${REPO}/compare/${target}...${head}" --jq .merge_base_commit.sha)"
-            git fetch --no-tags --depth=1 origin "$base" "$head"
-            if ! go run -C scripts/superintendent . enforce-standing-order -bypass -author "$author" -base "$base" -head "$head"; then
-              echo "#${pr}: the release changes more than the supplier's build, so it waits for a review" >> "$GITHUB_STEP_SUMMARY"
-              continue
-            fi
-            title="$(gh pr view "$pr" --repo "$REPO" --json title --jq .title)"
-            if ! gh pr merge "$pr" --repo "$REPO" --squash --admin --match-head-commit "$head" \
-              --subject "${title} (#${pr})" \
-              --body "Merged under the standing order in the 4am window: the release changes nothing but the supplier's build."; then
-              gh pr comment "$pr" --repo "$REPO" --body "The release changes nothing but the supplier's build and every required check passed, but GitHub refused the merge. It waits for a review."
-              continue
-            fi
-            echo "merged #${pr}: ${title}" >> "$GITHUB_STEP_SUMMARY"
-          done
+        run: task update:merge

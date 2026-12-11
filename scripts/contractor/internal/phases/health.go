@@ -1033,7 +1033,7 @@ database is reachable`, output, output, len(raw))
 	// Attaching writes backend_pg.tf and tofu's backend record, and this verb
 	// returns before the sterilize a phase sequence would end with. Left
 	// behind, that record makes the next `tofu init -backend=false` fail on
-	// encrypted state, which breaks `task validate` and the pre-push hook.
+	// encrypted state, which breaks `task validate:infrastructure` and the pre-push hook.
 	for _, t := range sterilizeTargets(ctx) {
 		if t == dest || preexisting[t] {
 			continue

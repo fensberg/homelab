@@ -1,0 +1,8 @@
+guard: TestARevertOfferIsWithdrawnWhenMainPassesAgain
+file: scripts/tasks/revert/withdraw.sh
+find: "--delete-branch \\"
+replace: "\\"
+mentions: "was not closed with its branch"
+why: >
+  The offer's branch is named for the commit and what failed. Left behind,
+  the next failure after the same commit finds it and offers nothing.

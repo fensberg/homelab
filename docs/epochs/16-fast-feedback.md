@@ -739,6 +739,61 @@ such as Kargo, are read before anything is designed, so a standard tool is
 not rebuilt. It reuses #963's per-site `flux-system/`. It comes before any
 client's estate (11).
 
+### 18. Thin workflows: a job is one task (agreed 2026-12-10)
+
+Piece 3, brought forward. Every job's body is one `task` command, the same
+one a person runs (criterion 10); the job's setup is mobilize, the versions
+and setup actions, and nothing that does work.
+
+- **Standard verbs, not the construction theme.** A task is named for what it
+  does (`lint`, `test`, `scan`, `build`, `update`, `promote`, `plan`), and a
+  suite runs with one command (`task check`, `task test`), so nobody types
+  `test:x`, `test:y`, `test:z` line by line. `repo-policy` is `policy`: there
+  is no other.
+- **A job that mints a token only on a condition is two jobs**, one that
+  decides and one that acts, so the token exists only when it is used.
+- **Task reaches every runner through mobilize**, by hash from the lock, with
+  any tool a job names in `deliveries`.
+- **Trivy is its binary** (#1036). GitHub's own CodeQL, Scorecard and
+  dependency review stay as GitHub ships them, exempt by class.
+- **Our composite actions that hold work move into tasks**: offer-revert,
+  withdraw-revert, pool-proof and github-script. The setup actions and the
+  command wrappers (masked, offline) stay.
+- **A pull request's plan is `task plan:as-built`.** `task plan` stays the
+  workstation's plan against the estate's real state. Whether a change
+  touches what a site is built from is its own job, `task changes`, the name
+  deploy's path filters will share.
+- **Three kinds of job are exempt, by kind** (`one_task_per_job`): GitHub's
+  own analysis, the allowed-actions probe, and a job that checks nothing out.
+  The last are the plan's report, which holds the only token that writes on
+  the pull request, and `held`, the check a merge is held to. A task there
+  would be the change's own taskfile: the change would hold the token, or
+  grade itself. Nobody runs either by hand, so the exemption costs the
+  criterion nothing. The `plan:check` once proposed for `held` is dropped.
+- **A job's body moved into a script is tested as a script (agreed
+  2026-12-11).** Inline, a step was a unit nothing counted; as
+  `scripts/tasks/<ns>/<name>.sh` it is one `TestEveryUnitIsExecutedByATestOrIsADeclaredDebt`
+  counts. Each is run as shipped with stand-ins on PATH, in the piece that
+  moved it, and the blocklist's ceiling is not raised for any of them.
+- **Rules whose subject moved into a script follow it.** Where a rule read a
+  workflow step that is now a task's script, its question is asked where the
+  script is: a behaviour test of the script (`fabricator_describing`), a
+  guard that follows the step through its task (`bypass_merge`,
+  `expedite_duty`, `contractor_token`), or a Semgrep text rule over every
+  file (`workflow_tmpdir`). The format lane's rules read its task in the
+  taskfile. A rule whose subject is gone goes with it: `coverage_shim` tied
+  the bare `go` floor to the step that asked for it, both are gone, and
+  `TestEveryCoverageFloorIsOneALaneMeasures` refuses either coming back.
+- **What a job runs is a sensitive path.** With the work in `taskfile.yml`
+  and `scripts/tasks/`, a change there changes what runs under a job's token
+  as surely as a change to the workflow did, so both are in
+  `.github/sensitive-paths` beside `.github/workflows/`.
+- **GitHub's own analysis is exempt only alone.** A job is exempt as GitHub's
+  analysis when every step is its setup or GitHub's own action; one step of
+  work beside them holds the job like any other. The allowed-actions probe
+  references `dependency-review-action` and was exempt by that alone, which
+  left its own exemption deciding nothing.
+
 ## Depends on
 
 - **#772's follow-ups:** the roll proved on site0, for piece 14, which depends

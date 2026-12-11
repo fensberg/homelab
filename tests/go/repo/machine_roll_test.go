@@ -1126,3 +1126,39 @@ func TestARollWaitsForADisruptionBudgetToAllowTheDrain(t *testing.T) {
 		t.Errorf("the converges were %q, want wk-200 replaced once its drain was allowed", got)
 	}
 }
+
+// Retiring a site's spare workers runs the same playbook as the upgrade,
+// told to retire and nothing more, with the site's own talosconfig from its
+// own vault handed in by op and never written down; the file op reads is
+// removed after. A site must be named.
+func TestRetiringWorkersOnlyRetiresWithTheSitesOwnVault(t *testing.T) {
+	light(t)
+	logs := t.TempDir()
+	root := repository(t).CopyOf(t, "scripts/tasks/scale-down.sh")
+	path := fakeTools(t, map[string]string{
+		"op": `while [ "$1" != -- ]; do [ "$1" = --env-file ] && { cp "$2" "` + logs + `/vault.env"; echo "$2" > "` + logs + `/env-file"; }; shift; done
+shift
+exec "$@"
+`,
+		"ansible-playbook": `echo "$* retire=$ROLL_RETIRE_ONLY workdir=$([ -d "$ROLL_WORKDIR" ] && echo there)" >> "` + logs + `/ansible"`,
+	})
+	read := func(name string) string {
+		b, _ := os.ReadFile(filepath.Join(logs, name))
+		return string(b)
+	}
+	if out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "SITE=site3"}}, "bash", "scripts/tasks/scale-down.sh"); err != nil {
+		t.Fatalf("%v\n%s%s", err, out, errs)
+	}
+	if got := read("ansible"); got != "management/roll/talos-upgrade.yml retire=true workdir=there\n" {
+		t.Errorf("the playbook was run as %q", got)
+	}
+	if got := read("vault.env"); got != "TALOS_ACCESS=op://site3/talos/talosconfig\n" {
+		t.Errorf("op was handed %q", got)
+	}
+	if _, err := os.Stat(strings.TrimSpace(read("env-file"))); err == nil {
+		t.Error("the file op read was left behind")
+	}
+	if _, _, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path}}, "bash", "scripts/tasks/scale-down.sh"); err == nil {
+		t.Error("with no site named, workers were retired")
+	}
+}

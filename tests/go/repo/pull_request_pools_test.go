@@ -12,6 +12,7 @@ import (
 
 	"homelab/details/capacity"
 	supplierslist "homelab/details/suppliers"
+	"homelab/tests/parsed"
 )
 
 // Each pool of pull-request runners reaches what its jobs are declared to
@@ -353,5 +354,57 @@ spec:
 	}
 	if _, err := documents([]byte("a: [unclosed")); err == nil {
 		t.Error("YAML that does not parse was read as holding nothing")
+	}
+}
+
+// A pull-request pool's proof that it is held: the job starts with the
+// checkout, reaches the host declared for its pool, and is refused a host
+// nobody declared, the cluster's API and the resolver's other port, with no
+// token of the cluster's mounted. Each refusal is proved against an answer
+// it could have had, so a pool refusing everything proves nothing. The token
+// is looked for where Kubernetes mounts one, on the machine this runs on:
+// none, on a workstation and in a pull-request pool alike.
+func TestAPoolsProofFailsOnEveryWayItIsNotHeld(t *testing.T) {
+	light(t)
+	root := repository(t).CopyOf(t, "scripts/tasks/test/runner-isolation.sh", "CLAUDE.md")
+	path := fakeTools(t, map[string]string{
+		"curl": `for a in "$@"; do url="$a"; done
+case "$url" in
+https://proxy.golang.org) [ -z "${DECLARED_SILENT:-}" ] ;;
+https://example.com) [ -n "${UNDECLARED_ANSWERS:-}" ] ;;
+https://10.96.0.1:443/version) [ -n "${API_ANSWERS:-}" ] ;;
+*:9153/metrics) [ -n "${RESOLVER_ANSWERS:-}" ] ;;
+*) echo "curl was asked for $url" >&2; exit 1 ;;
+esac
+`,
+		"awk": `echo 10.96.0.10`,
+	})
+	run := func(env ...string) (string, error) {
+		t.Helper()
+		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "POOL=builds", "KUBERNETES_SERVICE_HOST=10.96.0.1"}, env...)},
+			"bash", "scripts/tasks/test/runner-isolation.sh")
+		return string(out) + string(errs), err
+	}
+	if out, err := run(); err != nil || !strings.Contains(out, "no token is mounted") {
+		t.Fatalf("a pool that holds failed its proof: %v\n%s", err, out)
+	}
+	for _, c := range []struct {
+		name, says string
+		env        []string
+	}{
+		{"a pool nobody named", "POOL is source, builds or packages", []string{"POOL=everything"}},
+		{"the declared host silent", "is declared for this pool and did not answer", []string{"DECLARED_SILENT=1"}},
+		{"a host nobody declared answering", "https://example.com answered", []string{"UNDECLARED_ANSWERS=1"}},
+		{"no cluster to ask", "was not told where the cluster's API is", []string{"KUBERNETES_SERVICE_HOST="}},
+		{"the cluster's API answering", "the cluster's API answered", []string{"API_ANSWERS=1"}},
+		{"the resolver's other port answering", "the cluster's resolver answered", []string{"RESOLVER_ANSWERS=1"}},
+	} {
+		if out, err := run(c.env...); err == nil || !strings.Contains(out, c.says) {
+			t.Errorf("%s: the proof passed or did not say %q: %v\n%s", c.name, c.says, err, out)
+		}
+	}
+	root.Remove(t, "CLAUDE.md")
+	if out, err := run(); err == nil || !strings.Contains(out, "holds no checkout") {
+		t.Errorf("a job with no checkout passed its proof: %v\n%s", err, out)
 	}
 }

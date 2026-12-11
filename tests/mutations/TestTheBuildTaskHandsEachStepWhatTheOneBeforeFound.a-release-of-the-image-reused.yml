@@ -1,0 +1,9 @@
+guard: TestTheBuildTaskHandsEachStepWhatTheOneBeforeFound
+file: scripts/tasks/build/image.sh
+find: '[ "$(output build/release-reuse needed)" = true ] || exit 0'
+replace: ":"
+mentions: "a release of the same inputs exists: ok=true, the steps were handed"
+why: >
+  A release of the same inputs is already published. Released again, it
+  takes a new number for the same files, and every site that follows its
+  releases is offered a change that changes nothing.

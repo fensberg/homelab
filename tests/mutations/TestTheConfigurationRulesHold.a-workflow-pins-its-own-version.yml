@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: version_pins
 file: .github/workflows/fabricator.yml
-find: "        env:\n          CONTEXT: ${{ matrix.order.context }}\n          ORDER_PINS: ${{ matrix.order.pins }}\n"
-replace: "        env:\n          TOFU_VERSION: 1.10.6\n          CONTEXT: ${{ matrix.order.context }}\n          ORDER_PINS: ${{ matrix.order.pins }}\n"
+find: "        env:\n          GH_TOKEN: ${{ github.token }}\n          TARGET: ${{ matrix.order.name }}\n        run: task package\n"
+replace: "        env:\n          TOFU_VERSION: 1.10.6\n          GH_TOKEN: ${{ github.token }}\n          TARGET: ${{ matrix.order.name }}\n        run: task package\n"
 mentions: "declares TOFU_VERSION itself"
 why: >
   A workflow that writes a version down beside the one versions.env pins runs

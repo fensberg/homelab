@@ -1,5 +1,5 @@
 guard: TestARollWhoseVersionCannotBeReadIsNotAnswered
-file: scripts/roll-revert.sh
+file: scripts/tasks/rollback/upgrade-plan.sh
 find: '[ -n "$version" ] || fail'
 replace: "true || fail"
 mentions: "a versions file with no Talos version was answered"

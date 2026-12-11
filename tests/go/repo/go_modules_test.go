@@ -126,8 +126,8 @@ func TestAProgramModuleIsFoundInEitherPlace(t *testing.T) {
 // Every module has a floor somebody chose.
 //
 // The gate already refuses a key it has no baseline for, so a missing floor
-// fails `task test:coverage` - but only when that task runs, and it is not on
-// the pull request path. This says the same thing in the tier that is.
+// fails `task test:unit` - but only once the module is measured, minutes into
+// the lane. This says the same thing at push.
 func TestEveryGoModuleHasACoverageFloor(t *testing.T) {
 	light(t)
 	var baseline struct {

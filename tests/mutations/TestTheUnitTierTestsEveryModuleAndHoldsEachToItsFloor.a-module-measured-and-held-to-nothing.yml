@@ -1,0 +1,9 @@
+guard: TestTheUnitTierTestsEveryModuleAndHoldsEachToItsFloor
+file: scripts/tasks/test/unit.sh
+find: '	bash scripts/coverage-gate.sh "go/$module" "$pct"'
+replace: "	true"
+mentions: "the gate was not asked"
+why: >
+  A module whose coverage is measured and never handed to the gate can lose
+  every test it has and pass. The floor is only a floor while something
+  holds the measured figure to it.

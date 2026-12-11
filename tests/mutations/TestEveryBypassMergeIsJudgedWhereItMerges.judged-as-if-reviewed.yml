@@ -1,0 +1,10 @@
+guard: TestEveryBypassMergeIsJudgedWhereItMerges
+file: scripts/tasks/update/merge.sh
+find: "\tif ! go run -C scripts/superintendent . enforce-standing-order -bypass -author \"$author\" -base \"$base\" -head \"$head\"; then\n\t\tgh pr comment \"$PR\""
+replace: "\tif ! go run -C scripts/superintendent . enforce-standing-order -author \"$author\" -base \"$base\" -head \"$head\"; then\n\t\tgh pr comment \"$PR\""
+mentions: "a head the standing order never judged under -bypass"
+why: >
+  Without -bypass the standing order judges a change as one a person will
+  review, and lets through what only a review should: a delivery of a
+  release. The merge that follows has no review, so the order has to
+  judge it as the bypass it is.

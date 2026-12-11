@@ -3,7 +3,7 @@ package rules.plan_writer_test
 import data.rules.plan_writer
 import rego.v1
 
-plan := {"permissions": {"contents": "read"}, "steps": [{"uses": "$/.github/workflows/mobilize"}, {"run": "go build -C scripts/contractor ."}]}
+plan := {"permissions": {"contents": "read"}, "steps": [{"uses": "$/.github/workflows/mobilize"}, {"run": "task plan:as-built"}]}
 
 comment := {"permissions": {"pull-requests": "write"}, "steps": [{"uses": "$/.github/workflows/mobilize", "with": {"checkout": "false"}}, {"uses": "actions/github-script@0123"}]}
 
@@ -39,8 +39,13 @@ test_a_writer_whose_mobilize_says_nothing_checks_out if {
 	denies(plan_writer.deny, "checks the branch out") with input as workflow({"plan": plan, "comment": object.union(comment, {"steps": [{"uses": "$/.github/workflows/mobilize"}]})})
 }
 
+test_a_plan_that_checks_nothing_out_runs_nothing_of_the_branch if {
+	steps := [{"uses": "$/.github/workflows/mobilize", "with": {"checkout": "false"}}, {"run": "true"}]
+	denies(plan_writer.deny, "no job of the plan workflow checks the branch out") with input as workflow({"plan": object.union(plan, {"steps": steps}), "comment": comment})
+}
+
 test_no_plan_job_is_refused if {
-	denies(plan_writer.deny, "no job of the plan workflow runs the contractor") with input as workflow({"comment": comment})
+	denies(plan_writer.deny, "no job of the plan workflow checks the branch out and runs it") with input as workflow({"comment": comment})
 }
 
 test_no_writer_is_refused if {

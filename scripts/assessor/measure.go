@@ -182,7 +182,7 @@ var families = []struct {
 	Match *regexp.Regexp
 }{
 	{"Acknowledgement gate (waits for a person)", regexp.MustCompile(`(?i)sensitive paths`)},
-	{"Repository guards (Go, Conftest and Semgrep rules of the estate)", regexp.MustCompile(`(?i)invariants|repo policy|app removal`)},
+	{"Repository guards (Go, Conftest and Semgrep rules of the estate)", regexp.MustCompile(`(?i)invariants|repo policy|test / policy|app removal`)},
 	{"Mutation proofs of the guards", regexp.MustCompile(`(?i)meta-tests|mutation`)},
 	{"Lint aggregate (Super-Linter, retired)", regexp.MustCompile(`(?i)super-linter`)},
 	{"Plan of the infrastructure", regexp.MustCompile(`(?i)^plan|^sites$|converge`)},
@@ -191,11 +191,11 @@ var families = []struct {
 	{"Formatting (pre-commit)", regexp.MustCompile(`(?i)format`)},
 	{"Secret scan", regexp.MustCompile(`(?i)secrets`)},
 	{"Spelling", regexp.MustCompile(`(?i)spelling`)},
-	{"Vulnerabilities and misconfiguration (Trivy)", regexp.MustCompile(`(?i)trivy|scan / infrastructure`)},
+	{"Vulnerabilities and misconfiguration (Trivy)", regexp.MustCompile(`(?i)trivy|scan / infrastructure|scan / vulnerabilities`)},
 	{"Dependency review", regexp.MustCompile(`(?i)dependency`)},
 	{"Validate (OpenTofu, manifests, Go build)", regexp.MustCompile(`(?i)validate`)},
 	{"Shell lint", regexp.MustCompile(`(?i)shell`)},
-	{"Policy scan (Checkov)", regexp.MustCompile(`(?i)checkov|scan / policy`)},
+	{"Policy scan (Checkov)", regexp.MustCompile(`(?i)checkov|scan / policy|scan / misconfiguration`)},
 	{"Workflow scan (zizmor)", regexp.MustCompile(`(?i)zizmor|scan / workflows`)},
 	{"Dockerfile scan (hadolint)", regexp.MustCompile(`(?i)hadolint|scan / containers`)},
 	{"Go vet", regexp.MustCompile(`(?i)vet`)},

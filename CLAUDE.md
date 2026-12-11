@@ -543,22 +543,23 @@ lives beside its reader (#962).
   one-owner-per-check reason as Go and Trivy below. **validate /
   infrastructure** proves the code resolves: `tofu validate` against a
   placeholder config, and `kustomize build` piped through `kubeconform` with
-  the Flux substitutions applied - Go vetting/building lives here too, for the
-  same reason. **test / mutation** runs the proofs a change could alter on a
+  the Flux substitutions applied. **lint / vet** vets and builds every Go
+  module. **test / mutation** runs the proofs a change could alter on a
   pull request and the whole ledger on `main` after the merge, beside **test /
   app removal**, which runs only there. A lane failing on `main` is owed by
   every pull request until one clears it (`scripts/main-failing.sh`), which is
   how a fix lands and nothing else does. **test / unit** is the behaviour half
   of validate: Go unit and
-  contract tests, `tofu test` against the fixture corpus, and the
-  JavaScript/TypeScript tier. Everything in it is hermetic, which is what lets
+  contract tests and `tofu test` against the fixture corpus, beside **test /
+  frontend**, the JavaScript/TypeScript tier, and **test / policy**, the
+  repository's guards. Everything in them is hermetic, which is what lets
   a fork's pull request run it in full without reaching a credential. **scan /
-  policy** (Checkov), **scan / containers** (hadolint), **scan / workflows**
+  misconfiguration** (Checkov), **scan / containers** (hadolint), **scan / workflows**
   (zizmor) and **lint / spelling** (codespell) are four lanes that were one
   until #365: Super-Linter bundled them behind a single status, hung
   intermittently for its whole timeout, and blocked three pull requests in two
   days. Each tool is now pinned, owned by one lane, and names itself when it
-  fails. **scan / code**, **scan / infrastructure** and **scan / secrets** are
+  fails. **scan / code**, **scan / vulnerabilities** and **scan / secrets** are
   the security lanes, and overlap with each other on purpose - none of them
   comes out.
 - `codeql.yml` — CodeQL on `actions`, the only language here it supports.
@@ -814,17 +815,20 @@ floor a pull request may not drop below and is free to leave alone.
   errors on a pull request that `pre-commit` had just passed. The aggregate
   that used to own this was the one exception to the rule above, and it cost
   more than the checks it ran were worth (#365).
-- Four verbs, fastest first: `task fix` formats (seconds, no Docker),
-  `task validate` proves the OpenTofu and manifests resolve, `task test`
-  proves they behave, `task lint` runs the slow analysis image. All four run
-  in CI on every pull request. **Commit and push together stay under ten
+- Standard verbs, fastest first: `task fix` formats (seconds, no Docker),
+  `task lint` checks formatting, shell, Go vet and spelling,
+  `task validate:infrastructure` proves the OpenTofu and manifests resolve,
+  `task test` proves they behave, and `task scan` runs the analysis tools.
+  `task check` runs every one of them, which is what a pull request runs: each
+  CI job is one of these tasks, the same command a person types (epoch 16,
+  decision 18). **Commit and push together stay under ten
   seconds:** the `pre-push` hook runs only what cannot be undone once
   published and the guards that answer in milliseconds
   (`go test -C tests/go -count=1 -short ./repo`). Every guard opens by saying
   how it runs: `light(t)` runs at push, beside the others; `heavy(t, why)`
   costs seconds and waits for the pull request; `serial(t, why)` changes the
-  process and runs alone. Run `task validate` and
-  `task test` by hand when you want the whole answer before pushing.
+  process and runs alone. Run `task check`, or the one task a lane runs, by
+  hand when you want the whole answer before pushing.
   `validate` and `test` are separate on purpose - "does it resolve" and
   "does it do the right thing" are different questions, and one owner per
   check is the rule everywhere else here too.
@@ -856,8 +860,9 @@ floor a pull request may not drop below and is free to leave alone.
 - **Tests are written before the code they test, in every language this
   project uses one for.** The same shift-left reasoning as formatting, one
   step further left: a defect caught while writing the test is cheaper than
-  one caught by `task validate`, which is cheaper than one caught by CI,
-  which is far cheaper than one only caught by running real infrastructure -
+  one caught by `task validate:infrastructure`, which is cheaper than one
+  caught by CI, which is far cheaper than one only caught by running real
+  infrastructure -
   the actual, repeated failure mode in this project's own history (the
   self-healing-import fix, the storage-sizing bug, the first full ignition run).
   Go logic in `scripts/contractor` is tested with the standard library's own

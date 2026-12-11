@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"path"
 	"reflect"
 	"regexp"
 	"runtime"
@@ -125,12 +126,27 @@ func changeSince(t *testing.T, tree *parsed.Tree, since string) (reach, error) {
 	if !there || !sameLedgerJob(before, after, job.name) {
 		r.whole = true
 	}
+	// And the task the job runs, which is where the ledger's command is: the
+	// task itself and the variables the taskfile gives every task.
+	tasksBefore, there, err := tree.YAMLAt(since, parsed.Taskfile)
+	if err != nil {
+		return reach{}, fmt.Errorf("reading how %s ran the ledger at %s: %w", parsed.Taskfile, since, err)
+	}
+	tasksAfter, _, err := tree.YAMLAt("HEAD", parsed.Taskfile)
+	if err != nil {
+		return reach{}, fmt.Errorf("reading how %s runs the ledger: %w", parsed.Taskfile, err)
+	}
+	if !there || !sameLedgerTask(tasksBefore, tasksAfter, job.task) {
+		r.whole = true
+	}
 	return r, nil
 }
 
 // ledgerJob is the job that runs the ledger, in the workflow it is in.
 type ledgerJob struct {
 	workflow, name string
+	// task is the task the job runs, which runs the ledger.
+	task string
 	// actions are this repository's actions it runs, each followed through
 	// the actions it runs in turn.
 	actions []string
@@ -143,8 +159,8 @@ func ledgerTest() string {
 	return name[strings.LastIndex(name, ".")+1:]
 }
 
-// laneRunsVariable is a lane that runs the tests a workflow variable names.
-var laneRunsVariable = regexp.MustCompile(`^go test \./repo/ -run "\$([A-Z_]+)"`)
+// laneRunsVariable is a lane that runs the tests a taskfile variable names.
+var laneRunsVariable = regexp.MustCompile(`^go test -C tests/go \./repo/ -run "\$([A-Z_]+)"`)
 
 // findLedgerJob is the one job, in any workflow, that runs the ledger: found
 // by what it runs, not by its name or its file. Its actions are followed
@@ -155,37 +171,43 @@ func findLedgerJob(t *testing.T) ledgerJob {
 	t.Helper()
 	tree := repository(t)
 	test := ledgerTest()
+	var tf struct {
+		Env map[string]string `yaml:"env"`
+	}
+	tree.YAMLInto(t, parsed.Taskfile, &tf)
 	var found []ledgerJob
 	for _, rel := range trackedFiles(t) {
 		if !runnable(rel) || strings.HasSuffix(rel, "/action.yml") || strings.HasSuffix(rel, "/action.yaml") {
 			continue
 		}
+		workflow := path.Base(rel)
 		var wf struct {
-			Env  map[string]string `yaml:"env"`
 			Jobs map[string]struct {
 				Steps []map[string]any `yaml:"steps"`
 			} `yaml:"jobs"`
 		}
 		tree.YAMLInto(t, rel, &wf)
-		for name, job := range wf.Jobs {
-			runs := false
-			for _, step := range job.Steps {
-				run := commandOf(step)
-				m := laneRunsVariable.FindStringSubmatch(strings.TrimSpace(run))
+		for name, commands := range jobCommands(t, workflow) {
+			runs, task := false, ""
+			for _, c := range commands {
+				if named, ok := taskRun(c); ok && task == "" {
+					task = named
+				}
+				m := laneRunsVariable.FindStringSubmatch(strings.Join(c.Words, " "))
 				if m == nil {
 					continue
 				}
-				selects, err := regexp.Compile(wf.Env[m[1]])
-				if err == nil && wf.Env[m[1]] != "" && selects.MatchString(test) {
+				selects, err := regexp.Compile(tf.Env[m[1]])
+				if err == nil && tf.Env[m[1]] != "" && selects.MatchString(test) {
 					runs = true
 				}
 			}
 			if runs {
-				steps := make([]any, 0, len(job.Steps))
-				for _, step := range job.Steps {
+				steps := make([]any, 0, len(wf.Jobs[name].Steps))
+				for _, step := range wf.Jobs[name].Steps {
 					steps = append(steps, step)
 				}
-				found = append(found, ledgerJob{workflow: rel, name: name, actions: actionsRunBy(t, tree, scalarsAt(steps, "uses"))})
+				found = append(found, ledgerJob{workflow: rel, name: name, task: task, actions: actionsRunBy(t, tree, scalarsAt(steps, "uses"))})
 			}
 		}
 	}
@@ -230,6 +252,18 @@ func sameLedgerJob(before, after any, job string) bool {
 		wf, _ := doc.(map[string]any)
 		jobs, _ := wf["jobs"].(map[string]any)
 		return map[string]any{"job": jobs[job], "env": wf["env"], "defaults": wf["defaults"]}
+	}
+	return reflect.DeepEqual(given(before), given(after))
+}
+
+// sameLedgerTask reports whether two versions of the taskfile run the
+// ledger's task the same way: the task itself, and what the taskfile gives
+// every task - its variables. Another task changing is not the ledger's.
+func sameLedgerTask(before, after any, task string) bool {
+	given := func(doc any) map[string]any {
+		tf, _ := doc.(map[string]any)
+		tasks, _ := tf["tasks"].(map[string]any)
+		return map[string]any{"task": tasks[task], "env": tf["env"]}
 	}
 	return reflect.DeepEqual(given(before), given(after))
 }
@@ -369,6 +403,32 @@ func TestAnActionIsFollowedIntoTheActionsItRuns(t *testing.T) {
 
 // The ledger's job is the same when nothing it is given changed: its own
 // block, and the workflow's variables and defaults. Another job is not it.
+func TestTheLedgersTaskIsComparedByWhatItIsGiven(t *testing.T) {
+	light(t)
+	base := "env:\n  A: x\ntasks:\n  ledger:\n    cmds: [a]\n  other:\n    cmds: [a]\n"
+	for _, c := range []struct {
+		name  string
+		after string
+		same  bool
+	}{
+		{"nothing", base, true},
+		{"another task", strings.Replace(base, "  other:\n    cmds: [a]", "  other:\n    cmds: [b]", 1), true},
+		{"the task itself", strings.Replace(base, "  ledger:\n    cmds: [a]", "  ledger:\n    cmds: [b]", 1), false},
+		{"a variable every task is given", strings.Replace(base, "A: x", "A: y", 1), false},
+	} {
+		var before, after any
+		if err := yaml.Unmarshal([]byte(base), &before); err != nil {
+			t.Fatal(err)
+		}
+		if err := yaml.Unmarshal([]byte(c.after), &after); err != nil {
+			t.Fatal(err)
+		}
+		if same := sameLedgerTask(before, after, "ledger"); same != c.same {
+			t.Errorf("%s: same %v, want %v", c.name, same, c.same)
+		}
+	}
+}
+
 func TestTheLedgersJobIsComparedByWhatItIsGiven(t *testing.T) {
 	light(t)
 	base := "env:\n  A: x\ndefaults:\n  run:\n    shell: bash\njobs:\n  ledger:\n    runs-on: r\n  other:\n    runs-on: r\n"

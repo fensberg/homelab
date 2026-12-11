@@ -11,7 +11,7 @@ import (
 // The Backup phase prints, at the end of every ignition, the command to bring
 // the estate back after a total loss. On 2026-09-04 it printed
 // `./scripts/contractor/contractor restore -site site0` - a path that does not
-// exist on a workstation, because `task build` puts the binary in toolshed/.
+// exist on a workstation, because `task build:contractor` puts the binary in toolshed/.
 //
 // The reason is that there are two build outputs for one program. The
 // workflows build `-o contractor` inside scripts/contractor and are correct to
@@ -73,7 +73,7 @@ func TestRecoveryInstructionsNameTheWorkstationBinary(t *testing.T) {
 	for _, rel := range files {
 		if named[rel] {
 			t.Errorf("%s tells a reader to run ./scripts/contractor/contractor, which only exists in CI.\n\n"+
-				"`task build` puts the binary in toolshed/, so that is what a workstation has - and every "+
+				"`task build:contractor` puts the binary in toolshed/, so that is what a workstation has - and every "+
 				"message a human reads is read on a workstation. Use ./toolshed/contractor.", rel)
 		}
 	}

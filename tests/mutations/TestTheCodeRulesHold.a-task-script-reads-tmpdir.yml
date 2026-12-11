@@ -1,0 +1,12 @@
+guard: TestTheCodeRulesHold
+rule: nothing-reads-tmpdir
+file: scripts/tasks/update/plan.sh
+find: 'scratch="${RUNNER_TEMP:-$(mktemp -d)}"'
+replace: 'scratch="${TMPDIR}"'
+mentions: "reads $TMPDIR"
+why: >
+  GitHub-hosted runners do not set TMPDIR, so under set -u a reference to
+  it fails the step before it does anything. That is how every game
+  server update from 17 September failed as "no public build" - a symptom
+  pointing at Valve rather than at the line that caused it (#440). The
+  line is in a task's script now, where a workflow's step runs it.

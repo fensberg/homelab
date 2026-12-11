@@ -229,11 +229,9 @@ credential in the Flux sync, and the vault check above.
 
 ```sh
 task test              # every hermetic tier. Seconds. No credentials.
-task test:go           # Go unit + contract
-task test:tofu         # OpenTofu invariants against the fixture corpus
-task test:repo         # the repository's own files
-task test:js           # vitest + tsc
-task test:coverage     # the above, with coverage checked against the floor
+task test:unit         # Go unit + contract, and tofu test, each held to its coverage floor
+task test:frontend     # tsc + vitest, held to its coverage floor
+task test:policy       # the repository's own files: the guards and the rules
 
 task test:integration  # needs a rendered config and a real estate
 task test:api          # needs a rendered config and live vendor APIs
@@ -437,8 +435,9 @@ There is no application here yet. The toolchain is scaffolded ahead of one so
 that the first thing added has somewhere to land, and so the framework
 decision is not made under pressure later. Vitest owns unit and integration;
 Playwright owns api and e2e. Both self-skip cleanly while there is nothing to
-point them at, and `task test:js` skips entirely if Node is not installed -
-a workstation that only touches the OpenTofu and Go tiers should not need it.
+point them at, and `task test:frontend` skips entirely if Node is not
+installed - a workstation that only touches the OpenTofu and Go tiers should
+not need it.
 
 When an application does arrive, its unit tests belong next to its source
 (`src/**/*.test.ts`), which `vitest.config.mts` already includes. `tests/js/`

@@ -52,25 +52,21 @@ jobs:
     permissions:
       contents: read
     outputs:
-      site: ${{ steps.site.outputs.site }}
+      sites: ${{ steps.sites.outputs.sites }}
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
 
-      - name: Pick the first site the config declares
-        id: site
-        run: |
-          site="$(jq -r '.sites | keys | first // empty' config/management.tpl.json)"
-          if [ -z "${site}" ]; then
-            echo "::error::the config declares no site, so there is no runner to converge the estate from"
-            exit 1
-          fi
-          echo "site=${site}" >> "$GITHUB_OUTPUT"
+      # The first site the config declares, by name: the converge refuses
+      # to start when there is none.
+      - name: List the sites the config declares
+        id: sites
+        run: task sites
 
   converge:
     name: Converge the estate
     needs: runner
-    runs-on: homelab-${{ needs.runner.outputs.site }}
+    runs-on: homelab-${{ fromJSON(needs.runner.outputs.sites)[0] }}
     environment: estate
     permissions:
       contents: read
@@ -93,7 +89,7 @@ jobs:
         uses: $/.github/workflows/masked
         with:
           token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          run: go run -C scripts/lawyer . converge-estate
+          run: task converge:estate
 
   # Whether the allowed-actions setting the converge just applied lets
   # through every action the approved suppliers list allows (#882).
@@ -119,18 +115,6 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: actions/cache
-        if: github.run_attempt == '0'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-
-      - name: actions/cache/restore
-        if: github.run_attempt == '0'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-
-      - name: actions/cache/save
-        if: github.run_attempt == '0'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-
       - name: actions/checkout
         if: github.run_attempt == '0'
         # zizmor reads this step as if it ran. It never does, so what it finds
@@ -171,18 +155,6 @@ jobs:
         if: github.run_attempt == '0'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
 
-      - name: aquasecurity/setup-trivy
-        if: github.run_attempt == '0'
-        # zizmor reads this step as if it ran. It never does, so what it finds
-        # cannot happen: proved by TestTheConfigurationRulesHold, whose rule
-        # (policy/conftest/rules/allowed_actions_probe) holds every step of this
-        # job to the condition github.run_attempt == '0', which is never true.
-        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # zizmor: ignore[unpinned-tools]
-
-      - name: aquasecurity/trivy-action
-        if: github.run_attempt == '0'
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-
       - name: github/codeql-action/analyze
         if: github.run_attempt == '0'
         uses: github/codeql-action/analyze@c16c0f3f2812ec4bb3750a5ed64873fe2ce0fbef
@@ -218,24 +190,66 @@ jobs:
     if: always() && (needs.converge.result == 'failure' || needs.probe-allowed-actions.result == 'failure')
     continue-on-error: true
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
+    outputs:
+      offer: ${{ steps.plan.outputs.offer }}
     steps:
-      # The whole history, so origin/main is main as it is now and the
-      # revert is made on top of it rather than of this run's commit.
+      # The whole history, so origin/main is main as it is now.
       - name: Mobilize
         uses: $/.github/workflows/mobilize
         with:
           fetch-depth: 0
 
-      - name: Offer the revert
-        uses: $/.github/workflows/offer-revert
+      - name: Whether to offer the revert
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED: estate
+          WHAT: the estate's converge
+        run: task revert:offer:plan
+
+  open-revert:
+    name: Open the revert
+    needs: [offer-revert]
+    if: needs.offer-revert.outputs.offer == 'true'
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
         with:
-          failed: estate
-          what: the estate's converge
+          fetch-depth: 0
+
+      - name: Read pinned versions
+        uses: $/.github/actions/versions
+
+      - name: Setup Go
+        uses: $/.github/workflows/setup-go
+
+      - name: Mint the pull-request token
+        id: token
+        uses: $/.github/workflows/app-token
+        with:
           client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PROCUREMENT_BOT_PRIVATE_KEY }}
+          # Contents to publish the branch; pull requests to open it.
+          permission-contents: write
+          permission-pull-requests: write
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+
+      - name: Offer the revert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNEDPUSH_TOKEN: ${{ steps.token.outputs.token }}
+          FAILED: estate
+          WHAT: the estate's converge
+        run: task revert:offer
 
   withdraw-revert:
     name: Withdraw the revert
@@ -246,11 +260,49 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+    outputs:
+      number: ${{ steps.plan.outputs.number }}
     steps:
-      - name: Withdraw the revert
-        uses: $/.github/workflows/withdraw-revert
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+
+      - name: Find the offer
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED: estate
+          WHAT: the estate's converge
+        run: task revert:withdraw:plan
+
+  close-revert:
+    name: Close the revert
+    needs: [withdraw-revert]
+    if: needs.withdraw-revert.outputs.number != ''
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+
+      - name: Mint the pull-request token
+        id: token
+        uses: $/.github/workflows/app-token
         with:
-          failed: estate
-          what: the estate's converge
           client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
           private-key: ${{ secrets.PROCUREMENT_BOT_PRIVATE_KEY }}
+          # Contents to delete the branch; pull requests to close it.
+          permission-contents: write
+          permission-pull-requests: write
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+
+      - name: Withdraw the revert
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          NUMBER: ${{ needs.withdraw-revert.outputs.number }}
+          FAILED: estate
+          WHAT: the estate's converge
+        run: task revert:withdraw

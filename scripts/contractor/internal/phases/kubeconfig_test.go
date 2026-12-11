@@ -42,7 +42,7 @@ users:
 // tofu's backend record. This verb returns before the sterilize a phase
 // sequence would end with, so it has to clean up itself - and it did not,
 // which left the backend record behind and broke `tofu init -backend=false`,
-// `task validate` and the pre-push hook on a machine that had done nothing but
+// `task validate:infrastructure` and the pre-push hook on a machine that had done nothing but
 // look at its own cluster.
 //
 // The kubeconfig is the one thing it is asked to leave.

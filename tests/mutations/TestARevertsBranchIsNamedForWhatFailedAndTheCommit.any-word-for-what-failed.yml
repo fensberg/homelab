@@ -1,0 +1,9 @@
+guard: TestARevertsBranchIsNamedForWhatFailedAndTheCommit
+file: scripts/tasks/revert/context.sh
+find: '*[!a-z]* | "")'
+replace: '"")'
+mentions: "named a branch"
+why: >
+  What failed names the offer's branch. A space or a slash in it names a
+  branch git refuses or one nested under another, and the offer fails after
+  main has already broken.

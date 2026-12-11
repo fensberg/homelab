@@ -82,20 +82,13 @@ jobs:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
 
+      # Every declared site, or the one a dispatch names - refused when the
+      # config does not declare it.
       - name: List the sites to test
         id: sites
         env:
           SITE: ${{ inputs.site }}
-        run: |
-          declared="$(jq -c '.sites | keys' config/management.tpl.json)"
-          if [ -n "${SITE}" ]; then
-            if ! jq -e --arg s "${SITE}" 'index($s) != null' <<<"${declared}" >/dev/null; then
-              echo "::error::site ${SITE} is not declared; the config declares ${declared}"
-              exit 1
-            fi
-            declared="$(jq -cn --arg s "${SITE}" '[$s]')"
-          fi
-          echo "sites=${declared}" >> "$GITHUB_OUTPUT"
+        run: task sites
 
   test:
     name: "Integration (${{ inputs.tier || 'integration' }}, ${{ matrix.site }})"
@@ -133,123 +126,17 @@ jobs:
         with:
           cache-dependency-path: tests/go/go.sum
 
-      # The test tiers read config/management.rendered.json - the same file
-      # the start button reads. Rendering it here is the setup step, and the
-      # Sterilize phase below is the teardown, so this job leaves the runner
-      # in the state it found it.
-      #
-      # -keep-on-failure is what stops build-site sterilizing the workspace the
-      # moment this single phase succeeds. Without it, Render wipes the file
-      # it just wrote and every step below reads nothing.
-      #
-      # The GitHub token is for the registry: Render also writes the
-      # credential the roots fetch the site's release of the platform with
-      # (management/versions.json), and every verb below that renders again
-      # carries it for the same reason.
-      - name: Render the config from 1Password
-        uses: $/.github/workflows/masked
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SITE: ${{ matrix.site }}
-        with:
-          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          run: |
-            go build -C scripts/contractor -o ../../toolshed/contractor .
-            ./toolshed/contractor build-site -site "$SITE" -phase render -keep-on-failure
-
-      - name: API contract tests
-        if: ${{ inputs.tier == 'api' || inputs.tier == 'both' }}
-        env:
-          HOMELAB_TEST_SITE: ${{ matrix.site }}
-        working-directory: tests/go
-        run: go test -tags=api -timeout 10m -v ./api/...
-
-      # Taken before the assertions below, on purpose. Passively checking how
-      # old the newest backup is would mean nothing: backups otherwise happen
-      # only during an ignition run, which is rare, so a month-old copy would
-      # be both normal and indistinguishable from a backup pipeline that broke
-      # three weeks ago.
-      #
-      # Taking one here exercises the whole path every night - pull state,
-      # encrypt, upload, verify the upload landed, prune the old generation -
-      # and makes "the newest backup is under a day old" a question worth
-      # asking. It is also the repair: if last night's backup was missing or
-      # stale, tonight's fixes it, and if it cannot, this step fails.
-      #
-      # The alert is this workflow failing, which GitHub already emails about.
-      # That is one fewer moving part than any monitoring stack.
-      # The token, because this phase touches state.
-      #
-      # It was missing, and the first run to reach this step failed on "not
-      # signed in to 1Password". Backup pulls state, and state is encrypted at
-      # rest with a passphrase read from the vault - so EnsureStateEncryption
-      # needs a live session before the phase begins. That is not incidental:
-      # a bare tofu run without TF_ENCRYPTION cannot read state at all, which
-      # is the lock rather than a side effect.
-      #
-      # Sterilize below still gets no token, deliberately. Removing files needs
-      # no vault access, and the code enforces that now rather than the
-      # workflow hoping for it (#219). Least privilege per step, not per job.
-      - name: Take a fresh backup
-        if: ${{ github.event_name == 'schedule' || inputs.tier == 'integration' || inputs.tier == 'both' }}
-        uses: $/.github/workflows/masked
-        env:
-          # A backup renders first, and rendering fetches the release the site
-          # runs. Without this the step is refused at Render, which it was,
-          # every night for five nights.
-          GH_TOKEN: ${{ github.token }}
-          SITE: ${{ matrix.site }}
-        with:
-          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          run: ./toolshed/contractor build-site -site "$SITE" -phase backup -keep-on-failure
-
-      # Run through the contractor, not beside it.
-      #
-      # State is encrypted at rest, so a bare tofu invocation cannot read it -
-      # the lock rather than a side effect. This step had no vault token and no
-      # TF_ENCRYPTION, so every test that reaches the estate through
-      # `tofu output` failed on "Unsupported state file format". Five of seven
-      # did on 2026-09-05, and the run read as a broken suite rather than a
-      # missing variable (#227).
-      #
-      # The contractor establishes the passphrase from the vault before any
-      # verb and passes its own environment to whatever it runs, so wrapping
-      # the tier in an existing verb is all this needs - no new surface, and
-      # one implementation of the encryption block rather than a second copy
-      # in the test harness that could drift from it.
-      #
-      # `kubeconfig` specifically because the tier wants both credentials: the
-      # tests read the estate's state AND talk to the cluster. The kubeconfig
-      # goes to a mode-0600 temp file that is removed on every exit path,
-      # including a signal.
+      # Render, the tiers asked for, the as-built record, and sterilize on
+      # every exit: the task's script. On the timer, the integration tier.
       - name: Integration tests
-        if: ${{ github.event_name == 'schedule' || inputs.tier == 'integration' || inputs.tier == 'both' }}
-        uses: $/.github/workflows/masked
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HOMELAB_TEST_SITE: ${{ matrix.site }}
-          SITE: ${{ matrix.site }}
-        with:
-          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          run: >-
-            ./toolshed/contractor kubeconfig -site "$SITE" --
-            go test -C tests/go -tags=integration -timeout 20m -v ./integration/...
-
-      # The as-built record every pull request's plan is compared with (#554).
-      # The converge takes one after each merge that changes the estate; this
-      # takes one every night as well, so a quiet month does not leave plans
-      # reading a record older than the artifact's ninety days - or one taken
-      # before a change made outside a converge. A record that is not quiet,
-      # or still holds a real value, is not saved, and the step says why.
-      - name: Take the as-built record
-        if: ${{ github.event_name == 'schedule' || inputs.tier == 'integration' || inputs.tier == 'both' }}
         uses: $/.github/workflows/masked
         env:
           GH_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
+          TIER: ${{ inputs.tier || 'integration' }}
         with:
           token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          run: ./toolshed/contractor record-as-built -site "$SITE" -record-out "as-built/$SITE"
+          run: task test:integration
 
       - name: Publish the as-built record
         if: ${{ github.event_name == 'schedule' || inputs.tier == 'integration' || inputs.tier == 'both' }}
@@ -259,13 +146,3 @@ jobs:
           path: as-built/${{ matrix.site }}/
           if-no-files-found: ignore
           retention-days: 90
-
-      # always(), because the whole point is that no secret survives this job
-      # whatever happened above. A self-hosted runner is a long-lived machine:
-      # unlike an ephemeral GitHub-hosted one, a rendered config left behind
-      # here stays behind until something removes it.
-      - name: Sterilize the workspace
-        if: always()
-        env:
-          SITE: ${{ matrix.site }}
-        run: ./toolshed/contractor build-site -site "$SITE" -phase sterilize

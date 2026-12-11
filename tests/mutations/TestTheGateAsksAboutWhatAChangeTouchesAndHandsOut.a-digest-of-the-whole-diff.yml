@@ -1,0 +1,10 @@
+guard: TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut
+file: scripts/tasks/review/sensitive-paths.sh
+find: git diff "$BASE...$HEAD" -- "${paths[@]}" | sha256sum
+replace: git diff "$BASE...$HEAD" | sha256sum
+mentions: keyed to the whole diff
+why: >
+  The digest is of the sensitive files' part of the diff. Taken over
+  anything else it changes with every unrelated push, so an acknowledgement
+  is withdrawn by a typo fix elsewhere, and people learn to re-acknowledge
+  without reading.

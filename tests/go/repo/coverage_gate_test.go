@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"fmt"
 	"homelab/tests/parsed"
 	"os"
 	"os/exec"
@@ -163,5 +164,119 @@ func TestTheCoverageGateOnlyWritesWhatChangedToTheSummary(t *testing.T) {
 	gate("55.0")
 	if _, err := os.Stat(summary); err != nil {
 		t.Errorf("a module above its floor did not reach the job summary: %v", err)
+	}
+}
+
+// toolLog is a directory stand-ins write what they were asked into, one file
+// each, and a way to read one back.
+func toolLog(t *testing.T) (dir string, read func(name string) string) {
+	t.Helper()
+	dir = t.TempDir()
+	return dir, func(name string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, name))
+		return string(b)
+	}
+}
+
+// The unit tier tests every Go module, found and not listed, and holds each
+// to its own floor; then the test module's helpers to theirs, the guards that
+// own this lane, and every root's tofu test. A floor the gate refuses fails
+// the tier.
+func TestTheUnitTierTestsEveryModuleAndHoldsEachToItsFloor(t *testing.T) {
+	light(t)
+	logs, read := toolLog(t)
+	root := repository(t).CopyOf(t, "scripts/tasks/test/unit.sh")
+	root.Write(t, "scripts/alpha/go.mod", "module alpha\n")
+	root.Write(t, "scripts/notes/README.md", "no module\n")
+	root.Write(t, ".github/workflows/shared/beta/go.mod", "module beta\n")
+	root.Write(t, "modules/thing/tests/one.tftest.hcl", "run \"x\" {}\n")
+	root.Write(t, "management/root/tests/two.tftest.hcl", "run \"y\" {}\n")
+	root.WriteExecutable(t, "scripts/coverage-gate.sh", `echo "$*" >> "`+logs+`/gate"; [ "$1" != "$REFUSE" ]`+"\n")
+	root.Commit(t, "fixture")
+	path := fakeTools(t, map[string]string{
+		"go": `echo "$*" >> "` + logs + `/go"
+for a in "$@"; do case "$a" in -coverprofile=*) touch "${a#-coverprofile=}" ;; esac; done
+case "$*" in
+*"tool cover"*alpha*) echo "total: (statements) 41.5%" ;;
+*"tool cover"*beta*) echo "total: (statements) 62.0%" ;;
+*"tool cover"*) echo "total: (statements) 70.25%" ;;
+*" list "*) printf 'homelab/tests/parsed\nhomelab/tests/fixture\n' ;;
+esac
+`,
+		"tofu": `echo "$*" >> "` + logs + `/tofu"`,
+	})
+	run := func(env ...string) error {
+		t.Helper()
+		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + t.TempDir(),
+			"GIT_CONFIG_GLOBAL=/dev/null", "OWN_LANE_TESTS=^TestOwn$", "GO_COVERAGE_PROFILES=" + t.TempDir()}, env...)},
+			"bash", "scripts/tasks/test/unit.sh")
+		if err != nil {
+			return fmt.Errorf("%w\n%s%s", err, out, errs)
+		}
+		return nil
+	}
+	if err := run(); err != nil {
+		t.Fatalf("the unit tier failed: %v", err)
+	}
+	gate := read("gate")
+	for _, want := range []string{"go/alpha 41.5\n", "go/beta 62.0\n", "go/tests-helpers 70.25\n"} {
+		if !strings.Contains(gate, want) {
+			t.Errorf("the gate was not asked %q:\n%s", want, gate)
+		}
+	}
+	if strings.Contains(gate, "notes") {
+		t.Errorf("a directory with no module was held to a floor:\n%s", gate)
+	}
+	gotGo := read("go")
+	for _, want := range []string{"test -C scripts/alpha/ -covermode=atomic", "test -C .github/workflows/shared/beta/ -covermode=atomic",
+		"homelab/tests/parsed homelab/tests/fixture", "test -C tests/go ./repo/ -run ^TestOwn$"} {
+		if !strings.Contains(gotGo, want) {
+			t.Errorf("go was not asked %q:\n%s", want, gotGo)
+		}
+	}
+	tofu := read("tofu")
+	for _, want := range []string{"-chdir=modules/thing test", "-chdir=management/root test"} {
+		if !strings.Contains(tofu, want) {
+			t.Errorf("tofu was not asked %q:\n%s", want, tofu)
+		}
+	}
+	if err := run("REFUSE=go/beta"); err == nil {
+		t.Error("a module the gate refused passed the tier")
+	}
+}
+
+// The frontend tier installs from the lockfile, typechecks, tests with
+// coverage, and holds the coverage to its floor; a coverage it cannot read
+// is handed to the gate as nothing, which the gate refuses, rather than
+// skipping the gate.
+func TestTheFrontendTierHoldsTheCoverageItMeasured(t *testing.T) {
+	light(t)
+	logs, read := toolLog(t)
+	root := repository(t).CopyOf(t, "scripts/tasks/test/frontend.sh")
+	root.WriteExecutable(t, "scripts/coverage-gate.sh", `echo "$*" >> "`+logs+`/gate"`+"\n")
+	path := fakeTools(t, map[string]string{
+		"pnpm": `echo "$*" >> "` + logs + `/pnpm"; [ "$1" != "${FAIL:-}" ]`,
+		"node": `[ -n "${PCT:-}" ] || exit 1; echo "$PCT"`,
+	})
+	run := func(env ...string) error {
+		t.Helper()
+		_, _, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + t.TempDir()}, env...)},
+			"bash", "scripts/tasks/test/frontend.sh")
+		return err
+	}
+	if err := run("PCT=81.2"); err != nil {
+		t.Fatalf("the frontend tier failed: %v", err)
+	}
+	if got := read("pnpm"); got != "install --frozen-lockfile\ntypecheck\ntest:coverage\n" {
+		t.Errorf("pnpm was asked\n%s", got)
+	}
+	if got := read("gate"); got != "js 81.2\n" {
+		t.Errorf("the gate was asked %q", got)
+	}
+	if err := run(); err != nil || !strings.HasSuffix(read("gate"), "js 0\n") {
+		t.Errorf("a coverage that could not be read was not handed to the gate as nothing: %v\n%s", err, read("gate"))
+	}
+	if err := run("PCT=90", "FAIL=typecheck"); err == nil {
+		t.Error("a typecheck that failed passed the tier")
 	}
 }

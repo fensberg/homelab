@@ -33,7 +33,7 @@ import (
 // the script there, and returns what it wrote.
 //
 // Copied rather than run in place because the script writes into config/, and a
-// test that overwrites a file the developer's own `task validate` is reading is
+// test that overwrites a file the developer's own `task validate:infrastructure` is reading is
 // the exact collision the script's own header describes.
 func runPlaceholderConfig(t *testing.T, template string) (stdout string, body []byte, err error) {
 	t.Helper()

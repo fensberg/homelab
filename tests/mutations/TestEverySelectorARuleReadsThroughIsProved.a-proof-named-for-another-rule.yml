@@ -1,8 +1,8 @@
 guard: TestEverySelectorARuleReadsThroughIsProved
-file: tests/mutations/TestTheConfigurationRulesHold.the-workflow-asks-for-the-bare-go-key.yml
-find: "rule: coverage_shim\n"
+file: tests/mutations/TestTheConfigurationRulesHold.the-break-glass-identity-in-the-template.yml
+find: "rule: break_glass_identity\n"
 replace: "rule: plan_required_checks\n"
-mentions: 'coverage_shim reads through data.lib.at(".github/workflows/pr-validation.yml"), and no proof'
+mentions: 'break_glass_identity reads through data.lib.at("config/management.tpl.json"), and no proof'
 why: >
   A proof proves the rule it names. Named for another, the one proof that
-  breaks the workflow this rule reads leaves that place unproved.
+  breaks the file this rule reads leaves that place unproved.

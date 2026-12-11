@@ -1,0 +1,12 @@
+guard: TestNoVerbVetsOrTestsANamedProgram
+file: taskfile.yml
+find: '          go vet -C "$dir" ./...'
+replace: "          go vet -C scripts/contractor ./..."
+mentions: "vets or tests a named module"
+why: >
+  clerk and inspector sat outside every list of modules for their whole
+  lives, so neither was compiled or run by anything - not locally, not in
+  CI. A module is added by creating a directory with a go.mod in it, and
+  nothing about that act suggests a list elsewhere needs editing, which is
+  exactly why the sweep is asserted rather than remembered. This entry is
+  what stops it turning back into a list.

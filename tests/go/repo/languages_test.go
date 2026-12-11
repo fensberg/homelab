@@ -1,10 +1,13 @@
 package repo
 
 import (
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+
+	"homelab/tests/parsed"
 )
 
 // A language nobody declared is a language nothing checks.
@@ -290,4 +293,46 @@ func parseShebang(body string) (string, bool) {
 		return "env", true
 	}
 	return interp, true
+}
+
+// ShellCheck reads every shell script git tracks: each named for a shell, and
+// each executable with no extension whose first line names one - and nothing
+// else, and nothing git does not track. Finding none is a refusal, because a
+// clean run over nothing would say so of files it never read.
+func TestShellCheckReadsEveryShellScriptGitTracks(t *testing.T) {
+	light(t)
+	root := repository(t).CopyOf(t, "scripts/tasks/lint/shell.sh")
+	root.Write(t, "a/one.bash", "echo one\n")
+	root.Write(t, "a/two.sh", "echo two\n")
+	root.WriteExecutable(t, "bin/tool", "#!/usr/bin/env bash\necho tool\n")
+	root.WriteExecutable(t, "bin/direct", "#!/bin/sh\necho direct\n")
+	root.WriteExecutable(t, "bin/python", "#!/usr/bin/env python3\nprint()\n")
+	root.Write(t, "bin/not-executable", "#!/usr/bin/env bash\necho no\n")
+	root.Write(t, "a/x.py", "print()\n")
+	root.Commit(t, "files")
+	root.Write(t, "a/untracked.sh", "echo untracked\n")
+	log := filepath.Join(t.TempDir(), "args")
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "shellcheck"), []byte("#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" | sort > "+log+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=/dev/null"}
+	if out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: env}, "bash", "scripts/tasks/lint/shell.sh"); err != nil {
+		t.Fatalf("%v\n%s%s", err, out, errs)
+	}
+	got, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatalf("shellcheck was not run: %v", err)
+	}
+	want := "a/one.bash\na/two.sh\nbin/direct\nbin/tool\nscripts/tasks/lint/shell.sh\n"
+	if string(got) != want {
+		t.Errorf("shellcheck was handed\n%s\nand was to be handed\n%s", got, want)
+	}
+
+	empty := parsed.Empty(t)
+	empty.Write(t, "README.md", "nothing\n")
+	empty.Commit(t, "nothing")
+	if out, errs, err := empty.Invoke(parsed.Run{Bare: true, Env: env, Stdin: repository(t).Script(t, "scripts/tasks/lint/shell.sh")}, "bash", "-s"); err == nil || !strings.Contains(string(out)+string(errs), "no shell scripts were found") {
+		t.Errorf("a repository with no shell script passed: %v\n%s%s", err, out, errs)
+	}
 }

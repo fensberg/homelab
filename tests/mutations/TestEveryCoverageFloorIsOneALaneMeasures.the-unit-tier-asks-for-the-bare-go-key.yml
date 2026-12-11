@@ -1,0 +1,9 @@
+guard: TestEveryCoverageFloorIsOneALaneMeasures
+file: scripts/tasks/test/unit.sh
+find: "\tbash scripts/coverage-gate.sh \"go/$module\" \"$pct\""
+replace: "\tbash scripts/coverage-gate.sh go \"$pct\""
+mentions: 'holds a floor for "go/contractor", and no workflow step hands it'
+why: >
+  The unit tier asks the coverage gate for one key per module. Asking for one
+  key for them all leaves every module's floor measured by nothing, and fails
+  the lane on every pull request.

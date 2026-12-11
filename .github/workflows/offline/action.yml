@@ -162,8 +162,13 @@ runs:
         if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
           summary=(-v "$GITHUB_STEP_SUMMARY:$GITHUB_STEP_SUMMARY" -e GITHUB_STEP_SUMMARY)
         fi
+        # Task, as mobilize delivered it by its hash, read-only: the command
+        # is a task, the one a person runs, and a static binary needs nothing
+        # else from the runner. Not baked into the image, which a pull
+        # request is checked in as main pins it (#877).
         docker run --rm --network none \
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$OFFLINE:$OFFLINE" "${summary[@]}" \
+          -v "$(command -v task):/usr/local/bin/task:ro" \
           -w "$GITHUB_WORKSPACE/$WORKING_DIRECTORY" \
           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local \
           -e PINNED_ACTIONS="$OFFLINE/pinned-actions.json" \

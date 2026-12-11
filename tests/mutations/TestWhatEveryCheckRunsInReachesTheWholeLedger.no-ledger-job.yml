@@ -1,7 +1,7 @@
 guard: TestWhatEveryCheckRunsInReachesTheWholeLedger
-file: .github/workflows/pr-validation.yml
-find: 'run: go test ./repo/ -run "$META_TESTS"'
-replace: 'run: go test ./repo/ -run "$NO_SUCH_TESTS"'
+file: taskfile.yml
+find: go test -C tests/go ./repo/ -run "$META_TESTS"
+replace: go test -C tests/go ./repo/ -run "$NO_SUCH_TESTS"
 mentions: "found 0 jobs that run TestTheLedgerProvesEachGuardFailsWhenItShould"
 why: >
   What every proof runs in is read from the job that runs the ledger, found

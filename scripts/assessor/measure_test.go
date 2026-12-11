@@ -111,6 +111,10 @@ func TestAFailedJobIsPutInItsFamily(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"test / repo policy":                  "Repository guards (Go, Conftest and Semgrep rules of the estate)",
+		"test / policy":                       "Repository guards (Go, Conftest and Semgrep rules of the estate)",
+		"scan / misconfiguration":             "Policy scan (Checkov)",
+		"scan / vulnerabilities":              "Vulnerabilities and misconfiguration (Trivy)",
+		"lint / vet":                          "Go vet",
 		"Repository invariants":               "Repository guards (Go, Conftest and Semgrep rules of the estate)",
 		"test / mutation (2 of 4)":            "Mutation proofs of the guards",
 		"the SENSITIVE PATHS tripwire":        "Acknowledgement gate (waits for a person)",

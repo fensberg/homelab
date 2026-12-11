@@ -1,5 +1,5 @@
 guard: TestNotKnowingWhatMainIsFailingFails
-file: scripts/main-failing.sh
+file: scripts/tasks/gate/main-failing.sh
 find: "set -euo pipefail"
 replace: "set -uo pipefail"
 mentions: "no answer from GitHub passed"

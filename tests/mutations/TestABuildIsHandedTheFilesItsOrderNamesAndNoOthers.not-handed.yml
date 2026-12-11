@@ -1,7 +1,7 @@
 guard: TestABuildIsHandedTheFilesItsOrderNamesAndNoOthers
-file: .github/workflows/fabricator.yml
-find: '--build-context "reads=${READS_DIR}" \'
-replace: '--label "org.opencontainers.image.title=${IMAGE}" \'
+file: scripts/tasks/build/publish.sh
+find: "\t--build-context \"reads=${READS_DIR}\" \\"
+replace: "\t--label \"org.opencontainers.image.title=${IMAGE}\" \\"
 mentions: "is not run with what was laid out"
 why: >
   Laid out and not handed over, the files are fingerprinted, staged and

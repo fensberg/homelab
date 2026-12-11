@@ -48,15 +48,15 @@ governed:
   - kind: ".go"
     parsed_by: [semgrep]
     read_by: >-
-      go vet and go build over every module (task validate), gofmt via
+      go vet and go build over every module (task lint:vet), gofmt via
       pre-commit, go test with a per-module floor in
       tests/coverage-baseline.json, and the mutation ledger for anything under
       tests/go/repo.
   - kind: ".tf"
     parsed_by: [conftest, semgrep]
     read_by: >-
-      tofu validate against the placeholder config and tofu fmt via pre-commit
-      (task validate), plus checkov in the slow lane.
+      tofu validate against the placeholder config and tofu fmt
+      (task validate:infrastructure), plus checkov in the slow lane.
   - kind: ".hcl"
     parsed_by: [conftest, semgrep]
     read_by: >-
@@ -94,7 +94,7 @@ governed:
     parsed_by: [conftest, semgrep]
     read_by: >-
       prettier and check-yaml via pre-commit, kubectl kustomize and kubeconform
-      for manifests (task validate), checkov for policy, and
+      for manifests (task validate:infrastructure), checkov for policy, and
       TestRepositoryHasNoDuplicateKeys.
   - kind: ".yml"
     parsed_by: [conftest, semgrep]

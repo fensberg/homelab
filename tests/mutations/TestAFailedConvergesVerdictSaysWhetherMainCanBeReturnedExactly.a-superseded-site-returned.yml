@@ -1,0 +1,9 @@
+guard: TestAFailedConvergesVerdictSaysWhetherMainCanBeReturnedExactly
+file: scripts/tasks/rollback/converge-plan.sh
+find: 'if [ "$exact" = true ] && [ "$superseded" = true ]; then'
+replace: "if false; then"
+mentions: "and was to say exact=none"
+why: >
+  A site main moved past did not run the converge, and the newer merge's
+  converge decides what it applies. Returning main for it takes back a
+  change on the strength of a run that never happened.

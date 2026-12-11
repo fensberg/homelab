@@ -1,7 +1,7 @@
 guard: TestEveryCoverageFloorIsOneALaneMeasures
-file: .github/workflows/pr-validation.yml
-find: 'bash scripts/coverage-gate.sh "go/tests-helpers" "$pct"'
-replace: 'echo "go/tests-helpers $pct"'
+file: scripts/tasks/test/unit.sh
+find: bash scripts/coverage-gate.sh "go/tests-helpers" "$pct"
+replace: echo "go/tests-helpers $pct"
 mentions: 'holds a floor for "go/tests-helpers", and no workflow step hands it'
 why: >
   A floor no lane measures holds what it names to nothing, and its absence

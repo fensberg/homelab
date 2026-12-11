@@ -94,9 +94,7 @@ jobs:
           # needs no estate credential at all, which is the point.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          go build -C scripts/security -o ../../toolshed/security .
-          ./toolshed/security patrol | tee "$GITHUB_STEP_SUMMARY"
+        run: task audit
 
   # ---------------------------------------------------------------------
   # EVERY APP KEY STILL MINTS A TOKEN (#527).
@@ -130,6 +128,7 @@ jobs:
       # The least a token can be asked for: to read this repository, which
       # the job could do anyway. The action revokes it when the job ends.
       - name: Procurement's key mints a token
+        id: token
         uses: $/.github/workflows/app-token
         with:
           client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
@@ -137,3 +136,8 @@ jobs:
           permission-contents: read
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
+
+      - name: The token works
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: task audit:keys
