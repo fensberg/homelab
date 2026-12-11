@@ -911,9 +911,38 @@ repository's own.
   on a pin or a value a routine change moves (#951); a policy test no mutant
   can break says so in its own body, `byTable(t)`, and the shared
   `unprovable:` list goes (#822); the sensitive-path gate watches `policy/`
-  (#838); and [17](17-assurance.md)'s piece 10 for Conftest: each of the 22
-  rules with no "read nothing" refusal gets one, and the four policy tests
-  about selectors go with their mutants, rather than being renamed first.
+  (#838); and [17](17-assurance.md)'s piece 10 for Conftest.
+- **What the selector policy test checked moves, and none of it is lost
+  (agreed 2026-12-11).** `TestEverySelectorARuleReadsThroughIsProved`
+  checked five things, and a "read nothing" refusal replaces one of them, so
+  each moves to the home that already does its kind of check, and the test
+  and its parser go:
+  - no rule hands a selector a path worked out as it runs: a custom Regal
+    rule, because how a rule is written is the linter's question;
+  - every rule reads through a selector: a second custom Regal rule;
+  - every place a rule reads is proved: a "read nothing" refusal for each
+    place, where a rule has none, and decision 19's mutant of it;
+  - a rule reads a file that is not there today: a behaviour test of the
+    Conftest harness, which plants one in a fixture;
+  - every exclusion in `lib` exempts something: each is a silencing, and
+    names the mutant that takes it out and is refused, in
+    `tests/silencers.yml`'s scheme.
+
+  Built 2026-12-11. The Regal rules are under `.regal/rules`, in Regal's
+  own layout, and read every policy file together as aggregate rules:
+  `computed-selector-path`, `reads-no-selector`, `refuses-reading-nothing`
+  and `exclusion-names-its-mutant`, the last refusing an exclusion in a
+  selector that carries no `exempts: proved by <mutant>` on its line.
+  `TestRegalsCustomRulesPassTheirTests` runs their tests; Regal's own lint
+  is not asked of them, since a custom rule names the library Regal hands
+  it only when it runs it. A refusal of reading nothing is a deny that does
+  not iterate and asks `count(...)` of a place, or that something is `not`
+  there: 33 places in 30 rules had none, and each now has one, its test and
+  its mutant, the mutant either breaking the selector in `lib` or
+  misspelling the rule's path, now written once as a constant.
+  `TestTheRulesReadAFileNobodyHasWrittenYet` plants a workflow in a copy of
+  the repository and has Conftest judge it. A silencing's `proved by` may
+  name a mutant, as `<guard>.<name>`, which must be in `tests/mutations`.
 
 ## Depends on
 

@@ -20,12 +20,16 @@ package rules.holds
 import data.lib
 import rego.v1
 
+application_files := "application.json"
+
+core_file := "modules/infrastructure/core.json"
+
 core := "core"
 
 # Every holds entry, as [owner, entry]: the core's, and each application's,
 # by the directory its declaration is in.
 declared contains [core, entry] if {
-	some f in lib.at("modules/infrastructure/core.json")
+	some f in lib.at(core_file)
 	some entry in f.contents.holds
 }
 
@@ -35,7 +39,7 @@ declared contains [name, entry] if {
 }
 
 applications contains [parts[2], f.contents] if {
-	some f in lib.named("application.json")
+	some f in lib.named(application_files)
 	parts := split(f.path, "/")
 	count(parts) == 4
 	parts[0] == "modules"
@@ -72,6 +76,16 @@ keeps(doc) if {
 	walk(doc, [path, _])
 	count(path) > 0
 	path[count(path) - 1] in {"volumeClaimTemplate", "volumeClaimTemplates"}
+}
+
+deny contains msg if {
+	count(lib.at(core_file)) == 0
+	msg := "modules/infrastructure/core.json was not read, so what the core holds was not checked"
+}
+
+deny contains msg if {
+	count(lib.named(application_files)) == 0
+	msg := "no application.json was read, so what each application holds was not checked"
 }
 
 deny contains msg if {

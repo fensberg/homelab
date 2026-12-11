@@ -74,6 +74,11 @@ inputs contains [file, key, v] if {
 }
 
 deny contains msg if {
+	count(lib.workflows) == 0
+	msg := "no workflow was read, so none was checked for a pin of its own"
+}
+
+deny contains msg if {
 	count(pins) == 0
 	msg := "versions.env declares nothing, so this rule proves nothing"
 }

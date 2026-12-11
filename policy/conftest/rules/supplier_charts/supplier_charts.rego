@@ -5,12 +5,14 @@ package rules.supplier_charts
 import data.lib
 import rego.v1
 
+suppliers_list := "scripts/approved-suppliers.yml"
+
 flux contains f if {
 	some f in lib.flux
 	endswith(f.path, ".yaml")
 }
 
-list := [f.contents | some f in lib.at("scripts/approved-suppliers.yml")][0]
+list := [f.contents | some f in lib.at(suppliers_list)][0]
 
 # The repository's own address, from the source its Flux reads it from.
 own := $"{m[1]}/{m[2]}" if {
@@ -33,6 +35,11 @@ charted contains [path, u] if {
 	some [path, u] in sources
 	not contains(u, own)
 	not startswith(u, "oci://${RELEASE_REPOSITORY}-")
+}
+
+deny contains msg if {
+	count(lib.at(suppliers_list)) == 0
+	msg := "the suppliers list was not read, so no chart repository was checked against it"
 }
 
 deny contains msg if {

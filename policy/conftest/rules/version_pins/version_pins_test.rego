@@ -49,3 +49,8 @@ test_a_restated_setup_version_is_refused if {
 test_too_few_setup_inputs_is_refused if {
 	denies(version_pins.deny, "found only 1 version input(s)") with input as [pins, wf({"jobs": {"j": {"steps": [{"with": {"go-version": "${{ env.GO_VERSION }}"}}]}}})]
 }
+
+test_reading_nothing_through_workflows_is_refused if {
+	some msg in version_pins.deny with input as []
+	msg == "no workflow was read, so none was checked for a pin of its own"
+}

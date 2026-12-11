@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: offline_jobs
+file: policy/conftest/lib/lib.rego
+find: "\tsome name, job in doc.jobs\n}"
+replace: "\tsome name, job in doc.job\n}"
+mentions: "no job of any workflow was read, so no offline job was found to run with no network"
+why: >
+  If a workflow's jobs are read from a key no workflow has, lib.jobs picks
+  nothing, and a rule reading through it would pass on a repository it
+  never read.

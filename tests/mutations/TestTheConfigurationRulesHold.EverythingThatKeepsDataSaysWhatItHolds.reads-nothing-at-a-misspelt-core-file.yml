@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: holds
+file: policy/conftest/rules/holds/holds.rego
+find: 'core_file := "modules/infrastructure/core.json"'
+replace: 'core_file := "modules/infrastructure/cores.json"'
+mentions: "modules/infrastructure/core.json was not read, so what the core holds was not checked"
+why: >
+  A path written wrong, or a file moved, leaves
+  modules/infrastructure/core.json unread, and a rule reading nothing
+  passes as if it held.

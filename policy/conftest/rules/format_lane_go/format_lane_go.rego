@@ -38,6 +38,11 @@ reads_the_pin(job) if {
 }
 
 deny contains msg if {
+	count(lib.actions) == 0
+	msg := "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
+}
+
+deny contains msg if {
 	count(lanes) == 0
 	msg := "no job runs the Format lane's task, so the lane's Go cannot be read"
 }

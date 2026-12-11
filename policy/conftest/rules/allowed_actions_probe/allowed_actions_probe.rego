@@ -30,7 +30,9 @@ package rules.allowed_actions_probe
 import data.lib
 import rego.v1
 
-suppliers := [f.contents | some f in lib.at("scripts/approved-suppliers.yml")]
+suppliers_list := "scripts/approved-suppliers.yml"
+
+suppliers := [f.contents | some f in lib.at(suppliers_list)]
 
 # allowed is every action the setting allows, named as a step names one: its
 # repository, and the path in it when not at the root - as
@@ -66,6 +68,11 @@ pinned := `^[^@]+@[0-9a-f]{40}$`
 
 # never is the one condition a probe's step has: a run's first attempt is 1.
 never := "github.run_attempt == '0'"
+
+deny contains msg if {
+	count(lib.at(suppliers_list)) == 0
+	msg := "the suppliers list was not read, so which job proves the allowed-actions setting was not checked"
+}
 
 deny contains msg if {
 	count(probe) == 0

@@ -12,17 +12,24 @@ package rules.hook_tasks
 import data.lib
 import rego.v1
 
+task_file := "taskfile.yml"
+
 config := [f | some f in lib.at(".pre-commit-config.yaml")]
 
 hooks := [hook | some f in config; some repo in object.get(f.contents, "repos", []); some hook in object.get(repo, "hooks", [])]
 
-tasks := object.get([f | some f in lib.at("taskfile.yml")][0].contents, "tasks", {})
+tasks := object.get([f | some f in lib.at(task_file)][0].contents, "tasks", {})
 
 invoked contains [hook.id, fields[1]] if {
 	some hook in hooks
 	fields := regex.split(`\s+`, trim_space(object.get(hook, "entry", "")))
 	count(fields) >= 2
 	fields[0] == "task"
+}
+
+deny contains msg if {
+	count(lib.at(task_file)) == 0
+	msg := "taskfile.yml was not read, so no task a hook invokes was found to exist"
 }
 
 deny contains msg if {

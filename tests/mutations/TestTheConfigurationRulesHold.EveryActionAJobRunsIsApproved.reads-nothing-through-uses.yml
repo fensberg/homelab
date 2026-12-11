@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_actions
+file: policy/conftest/lib/lib.rego
+find: "\twhere[count(where) - 1] == \"uses\"\n\tis_string(ref)\n"
+replace: "\twhere[count(where) - 1] == \"use\"\n\tis_string(ref)\n"
+mentions: "no use of an action was read, so none was held to the suppliers list"
+why: >
+  If an action is looked for under a key no step has, lib.uses picks
+  nothing, and a rule reading through it would pass on a repository it
+  never read.

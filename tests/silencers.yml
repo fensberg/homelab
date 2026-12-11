@@ -46,8 +46,12 @@ tools:
 
   conftest:
     arrives_as: [CONFTEST_VERSION]
-    # A rule is excused for a file by an exception rule in the policy.
-    marks: ["exception contains"]
+    # A rule is excused for a file by an exception rule in the policy. A
+    # selector in lib exempts what it excludes from every rule reading
+    # through it, so each exclusion in one is marked `exempts:` on its line
+    # and proved by the mutant that takes it out and is refused
+    # (.regal/rules' exclusion-names-its-mutant refuses one unmarked).
+    marks: ["exception contains", "exempts:"]
 
   hadolint:
     arrives_as: [HADOLINT_VERSION]

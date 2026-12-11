@@ -92,6 +92,11 @@ granted contains [namespace, account] if {
 }
 
 deny contains msg if {
+	count(lib.facts) == 0
+	msg := "no facts file was read, so no runner set was held to its namespace"
+}
+
+deny contains msg if {
 	some [f, want, what] in belongs
 	got := object.get(f.contents.metadata, "namespace", "")
 	got != want

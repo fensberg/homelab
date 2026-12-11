@@ -74,3 +74,8 @@ test_nothing_to_read_is_refused if {
 	denies(rendered_platform_dependencies.deny, "nothing Flux applies was read as needing anything") with input as []
 	denies(rendered_platform_dependencies.deny, "no site's plan was made with the release it runs") with input as array.concat([layer(docs)], [plan("site", made)])
 }
+
+test_reading_nothing_through_plan_is_refused if {
+	some msg in rendered_platform_dependencies.deny with input as []
+	msg == "no plan was read, so what Flux applies was not held to what a release makes"
+}

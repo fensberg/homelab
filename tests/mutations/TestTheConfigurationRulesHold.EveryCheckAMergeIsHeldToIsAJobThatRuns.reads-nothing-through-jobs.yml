@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_required_checks
+file: policy/conftest/lib/lib.rego
+find: "\tsome name, job in doc.jobs\n}"
+replace: "\tsome name, job in doc.job\n}"
+mentions: "no job of any workflow was read, so no required check was found to be one"
+why: >
+  If a workflow's jobs are read from a key no workflow has, lib.jobs picks
+  nothing, and a rule reading through it would pass on a repository it
+  never read.

@@ -51,3 +51,8 @@ test_a_watchers_job_is_held_to_the_same_permissions if {
 	denies(watcher_runs.deny, "in its job read, does not spell out its permissions") with input as [watcher(jobs)]
 	denies(watcher_runs.deny, "in its job write, may write contents") with input as [watcher(jobs)]
 }
+
+test_reading_nothing_through_workflows_is_refused if {
+	some msg in watcher_runs.deny with input as []
+	msg == "no workflow was read, so none started by another was checked"
+}

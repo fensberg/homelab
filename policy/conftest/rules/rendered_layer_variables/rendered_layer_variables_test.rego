@@ -98,3 +98,8 @@ test_nothing_to_read_is_refused if {
 	denies(rendered_layer_variables.deny, "no layer Flux applies was rendered") with input as []
 	denies(rendered_layer_variables.deny, "no layer names a variable") with input as array.concat([layer("configs", [], [])], vars)
 }
+
+test_reading_nothing_through_plan_is_refused if {
+	some msg in rendered_layer_variables.deny with input as []
+	msg == "no plan was read, so no layer was checked for the variables it names"
+}

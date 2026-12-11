@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: version_pins
+file: policy/conftest/lib/lib.rego
+find: "\tstartswith(f.path, \".github/workflows/\")\n"
+replace: "\tstartswith(f.path, \".github/workflow/\")\n"
+mentions: "no workflow was read, so none was checked for a pin of its own"
+why: >
+  If the workflows are looked for in a directory that is not theirs,
+  lib.workflows picks nothing, and a rule reading through it would pass on
+  a repository it never read.

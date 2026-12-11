@@ -55,9 +55,13 @@ jobs:
       - name: Kill every mutant
         uses: $/.github/workflows/offline
         with:
-          run: task test:mutation TIMEOUT=115m
+          run: task test:mutation
           working-directory: .
           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+          env: TIMEOUT
+        env:
+          # Go's bound on the whole night, inside the job's own.
+          TIMEOUT: 115m
 
   # Opens, adds to or closes the night's one issue. A job of its own, so the
   # token that writes issues is never in the job running the repository's

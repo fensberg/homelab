@@ -33,3 +33,8 @@ test_an_internal_task_is_refused if {
 test_no_task_invoked_is_refused if {
 	denies(hook_tasks.deny, "no hook invokes a task") with input as [config([object.union(guard, {"entry": "./guard.sh"})]), tasks]
 }
+
+test_reading_nothing_through_at_taskfile_yml_is_refused if {
+	some msg in hook_tasks.deny with input as []
+	msg == "taskfile.yml was not read, so no task a hook invokes was found to exist"
+}

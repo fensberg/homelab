@@ -68,3 +68,8 @@ test_no_repository_of_its_own_is_refused if {
 test_no_chart_source_is_refused if {
 	denies(supplier_charts.deny, "no chart sources found in what Flux applies") with input as applied([list({}), own])
 }
+
+test_reading_nothing_through_at_scripts_approved_suppliers_yml_is_refused if {
+	some msg in supplier_charts.deny with input as []
+	msg == "the suppliers list was not read, so no chart repository was checked against it"
+}

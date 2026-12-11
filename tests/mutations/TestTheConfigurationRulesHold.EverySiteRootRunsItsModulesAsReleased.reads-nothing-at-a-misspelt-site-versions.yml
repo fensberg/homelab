@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_released_modules
+file: policy/conftest/rules/plan_released_modules/plan_released_modules.rego
+find: 'site_versions := "management/versions.json"'
+replace: 'site_versions := "management/version.json"'
+mentions: "management/versions.json was not read, so which release each site runs was not checked"
+why: >
+  A path written wrong, or a file moved, leaves management/versions.json
+  unread, and a rule reading nothing passes as if it held.

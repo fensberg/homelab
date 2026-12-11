@@ -1,7 +1,7 @@
 guard: TestTheConfigurationRulesHold
 rule: supplier_actions
 file: policy/conftest/lib/lib.rego
-find: "\tnot startswith(ref, \"$/\")\n"
+find: "\tnot startswith(ref, \"$/\") # exempts: proved by TestTheConfigurationRulesHold.the-repositorys-own-actions-taken-for-outside-ones\n"
 replace: "\tref != \"\"\n"
 mentions: "a workflow uses $/.github/workflows/mobilize, which is not in the approved suppliers list"
 why: >

@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: database_instances_move
+file: policy/conftest/lib/lib.rego
+find: "\tis_object(f.contents)\n\tis_string(f.contents.kind)\n}"
+replace: "\tis_object(f.contents)\n\tis_string(f.contents.kinds)\n}"
+mentions: "nothing Flux applies was read, so no database was asked where its instances live"
+why: >
+  If every Kubernetes object is read by a field no object has, lib.objects
+  picks nothing, and a rule reading through it would pass on a repository
+  it never read.

@@ -18,7 +18,9 @@ package rules.version_exports
 import data.lib
 import rego.v1
 
-pins := [f.contents | some f in lib.at("scripts/versions.env")][0]
+versions_file := "scripts/versions.env"
+
+pins := [f.contents | some f in lib.at(versions_file)][0]
 
 exporter := [f | some f in lib.at(".github/actions/versions/action.yml")]
 
@@ -28,6 +30,11 @@ restricts(f) if {
 	walk(f.contents, [_, v])
 	is_string(v)
 	contains(v, "_VERSION=[A-Za-z0-9][A-Za-z0-9._+-]*$")
+}
+
+deny contains msg if {
+	count(lib.at(versions_file)) == 0
+	msg := "scripts/versions.env was not read, so no pin was found a workflow can read"
 }
 
 deny contains msg if {

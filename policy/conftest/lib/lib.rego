@@ -343,7 +343,7 @@ uses contains [file, where, ref] if {
 	count(where) > 0
 	where[count(where) - 1] == "uses"
 	is_string(ref)
-	not in_actions_probe(file, where)
+	not in_actions_probe(file, where) # exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses
 }
 
 # actions_probe is the job that proves the repository's allowed-actions
@@ -372,7 +372,7 @@ in_actions_probe(file, where) if {
 # that holds these to a list refuses it rather than passing it by.
 outside_actions contains action if {
 	some [_, _, ref] in uses
-	not startswith(ref, "$/")
+	not startswith(ref, "$/") # exempts: proved by TestTheConfigurationRulesHold.the-repositorys-own-actions-taken-for-outside-ones
 	action := split(ref, "@")[0]
 	count(split(action, "/")) >= 2
 }

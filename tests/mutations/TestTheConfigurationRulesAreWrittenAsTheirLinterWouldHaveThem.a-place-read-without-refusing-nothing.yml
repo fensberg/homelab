@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem
+file: policy/conftest/rules/watcher_runs/watcher_runs.rego
+find: "deny contains msg if {\n\tcount(lib.workflows) == 0\n"
+replace: "deny contains msg if {\n\tsome file, _ in lib.workflows\n\tfile == \"\"\n"
+mentions: "refuses-reading-nothing"
+why: >
+  A rule that reads a place and does not refuse reading nothing there
+  passes the day the place moves or is misspelt, exactly as it passes on a
+  repository that keeps the rule. A deny that iterates over the place fires
+  for what it finds, and so never for nothing.

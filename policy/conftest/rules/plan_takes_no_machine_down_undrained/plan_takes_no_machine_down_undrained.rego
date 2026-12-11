@@ -80,6 +80,11 @@ changed(c) := {k |
 }
 
 deny contains msg if {
+	count(lib.plan_changes) == 0
+	msg := "no change was read from a plan, so none was asked whether it takes a machine down undrained"
+}
+
+deny contains msg if {
 	count(lib.change_plans) == 0
 	msg := "no plan of what a change would do is in any input, so this checked nothing"
 }

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: rendered_platform_dependencies
+file: policy/conftest/lib/lib.rego
+find: "\tis_object(f.contents.planned_values)\n\tsome r in resources_of(f.contents.planned_values)\n"
+replace: "\tis_object(f.contents.planned_value)\n\tsome r in resources_of(f.contents.planned_value)\n"
+mentions: "no plan was read, so what Flux applies was not held to what a release makes"
+why: >
+  If a plan is found by a field no plan has, lib.plan picks nothing, and a
+  rule reading through it would pass on a repository it never read.

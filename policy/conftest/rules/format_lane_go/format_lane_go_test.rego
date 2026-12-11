@@ -37,9 +37,14 @@ test_a_shared_action_that_takes_a_version_is_refused if {
 }
 
 test_a_lane_that_reads_go_version_itself_passes if {
-	count(format_lane_go.deny) == 0 with input as [taskfile, lane([{"uses": "actions/setup-go@0123", "with": {"go-version": "${{ env.GO_VERSION }}"}}, run])]
+	count(format_lane_go.deny) == 0 with input as [setup_go, taskfile, lane([{"uses": "actions/setup-go@0123", "with": {"go-version": "${{ env.GO_VERSION }}"}}, run])]
 }
 
 test_no_job_running_the_lane_is_refused if {
 	denies(format_lane_go.deny, "no job runs the Format lane's task") with input as [setup_go, taskfile]
+}
+
+test_reading_nothing_through_actions_is_refused if {
+	some msg in format_lane_go.deny with input as []
+	msg == "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
 }

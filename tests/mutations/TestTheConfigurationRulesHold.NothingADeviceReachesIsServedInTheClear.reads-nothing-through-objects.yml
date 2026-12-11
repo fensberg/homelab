@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: served_in_the_clear
+file: policy/conftest/lib/lib.rego
+find: "\tis_object(f.contents)\n\tis_string(f.contents.kind)\n}"
+replace: "\tis_object(f.contents)\n\tis_string(f.contents.kinds)\n}"
+mentions: "nothing Flux applies was read, so nothing a device reaches was checked for how it is served"
+why: >
+  If every Kubernetes object is read by a field no object has, lib.objects
+  picks nothing, and a rule reading through it would pass on a repository
+  it never read.
