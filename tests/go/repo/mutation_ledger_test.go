@@ -322,7 +322,9 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 // memoryNow is how much memory the machine has free, how much the ledger
 // holds, and the most any one guard's process has held, as a line of the
 // log. The runner killed the ledger with no word of why, part-way through
-// three hundred mutants and later each time (#1039), and these say what grew.
+// three hundred mutants (#1039); these showed the ledger's own heap growing by
+// every copy's parsed policy, which tests/go/parsed now keeps only for the
+// repository. A run whose heap climbs again shows it here.
 func memoryNow() string {
 	var held runtime.MemStats
 	runtime.ReadMemStats(&held)

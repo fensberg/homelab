@@ -293,12 +293,31 @@ func (r *Tree) Go(t testing.TB, fset *token.FileSet, rel string) *ast.File {
 func (r *Tree) Rego(t testing.TB, rel string) any {
 	t.Helper()
 	key := r.root + "\x00" + rel
-	if v, ok := regoParses.Load(key); ok {
+	if v, ok := r.recall(&regoParses, key); ok {
 		return v
 	}
 	tree := r.parseRego(t, rel)
-	regoParses.Store(key, tree)
+	r.remember(&regoParses, key, tree)
 	return tree
+}
+
+// recall and remember are the one rule every parse kept here follows: the
+// repository's are kept for every guard that asks, and a scratch tree's
+// never. A test changes its scratch tree after asking, so a kept answer would
+// be the tree before the change; and the mutation ledger copies the
+// repository once for each of hundreds of proofs, and kept every copy's
+// parses until the runner killed it (#1039). OpenTofu keeps the same rule.
+func (r *Tree) recall(kept *sync.Map, key string) (any, bool) {
+	if r.scratch {
+		return nil, false
+	}
+	return kept.Load(key)
+}
+
+func (r *Tree) remember(kept *sync.Map, key string, v any) {
+	if !r.scratch {
+		kept.Store(key, v)
+	}
 }
 
 // regoParses is every policy file parsed already: a guard asks for the rules'
@@ -333,7 +352,7 @@ var conftestParses sync.Map
 func (r *Tree) Conftest(t testing.TB, rel, kind string) any {
 	t.Helper()
 	key := r.root + "\x00" + rel + "\x00" + kind
-	if v, ok := conftestParses.Load(key); ok {
+	if v, ok := r.recall(&conftestParses, key); ok {
 		return v
 	}
 	if _, err := exec.LookPath("conftest"); err != nil {
@@ -351,7 +370,7 @@ func (r *Tree) Conftest(t testing.TB, rel, kind string) any {
 	if err := json.Unmarshal(out, &parsed); err != nil || len(parsed) != 1 {
 		t.Fatalf("conftest's reading of %s could not be read: %v", rel, err)
 	}
-	conftestParses.Store(key, parsed[0].Contents)
+	r.remember(&conftestParses, key, parsed[0].Contents)
 	return parsed[0].Contents
 }
 

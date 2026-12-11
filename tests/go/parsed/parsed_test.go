@@ -1,9 +1,13 @@
 package parsed
 
 import (
+	"fmt"
+	"path"
 	"runtime"
 	"strings"
 	"testing"
+
+	"homelab/tests/harness"
 )
 
 // A document taken out leaves every other one as it was written - comments,
@@ -110,5 +114,36 @@ func TestAFileIsReadAsItWasAtACommit(t *testing.T) {
 	tree.Commit(t, "c")
 	if _, _, err := tree.YAMLAt("HEAD", "c.yaml"); err == nil {
 		t.Error("a file that is not YAML was read")
+	}
+}
+
+// A scratch tree is read as it is now. A test changes its tree after reading
+// it, so a parse kept from before the change would judge the tree it was, not
+// the one it is; and a run copying the repository hundreds of times would keep
+// every copy's parses at once (#1039).
+func TestAScratchTreeIsReadAsItIsNow(t *testing.T) {
+	tree := Empty(t)
+	manifest := path.Join(harness.FluxTree, "layer", "m.yaml")
+	write := func(word string) {
+		tree.Write(t, "p.rego", "package "+word+"\n")
+		tree.Write(t, "x.env", word+"=1\n")
+		tree.Write(t, manifest, "kind: ConfigMap\nmetadata:\n  name: "+word+"\n")
+		tree.Index(t)
+	}
+	read := func() (rego, env string, flux []string) {
+		return fmt.Sprint(tree.Rego(t, "p.rego")), fmt.Sprint(tree.Conftest(t, "x.env", "dotenv")), tree.FluxObjectPaths(t, "ConfigMap", "after")
+	}
+	write("before")
+	read()
+	write("after")
+	rego, env, flux := read()
+	if !strings.Contains(rego, "after") || strings.Contains(rego, "before") {
+		t.Errorf("the policy file was read as it was before it changed: %s", rego)
+	}
+	if !strings.Contains(env, "after") || strings.Contains(env, "before") {
+		t.Errorf("the env file was read as it was before it changed: %s", env)
+	}
+	if len(flux) != 1 {
+		t.Errorf("the object a changed manifest declares was found in %v", flux)
 	}
 }
