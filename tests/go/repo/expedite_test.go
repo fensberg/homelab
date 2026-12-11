@@ -458,7 +458,7 @@ var (
 func TestOnlyTheExpediteDutyRunsUnderItsCredential(t *testing.T) {
 	light(t)
 	tree := repository(t)
-	holders, expedites := 0, 0
+	holders, expedites, bypasses := 0, 0, 0
 	for _, rel := range tree.Files(t) {
 		if path.Dir(rel) != ".github/workflows" || !strings.HasSuffix(rel, ".yml") {
 			continue
@@ -483,6 +483,7 @@ func TestOnlyTheExpediteDutyRunsUnderItsCredential(t *testing.T) {
 				}
 				if strings.HasPrefix(line, "gh pr merge ") && slices.Contains(c.Words, "--admin") {
 					bypassMerges = append(bypassMerges, line)
+					bypasses++
 				}
 				m := procurementVerb.FindStringSubmatch(line)
 				if m == nil {
@@ -519,6 +520,9 @@ func TestOnlyTheExpediteDutyRunsUnderItsCredential(t *testing.T) {
 	}
 	if expedites == 0 {
 		t.Error("no workflow runs a procurement expedite-* verb through its jobs, so the reading of procurement's verbs has stopped matching and nothing was checked")
+	}
+	if bypasses == 0 {
+		t.Error("no job merges with `gh pr merge --admin` through its task, so the bypass checks checked nothing - either the expedite release stopped using the bypass or the reading stopped matching")
 	}
 }
 

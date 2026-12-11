@@ -41,20 +41,23 @@ waiting)
 	gh issue create \
 		--title "A converge gave up waiting for the cluster, and applied nothing (${SHA::8})" \
 		--label "priority:P2,type:correctness,epoch:01" \
-		--body "$(printf '%s\n' \
-			"The converge for \`${SHA::8}\` stopped before its first change, because the cluster was not at rest. **Nothing was reverted, deliberately**: returning \`management/\` cannot bring a cluster to rest." \
-			"" \
-			"The converge's own words, from where it halted:" \
-			"" \
-			'```' \
-			"${WHY:-The converge left no account of why it halted. Read the failed run.}" \
-			'```' \
-			"" \
-			"Per site:" \
-			"$DETAIL" \
-			'**What to do:** find what the cluster is waiting on - `task kubectl SITE=<site> -- kubectl get kustomizations -n flux-system` says which layer Flux has not applied and why - fix that, and run the converge again. The estate is as it was before the merge.' \
-			"" \
-			"Failed run: $RUN_URL")"
+		--body "$(
+			cat <<-EOF
+				The converge for \`${SHA::8}\` stopped before its first change, because the cluster was not at rest. **Nothing was reverted, deliberately**: returning \`management/\` cannot bring a cluster to rest.
+
+				The converge's own words, from where it halted:
+
+				\`\`\`
+				${WHY:-The converge left no account of why it halted. Read the failed run.}
+				\`\`\`
+
+				Per site:
+				$DETAIL
+				**What to do:** find what the cluster is waiting on - \`task kubectl SITE=<site> -- kubectl get kustomizations -n flux-system\` says which layer Flux has not applied and why - fix that, and run the converge again. The estate is as it was before the merge.
+
+				Failed run: $RUN_URL
+			EOF
+		)"
 	;;
 # Not knowing is the loud case. No revert: something may have been
 # written, so returning the config would make main wrong in the other
@@ -63,15 +66,18 @@ false)
 	gh issue create \
 		--title "A converge failed after it may have applied something (${SHA::8})" \
 		--label "priority:P1,type:correctness,epoch:01" \
-		--body "$(printf '%s\n' \
-			'`main` says one thing and the estate may say another. This was **not** reverted, deliberately.' \
-			"" \
-			"Per site:" \
-			"$DETAIL" \
-			'A converge that failed partway through applying leaves reality somewhere between the old config and the new one. Reverting would make `main` wrong in the other direction, and the next converge would compute a diff from a baseline nobody checked - which is how an automated revert becomes a machine that destroys infrastructure in response to a flaky failure.' \
-			"" \
-			'**What to do:** run `task plan SITE=<site>` to see what is actually there, then either converge again or correct the config to match. This issue does not close itself.' \
-			"" \
-			"Failed run: $RUN_URL")"
+		--body "$(
+			cat <<-EOF
+				\`main\` says one thing and the estate may say another. This was **not** reverted, deliberately.
+
+				Per site:
+				$DETAIL
+				A converge that failed partway through applying leaves reality somewhere between the old config and the new one. Reverting would make \`main\` wrong in the other direction, and the next converge would compute a diff from a baseline nobody checked - which is how an automated revert becomes a machine that destroys infrastructure in response to a flaky failure.
+
+				**What to do:** run \`task plan SITE=<site>\` to see what is actually there, then either converge again or correct the config to match. This issue does not close itself.
+
+				Failed run: $RUN_URL
+			EOF
+		)"
 	;;
 esac

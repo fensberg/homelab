@@ -119,36 +119,39 @@ fi
 
 revert_url=$(gh pr create --base main --head "$branch" \
 	--title "revert: the converge for ${SHA::8} failed before it applied anything" \
-	--body "$(printf '%s\n' \
-		"## What failed" \
-		"" \
-		"The converge's own words, from where it halted:" \
-		"" \
-		'```' \
-		"${WHY:-The converge left no account of why it halted. Read the failed run before deciding.}" \
-		'```' \
-		"" \
-		"## What you need to do" \
-		"" \
-		'Read the above first. **Merge this if what failed is something the change did under `management/`.** It then makes the repository true again.' \
-		"" \
-		"**Do not merge it if the failure is about something else** - a runner, a vendor, the cluster. This returns what a site's converge applies under \`management/\` and nothing more, and cannot fix what it did not change." \
-		"" \
-		"## Why this was opened" \
-		"" \
-		"The converge that should have applied ${SHA::8} failed, and \`main\` now describes an estate that does not exist." \
-		"" \
-		"Per site:" \
-		"$DETAIL" \
-		'Every site failed **before anything was applied**, so the estate is provably untouched and returning `main` is exact rather than a guess. That is the only case this is opened automatically for.' \
-		"" \
-		"## Scope" \
-		"" \
-		'**Only `management/`, and not `management/estate/`**, which is converged by hand and never by this job. That is what a converge applies. Nothing else in the original change is touched - the first version of this reverted the whole merge commit, which would have removed 83 files including the guards (#198).' \
-		"" \
-		"$trail" \
-		"" \
-		"Failed run: $RUN_URL")")
+	--body "$(
+		cat <<-EOF
+			## What failed
+
+			The converge's own words, from where it halted:
+
+			\`\`\`
+			${WHY:-The converge left no account of why it halted. Read the failed run before deciding.}
+			\`\`\`
+
+			## What you need to do
+
+			Read the above first. **Merge this if what failed is something the change did under \`management/\`.** It then makes the repository true again.
+
+			**Do not merge it if the failure is about something else** - a runner, a vendor, the cluster. This returns what a site's converge applies under \`management/\` and nothing more, and cannot fix what it did not change.
+
+			## Why this was opened
+
+			The converge that should have applied ${SHA::8} failed, and \`main\` now describes an estate that does not exist.
+
+			Per site:
+			$DETAIL
+			Every site failed **before anything was applied**, so the estate is provably untouched and returning \`main\` is exact rather than a guess. That is the only case this is opened automatically for.
+
+			## Scope
+
+			**Only \`management/\`, and not \`management/estate/\`**, which is converged by hand and never by this job. That is what a converge applies. Nothing else in the original change is touched - the first version of this reverted the whole merge commit, which would have removed 83 files including the guards (#198).
+
+			$trail
+
+			Failed run: $RUN_URL
+		EOF
+	)")
 
 # Only now, with a revert that exists to point at. The first
 # version said "has been returned" before opening anything, and

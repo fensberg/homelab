@@ -9,6 +9,12 @@
 # it, rather than handed to a matrix that would then find no runner.
 set -euo pipefail
 declared="$(jq -c '.sites | keys' config/management.tpl.json)"
+# No site is no runner: a job of the estate's would wait for one forever,
+# and a matrix over nothing is refused by Actions without saying why.
+if [ "${declared}" = "[]" ]; then
+	echo "::error::the config declares no site, so there is no runner to converge or plan from" >&2
+	exit 1
+fi
 if [ -n "${SITE:-}" ]; then
 	if ! jq -e --arg s "${SITE}" 'index($s) != null' <<<"${declared}" >/dev/null; then
 		echo "::error::site ${SITE} is not declared; the config declares ${declared}" >&2

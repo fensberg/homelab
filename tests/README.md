@@ -115,7 +115,7 @@ every module. A check on what the module makes of a config, which no config
 can break, gets its case in `address_plan_shape.tftest.hcl`, with the address
 plan overridden.
 
-## test / repo policy, and where gotchas go
+## test / policy, and where gotchas go
 
 `tests/go/repo` checks this repository's own files rather than the
 infrastructure they describe. It is hermetic and untagged, so `go test ./...`

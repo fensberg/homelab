@@ -181,6 +181,10 @@ func TestTheSitesAreTheOnesTheConfigDeclares(t *testing.T) {
 	if out, err := run("SITE=site9"); err == nil || !strings.Contains(out, "site site9 is not declared") {
 		t.Errorf("a site the config does not declare was not refused: %v, said %q", err, out)
 	}
+	root.Write(t, config.TemplateRel, `{"organization": {}, "sites": {}}`)
+	if out, err := run(); err == nil || !strings.Contains(out, "the config declares no site") {
+		t.Errorf("a config that declares no site was not refused: %v, said %q", err, out)
+	}
 }
 
 // planFixture is a pull request as its plan sees it: a merge commit whose

@@ -11,3 +11,5 @@ scratch="${TMPDIR:-/tmp}"
 scratch="${RUNNER_TEMP:-$(mktemp -d)}"
 # ok: nothing-reads-tmpdir
 unset TMPDIR
+# ok: nothing-reads-tmpdir
+echo "$scratch"
