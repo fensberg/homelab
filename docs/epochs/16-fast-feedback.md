@@ -1079,6 +1079,16 @@ decision 19.
       and 78 s for a runner, 71, 246 and 528 s at the ninetieth
       percentile; a job on GitHub's runners waited 3 s. In run
       49029575286 the first three pool jobs each waited 202 s.
+    - _Run 49030806974, with every lane dealt: 761 s, from 883 s._ The
+      count took 114 s beside the gate. Policy's two shards ran 272 and
+      323 s, against 76 s of start and 417 s of tests in one before; unit,
+      engineer's tests side by side, ran 212 s after waiting 129 s for the
+      builds pool. The mutation lane's 21 shards, with policy's two and the
+      count, passed GitHub's twenty jobs at once: shards 19 to 21 waited
+      221 to 253 s and ended last, at 687 s, where the others were done by
+      534 s. The gate then waited 66 s for a source runner. Both failures
+      were one comment naming two guards that do not exist, found by
+      `TestNoReferenceNamesAGuardThatIsGone`.
 
   - **The night stays one job** of every mutant, with its two hours.
   - **What cuts a shard's cost further is filed**, not built here: the image

@@ -53,8 +53,8 @@ func unitShards(n, runners int) int {
 }
 
 // laneSelected is every guard a lane of its own selects, by the taskfile
-// variables that name them ("^(TestA|TestB)$"): the full run skips them,
-// and they are never dealt with the others.
+// variables that name them, an alternation of names anchored whole: the
+// full run skips them, and they are never dealt with the others.
 func laneSelected(t *testing.T) map[string]bool {
 	t.Helper()
 	var tf struct {
