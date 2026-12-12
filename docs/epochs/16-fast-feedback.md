@@ -908,15 +908,17 @@ decision 19.
     case that fills the pool.
   - **A shard's size is computed, not written.** From the commit stage's
     ten minutes (the target above), less the counting job and a shard's
-    setup, over a mutant's time on a slow runner. Measured on #1039 on
-    2026-12-11: setup 120 s (checkout 5 s, the runner image pulled 62 s,
-    tools, modules, providers and pinned actions fetched 33 s, the test
-    binary compiled 20 s); a mutant 6.85 s of wall time, four at once; a
-    slow runner 1.8 times that (main's runs of 2026-12-10). So 34 a
-    shard today, which a typical runner finishes in about seven minutes.
-    Sixty was the typical-runner answer for one job, and ran to fourteen
-    minutes on a slow one. The numbers are written once, beside the
-    computation, and piece 1's declared budget takes over the ten minutes.
+    setup, over a mutant's time on a slow runner. Measured on #1039's run
+    of 2026-12-12 that killed all 711 mutants in 21 shards: the counting
+    job 132 s, most of it the runner image pulled; a shard's setup a mean
+    of 109 s (81 s to 132 s); a mutant 5.77 s of the ledger's wall time,
+    four at once, the test binary's compile included; a slow runner 1.8
+    times a typical one (main's runs of 2026-12-10). So 34 a shard, and
+    the shards ran 3.5 to 7.1 minutes. The first numbers, 120 s of setup,
+    60 s of counting and 6.85 s a mutant, came from a run cut off at
+    mutant 262 in name order and slowed by the cache fault below; they gave
+    34 too, by luck. The numbers are written once, beside the computation,
+    and piece 1's declared budget takes over the ten minutes.
   - **Round robin, not by tool (considered 2026-12-12).** Dealing mutants
     by the tools their policy test needs would fetch fewer tools a shard,
     but tools are at most 33 s of the 120, and the image pull, half of it,
@@ -924,6 +926,16 @@ decision 19.
     policy test runs, which nothing keeps today, and the groups are uneven:
     the configuration rules held 260 of #1039's 401, the cluster tests one
     or two, and a shard of two still pays the whole setup.
+  - **Round robin, not by time (measured 2026-12-12).** The shards ran
+    3.5 to 7.1 minutes. About a third of that spread is setup (81 s to
+    132 s), and two thirds the mix of mutants: most take seconds, the roll
+    tests 100 s to 208 s, and one, `TestEveryUncoveredFunctionIsDeclared`,
+    320 s. Dealing the same 711 by their measured times, longest first onto
+    the least-loaded shard, gives 178 s to 320 s of ledger a shard against
+    round robin's 117 s to 329 s: the slowest shard, which is the lane's
+    time, is nine seconds shorter, because the longest mutant alone sets
+    it. It would also need each mutant's time kept between runs. What
+    shortens the lane is the longest mutants themselves.
   - **The night stays one job** of every mutant, with its two hours.
   - **What cuts a shard's cost further is filed**, not built here: the image
     pulled for every shard (#1043), four mutants at once only because the

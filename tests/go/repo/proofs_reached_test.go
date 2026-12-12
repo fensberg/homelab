@@ -114,23 +114,23 @@ func choose(all []mutation, r reach, named bool) ([]mutation, string) {
 // A pull request's mutants are dealt to shards, each sized to fit the
 // commit stage's ten minutes (epoch 16, decisions 2 and 20). The size is
 // worked out here, from what was measured, so a new measurement changes one
-// number and not a sum somebody did by hand. Measured on #1039 on
-// 2026-12-11, and on main's runs of 2026-12-10 for the slow runner.
+// number and not a sum somebody did by hand. Measured on #1039's run of
+// 2026-12-12 that killed every mutant in 21 shards, and on main's runs of
+// 2026-12-10 for the slow runner.
 const (
 	// commitStage is the time a pull request's lane is held to.
 	commitStage = 600.0
-	// counting is the job that works out the shards, before any starts.
-	counting = 60.0
-	// shardSetup is a shard's start before its first mutant: checkout 5 s,
-	// the runner image pulled 62 s, tools, modules, providers and pinned
-	// actions fetched 33 s, the test binary compiled 20 s.
-	shardSetup = 120.0
-	// mutantTime is a mutant's share of a shard's wall time, four at once.
-	// Measured while each guard the ledger ran parsed its tree again at
-	// every question (#1039, 2026-12-12), which ran some for twenty minutes:
-	// the shards' own logs after that fix are where the next number comes
-	// from.
-	mutantTime = 6.85
+	// counting is the job that works out the shards, before any starts: its
+	// whole run, start to finish, as most of it is the runner image pulled.
+	counting = 132.0
+	// shardSetup is a shard's start, from the job's first line to the
+	// ledger's: checkout, the runner image pulled, and tools, modules,
+	// providers and pinned actions fetched. The mean of 21 shards.
+	shardSetup = 109.0
+	// mutantTime is a mutant's share of the ledger's wall time in a shard,
+	// four at once, the test binary's compile included: the 21 shards'
+	// ledger time over the 711 mutants they killed.
+	mutantTime = 5.77
 	// slowRunner is how much longer the same job took on a slow runner.
 	slowRunner = 1.8
 	// mostShards is the most jobs GitHub makes of one matrix.
