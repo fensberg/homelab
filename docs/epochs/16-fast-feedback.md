@@ -694,6 +694,24 @@ layer, unverified and with no network.
    script.
 3. The pools, the untrusted worker, the sweeper's wipe and the pool proofs
    retire. The roll's canary on the worker (05) is answered first.
+
+   **Amended 2026-12-12: retired only when everything is sealed, and their
+   code is kept.** The pools held each pull-request job to a list of hosts
+   (epoch 08). An offline check is held to none, which is stricter, but
+   three things would run with an open network on GitHub's runners if they
+   moved as they are: lint / format's fetch, where pre-commit installs the
+   hooks a pull request's `.pre-commit-config.yaml` names and installing a
+   hook runs its code; the gates, which run the pull request's own
+   `task gate:*`; and tally and the tripwire, until each is shown to run
+   no pull-request code. So a job moves only once its seal is real, the
+   rest stay on the pools, and the worker is turned off last, after every
+   job has moved. Turned off, not deleted: the pools, their policies and
+   the zone stay as code a site can turn on again. This piece closes no
+   key: no pull-request job holds one, on the pools or on GitHub's
+   runners. The stored App keys are piece 5 and the estate's runners
+   #411. Measured for it: over 33 runs to 2026-12-12 a pool's job ran for
+   a median of 9 to 34 s and waited 24 to 145 s for a runner.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave
