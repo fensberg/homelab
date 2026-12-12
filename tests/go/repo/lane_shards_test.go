@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"gopkg.in/yaml.v3"
 	"homelab/tests/parsed"
 )
 
@@ -298,5 +299,81 @@ func TestPolicyDealsEveryGuardButThoseOfALaneOfItsOwn(t *testing.T) {
 	}
 	if _, dealt := guardShard(index, ledgerTest(), 2); dealt {
 		t.Errorf("%s is dealt, and a shard of the mutation lane would skip the ledger itself", ledgerTest())
+	}
+}
+
+// Every lane the count says reaches its matrix by the one name: the counting
+// job hands each on as an output of that name, from the offline action's
+// output of that name, and every job that reads the count's outputs reads
+// one of them. A name said on one side and read as another leaves the
+// matrix nothing to expand, and every shard of that lane fails to start.
+func TestEveryLaneCountedReachesItsMatrixByOneName(t *testing.T) {
+	light(t)
+	const workflow = "pr-validation.yml"
+	var wf struct {
+		Jobs map[string]struct {
+			If       string            `yaml:"if"`
+			Outputs  map[string]string `yaml:"outputs"`
+			Strategy yaml.Node         `yaml:"strategy"`
+			Steps    []struct {
+				ID   string `yaml:"id"`
+				Uses string `yaml:"uses"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	repository(t).YAMLInto(t, workflowPath(workflow), &wf)
+	var counting []string
+	for job, commands := range jobCommands(t, workflow) {
+		if slices.ContainsFunc(commands, func(c parsed.Command) bool { named, ok := taskRun(c); return ok && named == "test:shards" }) {
+			counting = append(counting, job)
+		}
+	}
+	if len(counting) != 1 {
+		t.Fatalf("%s counts the shards in %d jobs, %v, where one says them to every matrix", workflow, len(counting), counting)
+	}
+	job := wf.Jobs[counting[0]]
+	var step string
+	for _, s := range job.Steps {
+		if s.Uses == offlineAction {
+			step = s.ID
+		}
+	}
+	var action struct {
+		Outputs map[string]struct {
+			Value string `yaml:"value"`
+		} `yaml:"outputs"`
+	}
+	repository(t).YAMLInto(t, workflowPath("offline/action.yml"), &action)
+	fromCheck := regexp.MustCompile(`^\$\{\{ steps\.[A-Za-z0-9_-]+\.outputs\.([A-Za-z0-9_-]+) \}\}$`)
+
+	lanes := lanesCounted(t, 0)
+	for lane := range lanes {
+		if want := "${{ steps." + step + ".outputs." + lane + " }}"; job.Outputs[lane] != want {
+			t.Errorf("the count says %s=, and %s hands it on as %q, want %q", lane, counting[0], job.Outputs[lane], want)
+		}
+		if m := fromCheck.FindStringSubmatch(action.Outputs[lane].Value); m == nil || m[1] != lane {
+			t.Errorf("the count says %s=, and the offline action hands no output %s from its check's (%q)", lane, lane, action.Outputs[lane].Value)
+		}
+	}
+	for name := range job.Outputs {
+		if _, said := lanes[name]; !said {
+			t.Errorf("%s hands on %s, which the count never says", counting[0], name)
+		}
+	}
+	read := regexp.MustCompile(`needs\.` + regexp.QuoteMeta(counting[0]) + `\.outputs\.([A-Za-z0-9_-]+)`)
+	for name, j := range wf.Jobs {
+		var strategy strings.Builder
+		if j.Strategy.Kind != 0 {
+			out, err := yaml.Marshal(&j.Strategy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			strategy.Write(out)
+		}
+		for _, m := range read.FindAllStringSubmatch(j.If+"\n"+strategy.String(), -1) {
+			if _, said := lanes[m[1]]; !said {
+				t.Errorf("%s reads %s from %s, which the count never says, so it reads nothing", name, m[0], counting[0])
+			}
+		}
 	}
 }

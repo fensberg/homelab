@@ -1067,6 +1067,18 @@ decision 19.
     - _The pull-request pools grow as a piece of their own._ The untrusted
       worker they share is sized in the cluster module, so more runners
       is a module change, a release and a converge, sized from the load.
+    - _Its first run started no shard_ (run 49029575286). The count ran
+      beside the gate in 105 s, 60 s of it pulling the image, but still
+      wrote `shards=`, where every matrix reads `mutation`, `policy` and
+      `unit`, so no lane had a shard to start and the gate failed closed.
+      `TestEveryLaneCountedReachesItsMatrixByOneName` now holds the names
+      the count says to the ones the job hands on and the matrices read.
+    - _The pools' wait is starting, not working._ Over 33 pull-request
+      runs to 2026-12-12, a pool's job ran for a median of 9 s (source),
+      22 s (packages) and 34 s (builds), and waited a median of 24, 145
+      and 78 s for a runner, 71, 246 and 528 s at the ninetieth
+      percentile; a job on GitHub's runners waited 3 s. In run
+      49029575286 the first three pool jobs each waited 202 s.
 
   - **The night stays one job** of every mutant, with its two hours.
   - **What cuts a shard's cost further is filed**, not built here: the image

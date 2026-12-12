@@ -218,10 +218,19 @@ func runGuard(t *testing.T, bin string, tree *parsed.Tree, name string) (passed 
 	return err == nil, text
 }
 
-// sayShards hands the counting job's answer to the shards' matrix, through
-// $GITHUB_OUTPUT, which the offline action hands in; at a terminal, with none
-// to write to, the log above is the answer.
-func sayShards(t *testing.T, shards int) {
+// lanesCounted is every lane the counting job says the shards of, by the
+// name the job hands each to its matrix as: the mutation lane's, counted
+// from the change, and test / policy's and test / unit's, from the tree.
+func lanesCounted(t *testing.T, mutation int) map[string]int {
+	t.Helper()
+	policy, unit := laneShards(t)
+	return map[string]int{"mutation": mutation, "policy": policy, "unit": unit}
+}
+
+// sayShards hands the counting job's answer to the shards' matrices, a line
+// a lane, through $GITHUB_OUTPUT, which the offline action hands in; at a
+// terminal, with none to write to, the log above is the answer.
+func sayShards(t *testing.T, lanes map[string]int) {
 	t.Helper()
 	out := os.Getenv("GITHUB_OUTPUT")
 	if out == "" {
@@ -229,11 +238,18 @@ func sayShards(t *testing.T, shards int) {
 	}
 	f, err := os.OpenFile(out, os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
-		t.Fatalf("the shards could not be said to the matrix: %v", err)
+		t.Fatalf("the shards could not be said to the matrices: %v", err)
 	}
 	defer f.Close()
-	if _, err := fmt.Fprintf(f, "shards=%s\n", shardsSaid(shards)); err != nil {
-		t.Fatalf("the shards could not be said to the matrix: %v", err)
+	names := make([]string, 0, len(lanes))
+	for name := range lanes {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if _, err := fmt.Fprintf(f, "%s=%s\n", name, shardsSaid(lanes[name])); err != nil {
+			t.Fatalf("the shards could not be said to the matrices: %v", err)
+		}
 	}
 }
 
@@ -258,8 +274,9 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 	}
 	shards := shardsFor(len(entries), extras)
 	if count {
-		t.Logf("%s, in %d shards of at most %d", how, shards, shardSize())
-		sayShards(t, shards)
+		lanes := lanesCounted(t, shards)
+		t.Logf("%s, in %d shards of at most %d; test / policy in %d, test / unit in %d", how, shards, shardSize(), lanes["policy"], lanes["unit"])
+		sayShards(t, lanes)
 		return
 	}
 	if n > 0 {

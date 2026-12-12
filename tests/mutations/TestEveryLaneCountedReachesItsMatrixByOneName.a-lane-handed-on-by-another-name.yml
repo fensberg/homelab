@@ -1,0 +1,8 @@
+guard: TestEveryLaneCountedReachesItsMatrixByOneName
+file: .github/workflows/pr-validation.yml
+find: "      unit: ${{ steps.count.outputs.unit }}"
+replace: "      units: ${{ steps.count.outputs.unit }}"
+mentions: the count says unit=, and shards hands it on as ""
+why: >-
+  The count said shards= while every matrix read mutation, policy and unit,
+  so no shard of any lane started (#1039, run 49029575286).
