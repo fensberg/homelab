@@ -170,7 +170,7 @@ and the second is checks on checks.
 | No delivery numbers                        | DORA's four keys                           | 1     |
 | Logic in 7,170 lines of workflow           | A job calls one command                    | 3     |
 | One package of 265 guards                  | Small packages split by past timings       | 4     |
-| `META_PART` by hand                        | `gotestsum` timing split                   | 4     |
+| Mutation shards dealt round robin by count | Split by past timings                      | 4     |
 | Every lane runs for every change           | Path filters                               | 5     |
 | Nothing requested, nothing skippable       | Labels or comments                         | 5     |
 | Whole ledger on every push                 | Changed code on the PR, the full set after | 6     |
@@ -849,31 +849,71 @@ decision 19.
 - **The full set runs nightly**, not after every merge. The policy tests
   themselves still run on every pull request and every merge; only the test
   of them waits.
-- **One job, with a budget, and no shards (agreed 2026-12-11).** The four
-  hand-split parts (`META_PART`) existed so the whole set fit ten minutes on
-  every merge; at night one job costs the same compute. A pull request whose
-  change selects more than the budget runs a sample of it, and the night
-  runs the rest. "Meta" goes with "guard" and "proof".
-- **The sample is seeded by the tree (agreed 2026-12-11).** Mutants the
-  change touches directly always run; the rest of what it selects is drawn
-  at most one per policy test or rule, seeded by the tree, up to the cap,
-  and the run prints its seed and its picks. The same tree draws the same
-  mutants, so a result is reproducible and never looks like a flake;
-  different changes draw different ones, so coverage rotates with no state
-  kept. Round robin needs a memory outside the tree, and random gives a
-  rerun a different answer.
-- **Every run kills at least one mutant (agreed 2026-12-11).** A change that
-  selects none draws one by the seed, so a selection that silently returns
-  nothing cannot pass every pull request until the night.
-- **The cap is a count, sized for a slow runner (agreed 2026-12-11).**
-  Weighting by kind was agreed and then measured: on main's run of
-  2026-12-10 a mutant breaking a file the plans read cost 5.4 s and any
-  other 5.2 s, solved from the four shards' times, because the kept plans
-  absorb what #839 saw. The same shard took 582 s on one run and 1,054 s on
-  another, so the runner is what varies. Sixty mutants fit ten minutes at
-  that worst case. Each mutant's time is printed (`-v`), so a kind that
-  starts to cost more shows. The job's time limit is left to piece 1's
-  declared budget, not set by hand here.
+- **A pull request kills every mutant its change touches or reaches, in
+  shards sized to fit ten minutes (agreed 2026-12-12).** This replaces the
+  one job with a budget of sixty, its seeded sample of what a change
+  reaches, and its canary, agreed the day before. The budget was why a
+  sample was drawn at all; with shards sized to the selection, it is not
+  needed, and a mutant the change cannot reach never runs on it, since it
+  could only fail for a reason that is not the change's: the night has it.
+  #1039 found the gap, a change touching 401 mutants with no bound on
+  touched ones, and a lane that fit about 260 in its thirty minutes.
+  - **Why the shards went, and why they come back.** `META_PART`'s four
+    fixed parts existed so the whole set fit ten minutes after every merge
+    (#783), and went when the night took the whole set: one job at night
+    costs the same compute, and they were hand-built, always four however
+    little a change reached. Shards sized by what the change selects are a
+    different thing, and cheap: a count, and each mutant dealt round robin.
+  - **How.** A first job, `test / mutation shards`, works out the selection
+    and the number of shards, under a minute: the selection itself costs
+    nothing, the job is start-up and a compile. Each shard is told which it
+    is by `MUTANTS_SHARD=i/N`, takes every Nth mutant from the ith, works
+    the count out again and fails if it differs, and is named
+    `test / mutation (i of N)`. A value it cannot read fails the run.
+  - **No shard when nothing is reached.** A docs change runs none. The
+    canary guarded against a selection silently returning nothing, which
+    `TestAChangeReachesTheProofsItCouldAlter` and
+    `TestAPullRequestKillsWhatItTouchedAndASampleOfTheRest` already hold on
+    every pull request. GitHub refuses an empty matrix, so the shards are
+    skipped then, and `tests passed` takes a skipped shard job as passed
+    only when the counting job succeeded and said none.
+  - **No cap on the number of shards** beyond GitHub's 256 jobs a matrix.
+    More than the plan's concurrent jobs wait in GitHub's queue. A change to
+    the ledger's own job selects every mutant, about 700, which is the one
+    case that fills the pool.
+  - **A shard's size is computed, not written.** From the commit stage's
+    ten minutes (the target above), less the counting job and a shard's
+    setup, over a mutant's time on a slow runner. Measured on #1039 on
+    2026-12-11: setup 120 s (checkout 5 s, the runner image pulled 62 s,
+    tools, modules, providers and pinned actions fetched 33 s, the test
+    binary compiled 20 s); a mutant 6.85 s of wall time, four at once; a
+    slow runner 1.8 times that (main's runs of 2026-12-10). So about 35 a
+    shard today, which a typical runner finishes in about seven minutes.
+    Sixty was the typical-runner answer for one job, and ran to fourteen
+    minutes on a slow one. The numbers are written once, beside the
+    computation, and piece 1's declared budget takes over the ten minutes.
+  - **Round robin, not by tool (considered 2026-12-12).** Dealing mutants
+    by the tools their policy test needs would fetch fewer tools a shard,
+    but tools are at most 33 s of the 120, and the image pull, half of it,
+    is the same for every group. It would need a list of the tools each
+    policy test runs, which nothing keeps today, and the groups are uneven:
+    the configuration rules held 260 of #1039's 401, the cluster tests one
+    or two, and a shard of two still pays the whole setup.
+  - **The night stays one job** of every mutant, with its two hours.
+  - **What cuts a shard's cost further is filed**, not built here: the image
+    pulled for every shard (#1043), four mutants at once only because the
+    runner has four processors (#1044), and each shard running every
+    policy test it holds once unmutated (#1045). Lending the lane the
+    estate's pull-request pools is a capacity question (#1046): they still
+    run 24 pull-request jobs, and the lane left them for want of a
+    processor (#855).
+- **The ledger keeps no copy's parses (2026-12-12).** The lane was killed
+  part-way through on every push of #1039, by the runner, with no word of
+  why. Each mutant now logs memory free, the ledger's heap and the largest
+  policy test's process, and they showed the heap growing by about 150 MB a
+  mutant to 17 GB: `tests/go/parsed` kept every scratch copy's policy, Flux
+  and Conftest parses by the copy's root. A scratch tree's parses are not
+  kept now, as OpenTofu's already were not.
 - **The night's job has two hours (agreed 2026-12-11).** One job killing
   every mutant takes about 45 minutes, and about 75 once decision 19's are
   written; it cannot run at all inside the pull request's 35. Piece 1's
