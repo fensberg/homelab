@@ -89,7 +89,10 @@ func TestHeavyGuardsRunOnEveryPullRequest(t *testing.T) {
 	full := false
 	var skipped []string
 	ranBy := map[string]bool{}
-	for _, commands := range jobCommands(t, "pr-validation.yml") {
+	for job, commands := range jobCommands(t, "pr-validation.yml") {
+		// A job that only counts the mutation shards runs the ledger and
+		// kills nothing, so it is no lane that runs it (#1047).
+		counts := onlyCounts(t, "pr-validation.yml", job, commands)
 		for _, c := range commands {
 			run := strings.Join(c.Words, " ")
 			if m := fullRun.FindStringSubmatch(run); m != nil {
@@ -100,7 +103,7 @@ func TestHeavyGuardsRunOnEveryPullRequest(t *testing.T) {
 					}
 				}
 			}
-			if m := laneRun.FindStringSubmatch(run); m != nil {
+			if m := laneRun.FindStringSubmatch(run); m != nil && !counts {
 				ranBy[m[1]] = true
 			}
 			if len(c.Words) >= 2 && c.Words[0] == "go" && c.Words[1] == "test" && slices.Contains(c.Words, "-short") {

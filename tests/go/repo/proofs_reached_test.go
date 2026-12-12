@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -255,6 +256,50 @@ type ledgerJob struct {
 	// actions are this repository's actions it runs, each followed through
 	// the actions it runs in turn.
 	actions []string
+	// counts is a job that runs the ledger only to count its shards, and
+	// kills nothing.
+	counts bool
+}
+
+// onlyCounts reports whether a job runs the ledger only to count the shards
+// (MUTANTS_SHARD=count), wherever that is set: the workflow's variables, the
+// job's, a step's, a command's own, or those of a task it runs. Such a job
+// kills no mutant, so it is not what runs the ledger (#1047).
+func onlyCounts(t *testing.T, workflow, job string, commands []parsed.Command) bool {
+	t.Helper()
+	tree := repository(t)
+	counting := func(env map[string]any) bool { return fmt.Sprint(env[shardEnv]) == "count" }
+	var wf struct {
+		Env  map[string]any `yaml:"env"`
+		Jobs map[string]struct {
+			Env   map[string]any   `yaml:"env"`
+			Steps []map[string]any `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	tree.YAMLInto(t, workflowPath(workflow), &wf)
+	if counting(wf.Env) || counting(wf.Jobs[job].Env) {
+		return true
+	}
+	for _, step := range wf.Jobs[job].Steps {
+		if env, ok := step["env"].(map[string]any); ok && counting(env) {
+			return true
+		}
+	}
+	var tf struct {
+		Tasks map[string]struct {
+			Env map[string]any `yaml:"env"`
+		} `yaml:"tasks"`
+	}
+	tree.YAMLInto(t, parsed.Taskfile, &tf)
+	for _, c := range commands {
+		if c.Assigns[shardEnv] == "count" {
+			return true
+		}
+		if task, ok := taskRun(c); ok && counting(tf.Tasks[task].Env) {
+			return true
+		}
+	}
+	return false
 }
 
 // ledgerTest is the guard the ledger is, by its own name, so a rename
@@ -322,12 +367,16 @@ func findLedgerJobs(t *testing.T) []ledgerJob {
 				for _, step := range wf.Jobs[name].Steps {
 					steps = append(steps, step)
 				}
-				found = append(found, ledgerJob{workflow: rel, name: name, task: task, actions: actionsRunBy(t, tree, scalarsAt(steps, "uses"))})
+				found = append(found, ledgerJob{workflow: rel, name: name, task: task, actions: actionsRunBy(t, tree, scalarsAt(steps, "uses")),
+					counts: onlyCounts(t, workflow, name, commands)})
 			}
 		}
 	}
 	if len(found) == 0 {
 		t.Fatalf("found no job that runs %s handed %s, and what the ledger runs in is read from the jobs that do", test, changedSinceEnv)
+	}
+	if !slices.ContainsFunc(found, func(j ledgerJob) bool { return !j.counts }) {
+		t.Fatalf("every job that runs %s handed %s runs it with %s=count, which kills no mutant: %v", test, changedSinceEnv, shardEnv, found)
 	}
 	sort.Slice(found, func(i, j int) bool { return found[i].workflow+"/"+found[i].name < found[j].workflow+"/"+found[j].name })
 	return found
