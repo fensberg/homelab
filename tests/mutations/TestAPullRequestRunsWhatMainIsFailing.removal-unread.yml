@@ -1,5 +1,5 @@
 guard: TestAPullRequestRunsWhatMainIsFailing
-file: scripts/main-failing.sh
+file: scripts/tasks/gate/main-failing.sh
 find: "grep -q '^test / app removal$'"
 replace: "grep -q '^test / nothing$'"
 mentions: "removal=true"

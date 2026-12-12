@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: push_hooks
+file: policy/conftest/rules/push_hooks/push_hooks.rego
+find: 'lib.at(".pre-commit-config.yaml")'
+replace: 'lib.at(".pre-commit-config.yml")'
+mentions: "the hook configuration parsed to nothing, so every rule reading it proves nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

@@ -33,3 +33,8 @@ test_only_a_port_named_https_is_taken_as_served_over_it if {
 	refused := served_in_the_clear.deny with input as [service("x", {"clusterIP": "${A}", "ports": [{"name": "HTTPS", "protocol": "TCP"}, {"name": "http", "protocol": "SCTP"}]})]
 	count(refused) == 2
 }
+
+test_reading_nothing_through_objects_is_refused if {
+	some msg in served_in_the_clear.deny with input as []
+	msg == "nothing Flux applies was read, so nothing a device reaches was checked for how it is served"
+}

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_hooks
+file: scripts/approved-suppliers.yml
+find: "\nhooks:\n  - repo:"
+replace: "\nhook:\n  - repo:"
+mentions: "no commit hooks are declared as suppliers, so nothing checks what runs on every commit"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

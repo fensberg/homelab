@@ -26,6 +26,11 @@ tells_nothing_checked_out(doc) if {
 }
 
 deny contains msg if {
+	count(lib.workflows) == 0
+	msg := "no workflow was read, so none started by another was checked"
+}
+
+deny contains msg if {
 	some [file, doc] in watchers
 	some step in all_steps(doc)
 	regex.match(`(checkout|download-artifact)\b`, object.get(step, "uses", ""))

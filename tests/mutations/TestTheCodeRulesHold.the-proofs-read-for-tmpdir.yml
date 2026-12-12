@@ -1,0 +1,12 @@
+guard: TestTheCodeRulesHold
+rule: nothing-reads-tmpdir
+file: policy/semgrep/runner-temp.yml
+find: "    paths:\n      exclude:\n        - /tests/mutations/\n"
+replace: "    # Every file is read, the ledger included.
+
+  "
+mentions: "reads $TMPDIR"
+why: >
+  A proof of this rule writes the reference it refuses into its replace, as
+  data that is never run. Read as text without the exclusion, the ledger
+  itself breaks the rule.

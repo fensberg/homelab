@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_requests
+file: infrastructure/configs/runner-scale-set.yaml
+find: "        containers:\n          - name: runner\n"
+replace: "        container:\n          - name: runner\n"
+mentions: "the runner scale set self-hosted declares no containers, so this rule is asserting nothing"
+why: >
+  Containers the rule cannot read ask for nothing it can see, and a runner
+  with no requests would pass.

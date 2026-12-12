@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: scheduled_deadlines
+file: policy/conftest/rules/scheduled_deadlines/scheduled_deadlines.rego
+find: 'object.get(on_of(doc), "schedule", [])'
+replace: 'object.get(on_of(doc), "schedules", [])'
+mentions: "no workflow was found with a schedule, so this checked nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

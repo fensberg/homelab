@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_reasons
+file: scripts/approved-suppliers.yml
+find: "  - host: ghcr.io\n    reason: >-\n      GitHub's registry. Holds both this estate's own runner image, built from\n      a committed Dockerfile in this repository, and the upstream Flux and\n      Actions Runner Controller images.\n"
+replace: "  - host: ghcr.io\n    reason: \"\"\n"
+mentions: 'registry "ghcr.io" is approved with no reason given'
+why: >
+  An entry with no reason is the supply chain widened without anybody
+  saying why.

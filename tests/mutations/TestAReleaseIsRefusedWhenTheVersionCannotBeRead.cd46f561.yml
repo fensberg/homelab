@@ -1,7 +1,7 @@
 guard: TestAReleaseIsRefusedWhenTheVersionCannotBeRead
-file: .github/workflows/fabricator.yml
-find: "echo \"::error::the built image never printed a line matching the order's version pattern, so there is no version to release it as\"\n            exit 1"
-replace: "version=unknown"
+file: scripts/tasks/build/version.sh
+find: "\techo \"::error::the built image never printed a line matching the order's version pattern, so there is no version to release it as\"\n\texit 1"
+replace: "\tversion=unknown"
 mentions: "named a version"
 why: >
   Releasing under a placeholder when the version could not be read puts

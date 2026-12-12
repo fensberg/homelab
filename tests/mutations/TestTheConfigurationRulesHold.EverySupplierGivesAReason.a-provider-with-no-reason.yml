@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_reasons
+file: scripts/approved-suppliers.yml
+find: "  - source: bpg/proxmox\n    reason: >-\n      The hypervisor. Creates and destroys the VMs, and holds the Proxmox API\n      token and the disk-import SSH credential while doing it.\n"
+replace: "  - source: bpg/proxmox\n    reason: \"\"\n"
+mentions: 'provider "bpg/proxmox" is approved with no reason given'
+why: >
+  An entry with no reason is the supply chain widened without anybody
+  saying why.

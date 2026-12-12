@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: allowed_actions_probe
+file: .github/workflows/converge-estate.yml
+find: "    needs: converge\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions: {}\n"
+replace: "    needs: converge\n    if: always()\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions: {}\n"
+mentions: "has a condition of its own. The probe is only a probe when its job is set up"
+why: >
+  A probe job with a condition of its own can be skipped, and a skipped
+  probe proves nothing while looking like it passed.

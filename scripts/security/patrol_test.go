@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -201,5 +202,36 @@ func TestTheConvergeIsFoundByItsWorkflowAndNotByWhatItsRunsAreCalled(t *testing.
 	defer down.Close()
 	if got := (&client{repo: "owner/repo", token: "t", api: down.URL}).lastConvergeDidNotFail("the-converge.yml"); got.status != "unknown" {
 		t.Errorf("with GitHub not answering: %s", got.status)
+	}
+}
+
+// Each night is asked about by its own workflow, and its result names it: two
+// nights reported under one name would hide which one stopped, and one asked
+// about another's runs would be satisfied by the other's successes.
+func TestEachNightIsAskedAboutItsOwnRuns(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		fmt.Fprintf(w, `{"workflow_runs":[{"status":"completed","conclusion":"success","updated_at":%q}]}`, time.Now().Add(-time.Hour).Format(time.RFC3339))
+	}))
+	defer srv.Close()
+	c := &client{api: srv.URL, repo: "o/r", token: "t"}
+	if len(nights) < 2 {
+		t.Fatalf("the patrol watches %d night(s); the integration tier and the mutation tests are both nights", len(nights))
+	}
+	seen := map[string]bool{}
+	for _, n := range nights {
+		asked = nil
+		r := c.scheduledTierIsActuallyRunning(n, 30*time.Hour)
+		if r.status != "ok" || !strings.Contains(r.name, n.workflow) {
+			t.Errorf("%s: reported %+v, want ok under a name naming it", n.workflow, r)
+		}
+		if len(asked) != 1 || !strings.HasSuffix(asked[0], "/"+n.workflow+"/runs") {
+			t.Errorf("%s: asked %v, want its own runs", n.workflow, asked)
+		}
+		if seen[r.name] {
+			t.Errorf("two nights report as %q", r.name)
+		}
+		seen[r.name] = true
 	}
 }

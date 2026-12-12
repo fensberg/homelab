@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: privileged_workspace
+file: policy/conftest/lib/lib.rego
+find: "\tstartswith(f.path, \".github/workflows/\")\n"
+replace: "\tstartswith(f.path, \".github/workflow/\")\n"
+mentions: "no workflow's triggers could be read, so no privileged run could be found - the reading has stopped matching"
+why: >
+  Workflows looked for in a directory that is not theirs leave every
+  trigger unread, and a rule reading nothing passes as if no run were
+  privileged.

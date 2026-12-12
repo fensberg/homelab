@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_actions
+file: policy/conftest/lib/lib.rego
+find: "\taction := split(ref, \"@\")[0]\n"
+replace: "\taction := split(ref, \"@\")[1]\n"
+mentions: "no action from outside this repository was read, so the suppliers list was held to nothing"
+why: >
+  If an outside action is named by the commit it is pinned to rather than
+  its repository, lib.outside_actions picks nothing, and a rule reading
+  through it would pass on a repository it never read.

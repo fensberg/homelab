@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: rendered_stand_ins
+file: tests/flux-substitutions.env
+find: "ETCD_ENDPOINTS=[\"192.0.2.10\",\"192.0.2.11\",\"192.0.2.12\"]\n"
+replace: "ETCD_ENDPOINTS=[\"192.0.2.10\",\"192.0.2.11\",\"192.0.2.12\"]\nPLANTED_STAND_IN=planted\n"
+mentions: "tests/flux-substitutions.env declares PLANTED_STAND_IN, and nothing Flux applies or an application uses it"
+why: >
+  A stand-in for nothing reads as coverage of a variable no manifest uses,
+  and hides that the manifest that needed it never landed.

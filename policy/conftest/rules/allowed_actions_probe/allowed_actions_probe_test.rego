@@ -91,3 +91,8 @@ test_a_probe_that_does_not_follow_the_converge_is_refused if {
 	}}}
 	denies(allowed_actions_probe.deny, "does not need the job that converges the estate") with input as [suppliers, elsewhere]
 }
+
+test_reading_nothing_through_at_scripts_approved_suppliers_yml_is_refused if {
+	some msg in allowed_actions_probe.deny with input as []
+	msg == "the suppliers list was not read, so which job proves the allowed-actions setting was not checked"
+}

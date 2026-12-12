@@ -1,0 +1,9 @@
+guard: TestAConvergeThatAppliedNothingReturnsOnlyManagement
+file: scripts/tasks/rollback/converge.sh
+find: 'git diff --quiet "$SHA^" "$SHA" -- management/ '':(exclude)management/estate'''
+replace: 'git diff --quiet "$SHA^" "$SHA" -- management/'
+mentions: "a change only to the estate was returned"
+why: >
+  No site's converge applies the estate's root; the lawyer does. A merge that
+  changed only the estate failing a site's converge says nothing about the
+  estate, and returning management/ for it takes back what nobody tried.

@@ -51,13 +51,29 @@ func runsInTheImage(e supplierslist.Egress) bool {
 	return e.Pool != "" || e.Policy == "offline"
 }
 
-// taken is what a step takes delivery of: by take-delivery.sh in a script of
-// its own, or by name as the tools it hands offlineAction.
-func taken(uses, script string, with map[string]string) []string {
-	if uses == offlineAction {
-		return strings.Fields(with["tools"])
+// mobilizeAction is the step every job starts with, which takes delivery
+// of task and of the tools the job names in its deliveries input.
+const mobilizeAction = "$/.github/workflows/mobilize"
+
+// jobTakes is every delivery a job takes: task and its deliveries through
+// mobilize, the tools it hands the offline action, and what its steps and
+// the task it runs hand scripts/take-delivery.sh.
+func jobTakes(t *testing.T, workflow, id string) []string {
+	t.Helper()
+	var out []string
+	for _, step := range jobsOf(t, workflow)[id].Steps {
+		if step.Uses == mobilizeAction && step.With["checkout"] != "false" {
+			out = append(out, "task")
+			out = append(out, strings.Fields(step.With["deliveries"])...)
+		}
+		if step.Uses == offlineAction {
+			out = append(out, strings.Fields(step.With["tools"])...)
+		}
 	}
-	return takes(script)
+	for _, c := range jobCommands(t, workflow)[id] {
+		out = append(out, takenBy(c)...)
+	}
+	return out
 }
 
 func takes(script string) []string {
@@ -65,17 +81,25 @@ func takes(script string) []string {
 	if err != nil {
 		return []string{"(a script that is not shell that can be read: " + err.Error() + ")"}
 	}
-	delivery := regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 	var out []string
 	for _, c := range commands {
-		at := slices.IndexFunc(c.Words, func(w string) bool { return strings.HasSuffix(w, "take-delivery.sh") })
-		if at < 0 {
-			continue
-		}
-		for _, w := range c.Words[at+1:] {
-			if delivery.MatchString(w) {
-				out = append(out, w)
-			}
+		out = append(out, takenBy(c)...)
+	}
+	return out
+}
+
+var deliveryName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// takenBy is what one command hands scripts/take-delivery.sh, if it does.
+func takenBy(c parsed.Command) []string {
+	at := slices.IndexFunc(c.Words, func(w string) bool { return strings.HasSuffix(w, "take-delivery.sh") })
+	if at < 0 {
+		return nil
+	}
+	var out []string
+	for _, w := range c.Words[at+1:] {
+		if deliveryName.MatchString(w) {
+			out = append(out, w)
 		}
 	}
 	return out
@@ -193,12 +217,10 @@ func TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake(t *testing.T) {
 		}
 		jobs++
 		workflow, id, _ := strings.Cut(e.Job, "/")
-		for _, step := range jobsOf(t, workflow)[id].Steps {
-			for _, name := range taken(step.Uses, step.Run, step.With) {
-				asked++
-				if !carried[name] {
-					missing[name] = append(missing[name], e.Job)
-				}
+		for _, name := range jobTakes(t, workflow, id) {
+			asked++
+			if !carried[name] {
+				missing[name] = append(missing[name], e.Job)
 			}
 		}
 	}
@@ -208,10 +230,8 @@ func TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake(t *testing.T) {
 			continue
 		}
 		workflow, id, _ := strings.Cut(e.Job, "/")
-		for _, step := range jobsOf(t, workflow)[id].Steps {
-			for _, name := range taken(step.Uses, step.Run, step.With) {
-				took[name] = true
-			}
+		for _, name := range jobTakes(t, workflow, id) {
+			took[name] = true
 		}
 	}
 	// And nothing of the converge's that no job takes, by any way into the

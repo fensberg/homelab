@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: flux_controllers
+file: policy/conftest/rules/flux_controllers/flux_controllers.rego
+find: 'd.metadata.name == "kustomize-controller"'
+replace: 'd.metadata.name == "kustomize-controllers"'
+mentions: "declares no Deployment kustomize-controller, so nothing applies --override-manager=talos"
+why: >
+  The override is read from the kustomize controller's Deployment. Read
+  under another name, the rule sees none, and a Flux install that dropped
+  the override would pass.

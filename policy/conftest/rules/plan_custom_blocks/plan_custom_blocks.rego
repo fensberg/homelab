@@ -34,6 +34,11 @@ found contains address if {
 declared := [d | some f in lib.at(declarations); some d in object.get(f.contents, "opentofu", [])]
 
 deny contains msg if {
+	count(lib.at(declarations)) == 0
+	msg := "tests/custom-blocks.yml was not read, so no resource declared in a root was given its reason"
+}
+
+deny contains msg if {
 	count(roots) < 3
 	msg := $"found {count(roots)} plan(s) of a root, so the enumeration has stopped matching"
 }

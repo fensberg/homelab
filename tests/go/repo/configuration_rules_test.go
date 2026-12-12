@@ -43,6 +43,17 @@ const conftestRules = "policy/conftest"
 // Conftest, except the code rules and their examples.
 func conftestInputs(t *testing.T) []string {
 	t.Helper()
+	files := conftestInputsOf(t, repository(t))
+	if len(files) < 100 {
+		t.Fatalf("only %d files are handed to conftest, which is not this repository - the enumeration has stopped matching", len(files))
+	}
+	return files
+}
+
+// conftestInputsOf is every file of a tree the harness hands Conftest: each
+// tracked file of a kind tests/languages.yml says Conftest parses.
+func conftestInputsOf(t *testing.T, tree *parsed.Tree) []string {
+	t.Helper()
 	kinds := map[string]bool{}
 	for _, g := range loadLanguages(t).Governed {
 		if slices.Contains(g.ParsedBy, conftestProgram) {
@@ -53,16 +64,33 @@ func conftestInputs(t *testing.T) []string {
 		t.Fatal("tests/languages.yml hands no kind of file to conftest, so the configuration rules would read nothing")
 	}
 	var files []string
-	for _, rel := range trackedFiles(t) {
+	for _, rel := range tree.Files(t) {
 		if kinds[kindOf(rel)] && !isCodeRuleFile(rel) {
 			files = append(files, rel)
 		}
 	}
 	sort.Strings(files)
-	if len(files) < 100 {
-		t.Fatalf("only %d files are handed to conftest, which is not this repository - the enumeration has stopped matching", len(files))
-	}
 	return files
+}
+
+// A rule reads a file nobody has written yet. The harness hands Conftest
+// every file of a kind it parses, by what the file is and not from a list,
+// so a workflow planted where there was none is judged with the rest: here
+// by the rule every workflow is held to, which names it.
+func TestTheRulesReadAFileNobodyHasWrittenYet(t *testing.T) {
+	heavy(t, "copies the repository, plants a workflow in it, and runs conftest on it")
+	const planted = ".github/workflows/planted.yml"
+	tree := repository(t).Copy(t)
+	tree.Write(t, planted, "on: push\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo planted\n")
+	tree.Index(t)
+	inputs := conftestInputsOf(t, tree)
+	if !slices.Contains(inputs, planted) {
+		t.Fatalf("the harness does not hand Conftest %s, a workflow planted where there was none: it hands %v", planted, inputs)
+	}
+	stdout, stderr, _ := tree.Invoke(parsed.Run{Env: []string{"NO_COLOR=1"}}, conftestProgram, "test", "--policy", parsed.Here(conftestRules), "--combine", planted)
+	if want := planted + " does not set a pipefail shell"; !strings.Contains(string(stdout), want) {
+		t.Errorf("Conftest was handed %s and no rule judged it: nothing said %q\n\n%s%s", planted, want, stdout, stderr)
+	}
 }
 
 // runConftest runs the policy engine in the repository with the given
@@ -167,6 +195,36 @@ func TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem(t *testing.T)
 	}
 }
 
+// regalRules is where Regal finds the rules this repository adds to its
+// own: what a configuration rule reads through lib, asked of every file
+// together (epoch 16, decision 21).
+const regalRules = ".regal/rules"
+
+// The rules this repository adds to Regal do what their tests say, and are
+// formatted as OPA formats Rego. Regal's lint is not asked of them: a
+// custom rule names Regal's own library, which Regal hands it only when it
+// runs it, so its lint cannot resolve them, and the tests would fail first.
+func TestRegalsCustomRulesPassTheirTests(t *testing.T) {
+	heavy(t, "runs the custom rules' tests with regal")
+	for _, p := range []string{regalProgram, opaProgram} {
+		if _, err := exec.LookPath(p); err != nil {
+			t.Fatalf("%s is not on PATH; take delivery of it: scripts/take-delivery.sh %s", p, p)
+		}
+	}
+	tree := repository(t)
+	stdout, stderr, err := tree.Invoke(parsed.Run{Env: []string{"NO_COLOR=1"}}, regalProgram, "test", regalRules)
+	if err != nil {
+		t.Errorf("a custom Regal rule fails its tests: %v\n\n%s%s", err, stdout, stderr)
+	}
+	if !strings.Contains(string(stdout), "PASS") {
+		t.Errorf("regal test ran no tests of %s, so no custom rule has shown it reports anything:\n\n%s%s", regalRules, stdout, stderr)
+	}
+	stdout, stderr, err = tree.Invoke(parsed.Run{}, opaProgram, "fmt", "--list", "--fail", regalRules)
+	if err != nil {
+		t.Errorf("a custom Regal rule is not formatted as opa fmt writes it (run opa fmt -w %s): %v\n\n%s%s", regalRules, err, stdout, stderr)
+	}
+}
+
 // opaProgram is the policy engine itself, delivered by scripts/take-delivery.sh:
 // Conftest runs the rules on it, and this reads them with it.
 const opaProgram = "opa"
@@ -183,6 +241,13 @@ func parseRego(t *testing.T, rel string) regoTree {
 	t.Helper()
 	whole := repository(t).Rego(t, rel)
 	return regoTree{regoPackage(whole), whole}
+}
+
+// termValue is the value a syntax tree's term holds, when it is text.
+func termValue(node any) string {
+	term, _ := node.(map[string]any)
+	s, _ := term["value"].(string)
+	return s
 }
 
 // regoPackage is the package a policy file's syntax tree declares, past data.

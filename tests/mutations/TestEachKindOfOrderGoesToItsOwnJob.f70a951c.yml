@@ -1,7 +1,7 @@
 guard: TestEachKindOfOrderGoesToItsOwnJob
-file: .github/workflows/fabricator.yml
-find: 'echo "images=$(jq -c ''[.[] | select(.context)]'' <<<"$orders")"'
-replace: 'echo "images=$(jq -c ''.'' <<<"$orders")"'
+file: scripts/tasks/build/targets.sh
+find: "\techo \"images=$(jq -c '[.[] | select(.context)]' <<<\"$orders\")\""
+replace: "\techo \"images=$(jq -c '.' <<<\"$orders\")\""
 mentions: "it builds the orders that have a context"
 why: >
   An order that publishes a package has no Dockerfile. Handed to the image

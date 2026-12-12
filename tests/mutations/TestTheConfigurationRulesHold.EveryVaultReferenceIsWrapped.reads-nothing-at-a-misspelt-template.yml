@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: config_template
+file: policy/conftest/rules/config_template/config_template.rego
+find: 'lib.at("config/management.tpl.json")'
+replace: 'lib.at("config/management.tpl.jsn")'
+mentions: "config/management.tpl.json was not read, so its vault references were not checked"
+why: >
+  A name written wrong, or a manifest that renamed it, leaves the rule
+  reading nothing, and a rule reading nothing passes as if it held.

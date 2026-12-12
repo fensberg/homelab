@@ -1,7 +1,7 @@
 guard: TestThePackageHoldsExactlyItsFilesAndIsPublishedForOpenTofu
-file: .github/workflows/fabricator.yml
-find: 'git archive --format=zip -o "${RUNNER_TEMP}/package.zip" HEAD -- "${files[@]}"'
-replace: 'git archive --format=zip -o "${RUNNER_TEMP}/package.zip" HEAD'
+file: scripts/tasks/package/publish.sh
+find: git archive --format=zip -o "${RUNNER_TEMP}/package.zip" HEAD -- "${files[@]}"
+replace: git archive --format=zip -o "${RUNNER_TEMP}/package.zip" HEAD
 mentions: "want exactly"
 why: >
   A release is the files its manifest holds and nothing else. Packed from

@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_namespaces
+file: policy/conftest/lib/lib.rego
+find: "\tparts[1] == \"facts\"\n"
+replace: "\tparts[1] == \"fact\"\n"
+mentions: "no facts file was read, so no runner set was held to its namespace"
+why: >
+  If the facts are looked for in a directory that is not theirs, lib.facts
+  picks nothing, and a rule reading through it would pass on a repository
+  it never read.

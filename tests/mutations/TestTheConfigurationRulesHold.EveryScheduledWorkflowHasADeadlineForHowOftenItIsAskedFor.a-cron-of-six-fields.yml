@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: scheduled_deadlines
+file: .github/workflows/scorecard.yml
+find: "    - cron: \"17 4 * * 1\"\n"
+replace: "    - cron: \"0 17 4 * * 1\"\n"
+mentions: 'scorecard.yml is scheduled by "0 17 4 * * 1", which is not five fields'
+why: >
+  How often a workflow is asked for is read from its cron. One of six
+  fields is not a cron GitHub runs, and the deadline held to it means
+  nothing.

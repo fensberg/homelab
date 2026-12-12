@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_providers
+file: scripts/approved-suppliers.yml
+find: "\nproviders:\n  - source: bpg/proxmox\n"
+replace: "\nproviders:\n  - source: example/unused\n    reason: planted\n  - source: bpg/proxmox\n"
+mentions: 'approves the provider "example/unused" and no provider lock locks it'
+why: >
+  An approval that outlives the thing it approved is how a supplier list
+  stops describing what the estate takes. Planted, because no real entry
+  is stale.

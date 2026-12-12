@@ -77,160 +77,23 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Pinned, not whatever the image ships. scripts/attestation has zero
-      # external dependencies, so there is nothing to cache and nothing to
-      # fetch - which is also why the blocked egress policy above needs no
-      # module proxy in its allowlist.
       - name: Read pinned versions
         uses: $/.github/actions/versions
 
       - name: Setup Go
         uses: $/.github/workflows/setup-go
 
-      # The expedite duty's standing order, judged here so a person reading
-      # the pull request sees the verdict. This is not what holds the App to
-      # it: the review rule and the required checks share one ruleset, so the
-      # bypass skips both, and expedite.yml judges the order again itself
-      # against the exact commit it merges.
-      #
-      # It refuses any pull request authored by that App that changes more
-      # than the game server's image digest and the Steam build recorded beside
-      # it, or that points the digest at a different image repository. For every
-      # other author it says so and passes; people are held to review, not to
-      # this. With PROCUREMENT_BOT_LOGIN unset there is no standing order, and the
-      # expedite workflow refuses to merge anything.
-      - name: Hold expediting to its standing order
+      # The standing order, the sensitive paths and the keys handed out, each
+      # judged by a program of the estate's own; see the task's script.
+      # Every expansion is bound to an environment variable rather than
+      # interpolated into the script (zizmor's template-injection audit).
+      - name: Review the sensitive paths
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PROCUREMENT_BOT_LOGIN: ${{ vars.PROCUREMENT_BOT_LOGIN }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: go run -C scripts/superintendent . enforce-standing-order -base "$BASE" -head "$HEAD"
-
-      - name: Which sensitive paths were touched
-        id: sensor
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          # From where the branch left main, and not from main's tip: three
-          # dots. Two counted everything main gained since as the pull
-          # request's own (#693).
-          git diff --name-only "$BASE...$HEAD" \
-            | .github/scripts/sensitive-paths.sh >>"$GITHUB_OUTPUT"
-
-      # The digest is what binds an acknowledgement to content rather than to a
-      # moment. It covers only the sensitive files, so a push that reformats
-      # something unrelated does not invalidate a review somebody already did -
-      # and a push that changes one of these does, which is the whole point.
-      - name: Digest the sensitive part of the diff
-        id: digest
-        if: steps.sensor.outputs.tripped == 'true'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-          FILES: ${{ steps.sensor.outputs.files }}
-        run: |
-          mapfile -t paths <<<"$FILES"
-          # Three dots, for the reason the listing above has them: an
-          # acknowledgement is bound to what the pull request changed in
-          # these files, and a merge to main it has nothing to do with must
-          # not undo it (#693).
-          d=$(git diff "$BASE...$HEAD" -- "${paths[@]}" | sha256sum | cut -c1-12)
-          echo "digest=$d" >>"$GITHUB_OUTPUT"
-          echo "anchor=${paths[0]}" >>"$GITHUB_OUTPUT"
-
-      # The decision is not written here. It is scripts/attestation, a Go
-      # program with a test for every branch, for the reason
-      # sensitive-paths.sh already gives about itself: a script is reviewable,
-      # is linted, and can be run against known input. Behaviour that exists
-      # only as YAML inside a workflow is a convention somebody remembered to
-      # write, and a convention fails.
-      #
-      # policy/conftest/rules/sensitive_gate_conversation asserts this step
-      # exists and that the invocation is one that can actually run, and
-      # policy/conftest/rules/sensitive_gate_labels that nothing here has gone
-      # back to labels.
-      #
-      # `go run -C <dir> .` rather than `go run ./scripts/attestation`: this
-      # repository has no module at its root, deliberately - each program is
-      # its own module so one program's dependency is not every program's.
-      # From the root there is no main module to resolve a ./... path against,
-      # so the second form cannot ever work here. It shipped anyway, because
-      # the test asserted the string rather than the invocation.
-      #
-      # Every expansion is bound to an environment variable rather than
-      # interpolated into the script. A `${{ }}` inside `run:` is textual
-      # substitution into the shell source before bash sees it, so a value
-      # containing shell syntax becomes shell syntax; `$VAR` is a value
-      # whatever it holds. zizmor's template-injection audit is what enforces
-      # this, and it is the reason to write it this way even where the
-      # particular value is a digest that could not contain anything nasty.
-      - name: Require an acknowledgement nobody gave themselves
-        if: steps.sensor.outputs.tripped == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPORT: ${{ steps.sensor.outputs.report }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          DIGEST: ${{ steps.digest.outputs.digest }}
-          ANCHOR: ${{ steps.digest.outputs.anchor }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          printf '%s' "$REPORT" >/tmp/sensitive-report.md
-          go run -C scripts/attestation . \
-            -repo "$REPO" \
-            -pr "$PR" \
-            -digest "$DIGEST" \
-            -anchor "$ANCHOR" \
-            -head "$HEAD" \
-            -report /tmp/sensitive-report.md
-
-      # A KEY HANDED TO SOMETHING THAT DID NOT HOLD IT IS ASKED ABOUT BY NAME.
-      #
-      # Every workflow is a sensitive path, so a change to one already opens
-      # the conversation above - with one reason for the whole directory. A
-      # step gaining a token reads there exactly as a reworded comment does,
-      # and that is how the plan step came to hold the job's token while
-      # running a pull request's own code (#612).
-      #
-      # So security compares what every job and step holds at the base with
-      # what it holds at the head - the permissions on the job's token, the
-      # secrets and tokens that reach each step, the environment a job runs
-      # in - and lists what was not held before. Narrowing lists nothing.
-      #
-      # It asks; it does not refuse. Handing out a key is often right, and the
-      # answer is a person's: the list goes in a conversation of its own, and
-      # the conversation is what holds the merge. Keyed to exactly what was
-      # handed out, so a push that hands out nothing further leaves an answer
-      # standing and one that hands out more asks again. The one thing that
-      # fails here is a workflow security could not read.
-      - name: Which keys were handed out
-        id: keys
-        env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: go run -C scripts/security . challenge-keys -base "$BASE" -head "$HEAD" >>"$GITHUB_OUTPUT"
-
-      # The same acknowledgement as a sensitive path's, by the same program,
-      # under its own topic so the two conversations stay two.
-      - name: Ask whether each key is meant
-        if: steps.keys.outputs.asked == 'true'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPORT: ${{ steps.keys.outputs.report }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          DIGEST: ${{ steps.keys.outputs.digest }}
-          ANCHOR: ${{ steps.keys.outputs.anchor }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          printf '%s' "$REPORT" >/tmp/keys-report.md
-          go run -C scripts/attestation . \
-            -topic keys \
-            -repo "$REPO" \
-            -pr "$PR" \
-            -digest "$DIGEST" \
-            -anchor "$ANCHOR" \
-            -head "$HEAD" \
-            -report /tmp/keys-report.md
+        run: task review:sensitive-paths

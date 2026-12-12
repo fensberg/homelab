@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: front_door_gets_no_certificates
+file: policy/conftest/rules/front_door_gets_no_certificates/front_door_gets_no_certificates.rego
+find: 'object_named("HelmRelease", "traefik")'
+replace: 'object_named("HelmRelease", "traefiks")'
+mentions: "0 HelmRelease named traefik were found, so the front door's settings could not be read"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

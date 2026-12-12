@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: app_token_inputs
+file: policy/conftest/rules/app_token_inputs/app_token_inputs.rego
+find: 'field in {"client-id", "app-id"}'
+replace: 'field in {"client_id", "app_id"}'
+mentions: "no workflow passes a secret to a GitHub App token input, so the token-input rule checked nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

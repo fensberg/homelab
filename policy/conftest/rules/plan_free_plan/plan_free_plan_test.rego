@@ -37,3 +37,8 @@ test_nothing_to_read_is_refused if {
 	denies(plan_free_plan.deny, "no Worker is in the estate's plan") with input as []
 	denies(plan_free_plan.deny, "free_plan_use output reads no module") with input as []
 }
+
+test_reading_nothing_through_plan_module_calls_is_refused if {
+	some msg in plan_free_plan.deny with input as []
+	msg == "no module call was read from a plan, so no Worker was counted against the free plan"
+}

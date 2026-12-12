@@ -1,7 +1,11 @@
 guard: TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake
 file: .github/pull-request-runner-image/Dockerfile
-find: "kwokctl opa opentofu pre-commit pre-commit-hooks regal semgrep shellcheck zizmor"
-replace: "kwokctl opa opentofu pre-commit pre-commit-hooks regal semgrep shellcheck trufflehog zizmor"
+find: "regal semgrep shellcheck task trivy zizmor
+
+  "
+replace: "regal semgrep shellcheck task trivy trufflehog zizmor
+
+  "
 mentions: "carries trufflehog, which no job of a pool takes delivery of"
 why: >
   A tool added because a job might want it one day is weight every runner

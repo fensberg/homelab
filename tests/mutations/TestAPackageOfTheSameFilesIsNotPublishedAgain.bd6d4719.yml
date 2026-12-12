@@ -1,7 +1,7 @@
 guard: TestAPackageOfTheSameFilesIsNotPublishedAgain
-file: .github/workflows/fabricator.yml
-find: 'fingerprint="fp-$(git ls-tree -r HEAD -- "${files[@]}" | sha256sum | cut -c1-16)"'
-replace: 'fingerprint="fp-$(git rev-parse HEAD | sha256sum | cut -c1-16)"'
+file: scripts/tasks/package/reuse.sh
+find: fingerprint="fp-$(git ls-tree -r HEAD -- "${files[@]}" | sha256sum | cut -c1-16)"
+replace: fingerprint="fp-$(git rev-parse HEAD | sha256sum | cut -c1-16)"
 mentions: "every merge would publish a version"
 why: >
   A version exists so that moving a site to it means something changed.

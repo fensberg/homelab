@@ -88,7 +88,7 @@ fi
 step "Node.js (pinned)"
 # Needed only by the JavaScript/TypeScript test tier (vitest, playwright,
 # tsc - see tests/README.md). Nothing in the ignition path touches Node, so a
-# failure here does not stop the button working; `task test:js` self-skips
+# failure here does not stop the button working; `task test:frontend` self-skips
 # when it is absent.
 #
 # Installed from the official tarball rather than apt for the same reason Go
@@ -436,7 +436,7 @@ step "hadolint and shellcheck (pinned)"
 # actionlint finds shellcheck by NAME on PATH and, when it is not there, it
 # disables the integration and exits 0. Its own help says so: with an empty
 # value, "shellcheck integration will be disabled". So a machine without the
-# binary runs `task validate` and the pre-commit actionlint hook unable to
+# binary runs `task validate:infrastructure` and the pre-commit actionlint hook unable to
 # report any SC-class finding in a workflow run: block, and they report clean
 # rather than reporting that they did not look (#398).
 #
@@ -446,7 +446,7 @@ step "hadolint and shellcheck (pinned)"
 #
 # ubuntu-latest ships shellcheck preinstalled, so CI's actionlint had it and
 # the devbox's did not. That is not hypothetical: a Go formatting check was
-# added to the Validate lane, `task fix`, `task validate` and `task test` all
+# added to the Validate lane, `task fix`, `task validate:infrastructure` and `task test` all
 # exited 0 locally, and CI then failed the Format lane with SC2046 - a real
 # finding, since unquoted command substitution splits on whitespace and, with
 # no files matched at all, gofmt reads stdin and blocks until the job times out.
@@ -473,6 +473,13 @@ ok "conftest installed into ~/.local/bin"
 info "taking delivery of opa ${OPA_VERSION}"
 "$(dirname "$0")/take-delivery.sh" opa
 ok "opa installed into ~/.local/bin"
+
+# Regal, which lints the configuration rules: the push hook runs it over every
+# change to one (rego-lint, TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem),
+# so a workstation without it cannot push a policy change.
+info "taking delivery of regal ${REGAL_VERSION}"
+"$(dirname "$0")/take-delivery.sh" regal
+ok "regal installed into ~/.local/bin"
 
 # TruffleHog, which the push hook runs over the commits a push would publish
 # (security guard-secrets), so a workstation without it cannot push.

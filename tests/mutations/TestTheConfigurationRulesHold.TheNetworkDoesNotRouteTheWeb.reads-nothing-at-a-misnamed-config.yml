@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: network_routes_no_web
+file: policy/conftest/rules/network_routes_no_web/network_routes_no_web.rego
+find: 'object_named("ConfigMap", "cilium-config")'
+replace: 'object_named("ConfigMap", "cilium-configs")'
+mentions: "0 ConfigMap named cilium-config were found, so the network's settings could not be read"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

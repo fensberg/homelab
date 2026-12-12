@@ -64,8 +64,11 @@ func readSilencers(t *testing.T) silencers {
 	return s
 }
 
-// provedBy is how a silencing names its guard.
-var provedBy = regexp.MustCompile(`proved by (Test[A-Za-z0-9_]+)`)
+// provedBy is how a silencing names its guard, or one mutant of a guard:
+// the guard, a dot, and the mutant's name in tests/mutations without .yml.
+// An exclusion in a selector of lib is proved by the mutant that takes it
+// out and is refused (epoch 16, decision 21).
+var provedBy = regexp.MustCompile(`proved by (Test[A-Za-z0-9_]+(?:\.[A-Za-z0-9-]+)*)`)
 
 // guardsHere is every test this package declares, by name. The package is
 // the directory a test runs in.
@@ -89,6 +92,13 @@ func guardsHere(t *testing.T) map[string]bool {
 	if len(guards) == 0 {
 		t.Fatal("found no guards in this package, so no silencing could name one")
 	}
+	// And every mutant, by its guard and its name: one silencing names the
+	// mutant that shows what it exempts.
+	for _, rel := range tree.Files(t) {
+		if name, ok := strings.CutPrefix(rel, ledgerEntries+"/"); ok && strings.HasSuffix(name, ".yml") {
+			guards[strings.TrimSuffix(name, ".yml")] = true
+		}
+	}
 	return guards
 }
 
@@ -100,11 +110,14 @@ func unproved(comment string, guards map[string]bool) string {
 		return "names no guard"
 	}
 	// A reason may rest on more than one guard; `and` before a second name names the rest.
-	for _, more := range regexp.MustCompile(`\band (Test[A-Za-z0-9_]+)`).FindAllStringSubmatch(comment, -1) {
+	for _, more := range regexp.MustCompile(`\band (Test[A-Za-z0-9_]+(?:\.[A-Za-z0-9-]+)*)`).FindAllStringSubmatch(comment, -1) {
 		cited = append(cited, more)
 	}
 	for _, m := range cited {
 		if !guards[m[1]] {
+			if strings.Contains(m[1], ".") {
+				return "names " + m[1] + ", and there is no mutant of that name in " + ledgerEntries
+			}
 			return "names " + m[1] + ", and there is no guard of that name"
 		}
 	}

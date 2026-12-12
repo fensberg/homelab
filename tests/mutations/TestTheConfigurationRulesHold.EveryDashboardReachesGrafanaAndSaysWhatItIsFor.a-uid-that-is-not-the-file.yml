@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dashboards
+file: infrastructure/configs/dashboards/where-the-time-goes.json
+find: '  "uid": "where-the-time-goes",'
+replace: '  "uid": "where-time-goes",'
+mentions: 'has the uid "where-time-goes". A dashboard is linked to by its uid'
+why: >
+  A dashboard is linked to by its uid. One that is not the file's own name
+  changes when somebody renames it, and every link to it breaks.

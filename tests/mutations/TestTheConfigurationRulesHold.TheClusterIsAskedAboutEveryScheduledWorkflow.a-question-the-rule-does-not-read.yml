@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: scheduled_workflows
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "actions/workflows/codeql.yml/runs?event=schedule&status=completed&per_page=1\n"
+replace: "actions/workflows/codeql.yml/runs?event=schedule&status=completed&per_page=2\n"
+mentions: "which is not a workflow's latest completed scheduled run. Any other question gets an answer the rule does not read."
+why: >
+  An address that asks something else gets an answer the exporter reads as
+  if it were the latest run, and the deadline is held to the wrong number.

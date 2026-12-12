@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: offline_jobs
+file: policy/conftest/rules/offline_jobs/offline_jobs.rego
+find: 'e.policy == "offline"'
+replace: 'e.policy == "offlines"'
+mentions: "no job in the egress section is offline, so nothing runs a pull request's check with no network"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

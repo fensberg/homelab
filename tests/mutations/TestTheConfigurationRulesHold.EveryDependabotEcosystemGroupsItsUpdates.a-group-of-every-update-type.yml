@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dependabot
+file: .github/dependabot.yml
+find: "      actions:\n        applies-to: version-updates\n        patterns:\n          - \"*\"\n        update-types:\n          - minor\n"
+replace: "      actions:\n        applies-to: version-updates\n        patterns:\n          - \"*\"\n        update-type:\n          - minor\n"
+mentions: "names no update-types: it therefore also groups majors"
+why: >
+  A group naming no update types takes majors too, and a breaking change
+  bundled with patch bumps is how one gets waved through.

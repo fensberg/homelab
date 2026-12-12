@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: config_template
+file: policy/conftest/rules/config_template/config_template.rego
+find: "wrapped := `\\{\\{\\s*op://[^}]*\\}\\}`"
+replace: "wrapped := `\\{\\{\\s*op:///[^}]*\\}\\}`"
+mentions: "wrapped references found; this rule is reading the wrong file"
+why: >
+  A pattern no reference matches reads every reference as unwrapped or
+  none as wrapped, so the count of wrapped ones is what says the rule
+  still reads the template.

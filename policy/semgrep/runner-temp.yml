@@ -1,0 +1,28 @@
+# Nothing reads $TMPDIR (#440).
+#
+# GitHub-hosted runners do not set it, so under `set -u` a script that reads
+# it fails before doing anything: "TMPDIR: unbound variable". That is how
+# every game server update from 17 September failed as "no public build" - a
+# symptom pointing at Valve rather than at the line that caused it.
+# $RUNNER_TEMP is set on every runner, and a script a person also runs
+# falls back to mktemp -d.
+#
+# Read as text, in every kind of file Semgrep is handed (tests/languages.yml):
+# what a CI job runs is a task, and a task's script, as well as a workflow's
+# own steps, and the reference is the same defect in each. This was
+# policy/conftest/rules/workflow_tmpdir, which read workflows only, until the
+# steps moved into tasks (epoch 16, decision 18). A whole-line comment is
+# prose, and is not read.
+rules:
+  - id: nothing-reads-tmpdir
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      reads $TMPDIR. GitHub-hosted runners do not set TMPDIR, so under `set
+      -u` this is "TMPDIR: unbound variable" and the step fails before doing
+      anything (#440). Use $RUNNER_TEMP, which Actions sets on every runner,
+      or "${RUNNER_TEMP:-$(mktemp -d)}" in a script a person also runs.
+    pattern-regex: (?m)^(?![ \t]*(?:#|//|\*|<!--|--)).*?\$\{?TMPDIR\b
+    paths:
+      exclude:
+        - /tests/mutations/

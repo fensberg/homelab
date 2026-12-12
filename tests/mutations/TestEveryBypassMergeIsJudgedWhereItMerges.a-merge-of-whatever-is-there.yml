@@ -1,0 +1,9 @@
+guard: TestEveryBypassMergeIsJudgedWhereItMerges
+file: scripts/tasks/update/merge.sh
+find: 'if ! gh pr merge "$PR" --repo "$REPO" --squash --admin --match-head-commit "$head" \'
+replace: 'if ! gh pr merge "$PR" --repo "$REPO" --squash --admin \'
+mentions: "does not name the commit it merges"
+why: >
+  The bypass skips review and required checks alike. Without naming the
+  commit it judged, a push landing between the verdict and the merge goes
+  in unreviewed and unchecked.

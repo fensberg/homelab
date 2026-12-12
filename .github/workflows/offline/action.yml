@@ -16,7 +16,11 @@
 # mirror` - and none of the three runs a line of the pull request's code: a
 # module is downloaded and checked against go.sum, not built; a provider is
 # downloaded and checked against its lock, not run; and an action's metadata
-# is read, not run. The configuration the
+# is read, not run. Each job fetches only what the tools it names read: the
+# modules always, the providers when it takes opentofu, and what the pinned
+# actions run when it takes conftest, whose rules judge them. A job that
+# takes no tool, like the mutation lane's count, fetches the modules alone,
+# and is handed no setting for what it did not fetch. The configuration the
 # providers are mirrored from is written here, out of each lock, rather than
 # read from the roots: a root names its modules by a value worked out when it
 # is planned, which a mirror cannot.
@@ -36,6 +40,11 @@
 # what the tests print names the files where a reader finds them. The
 # variables `env` names, and the few every check needs, set here. Nothing
 # else from the runner's environment: the check sees what it is given.
+#
+# WHAT IS HANDED OUT. The step's summary, and its outputs file, so a check
+# can say an answer a later job reads: the count of each sharded lane's
+# shards (epoch 16, decision 20). An offline job has no step of its own to
+# say it with.
 #
 # WHY IT LIVES UNDER .github/workflows. It decides what a pull request's code
 # may reach, so it sits behind the same `workflows` permission Mobilize does,
@@ -68,6 +77,19 @@ inputs:
     required: false
     default: ""
 
+outputs:
+  mutation:
+    description: >-
+      The mutation lane's shards, as a check said them, mutation= in
+      $GITHUB_OUTPUT: the count its matrix is made from.
+    value: ${{ steps.check.outputs.mutation }}
+  policy:
+    description: The shards of test / policy, said as policy=.
+    value: ${{ steps.check.outputs.policy }}
+  unit:
+    description: The shards of test / unit, said as unit=.
+    value: ${{ steps.check.outputs.unit }}
+
 runs:
   using: composite
   steps:
@@ -97,50 +119,67 @@ runs:
       env:
         IMAGE: ${{ steps.image.outputs.ref }}
         OFFLINE: ${{ runner.temp }}/offline
+        TOOLS: ${{ inputs.tools }}
       run: |
         set -euo pipefail
-        mkdir -p "$OFFLINE/go" "$OFFLINE/providers" "$OFFLINE/locks" "$OFFLINE/cache"
+        mkdir -p "$OFFLINE/go" "$OFFLINE/cache"
+        takes() { [[ " $TOOLS " == *" $1 "* ]]; }
+        PROVIDERS=""
+        PINNED=""
+        if takes opentofu; then PROVIDERS=1; fi
+        if takes conftest; then PINNED=1; fi
+        export PROVIDERS PINNED
         # A configuration per lock, requiring exactly what the lock holds: two
         # roots may lock one provider at two versions, which one configuration
         # cannot ask for.
         n=0
-        while IFS= read -r -d '' lock; do
-          n=$((n + 1))
-          dir="$OFFLINE/locks/$n"
-          mkdir -p "$dir"
-          cp "$lock" "$dir/.terraform.lock.hcl"
-          awk '
-            BEGIN { print "terraform {\n  required_providers {" }
-            /^provider "/ { src = $2; gsub(/"/, "", src); k = split(src, part, "/"); name = part[k] }
-            /^  version *=/ { v = $3; gsub(/"/, "", v); printf "    %s = { source = \"%s\", version = \"= %s\" }\n", name, src, v }
-            END { print "  }\n}" }
-          ' "$lock" > "$dir/main.tf"
-        done < <(git ls-files -z -- '*.terraform.lock.hcl')
-        if [ "$n" -eq 0 ]; then
-          echo "::error::offline found no provider lock, so it fetched no provider and every plan would fail with no network to fetch one"
-          exit 1
+        if [ -n "$PROVIDERS" ]; then
+          mkdir -p "$OFFLINE/providers" "$OFFLINE/locks"
+          while IFS= read -r -d '' lock; do
+            n=$((n + 1))
+            dir="$OFFLINE/locks/$n"
+            mkdir -p "$dir"
+            cp "$lock" "$dir/.terraform.lock.hcl"
+            awk '
+              BEGIN { print "terraform {\n  required_providers {" }
+              /^provider "/ { src = $2; gsub(/"/, "", src); k = split(src, part, "/"); name = part[k] }
+              /^  version *=/ { v = $3; gsub(/"/, "", v); printf "    %s = { source = \"%s\", version = \"= %s\" }\n", name, src, v }
+              END { print "  }\n}" }
+            ' "$lock" > "$dir/main.tf"
+          done < <(git ls-files -z -- '*.terraform.lock.hcl')
+          if [ "$n" -eq 0 ]; then
+            echo "::error::offline found no provider lock, so it fetched no provider and every plan would fail with no network to fetch one"
+            exit 1
+          fi
+          echo "providers: ${n} lock(s)"
         fi
-        echo "providers: ${n} lock(s)"
         docker run --rm \
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" \
           -w "$GITHUB_WORKSPACE/tests/go" \
           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \
-          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE \
+          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED \
           "$IMAGE" bash -euo pipefail -c '
             go mod download
-            for dir in "$OFFLINE"/locks/*/; do
-              tofu -chdir="$dir" providers mirror -platform=linux_amd64 "$OFFLINE/providers" >/dev/null
-            done
+            if [ -n "$PROVIDERS" ]; then
+              for dir in "$OFFLINE"/locks/*/; do
+                tofu -chdir="$dir" providers mirror -platform=linux_amd64 "$OFFLINE/providers" >/dev/null
+              done
+            fi
             # What each pinned action runs, for the rule that holds them to
             # the suppliers list: their metadata, and nothing of them run. The
             # program is beside this file, behind the same permission, and
             # runs from the top of the checkout it reads.
-            go -C "$GITHUB_WORKSPACE/.github/workflows/offline/pinnedactions" build -o "$OFFLINE/pinnedactions" .
-            cd "$GITHUB_WORKSPACE"
-            "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json"'
-        printf 'provider_installation {\n  filesystem_mirror {\n    path = "%s"\n  }\n}\n' "$OFFLINE/providers" > "$OFFLINE/tofurc"
+            if [ -n "$PINNED" ]; then
+              go -C "$GITHUB_WORKSPACE/.github/workflows/offline/pinnedactions" build -o "$OFFLINE/pinnedactions" .
+              cd "$GITHUB_WORKSPACE"
+              "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json"
+            fi'
+        if [ -n "$PROVIDERS" ]; then
+          printf 'provider_installation {\n  filesystem_mirror {\n    path = "%s"\n  }\n}\n' "$OFFLINE/providers" > "$OFFLINE/tofurc"
+        fi
 
     - name: Run the check with no network
+      id: check
       shell: bash
       env:
         IMAGE: ${{ steps.image.outputs.ref }}
@@ -162,12 +201,29 @@ runs:
         if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
           summary=(-v "$GITHUB_STEP_SUMMARY:$GITHUB_STEP_SUMMARY" -e GITHUB_STEP_SUMMARY)
         fi
+        # A setting for each thing the fetch fetched, and none for what it
+        # did not: a check that takes no tofu is told of no provider mirror.
+        fetched=()
+        if [ -f "$OFFLINE/tofurc" ]; then
+          fetched+=(-e TF_CLI_CONFIG_FILE="$OFFLINE/tofurc")
+        fi
+        if [ -f "$OFFLINE/pinned-actions.json" ]; then
+          fetched+=(-e PINNED_ACTIONS="$OFFLINE/pinned-actions.json")
+        fi
+        said=()
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          said=(-v "$GITHUB_OUTPUT:$GITHUB_OUTPUT" -e GITHUB_OUTPUT)
+        fi
+        # Task, as mobilize delivered it by its hash, read-only: the command
+        # is a task, the one a person runs, and a static binary needs nothing
+        # else from the runner. Not baked into the image, which a pull
+        # request is checked in as main pins it (#877).
         docker run --rm --network none \
-          -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$OFFLINE:$OFFLINE" "${summary[@]}" \
+          -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$OFFLINE:$OFFLINE" "${summary[@]}" "${said[@]}" \
+          -v "$(command -v task):/usr/local/bin/task:ro" \
           -w "$GITHUB_WORKSPACE/$WORKING_DIRECTORY" \
           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local \
-          -e PINNED_ACTIONS="$OFFLINE/pinned-actions.json" \
           -e GOPROXY=off -e GOFLAGS -e XDG_CACHE_HOME="$OFFLINE/cache" \
-          -e TF_CLI_CONFIG_FILE="$OFFLINE/tofurc" -e CI=true \
+          -e CI=true "${fetched[@]}" \
           "${handed[@]}" \
           "$IMAGE" bash -euo pipefail -c "$COMMAND"

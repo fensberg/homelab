@@ -1,7 +1,7 @@
 guard: TestTheReleaseCarriesTheApplicationAloneWithTheNewDigest
-file: .github/workflows/fabricator.yml
-find: 'cp -R "$module" "${stage}/${module}"'
-replace: 'cp -R . "${stage}/"'
+file: scripts/tasks/build/release.sh
+find: cp -R "$module" "${stage}/${module}"
+replace: cp -R . "${stage}/"
 mentions: "files that are not the application's"
 why: >
   A release is the application's own directory and nothing else. One

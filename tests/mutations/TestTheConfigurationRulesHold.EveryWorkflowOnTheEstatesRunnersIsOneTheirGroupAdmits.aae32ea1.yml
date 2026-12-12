@@ -3,7 +3,7 @@ rule: plan_runner_group
 file: infrastructure/configs/pull-requests-source.yaml
 find: "    runnerGroup: pull-requests\n"
 replace: "    runnerGroup: homelab\n"
-mentions: "would wait for a runner for ever"
+mentions: "A pull request runs from neither, so its jobs would wait for a runner for ever"
 why: >
   The estate's own group takes only named workflows as they are on the
   default branch. A pull-request pool put in it is given no job at all,

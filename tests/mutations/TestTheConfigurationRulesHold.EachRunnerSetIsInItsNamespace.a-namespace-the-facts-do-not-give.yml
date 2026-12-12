@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_namespaces
+file: config/facts/runner-namespaces.json
+find: "  \"system\": \"arc-systems\",\n"
+replace: "  \"controller\": \"arc-systems\",\n"
+mentions: "config/facts/runner-namespaces.json gives no system namespace, so where those runners belong cannot be read"
+why: >
+  Where the controller belongs is read from the facts. With no such key,
+  nothing it is held to is said anywhere.

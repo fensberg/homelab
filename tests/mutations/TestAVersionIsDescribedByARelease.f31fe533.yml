@@ -1,7 +1,7 @@
 guard: TestAVersionIsDescribedByARelease
-file: .github/workflows/fabricator.yml
-find: '          if gh release view "$VERSION" --repo "$REPO" > /dev/null 2>&1; then'
-replace: "          if false; then"
+file: scripts/tasks/package/describe.sh
+find: if gh release view "$VERSION" --repo "$REPO" >/dev/null 2>&1; then
+replace: if false; then
 mentions: "a version already described"
 why: >
   The step runs on every merge so that a version an earlier run could not

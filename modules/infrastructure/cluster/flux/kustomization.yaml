@@ -39,7 +39,7 @@ resources:
 # rather than an error (#104). The transformer matches on image NAME, not tag,
 # so after a bump it keeps applying the old digests to the new manifest: the
 # cluster runs the previous controllers while git says it was upgraded.
-# `task validate` passes, because the overlay still builds. The suppliers test
+# `task validate:infrastructure` passes, because the overlay still builds. The suppliers test
 # passes, because every image is pinned. Both checks are satisfied by a wrong
 # answer, and an operator debugging a controller reads release notes for a
 # version that is not deployed. It fires on EVERY upgrade unless someone

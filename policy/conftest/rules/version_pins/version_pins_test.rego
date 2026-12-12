@@ -42,10 +42,19 @@ test_no_pins_is_refused if {
 	denies(version_pins.deny, "declares nothing") with input as [env({}), exporter, reads]
 }
 
+test_no_versions_file_is_refused if {
+	denies(version_pins.deny, "declares nothing") with input as [exporter, reads]
+}
+
 test_a_restated_setup_version_is_refused if {
 	denies(version_pins.deny, "restates a pinned version: go-version: 1.26.7") with input as [pins, wf({"jobs": setup("1.26.7", "${{ env.NODE_VERSION }}")})]
 }
 
 test_too_few_setup_inputs_is_refused if {
 	denies(version_pins.deny, "found only 1 version input(s)") with input as [pins, wf({"jobs": {"j": {"steps": [{"with": {"go-version": "${{ env.GO_VERSION }}"}}]}}})]
+}
+
+test_reading_nothing_through_workflows_is_refused if {
+	some msg in version_pins.deny with input as []
+	msg == "no workflow was read, so none was checked for a pin of its own"
 }

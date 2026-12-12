@@ -1,0 +1,10 @@
+guard: TestValidationResolvesEveryRootEveryLayerAndEveryApplication
+file: scripts/tasks/validate/infrastructure.sh
+find: "\tif [ \"$(basename \"$dir\")\" = base ]; then\n\t\tcontinue\n\tfi\n"
+replace: "\t# A base is checked like any environment.\n"
+mentions: "an application's base was checked on its own"
+why: >
+  An application's base is not something Flux applies: each environment
+  builds it with its own settings. Checked alone, it is held to values no
+  site runs, and a base that needs an environment's settings fails for
+  nothing.

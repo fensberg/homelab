@@ -1,0 +1,8 @@
+guard: TestTheNewestPlatformIsBroughtToTheGateOnce
+file: scripts/tasks/promote/platform.sh
+find: "\t\tgh pr close \"$old\" --repo \"$REPO\" --delete-branch"
+replace: "\t\ttrue \"$old\" --repo \"$REPO\" --delete-branch"
+mentions: 'gh was not asked "pr close 41'
+why: >
+  An older delivery left open is a pull request that moves every site
+  backwards once the newer one merges. Only the newest belongs at the gate.

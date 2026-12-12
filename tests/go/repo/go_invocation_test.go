@@ -262,3 +262,41 @@ func checkMainPackage(t *testing.T, tree *parsed.Tree, name, sub, pkg, pkgDir st
 	t.Errorf("%s: `go %s` targets %s, which has no main package, so there is "+
 		"nothing there to run", name, sub, pkgDir)
 }
+
+// A verb that vets or tests the programs sweeps them, and names none.
+//
+// A named module is a list, and a list is the thing that went stale: clerk
+// and inspector were left off three of them and were vetted, built and run by
+// nothing, locally or in CI, for their whole lives. A module is created by
+// making a directory with a go.mod in it, and nothing about that act suggests
+// a list elsewhere needs editing. So every command written down - a task, a
+// task's script, a workflow step, a hook - that vets or tests a program's
+// module by name is refused, and the loop over `scripts/*/` that finds them
+// is what is left. Building one program in order to run it is fine and
+// common: `task build:contractor` does it.
+func TestNoVerbVetsOrTestsANamedProgram(t *testing.T) {
+	light(t)
+	seen := 0
+	for _, file := range filesThatInvokeGo(t) {
+		for _, c := range file.commands {
+			if len(c.Words) < 2 || c.Words[0] != "go" || (c.Words[1] != "vet" && c.Words[1] != "test") {
+				continue
+			}
+			seen++
+			at := slices.Index(c.Words, "-C")
+			if at < 0 || at+1 >= len(c.Words) {
+				continue
+			}
+			dir := strings.TrimSuffix(c.Words[at+1], "/")
+			if name, ok := programModule(dir); ok {
+				t.Errorf("%s vets or tests a named module: `go %s -C %s`. That is a list, and a list is what went stale: "+
+					"clerk and inspector were left off three of them and were never compiled or run by anything. "+
+					"Sweep scripts/*/go.mod instead, so a module added tomorrow is covered the moment it exists (%s)",
+					file.source, c.Words[1], dir, name)
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no command written down vets or tests anything, so this has stopped reading the commands it guards")
+	}
+}

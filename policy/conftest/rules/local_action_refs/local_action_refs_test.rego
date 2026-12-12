@@ -4,7 +4,7 @@ import data.rules.local_action_refs
 import rego.v1
 
 base := {"defaults": {"run": {"shell": "bash"}}, "concurrency": {"group": "g-${{ github.ref }}"}, "jobs": {
-	"mint": {"steps": [{"with": {"client-id": "${{ secrets.A_BOT_CLIENT_ID }}"}}]},
+	"mint": {"steps": [{"uses": "$/.github/actions/versions", "with": {"client-id": "${{ secrets.A_BOT_CLIENT_ID }}"}}]},
 	"converge": {"steps": [{"name": "Converge", "env": {"GH_TOKEN": "${{ github.token }}"}, "run": "./toolshed/contractor converge-site -site x"}]},
 }}
 
@@ -36,4 +36,9 @@ test_a_local_action_by_the_repository_passes if {
 test_no_workflow_is_refused if {
 	some msg in local_action_refs.deny with input as []
 	contains(msg, "found no workflows")
+}
+
+test_reading_nothing_through_uses_is_refused if {
+	some msg in local_action_refs.deny with input as []
+	msg == "no use of an action was read, so no relative path to one of this repository's own was looked for"
 }

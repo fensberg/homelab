@@ -1,0 +1,31 @@
+guard: TestTheConfigurationRulesHold
+rule: watcher_runs
+file: .github/workflows/planted-watcher.yml
+create: |
+  name: Planted watcher
+  on:
+    workflow_run:
+      workflows: [Anything]
+      types: [completed]
+  permissions:
+    contents: read
+  jobs:
+    watch:
+      runs-on: ubuntu-24.04
+      permissions:
+        contents: read
+      steps:
+        - name: Mobilize
+          uses: $/.github/workflows/mobilize
+          with:
+            checkout: "false"
+        - name: Say
+          env:
+            BRANCH: ${{ github.event.workflow_run.head_branch }}
+          run: echo "$BRANCH"
+mentions: "reads the watched run's head_branch, which whoever started that run may have chosen"
+why: >
+  A branch name is chosen by whoever pushed it, and a watcher runs with
+  the default branch's token. Read, it is that person's text in a
+  privileged run.
+  Planted, because no workflow here is started by another yet.

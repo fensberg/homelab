@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: rendered_stand_ins
+file: policy/conftest/rules/rendered_stand_ins/rendered_stand_ins.rego
+find: 'object.get(layer, "derived_stand_ins", {})'
+replace: 'object.get(layer, "derived_standins", {})'
+mentions: "no stand-in was derived for the applications, so what validation substitutes into them was not read"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

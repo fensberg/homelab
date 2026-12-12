@@ -118,7 +118,9 @@ func taskRun(c parsed.Command) (string, bool) {
 	return "", false
 }
 
-// workflowCommands is every command every workflow's steps run.
+// workflowCommands is every command every workflow's steps run, and every
+// command the task a step runs runs in turn: a job's work is one task
+// (epoch 16, decision 18), so the step alone says only its name.
 func workflowCommands(t *testing.T) []parsed.Command {
 	t.Helper()
 	tree := repository(t)
@@ -140,6 +142,11 @@ func workflowCommands(t *testing.T) []parsed.Command {
 					t.Fatalf("a step of %s is not shell that can be read: %v", rel, err)
 				}
 				all = append(all, commands...)
+				for _, c := range commands {
+					if task, ok := taskRun(c); ok {
+						all = append(all, tree.TaskCommands(t, task)...)
+					}
+				}
 			}
 		}
 	}
@@ -244,7 +251,8 @@ func TestEveryPushHookRunsWhatCIRuns(t *testing.T) {
 	// What the Format lane leaves out of its run of this file, which
 	// TestEverySystemHookIsSkippedInTheFormatLane holds to an owner each.
 	skipped := map[string]bool{}
-	if skip, ok := scalarAt(repository(t).YAMLDocuments(t, workflowPath("pr-validation.yml")), "SKIP"); ok {
+	if lane := formatLane(t); lane.skipSet {
+		skip := lane.skip
 		for _, id := range strings.Split(skip, ",") {
 			skipped[strings.TrimSpace(id)] = true
 		}

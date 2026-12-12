@@ -37,3 +37,8 @@ test_no_privileged_workflow_at_all_passes if {
 	plain := {"path": ".github/workflows/p.yml", "contents": {"true": {"push": {}}, "jobs": {"j": {"steps": [{"run": "true"}]}}}}
 	count(privileged_workspace.deny) == 0 with input as [plain]
 }
+
+test_reading_nothing_through_runnable_is_refused if {
+	some msg in privileged_workspace.deny with input as []
+	msg == "no workflow or action was read, so no privileged run was checked for what it runs"
+}

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_providers
+file: policy/conftest/lib/lib.rego
+find: "\tis_array(each.hashes)\n}"
+replace: "\tis_array(each.hash)\n}"
+mentions: "no provider is locked by any root or module, so this rule proves nothing"
+why: >
+  Provider locks read by a field no lock has leave every provider unread,
+  and a rule reading nothing passes as if every one were approved.

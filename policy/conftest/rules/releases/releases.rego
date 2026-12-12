@@ -26,6 +26,11 @@ sources contains f if {
 ref(f) := object.get(object.get(f.contents, "spec", {}), "ref", {})
 
 deny contains msg if {
+	count(lib.objects) == 0
+	msg := "nothing Flux applies was read, so no release was checked for its digest"
+}
+
+deny contains msg if {
 	some f in sources
 	given := object.get(ref(f), "digest", "")
 	not regex.match(digest, given)

@@ -69,7 +69,7 @@ func rootTargets(root run.Root) []string {
 		// tofu's record of which backend is configured - not state, but it
 		// remembers that the last one was encrypted Postgres. Left behind, the
 		// next `tofu init -backend=false` fails with "Unsupported state file
-		// format: this state file is encrypted", which breaks `task validate`
+		// format: this state file is encrypted", which breaks `task validate:infrastructure`
 		// and `task test` on any machine that has completed a run. That is
 		// every machine that matters, and the pre-push hook runs both.
 		//

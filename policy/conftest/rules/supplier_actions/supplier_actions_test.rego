@@ -103,3 +103,13 @@ test_each_path_run_by_one_of_its_callers_passes if {
 	g := object.union(runs_of, {at("actions/fetch"): [at("someone/installs/restore")], at("someone/installs/restore"): []})
 	count(supplier_actions.deny) == 0 with input as [list(l), used, fetched(g)]
 }
+
+test_reading_nothing_through_uses_is_refused if {
+	some msg in supplier_actions.deny with input as []
+	msg == "no use of an action was read, so none was held to the suppliers list"
+}
+
+test_reading_nothing_through_outside_actions_is_refused if {
+	some msg in supplier_actions.deny with input as []
+	msg == "no action from outside this repository was read, so the suppliers list was held to nothing"
+}

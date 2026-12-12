@@ -22,6 +22,11 @@ const needsScheduler = "ENGINEER_NEEDS_SCHEDULER"
 // free, so four are free between them, and a pod of three fits the total
 // and fits no machine.
 func TestTheRealSchedulerRefusesWhatFitsTheTotalAndNoMachine(t *testing.T) {
+	// Side by side with the others that start a cluster: each has a
+	// cluster of its own, by name, and only their starts take turns
+	// (capacity.StartTrial), so the package's time is the slowest of them
+	// rather than their sum (epoch 16, decision 20).
+	t.Parallel()
 	for _, program := range []string{starter, asker, store, apiServer, scheduler} {
 		if _, err := exec.LookPath(program); err != nil {
 			if os.Getenv(needsScheduler) == "" {

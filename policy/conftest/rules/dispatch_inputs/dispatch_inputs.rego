@@ -28,6 +28,11 @@ writes(perms) := {$"may {level} {scope}" | some scope, level in perms; not level
 }
 
 deny contains msg if {
+	count(lib.workflows) == 0
+	msg := "no workflow was read, so no dispatched input was checked"
+}
+
+deny contains msg if {
 	some file, doc in lib.workflows
 	dispatched(doc)
 	some why in writes(object.get(doc, "permissions", null))

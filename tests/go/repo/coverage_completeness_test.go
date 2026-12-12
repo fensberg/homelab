@@ -261,7 +261,7 @@ func covered(t *testing.T, u unit, tests map[string]*hclsyntax.Body, run []strin
 	t.Helper()
 	switch u.tier {
 	case "go":
-		// Run by `task test:go`'s sweep, and its depth is held by a floor.
+		// Run by `task test:unit`'s sweep, and its depth is held by a floor.
 		// TestEveryGoModuleHasACoverageFloor owns the second half.
 		_, hasFloor := floors["go/"+filepath.Base(u.path)]
 		return hasFloor

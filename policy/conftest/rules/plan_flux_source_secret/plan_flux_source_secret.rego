@@ -56,6 +56,11 @@ created contains name if {
 }
 
 deny contains msg if {
+	count(lib.flux) == 0
+	msg := "no Flux source was read, so no secret one names was checked"
+}
+
+deny contains msg if {
 	some [path, name] in named
 	not name in created
 	msg := $"{path} names secretRef \"{name}\", which nothing in this repository creates. A Flux source with a secretRef pointing at a missing secret does not fall back to anonymous access - it fails with AuthenticationFailed and never produces an artifact. If the repository is public, delete the secretRef. If it is not, create the secret where it is needed and name it here. Secrets this repository creates: {sort(created)}"

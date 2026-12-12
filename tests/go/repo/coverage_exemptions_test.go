@@ -94,7 +94,38 @@ func coverageProfile(given, module string) (string, error) {
 	return profile, nil
 }
 
-func uncoveredByFile(t *testing.T) map[string][]string {
+// coveredModules is the modules this run judges: every program's, or, in a
+// shard of test / unit (SHARD is i/N, and the lane hands in the profiles
+// it wrote), the shard's own, dealt as scripts/tasks/test/unit.sh deals
+// them. The harness's runs against a copy are judged whole.
+func coveredModules(t *testing.T) []goProgram {
+	t.Helper()
+	all := goModules(t)
+	value := os.Getenv(shardEnv)
+	if os.Getenv(coverageProfilesEnv) == "" || value == "" || parsed.Inner() {
+		return all
+	}
+	i, n, count, err := shardAsked(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count {
+		return all
+	}
+	mine := map[string]bool{}
+	for _, dir := range dealtModules(unitModuleDirs(t), i, n) {
+		mine[dir] = true
+	}
+	var out []goProgram
+	for _, m := range all {
+		if mine[m.dir] {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func uncoveredByFile(t *testing.T, modules []goProgram, somethingDeclared bool) map[string][]string {
 	t.Helper()
 	tree := repository(t)
 	counts := map[string][]string{}
@@ -111,7 +142,7 @@ func uncoveredByFile(t *testing.T) map[string][]string {
 	// Paths are prefixed with the module, so two modules with an internal/run
 	// cannot collide and the file says which program each entry is about.
 	given := os.Getenv(coverageProfilesEnv)
-	for _, program := range goModules(t) {
+	for _, program := range modules {
 		module, dir := program.name, program.dir
 
 		profile, err := coverageProfile(given, module)
@@ -149,7 +180,7 @@ func uncoveredByFile(t *testing.T) map[string][]string {
 			}
 		}
 	}
-	if len(counts) == 0 {
+	if len(counts) == 0 && somethingDeclared {
 		t.Fatal("the coverage profiles reported no untested functions at all, which " +
 			"is not these programs - the reading of the profile has stopped matching its shape")
 	}
@@ -243,7 +274,7 @@ func untestedFunctions(fset *token.FileSet, file *ast.File, blocks []coverageBlo
 }
 
 func TestEveryUncoveredFunctionIsDeclared(t *testing.T) {
-	heavy(t, "runs every module's tests with coverage")
+	extraHeavy(t, "runs every module's tests with coverage")
 	var declared coverageExemptions
 	repository(t).YAMLInto(t, "tests/coverage-exemptions.yml", &declared)
 	if len(declared.Files) == 0 {
@@ -251,8 +282,18 @@ func TestEveryUncoveredFunctionIsDeclared(t *testing.T) {
 			"a program with no coverage at all")
 	}
 
+	modules := coveredModules(t)
+	judged := map[string]bool{}
+	for _, m := range modules {
+		judged[m.name] = true
+	}
 	want := map[string]int{}
 	for _, f := range declared.Files {
+		// A shard of test / unit judges its own modules, and the shards
+		// between them judge every one.
+		if module, _, _ := strings.Cut(f.Path, "/"); !judged[module] {
+			continue
+		}
 		if _, dup := want[f.Path]; dup {
 			t.Errorf("%s is declared twice; the second entry silently wins", f.Path)
 		}
@@ -268,7 +309,7 @@ allowed and is the point - a gap somebody wrote down beats one nobody did.`,
 		}
 	}
 
-	actual := uncoveredByFile(t)
+	actual := uncoveredByFile(t, modules, len(want) > 0)
 
 	var paths []string
 	for p := range want {

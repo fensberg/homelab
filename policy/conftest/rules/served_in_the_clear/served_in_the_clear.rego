@@ -28,6 +28,11 @@ served contains [f.path, f.contents.metadata.name, object.get(f.contents.spec, "
 }
 
 deny contains msg if {
+	count(lib.objects) == 0
+	msg := "nothing Flux applies was read, so nothing a device reaches was checked for how it is served"
+}
+
+deny contains msg if {
 	some [path, service, ports] in served
 	some p in ports
 	object.get(p, "protocol", "") != "UDP"

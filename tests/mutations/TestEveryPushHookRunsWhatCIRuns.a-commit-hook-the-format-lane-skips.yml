@@ -1,7 +1,7 @@
 guard: TestEveryPushHookRunsWhatCIRuns
-file: .github/workflows/pr-validation.yml
-find: "SKIP: tofu-fmt,go-fmt,delivery-guard"
-replace: "SKIP: tofu-fmt,go-fmt,delivery-guard,trailing-whitespace"
+file: taskfile.yml
+find: SKIP=tofu-fmt,go-fmt,delivery-guard pre-commit
+replace: SKIP=tofu-fmt,go-fmt,delivery-guard,trailing-whitespace pre-commit
 mentions: "the trailing-whitespace hook runs"
 why: >
   A hook that runs at commit as well as at push is CI's through the Format

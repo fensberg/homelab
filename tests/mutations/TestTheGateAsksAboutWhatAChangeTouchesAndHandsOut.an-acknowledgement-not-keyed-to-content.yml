@@ -1,0 +1,10 @@
+guard: TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut
+file: scripts/tasks/review/sensitive-paths.sh
+find: "\t\t-pr \"$PR\" \\\n\t\t-digest \"$digest\" \\\n"
+replace: "\t\t-pr \"$PR\" \\\n"
+mentions: 'the acknowledgement is not asked with "-digest '
+why: >
+  The acknowledgement of a sensitive change is a conversation keyed to a
+  digest of what changed. Without the digest it is keyed to nothing, so
+  one given for a harmless first push still stands after the next push
+  rewrites the sensitive file - the defect the label it replaced had.

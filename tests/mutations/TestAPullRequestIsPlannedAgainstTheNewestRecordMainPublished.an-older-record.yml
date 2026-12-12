@@ -1,0 +1,9 @@
+guard: TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished
+file: scripts/tasks/plan/as-built.sh
+find: "| sort_by(.created_at) | last | .id // empty"
+replace: "| first | .id // empty"
+mentions: "the plan did not run"
+why: >
+  A plan against an older record holds the change to a site as it was, not
+  as it is: a capacity used since, or a resource changed since, is missing
+  from what the change is weighed against.

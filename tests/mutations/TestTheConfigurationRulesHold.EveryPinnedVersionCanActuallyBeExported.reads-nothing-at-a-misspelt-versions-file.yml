@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: version_exports
+file: policy/conftest/rules/version_exports/version_exports.rego
+find: 'versions_file := "scripts/versions.env"'
+replace: 'versions_file := "scripts/version.env"'
+mentions: "scripts/versions.env was not read, so no pin was found a workflow can read"
+why: >
+  A path written wrong, or a file moved, leaves scripts/versions.env
+  unread, and a rule reading nothing passes as if it held.

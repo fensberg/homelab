@@ -1,0 +1,9 @@
+guard: TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut
+file: scripts/tasks/review/sensitive-paths.sh
+find: 'go run -C scripts/superintendent . enforce-standing-order -base "$BASE" -head "$HEAD"'
+replace: 'go run -C scripts/superintendent . enforce-standing-order -base "$BASE" -head "$HEAD" || true'
+mentions: "the standing order refused and the gate passed"
+why: >
+  A delivery beyond the standing order is refused here so a person reading
+  the pull request sees it. Passed over, the gate reports green on a change
+  the procurement App had no standing to make.

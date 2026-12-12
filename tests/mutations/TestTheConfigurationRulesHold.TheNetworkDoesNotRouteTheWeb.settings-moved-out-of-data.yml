@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: network_routes_no_web
+file: modules/infrastructure/cluster/cni/cilium.yaml
+find: "  name: cilium-config\n  namespace: kube-system\ndata:\n"
+replace: "  name: cilium-config\n  namespace: kube-system\nsettings:\n"
+mentions: "declares the network's settings and none could be read, so this checked nothing"
+why: >
+  Settings the rule cannot read are settings it cannot check, and a switch
+  that has the network route the web would pass.

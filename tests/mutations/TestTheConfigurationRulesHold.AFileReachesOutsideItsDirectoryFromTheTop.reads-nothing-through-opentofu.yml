@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: root_paths
+file: policy/conftest/lib/lib.rego
+find: "\tendswith(f.path, \".tf\")\n}"
+replace: "\tendswith(f.path, \".tofu\")\n}"
+mentions: "no OpenTofu file was read, so no way out of a directory was checked"
+why: >
+  If OpenTofu files are picked by an extension none has, lib.opentofu picks
+  nothing, and a rule reading through it would pass on a repository it
+  never read.

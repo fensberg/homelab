@@ -14,7 +14,9 @@ package rules.supplier_images
 import data.lib
 import rego.v1
 
-list := [f.contents | some f in lib.at("scripts/approved-suppliers.yml")][0]
+suppliers_list := "scripts/approved-suppliers.yml"
+
+list := [f.contents | some f in lib.at(suppliers_list)][0]
 
 flux contains f if {
 	some f in lib.flux
@@ -59,6 +61,11 @@ exempt contains e.path if {
 unpinned contains [path, ref] if {
 	some [path, ref] in remote
 	not contains(ref, "@sha256:")
+}
+
+deny contains msg if {
+	count(lib.at(suppliers_list)) == 0
+	msg := "the suppliers list was not read, so no image was checked against it"
 }
 
 deny contains msg if {

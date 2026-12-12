@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: cni_mtu
+file: modules/infrastructure/cluster/cni/cilium-values.yaml
+find: "\nMTU: 1450\n"
+replace: "\nMTU: \"1450\"\n"
+mentions: "pins no MTU. Cilium then detects one, and on these nodes it detects tailscale0"
+why: >
+  An MTU written as text is not a number Cilium takes, so it detects one,
+  and on these nodes it detects the overlay's, which is below what the
+  tunnel connector needs for QUIC.

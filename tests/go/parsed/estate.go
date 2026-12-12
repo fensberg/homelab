@@ -114,7 +114,7 @@ var fluxTrees sync.Map
 // this repository is the source of (homelab/details/flux.Applied, #962).
 func (r *Tree) FluxSites(t testing.TB) map[string]flux.Tree {
 	t.Helper()
-	if v, ok := fluxTrees.Load(r.root); ok {
+	if v, ok := r.recall(&fluxTrees, r.root); ok {
 		return v.(map[string]flux.Tree)
 	}
 	read := func(paths []string) (map[string][]map[string]any, error) {
@@ -140,7 +140,7 @@ func (r *Tree) FluxSites(t testing.TB) map[string]flux.Tree {
 		}
 		out[site] = applied
 	}
-	fluxTrees.Store(r.root, out)
+	r.remember(&fluxTrees, r.root, out)
 	return out
 }
 
@@ -193,7 +193,7 @@ var fluxIndexes sync.Map
 // fluxIndex is every object Flux applies from the tree.
 func (r *Tree) fluxIndex(t testing.TB) map[string][]string {
 	t.Helper()
-	if v, ok := fluxIndexes.Load(r.root); ok {
+	if v, ok := r.recall(&fluxIndexes, r.root); ok {
 		return v.(map[string][]string)
 	}
 	index := map[string][]string{}
@@ -211,7 +211,7 @@ func (r *Tree) fluxIndex(t testing.TB) map[string][]string {
 			}
 		}
 	}
-	fluxIndexes.Store(r.root, index)
+	r.remember(&fluxIndexes, r.root, index)
 	return index
 }
 

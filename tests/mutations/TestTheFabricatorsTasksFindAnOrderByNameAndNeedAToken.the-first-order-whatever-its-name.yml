@@ -1,0 +1,8 @@
+guard: TestTheFabricatorsTasksFindAnOrderByNameAndNeedAToken
+file: scripts/tasks/build/context.sh
+find: 'jq -ce --arg name "$1" ''.[] | select(.name == $name)'''
+replace: 'jq -ce --arg name "$1" ''.[0]'''
+mentions: "the order named bundle"
+why: >
+  A task given an order's name builds that order. Handed the first order
+  instead, it publishes one image under another's name.

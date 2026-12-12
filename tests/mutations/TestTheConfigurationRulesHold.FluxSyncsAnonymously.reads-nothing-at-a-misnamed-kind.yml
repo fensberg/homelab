@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: gitops
+file: policy/conftest/rules/gitops/gitops.rego
+find: 'f.contents.kind == "GitRepository"'
+replace: 'f.contents.kind == "GitRepositories"'
+mentions: "no GitRepository is declared, so this rule is reading the wrong files"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

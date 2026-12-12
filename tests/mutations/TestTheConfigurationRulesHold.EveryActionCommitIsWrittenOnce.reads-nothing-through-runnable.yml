@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: action_commits
+file: policy/conftest/lib/lib.rego
+find: "runnable[path] := doc if {\n\tsome path, doc in workflows\n}\n\nrunnable[f.path] := f.contents if {\n\tsome f in input\n\tparts := split(f.path, \"/\")\n\tparts[count(parts) - 1] in {\"action.yml\", \"action.yaml\"}\n"
+replace: "runnable[path] := doc if {\n\tsome path, doc in workflows\n\tstartswith(path, \"$/\")\n}\n\nrunnable[f.path] := f.contents if {\n\tsome f in input\n\tparts := split(f.path, \"/\")\n\tparts[count(parts) - 1] in {\"actions.yml\", \"actions.yaml\"}\n"
+mentions: "workflow or action file(s) were read, so the commit rule checked almost nothing"
+why: >
+  Workflows and actions found by a test no file passes leave the commit
+  rule reading nothing, and a rule reading nothing passes as if it held.

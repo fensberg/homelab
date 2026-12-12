@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: action_commits
+file: policy/conftest/lib/lib.rego
+find: "\twhere[count(where) - 1] == \"uses\"\n\tis_string(ref)\n"
+replace: "\twhere[count(where) - 1] == \"use\"\n\tis_string(ref)\n"
+mentions: "no $/ reference was found anywhere. Every job starts with $/.github/workflows/mobilize"
+why: >
+  Every job starts with the repository's own Mobilize action, so finding
+  no $/ reference at all means the reading has stopped matching, not that
+  the copies are gone.

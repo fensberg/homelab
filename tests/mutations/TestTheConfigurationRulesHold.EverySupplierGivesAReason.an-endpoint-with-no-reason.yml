@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_reasons
+file: scripts/approved-suppliers.yml
+find: "  - group: source-control\n    reason: >-\n      Cloning, the API, artifact and release downloads. Reached by essentially\n      every job, since the code and the actions both come from here.\n"
+replace: "  - group: source-control\n    reason: \"\"\n"
+mentions: 'endpoint group "source-control" is approved with no reason given'
+why: >
+  An entry with no reason is the supply chain widened without anybody
+  saying why.

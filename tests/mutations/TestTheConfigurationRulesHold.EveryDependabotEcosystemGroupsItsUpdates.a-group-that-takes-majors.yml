@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dependabot
+file: .github/dependabot.yml
+find: "      actions:\n        applies-to: version-updates\n        patterns:\n          - \"*\"\n        update-types:\n          - minor\n"
+replace: "      actions:\n        applies-to: version-updates\n        patterns:\n          - \"*\"\n        update-types:\n          - major\n          - minor\n"
+mentions: 'includes update-type "major": a breaking change should arrive as its own pull request.'
+why: >
+  A breaking change bundled with patch bumps is how one gets waved
+  through.

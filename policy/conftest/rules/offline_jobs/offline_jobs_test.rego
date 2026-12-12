@@ -46,3 +46,8 @@ test_a_declared_job_no_workflow_has_is_refused if {
 test_no_offline_job_is_refused if {
 	says(offline_jobs.deny, "no job in the egress section is offline") with input as [list("block"), workflow([mobilize, offline])]
 }
+
+test_reading_nothing_through_jobs_is_refused if {
+	some msg in offline_jobs.deny with input as []
+	msg == "no job of any workflow was read, so no offline job was found to run with no network"
+}

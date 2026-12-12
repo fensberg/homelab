@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: client_skew
+file: scripts/versions.env
+find: "KUBECTL_VERSION=v1.36.4\n"
+replace: "KUBECTL_VERSION=v1.36\n"
+mentions: "could not find KUBECTL_VERSION=X.Y.Z in scripts/versions.env. If the pin was restructured"
+why: >
+  A pin no longer written as a version can be compared with nothing, and a
+  client could drift from its cluster with nothing saying so.

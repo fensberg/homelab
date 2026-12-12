@@ -1,5 +1,5 @@
 guard: TestTheReleaseIsNamedForTheVersionTheSoftwareReports
-file: .github/workflows/fabricator.yml
+file: scripts/tasks/build/version.sh
 find: 'sed -n "s/.*${pattern}.*/\1/p"'
 replace: 'sed -n "s/.*${pattern}.*/&/p"'
 mentions: "want version="

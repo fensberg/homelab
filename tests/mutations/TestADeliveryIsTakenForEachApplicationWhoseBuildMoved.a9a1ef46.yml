@@ -1,5 +1,5 @@
 guard: TestADeliveryIsTakenForEachApplicationWhoseBuildMoved
-file: .github/workflows/expedite.yml
+file: scripts/tasks/update/plan.sh
 find: '+app_info_update 1 +app_info_print "$app" +quit'
 replace: "+app_info_update 1 +app_info_print 111 +quit"
 mentions: "the delivery is"

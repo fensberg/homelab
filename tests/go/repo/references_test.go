@@ -28,13 +28,14 @@ import (
 // is a function, not a test, and is not read. A name wrapped across two
 // comment lines is joined before it is judged.
 //
-// WHAT IT DOES NOT READ. The epoch records and the ledger's history are what
-// happened, and name what was there at the time; the files .gitattributes
+// WHAT IT DOES NOT READ. The epoch records, the ledger's history and the
+// quality report are what happened, and name what was there at the time; the files .gitattributes
 // marks vendored are somebody else's; a patch is a diff, both halves at once;
 // a code rule's example is written to be refused, and names what it likes.
 
-// historyPrefixes are where a name is a record of the past, not a claim.
-var historyPrefixes = []string{"docs/epochs/", ledgerEntries + "/", ledgerEntries + ".yml"}
+// historyPrefixes are where a name is a record of the past, not a claim. The
+// quality report counts what failed, by name, as read at the commit it says.
+var historyPrefixes = []string{"docs/epochs/", ledgerEntries + "/", ledgerEntries + ".yml", "docs/ai-quality-report.md"}
 
 var (
 	testNamed     = regexp.MustCompile(`(^|[^.\w])(Test[A-Z][A-Za-z0-9_]*)`)

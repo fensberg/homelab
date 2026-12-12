@@ -55,6 +55,11 @@ counted contains counted_call if {
 }
 
 deny contains msg if {
+	count(lib.plan_module_calls) == 0
+	msg := "no module call was read from a plan, so no Worker was counted against the free plan"
+}
+
+deny contains msg if {
 	some [address, call] in workers
 	call != ""
 	not call in counted

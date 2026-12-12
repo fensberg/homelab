@@ -1,7 +1,7 @@
 guard: TestAnImageIsMadeAgainWhenAFileItsBuildReadsChanges
-file: .github/workflows/fabricator.yml
-find: 'git ls-tree -r HEAD -- "$CONTEXT" "${reads[@]}";'
-replace: 'git ls-tree -r HEAD -- "$CONTEXT";'
+file: scripts/tasks/build/reuse.sh
+find: "\tgit ls-tree -r HEAD -- \"$CONTEXT\" \"${reads[@]}\"\n"
+replace: "\tgit ls-tree -r HEAD -- \"$CONTEXT\"\n"
 mentions: "a file the build reads changed and kept the old fingerprint"
 why: >
   The lock moves to a patched tool and the image's own directory does not

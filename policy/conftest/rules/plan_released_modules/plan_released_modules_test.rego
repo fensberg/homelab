@@ -65,3 +65,13 @@ test_nothing_to_read_is_refused if {
 	denies(plan_released_modules.deny, "no site's plan was read") with input as []
 	denies(plan_released_modules.deny, "the config template declares no site") with input as []
 }
+
+test_reading_nothing_through_at_management_versions_json_is_refused if {
+	some msg in plan_released_modules.deny with input as []
+	msg == "management/versions.json was not read, so which release each site runs was not checked"
+}
+
+test_reading_nothing_through_plan_module_calls_is_refused if {
+	some msg in plan_released_modules.deny with input as []
+	msg == "no module call was read from a plan, so no site was held to its release"
+}

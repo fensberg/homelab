@@ -172,3 +172,16 @@ var (
 	jinjaExpression  = regexp.MustCompile(`\{\{.*?\}\}|\{%.*?%\}`)
 	standIn          = regexp.MustCompile(`__template_expression_\d+__`)
 )
+
+// Script is a shell script of the tree as its parse prints it back: what a
+// test hands to bash -c to run the script against a fixture repository of
+// its own, which holds no copy of it. A task's step is tested this way, as
+// a workflow's step once was.
+func (r *Tree) Script(t testing.TB, rel string) string {
+	t.Helper()
+	var b bytes.Buffer
+	if err := syntax.NewPrinter().Print(&b, r.Shell(t, rel)); err != nil {
+		t.Fatalf("printing %s back: %v", rel, err)
+	}
+	return b.String()
+}

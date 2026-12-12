@@ -1,7 +1,7 @@
 guard: TestTheFabricatorPassesEveryPinADockerfileAsksFor
-file: .github/workflows/fabricator.yml
-find: 'args="${args} --build-arg ${name}=${value}"'
-replace: 'args="${args}"'
+file: scripts/tasks/build/pins.sh
+find: "\targs=\"${args} --build-arg ${name}=${value}\""
+replace: "\targs=\"${args}\""
 mentions: "does not pass it"
 why: >
   A pin that never reaches the build leaves the Dockerfile's installer to

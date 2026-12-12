@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem
+file: policy/conftest/lib/lib.rego
+find: "\tnot startswith(ref, \"$/\") # exempts: proved by TestTheConfigurationRulesHold.the-repositorys-own-actions-taken-for-outside-ones\n"
+replace: "\tnot startswith(ref, \"$/\")\n"
+mentions: "exclusion-names-its-mutant"
+why: >
+  An exclusion in a selector exempts what it excludes from every rule
+  reading through it. One that names no mutant is an exemption nothing
+  shows exempts anything.

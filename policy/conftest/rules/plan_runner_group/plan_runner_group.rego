@@ -104,6 +104,11 @@ scale_sets contains [f.contents.spec.values.runnerGroup, f.contents.spec.values.
 }
 
 deny contains msg if {
+	count(lib.objects) == 0
+	msg := "nothing Flux applies was read, so no runner set was found for a workflow to ask for"
+}
+
+deny contains msg if {
 	some r in groups
 	r.values.visibility != "selected"
 	msg := $"{r.address} admits repositories nobody chose: visibility is not \"selected\""

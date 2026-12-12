@@ -1,7 +1,7 @@
 guard: TestAVersionIsDescribedByARelease
-file: .github/workflows/fabricator.yml
-find: 'gh release create "$VERSION" --repo "$REPO" --target "$SHA" \'
-replace: 'gh release create "$VERSION" --repo "$REPO" \'
+file: scripts/tasks/package/describe.sh
+find: gh release create "$VERSION" --repo "$REPO" --target "$SHA" \
+replace: gh release create "$VERSION" --repo "$REPO" \
 mentions: "does not carry"
 why: >
   The release's tag is the version's name on the commit it was packed

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_images
+file: policy/conftest/rules/runner_images/runner_images.rego
+find: 'path[count(path) - 1] == "image"'
+replace: 'path[count(path) - 1] == "images"'
+mentions: "the runner scale set self-hosted names no image. Without one the scale set silently falls back"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

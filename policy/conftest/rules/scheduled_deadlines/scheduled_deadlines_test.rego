@@ -78,3 +78,8 @@ test_a_deadline_for_no_scheduled_workflow_is_refused if {
 test_no_scheduled_workflow_is_refused if {
 	denies(scheduled_deadlines.deny, "no workflow was found with a schedule") with input as [good_rules]
 }
+
+test_reading_nothing_through_objects_is_refused if {
+	some msg in scheduled_deadlines.deny with input as []
+	msg == "nothing Flux applies was read, so no scheduled workflow was checked for its deadline"
+}

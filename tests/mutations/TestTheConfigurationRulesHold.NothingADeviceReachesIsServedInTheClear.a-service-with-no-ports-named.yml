@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: served_in_the_clear
+file: infrastructure/configs/private-access.yaml
+find: "  ports:\n    - name: https\n      protocol: TCP\n      port: 443\n      targetPort: 8443\n"
+replace: "  ports: []\n"
+mentions: 'is reached by a device and its port "" is not served over HTTPS. Nothing a device reaches is served in the clear. Name its ports'
+why: >
+  A Service that names no port says nothing of how it is served, and a
+  device would reach whatever it listens on in the clear.

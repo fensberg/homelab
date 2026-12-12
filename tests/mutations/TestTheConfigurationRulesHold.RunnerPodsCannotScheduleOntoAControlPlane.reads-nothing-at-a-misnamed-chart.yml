@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_affinity
+file: policy/conftest/rules/runner_affinity/runner_affinity.rego
+find: 'f.contents.spec.chart.spec.chart == "gha-runner-scale-set"]'
+replace: 'f.contents.spec.chart.spec.chart == "gha-runner-scale-sets"]'
+mentions: "no runner scale set was found, so where its pods may land cannot be read"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

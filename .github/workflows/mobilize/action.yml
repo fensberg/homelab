@@ -15,6 +15,13 @@
 # cluster's network. Every job starting here is what lets that land in one
 # place.
 #
+# IT ALSO TAKES DELIVERY OF TASK, and of any tool a job names in
+# `deliveries`, from scripts/deliveries.lock by hash. A job's work is one
+# `task` command, the one a person runs (epoch 16, piece 3); what that
+# command needs on the runner arrives here, in the job's setup, so the job's
+# body stays that one command. A workstation has the same tools from
+# scripts/install-dependencies.sh.
+#
 # WHY `$/` AND NOT `./`. .github/actions/secure-checkout tried this with `./`
 # and every job failed: "Can't find 'action.yml' ... Did you forget to run
 # actions/checkout before running your local action?" A `./` reference is read
@@ -39,6 +46,12 @@ inputs:
     description: How much history to check out; 0 is all of it.
     required: false
     default: "1"
+  deliveries:
+    description: >-
+      Tools from scripts/deliveries.lock the job's command needs besides
+      task, by the names the lock gives them, separated by spaces.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -60,3 +73,15 @@ runs:
       uses: $/.github/workflows/checkout
       with:
         fetch-depth: ${{ inputs.fetch-depth }}
+
+    # Task is the one command every job runs, so every job takes it; the
+    # rest are the job's own. take-delivery.sh refuses any file whose SHA256
+    # the lock does not list, and puts ~/.local/bin on the job's PATH.
+    - name: Take delivery of task and the job's tools
+      if: inputs.checkout == 'true'
+      shell: bash
+      env:
+        DELIVERIES: ${{ inputs.deliveries }}
+      run: |
+        read -ra names <<<"$DELIVERIES"
+        scripts/take-delivery.sh task "${names[@]}"

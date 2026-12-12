@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: action_commits
+file: policy/conftest/rules/action_commits/action_commits.rego
+find: "@([0-9a-f]{40})$"
+replace: "@([0-9a-f]{41})$"
+mentions: "fewer than 10 pinned action paths were found; the reading has stopped matching"
+why: >
+  A pin read by a pattern no commit matches finds no action, and every
+  action written twice then passes unseen.

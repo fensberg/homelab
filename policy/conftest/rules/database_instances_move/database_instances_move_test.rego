@@ -28,3 +28,8 @@ test_a_window_that_reuses_the_volume_is_refused if {
 test_a_database_on_storage_that_outlives_a_machine_need_not_rebuild if {
 	count(rule.deny) == 0 with input as [driver, database("kept", {})]
 }
+
+test_reading_nothing_through_objects_is_refused if {
+	some msg in rule.deny with input as []
+	msg == "nothing Flux applies was read, so no database was asked where its instances live"
+}

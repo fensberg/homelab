@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: one_task_per_job
+file: .github/workflows/site-sweep.yml
+find: "        run: task clean:queue\n"
+replace: "        run: task clean:queue\n      - name: And again\n        run: task clean:queue\n"
+mentions: "runs 2 commands. A job's work is exactly one `task` command"
+why: >
+  A job that runs two commands is a job a person cannot run with one word,
+  and the second is the start of a job doing its own work again.

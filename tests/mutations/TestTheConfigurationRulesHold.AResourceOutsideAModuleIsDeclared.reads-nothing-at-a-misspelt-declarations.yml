@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_custom_blocks
+file: policy/conftest/rules/plan_custom_blocks/plan_custom_blocks.rego
+find: 'declarations := "tests/custom-blocks.yml"'
+replace: 'declarations := "tests/custom-block.yml"'
+mentions: "tests/custom-blocks.yml was not read, so no resource declared in a root was given its reason"
+why: >
+  A path written wrong, or a file moved, leaves tests/custom-blocks.yml
+  unread, and a rule reading nothing passes as if it held.

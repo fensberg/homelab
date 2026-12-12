@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: pull_request_runners
+file: scripts/approved-suppliers.yml
+find: "pull_request_pools:\n  names:\n"
+replace: "pull_request_pools:\n  name:\n"
+mentions: "the suppliers list declares no pull-request pool under pull_request_pools.names, so every pool would be refused for want of a name"
+why: >
+  The pools are named once in the suppliers list. Named under another key,
+  the rule knows none, and refuses every pool for want of a name rather
+  than passing one.

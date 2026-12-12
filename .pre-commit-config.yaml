@@ -338,7 +338,7 @@ repos:
       # is what catches that one.
       - id: rego-lint
         name: the policy files as their linter would have them (pre-push)
-        entry: go test -C tests/go -count=1 ./repo -run ^TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem$
+        entry: go test -C tests/go -count=1 ./repo -run '^(TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem|TestRegalsCustomRulesPassTheirTests)$'
         language: system
         pass_filenames: false
         files: (\.rego$|^\.regal/)

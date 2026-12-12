@@ -1,7 +1,7 @@
 guard: TestHeavyGuardsRunOnEveryPullRequest
-file: .github/workflows/pr-validation.yml
-find: "run: go test ./... -skip"
-replace: "run: go test -short ./... -skip"
+file: taskfile.yml
+find: go test -C tests/go ./... -skip
+replace: go test -C tests/go -short ./... -skip
 mentions: "runs Go tests with -short"
 why: >
   -short is the push budget. In CI it would skip the mutation ledger, the

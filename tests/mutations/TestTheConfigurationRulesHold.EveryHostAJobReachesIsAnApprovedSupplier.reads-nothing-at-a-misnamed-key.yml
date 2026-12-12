@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_egress
+file: policy/conftest/rules/supplier_egress/supplier_egress.rego
+find: 'object.get(e, "hosts", [])'
+replace: 'object.get(e, "host", [])'
+mentions: "no job in the egress section reaches a host, so this rule proves nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

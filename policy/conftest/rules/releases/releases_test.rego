@@ -40,3 +40,8 @@ test_nothing_pinned_is_both if {
 test_flux_own_definitions_are_not_a_release if {
 	count(releases.deny) == 0 with input as [{"path": "infrastructure/flux-system/gotk-components.yaml", "contents": {"kind": "OCIRepository", "metadata": {"name": "x"}}}]
 }
+
+test_reading_nothing_through_objects_is_refused if {
+	some msg in releases.deny with input as []
+	msg == "nothing Flux applies was read, so no release was checked for its digest"
+}

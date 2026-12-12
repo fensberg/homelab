@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: checkout_settings
+file: policy/conftest/rules/checkout_settings/checkout_settings.rego
+find: '"actions/checkout@")'
+replace: '"actions/checkouts@")'
+mentions: "no actions/checkout step was found in any workflow or action, so the checkout rule checked nothing"
+why: >
+  A name written wrong, or a manifest that renamed it, leaves the rule
+  reading nothing, and a rule reading nothing passes as if it held.

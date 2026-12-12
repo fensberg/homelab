@@ -14,6 +14,11 @@ import data.lib
 import rego.v1
 
 deny contains msg if {
+	count(lib.objects) == 0
+	msg := "nothing Flux applies was read, so no database was asked where its instances live"
+}
+
+deny contains msg if {
 	some f in lib.objects
 	f.contents.kind == "Cluster"
 	startswith(f.contents.apiVersion, "postgresql.cnpg.io/")

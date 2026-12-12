@@ -1,7 +1,7 @@
 guard: TestTheExpediterListsWhatDeclaresAnUpstream
-file: .github/workflows/expedite.yml
-find: 'upstreams="$(go run -C scripts/procurement . expedite-upstreams)"'
-replace: 'upstreams=''[{"name":"planted"}]'''
+file: scripts/tasks/update/check.sh
+find: upstreams="$(go run -C scripts/procurement . expedite-upstreams)"
+replace: upstreams='[{"name":"planted"}]'
 mentions: "which declares no upstream"
 why: >
   Every job of the expediter works through this list, and the last of them

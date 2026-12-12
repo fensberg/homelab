@@ -1,0 +1,9 @@
+guard: TestTheGatePassesOnlyWhatEveryOwedLaneSays
+file: scripts/tasks/gate/all-passed.sh
+find: '  del(."already-tested")'
+replace: '  del(."already-tested", .unit)'
+mentions: "a lane failed: the gate passed it"
+why: >
+  A lane the gate does not read is a lane whose failure merges. The gate is
+  the one check a merge is held to, so a lane left out of it is a lane that
+  holds nothing.

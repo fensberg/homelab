@@ -2,11 +2,17 @@ package main
 
 import (
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -113,4 +119,51 @@ func TestAppJWTVerifiesAgainstThePublicKey(t *testing.T) {
 func verifyRS256(pub *rsa.PublicKey, signingInput string, sig []byte) error {
 	digest := sha256.Sum256([]byte(signingInput))
 	return rsa.VerifyPKCS1v15(pub, crypto.SHA256, digest[:], sig)
+}
+
+// The App's key is read in either form GitHub's and openssl's tools write,
+// and anything else is refused without its contents in the message.
+func TestTheAppKeyIsReadInEitherFormAndNothingElse(t *testing.T) {
+	key := testKey(t)
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ec8, err := x509.MarshalPKCS8PrivateKey(ecKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(name string, b []byte) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, c := range []struct {
+		name, path, refusal string
+	}{
+		// The key is read by its bytes, and the block's label is not looked at.
+		{"PKCS#1, as GitHub issues it", write("1.pem", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})), ""},
+		{"PKCS#8, as openssl converts it", write("8.pem", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})), ""},
+		{"no file", filepath.Join(dir, "none.pem"), "reading the app private key"},
+		{"not PEM", write("text", []byte("secret-looking text")), "is not PEM-encoded"},
+		{"PEM, and no key", write("junk.pem", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("junk")})), "not an RSA private key"},
+		{"another kind of key", write("ec.pem", pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: ec8})), "holds a *ecdsa.PrivateKey"},
+	} {
+		got, err := loadKey(c.path)
+		switch {
+		case c.refusal == "" && (err != nil || !got.Equal(key)):
+			t.Errorf("%s: %v", c.name, err)
+		case c.refusal != "" && (err == nil || !strings.Contains(err.Error(), c.refusal)):
+			t.Errorf("%s: %v, want a refusal saying %q", c.name, err, c.refusal)
+		case err != nil && strings.Contains(err.Error(), "secret-looking"):
+			t.Errorf("%s: the refusal quotes the file: %v", c.name, err)
+		}
+	}
 }

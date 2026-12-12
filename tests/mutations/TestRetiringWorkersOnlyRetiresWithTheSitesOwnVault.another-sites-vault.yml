@@ -1,0 +1,9 @@
+guard: TestRetiringWorkersOnlyRetiresWithTheSitesOwnVault
+file: scripts/tasks/scale-down.sh
+find: "printf 'TALOS_ACCESS=op://%s/talos/talosconfig\\n' \"$SITE\""
+replace: "printf 'TALOS_ACCESS=op://site0/talos/talosconfig\\n'"
+mentions: "op was handed"
+why: >
+  A site's machines are reached with that site's own talosconfig. Read from
+  another site's vault, the retire talks to the wrong cluster, or holds a
+  credential a site's token must not see.

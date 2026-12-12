@@ -171,8 +171,8 @@ func TestEverySystemHookIsSkippedInTheFormatLane(t *testing.T) {
 			"comparing an empty set against the skip list and proving nothing")
 	}
 
-	workflow := repository(t).YAMLDocuments(t, workflowPath("pr-validation.yml"))
-	skip, ok := scalarAt(workflow, "SKIP")
+	lane := formatLane(t)
+	skip, ok := lane.skip, lane.skipSet
 	if !ok {
 		t.Fatal("the Format lane no longer sets SKIP, so every system hook now runs " +
 			"there - each will fail on a binary that lane does not install")
@@ -184,7 +184,7 @@ func TestEverySystemHookIsSkippedInTheFormatLane(t *testing.T) {
 		}
 	}
 
-	delivered := formatLaneDeliveries(t, workflow)
+	delivered := lane.delivered
 	lock := repository(t).DeliveriesLock(t)
 	for id := range system {
 		if !skipped[id] {
@@ -204,7 +204,7 @@ func TestEverySystemHookIsSkippedInTheFormatLane(t *testing.T) {
 			t.Errorf("hook %q is a system hook at the pre-commit stage and is not in "+
 				"the Format lane's SKIP list.\n\n"+
 				"It will run there and fail on a binary that lane does not install. "+
-				"Add it to SKIP in .github/workflows/pr-validation.yml, and say in the "+
+				"Add it to SKIP in the Format lane's task (task lint:format), and say in the "+
 				"comment above which lane or test owns the check instead - a skip with "+
 				"no owner is the check switched off.", id)
 		}
@@ -219,43 +219,35 @@ func TestEverySystemHookIsSkippedInTheFormatLane(t *testing.T) {
 	}
 }
 
-// formatLaneDeliveries is every name the Format lane passes to
-// scripts/take-delivery.sh before it runs pre-commit.
-func formatLaneDeliveries(t *testing.T, workflow []any) map[string]bool {
+// formatLaneRun is how the Format lane runs pre-commit: the SKIP it sets,
+// and every name it passes to scripts/take-delivery.sh before it runs - read
+// from the format job's commands, through its task.
+type formatLaneRun struct {
+	skip      string
+	skipSet   bool
+	delivered map[string]bool
+}
+
+func formatLane(t *testing.T) formatLaneRun {
 	t.Helper()
-	var wf struct {
-		Jobs map[string]struct {
-			Steps []struct {
-				Run string `yaml:"run"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
-	}
-	if len(workflow) != 1 || as(workflow[0], &wf) != nil {
-		t.Fatal("pr-validation.yml is not one workflow that can be read")
-	}
-	lane, ok := wf.Jobs["format"]
+	commands, ok := jobCommands(t, "pr-validation.yml")["format"]
 	if !ok {
-		t.Fatal("pr-validation.yml has no format job, so which packages the Format lane installs cannot be read")
+		t.Fatal("pr-validation.yml has no format job, so how the Format lane runs pre-commit cannot be read")
 	}
-	out := map[string]bool{}
-	for _, step := range lane.Steps {
-		commands, err := parsed.WorkflowCommands("the Format lane", step.Run)
-		if err != nil {
-			t.Fatalf("a step of the Format lane is not shell that can be read: %v", err)
+	out := formatLaneRun{delivered: map[string]bool{}}
+	for _, c := range commands {
+		if len(c.Words) >= 3 && slices.Equal(c.Words[:3], []string{"pre-commit", "run", "--all-files"}) {
+			out.skip, out.skipSet = c.Assigns["SKIP"]
+			return out
 		}
-		for _, c := range commands {
-			if len(c.Words) >= 3 && slices.Equal(c.Words[:3], []string{"pre-commit", "run", "--all-files"}) {
-				return out
-			}
-			if len(c.Words) > 0 && strings.HasSuffix(c.Words[0], "scripts/take-delivery.sh") {
-				for _, name := range c.Words[1:] {
-					out[name] = true
-				}
+		if len(c.Words) > 0 && strings.HasSuffix(c.Words[0], "scripts/take-delivery.sh") {
+			for _, name := range c.Words[1:] {
+				out.delivered[name] = true
 			}
 		}
 	}
 	t.Fatal("the Format lane does not run pre-commit, so nothing it installs can be judged against the hooks")
-	return nil
+	return out
 }
 
 // lockedPythonPackage reads `delivered-python -m <module>...` and returns the PyPI name

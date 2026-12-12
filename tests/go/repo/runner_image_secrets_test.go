@@ -2,7 +2,6 @@ package repo
 
 import (
 	"regexp"
-	"sort"
 	"strings"
 	"testing"
 
@@ -93,11 +92,11 @@ here.`, rel, name)
 	//    uses one, so this looks only at the docker build invocation.
 	build, ok := dockerBuild(t)
 	if !ok {
-		t.Fatal("could not find the `docker build` invocation in fabricator.yml.\n\nThe publish step was restructured; re-check by hand that no secret is passed to the build, then update this test to the new shape.")
+		t.Fatal("could not find the `docker build` invocation in scripts/tasks/build/publish.sh.\n\nThe publish step was restructured; re-check by hand that no secret is passed to the build, then update this test to the new shape.")
 	}
 	for _, bad := range []string{"secrets.", "--secret", "GITHUB_TOKEN", "$TOKEN"} {
 		if strings.Contains(build, bad) {
-			t.Errorf(`the docker build invocation in fabricator.yml references %q.
+			t.Errorf(`the docker build invocation in scripts/tasks/build/publish.sh references %q.
 
 Nothing secret may be passed to this build - the image it produces is public,
 and a build argument survives in the layer metadata. Credentials belong to the
@@ -107,39 +106,13 @@ registry login step, which is separate and may keep using them.`, bad)
 }
 
 // dockerBuild is the fabricator's `docker build ...` invocation, from the
-// steps' scripts as the shell parses them: the command's words, joined.
+// script of task build's publishing step as the shell parses it: the
+// command's words, joined.
 func dockerBuild(t *testing.T) (string, bool) {
 	t.Helper()
-	return dockerBuildIn(t, fabricatorWorkflow)
-}
-
-// dockerBuildIn is the first `docker build` command a workflow's steps run.
-func dockerBuildIn(t *testing.T, workflow string) (string, bool) {
-	t.Helper()
-	var wf struct {
-		Jobs map[string]struct {
-			Steps []struct {
-				Run string `yaml:"run"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
-	}
-	repository(t).YAMLInto(t, workflowPath(workflow), &wf)
-	names := make([]string, 0, len(wf.Jobs))
-	for name := range wf.Jobs {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		for _, step := range wf.Jobs[name].Steps {
-			commands, err := parsed.WorkflowCommands(workflow, step.Run)
-			if err != nil {
-				t.Fatalf("a step of %s is not shell that can be read: %v", workflow, err)
-			}
-			for _, c := range commands {
-				if len(c.Words) > 1 && c.Words[0] == "docker" && (c.Words[1] == "build" || len(c.Words) > 2 && c.Words[1] == "buildx" && c.Words[2] == "build") {
-					return strings.Join(c.Words, " "), true
-				}
-			}
+	for _, c := range parsed.Commands(repository(t).Shell(t, "scripts/tasks/build/publish.sh")) {
+		if len(c.Words) > 1 && c.Words[0] == "docker" && (c.Words[1] == "build" || len(c.Words) > 2 && c.Words[1] == "buildx" && c.Words[2] == "build") {
+			return strings.Join(c.Words, " "), true
 		}
 	}
 	return "", false

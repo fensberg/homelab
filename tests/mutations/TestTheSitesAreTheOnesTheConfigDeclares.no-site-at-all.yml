@@ -1,0 +1,9 @@
+guard: TestTheSitesAreTheOnesTheConfigDeclares
+file: scripts/tasks/sites.sh
+find: 'if [ "${declared}" = "[]" ]; then'
+replace: "if false; then"
+mentions: "a config that declares no site was not refused"
+why: >
+  With no site there is no runner. The estate's converge would wait for
+  one that never comes, and a matrix over nothing is refused without a
+  reason; the list says so first.

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: push_hooks
+file: .pre-commit-config.yaml
+find: "      - id: enforce-push\n"
+replace: "      - id: enforce-pushes\n"
+mentions: 'no "enforce-push" hook in .pre-commit-config.yaml. A plain `git push` produces unsigned commits'
+why: >
+  Without the guard a plain git push publishes unsigned commits, and
+  non_fast_forward means nobody can rewrite them afterwards.

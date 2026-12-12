@@ -40,3 +40,8 @@ test_a_pin_that_is_not_a_version_is_refused if {
 test_no_versions_file_is_refused if {
 	denies(client_skew.deny, "could not find KUBECTL_VERSION") with input as []
 }
+
+test_reading_nothing_through_at_scripts_versions_env_is_refused if {
+	some msg in client_skew.deny with input as []
+	msg == "scripts/versions.env was not read, so no client was held to the cluster it talks to"
+}

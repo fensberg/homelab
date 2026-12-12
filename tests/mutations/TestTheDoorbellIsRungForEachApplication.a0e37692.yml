@@ -1,5 +1,5 @@
 guard: TestTheDoorbellIsRungForEachApplication
-file: .github/workflows/expedite.yml
+file: scripts/tasks/update/check.sh
 find: 'expedite-check -appid "$news" -within 90m'
 replace: "expedite-check -appid 112 -within 90m"
 mentions: "the doorbell was not asked about"

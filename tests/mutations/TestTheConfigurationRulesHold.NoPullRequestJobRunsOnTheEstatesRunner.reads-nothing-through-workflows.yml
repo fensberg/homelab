@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: pull_request_runners
+file: policy/conftest/lib/lib.rego
+find: "\tstartswith(f.path, \".github/workflows/\")\n"
+replace: "\tstartswith(f.path, \".github/workflow/\")\n"
+mentions: "workflows were read; this rule is reading the wrong directory"
+why: >
+  Workflows looked for in a directory that is not theirs leave every job
+  unread, and a rule reading nothing passes as if no pull-request job ran
+  on the estate's runner.

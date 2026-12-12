@@ -16,7 +16,7 @@ import (
 // record of which backend is configured - not state - but it remembers that
 // the last backend was encrypted Postgres, so the next `tofu init
 // -backend=false` fails with "Unsupported state file format". That breaks
-// `task validate` and `task test` on any machine that has completed a run,
+// `task validate:infrastructure` and `task test` on any machine that has completed a run,
 // which is every machine that matters, and the pre-push hook runs both.
 func TestSterilizeTargetsCoverEverythingARunLeavesBehind(t *testing.T) {
 	ctx := run.NewContext(t.TempDir(), "site0")
@@ -63,6 +63,6 @@ func TestSterilizeRemovesBothStateFileAndBackendRecord(t *testing.T) {
 		t.Error("the local state file is not sterilized")
 	}
 	if !backendRecord {
-		t.Error("tofu's backend record is not sterilized; task validate breaks after any completed run")
+		t.Error("tofu's backend record is not sterilized; task validate:infrastructure breaks after any completed run")
 	}
 }

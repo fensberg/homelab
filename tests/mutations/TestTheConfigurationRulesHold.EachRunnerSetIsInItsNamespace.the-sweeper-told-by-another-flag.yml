@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_namespaces
+file: infrastructure/controllers/sweeper.yaml
+find: "            - -runners\n"
+replace: "            - -runner\n"
+mentions: "nothing is told where the pull-request runners are, so the sweeper's reading of them was not held"
+why: >
+  The sweeper is held to the pull-request runners' namespace by the flag
+  that tells it. Read by another name, nothing holds it.

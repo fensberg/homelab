@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: holds
+file: policy/conftest/rules/holds/holds.rego
+find: 'application_files := "application.json"'
+replace: 'application_files := "applications.json"'
+mentions: "no application.json was read, so what each application holds was not checked"
+why: >
+  A path written wrong, or a file moved, leaves application.json unread,
+  and a rule reading nothing passes as if it held.

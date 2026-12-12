@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dashboards
+file: infrastructure/configs/dashboards/where-the-time-goes.json
+find: '"description": "The same, for the write itself.",'
+replace: '"description": "",'
+mentions: 'the panel "A write, at each layer" does not say what it is for'
+why: >
+  A panel that does not say what it is for leaves whoever reads it to
+  guess what each reading means.

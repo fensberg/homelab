@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cni
+file: policy/conftest/rules/cni/cni.rego
+find: 'f.contents.metadata.name == "cilium"]'
+replace: 'f.contents.metadata.name == "ciliums"]'
+mentions: "no DaemonSet named cilium is declared, so this rule proves nothing"
+why: >
+  A name written wrong, or a manifest that renamed it, leaves the rule
+  reading nothing, and a rule reading nothing passes as if it held.

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: toolshed
+file: policy/conftest/rules/toolshed/toolshed.rego
+find: "`go build -C \\S+ -o (\\S+)`"
+replace: "`go build -C \\S+ -out (\\S+)`"
+mentions: "no builds found in taskfile.yml, so this guards nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

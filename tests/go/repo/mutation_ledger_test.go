@@ -3,14 +3,16 @@ package repo
 import (
 	"flag"
 	"fmt"
-	"hash/fnv"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
+	"runtime"
+	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"homelab/tests/parsed"
 )
@@ -216,11 +218,44 @@ func runGuard(t *testing.T, bin string, tree *parsed.Tree, name string) (passed 
 	return err == nil, text
 }
 
+// lanesCounted is every lane the counting job says the shards of, by the
+// name the job hands each to its matrix as: the mutation lane's, counted
+// from the change, and test / policy's and test / unit's, from the tree.
+func lanesCounted(t *testing.T, mutation int) map[string]int {
+	t.Helper()
+	policy, unit := laneShards(t)
+	return map[string]int{"mutation": mutation, "policy": policy, "unit": unit}
+}
+
+// sayShards hands the counting job's answer to the shards' matrices, a line
+// a lane, through $GITHUB_OUTPUT, which the offline action hands in; at a
+// terminal, with none to write to, the log above is the answer.
+func sayShards(t *testing.T, lanes map[string]int) {
+	t.Helper()
+	out := os.Getenv("GITHUB_OUTPUT")
+	if out == "" {
+		return
+	}
+	f, err := os.OpenFile(out, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatalf("the shards could not be said to the matrices: %v", err)
+	}
+	defer f.Close()
+	names := make([]string, 0, len(lanes))
+	for name := range lanes {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if _, err := fmt.Fprintf(f, "%s=%s\n", name, shardsSaid(lanes[name])); err != nil {
+			t.Fatalf("the shards could not be said to the matrices: %v", err)
+		}
+	}
+}
+
 func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 	heavy(t, "a check on the checks: it copies the repository and runs a guard per mutation, side by side")
 	skipIfInner(t)
-
-	part := readMetaPartOrFail(t)
 
 	since := os.Getenv(changedSinceEnv)
 	change, err := changeSince(t, repository(t), since)
@@ -229,18 +264,33 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 	}
 
 	l := readLedger(t)
-
-	var entries []mutation
-	for _, m := range append(append([]mutation{}, l.Mutations...), applicationMutations(t)...) {
-		if part.proves(m.Source) && change.holds(m) {
-			entries = append(entries, m)
+	all := append(append([]mutation{}, l.Mutations...), applicationMutations(t)...)
+	chosen, how := choose(all, change, since != "")
+	extraHeavy := extraHeavyGuards(t)
+	entries, extras := extraHeavyFirst(chosen, extraHeavy)
+	i, n, count, err := shardAsked(os.Getenv(shardEnv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shards := shardsFor(len(entries), extras)
+	if count {
+		lanes := lanesCounted(t, shards)
+		t.Logf("%s, in %d shards of at most %d; test / policy in %d, test / unit in %d", how, shards, shardSize(), lanes["policy"], lanes["unit"])
+		sayShards(t, lanes)
+		return
+	}
+	if n > 0 {
+		// Counted again, from the same tree and change: a count that
+		// differs would leave mutants in no shard, or in two.
+		if n != shards {
+			t.Fatalf("this is shard %d of %d, and %s is %d shards: what was counted is not what is here", i, n, how, shards)
 		}
+		entries = dealt(entries, i, n)
+		how = fmt.Sprintf("%s; shard %d of %d holds %d", how, i, n, len(entries))
 	}
-	if len(entries) == 0 && since != "" {
-		t.Skipf("nothing changed since %s reaches a proof; main proves them all after the merge", since)
-	}
-	if len(entries) == 0 {
-		t.Fatalf("part %d of %d of the meta lane holds no proof, so it proves nothing; the ledger was read as %d proofs", part.index, part.total, len(l.Mutations))
+	t.Log(how)
+	for _, m := range entries {
+		t.Logf("  %s", m.Source)
 	}
 
 	bin := testBinary(t)
@@ -262,6 +312,13 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 		return unbroken[guard]
 	}
 
+	// How long each guard's mutants took. Every mutant run, at night, says
+	// which guards open as they should with extraHeavy and which not.
+	longest := map[string]time.Duration{}
+	if since == "" && n == 0 {
+		t.Cleanup(func() { judgeHeaviness(t, longest, extraHeavy) })
+	}
+
 	for _, m := range entries {
 		name := m.Guard
 		if m.Test != "" {
@@ -273,6 +330,12 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 			// does can be seen by another - and one after another, two
 			// hundred of them were four minutes of every pull request.
 			t.Parallel()
+			began := time.Now()
+			defer func() {
+				mu.Lock()
+				defer mu.Unlock()
+				longest[m.Guard] = max(longest[m.Guard], time.Since(began))
+			}()
 			// A copy of the tree to break. The entry's target is read from
 			// the copy, so what is counted and what is broken are one file.
 			scratch := scratchRepo(t)
@@ -294,6 +357,7 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 			}
 
 			ok, out := runGuard(t, bin, scratch, m.Guard)
+			t.Log(memoryNow())
 			if ok {
 				t.Errorf("%s still passes with %s broken.\n\n"+
 					"What was broken:\n  %s\n\nWhy that matters:\n  %s\n\n"+
@@ -324,6 +388,84 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A guard is extra heavy when a mutant of it takes past two minutes, run
+// four at once as a shard runs them (epoch 16, decision 20). The night
+// holds the guards to that with a band either side, so one slow night does
+// not move a guard near the line back and forth.
+const (
+	extraHeavyOver  = 180 * time.Second
+	extraHeavyUnder = 60 * time.Second
+)
+
+// judgeHeaviness fails a run of every mutant on a guard whose opening says
+// the wrong thing about how long its mutants take.
+func judgeHeaviness(t *testing.T, longest map[string]time.Duration, extra map[string]bool) {
+	t.Helper()
+	for _, problem := range heavinessProblems(longest, extra) {
+		t.Error(problem)
+	}
+}
+
+// heavinessProblems is each guard whose opening says the wrong thing about
+// how long its longest mutant took.
+func heavinessProblems(longest map[string]time.Duration, extra map[string]bool) []string {
+	guards := make([]string, 0, len(longest))
+	for guard := range longest {
+		guards = append(guards, guard)
+	}
+	sort.Strings(guards)
+	var problems []string
+	for _, guard := range guards {
+		took := longest[guard].Round(time.Second)
+		switch {
+		case !extra[guard] && took > extraHeavyOver:
+			problems = append(problems, fmt.Sprintf("a mutant of %s took %s, past %s: open it with extraHeavy, so its mutants are dealt first, one to a shard, and start first in it", guard, took, extraHeavyOver))
+		case extra[guard] && took < extraHeavyUnder:
+			problems = append(problems, fmt.Sprintf("%s opens with extraHeavy, and its longest mutant took %s, under %s: open it with heavy, so it does not hold a shard to itself", guard, took, extraHeavyUnder))
+		}
+	}
+	return problems
+}
+
+// The night's band, on times made up here: a heavy guard past it and an
+// extra-heavy one under it are named, and anything between is let be.
+func TestTheNightSaysWhichGuardsAreExtraHeavy(t *testing.T) {
+	light(t)
+	longest := map[string]time.Duration{
+		"TestSlowHeavy":     extraHeavyOver + time.Minute,
+		"TestNearHeavy":     extraHeavyOver - time.Second,
+		"TestQuickExtra":    extraHeavyUnder - time.Second,
+		"TestNearExtra":     extraHeavyUnder + time.Second,
+		"TestQuickAndPlain": time.Second,
+	}
+	extra := map[string]bool{"TestQuickExtra": true, "TestNearExtra": true}
+	problems := heavinessProblems(longest, extra)
+	if len(problems) != 2 || !strings.Contains(problems[0], "open it with heavy") || !strings.Contains(problems[1], "open it with extraHeavy") {
+		t.Errorf("the night said %q, want TestQuickExtra told to open with heavy and TestSlowHeavy with extraHeavy, and nothing else", problems)
+	}
+}
+
+// memoryNow is how much memory the machine has free, how much the ledger
+// holds, and the most any one guard's process has held, as a line of the
+// log. The runner killed the ledger with no word of why, part-way through
+// three hundred mutants (#1039); these showed the ledger's own heap growing by
+// every copy's parsed policy, which tests/go/parsed now keeps only for the
+// repository. A run whose heap climbs again shows it here.
+func memoryNow() string {
+	var held runtime.MemStats
+	runtime.ReadMemStats(&held)
+	var machine syscall.Sysinfo_t
+	var guards syscall.Rusage
+	if err := syscall.Sysinfo(&machine); err != nil {
+		return "memory: " + err.Error()
+	}
+	if err := syscall.Getrusage(syscall.RUSAGE_CHILDREN, &guards); err != nil {
+		return "memory: " + err.Error()
+	}
+	return fmt.Sprintf("memory: %d MB free, the ledger holds %d MB, the largest guard process held %d MB",
+		machine.Freeram*uint64(machine.Unit)>>20, held.HeapInuse>>20, guards.Maxrss>>10)
 }
 
 // The harnesses that run many rules at once, and where each keeps them.
@@ -427,54 +569,6 @@ func TestRefusedByReadsTheRuleFromEachHarnesssReport(t *testing.T) {
 	}
 }
 
-// metaPartEnv says which of the meta lane's jobs this is, as "<index>/<total>"
-// - GitHub's own count of the jobs it made from one definition, so no number
-// is written down that could stop matching how many there are. The parts
-// share the ledger's proofs. Unset, as at a terminal, one run is all of them.
-const metaPartEnv = "META_PART"
-
-// metaPart is which part of the meta lane a run is. The zero value is the
-// whole of it.
-type metaPart struct{ index, total int }
-
-func readMetaPart(value string) (metaPart, error) {
-	if value == "" {
-		return metaPart{}, nil
-	}
-	i, n, ok := strings.Cut(value, "/")
-	index, errI := strconv.Atoi(i)
-	total, errN := strconv.Atoi(n)
-	if !ok || errI != nil || errN != nil || total < 2 || index < 0 || index >= total {
-		return metaPart{}, fmt.Errorf("%s is %q, which is not a part of the meta lane: it is <index>/<total>, with at least two parts", metaPartEnv, value)
-	}
-	return metaPart{index, total}, nil
-}
-
-// readMetaPartOrFail is this run's part. A part it cannot read fails rather
-// than running everything or nothing: either would say the ledger was proved.
-func readMetaPartOrFail(t *testing.T) metaPart {
-	t.Helper()
-	part, err := readMetaPart(os.Getenv(metaPartEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return part
-}
-
-func (p metaPart) whole() bool { return p.total == 0 }
-
-// proves reports whether this part proves the proof written at source. Each
-// proof falls in exactly one part, by a hash of where it is written, so a
-// proof added or removed moves no other.
-func (p metaPart) proves(source string) bool {
-	if p.whole() {
-		return true
-	}
-	h := fnv.New32a()
-	h.Write([]byte(source))
-	return int(h.Sum32()%uint32(p.total)) == p.index
-}
-
 // A copy is handed the skips this run was given, and nothing when it was
 // given none. Read from the pattern rather than by setting the flag: the
 // flag is the whole binary's, and a guard running beside this one reads it.
@@ -488,50 +582,6 @@ func TestACopyIsSkippedWhatTheLaneSkips(t *testing.T) {
 	}
 	if got := skipsFor("^(TestElsewhere)$"); len(got) != 2 || got[0] != "-test.skip" || got[1] != "^(TestElsewhere)$" {
 		t.Errorf("a copy was handed %v, want the lane's own skip", got)
-	}
-}
-
-func TestReadMetaPartTakesOnlyAPartItCanPlace(t *testing.T) {
-	light(t)
-	for _, c := range []struct {
-		value string
-		want  metaPart
-		ok    bool
-	}{
-		{"", metaPart{}, true},
-		{"0/17", metaPart{0, 17}, true},
-		{"16/17", metaPart{16, 17}, true},
-		{"17/17", metaPart{}, false},
-		{"0/1", metaPart{}, false},
-		{"-1/3", metaPart{}, false},
-		{"3", metaPart{}, false},
-		{"a/b", metaPart{}, false},
-	} {
-		got, err := readMetaPart(c.value)
-		if (err == nil) != c.ok || got != c.want {
-			t.Errorf("readMetaPart(%q) = %v, %v", c.value, got, err)
-		}
-	}
-}
-
-func TestEveryProofFallsInExactlyOnePartOfTheLedger(t *testing.T) {
-	light(t)
-	sources := []string{"TestA.1.yml", "TestA.2.yml", "TestB.x.yml", "modules/applications/a/tests/mutations.yml#0", "", "TestC.long-name-of-a-proof.yml"}
-	for _, total := range []int{2, 4, 17} {
-		for _, s := range sources {
-			held := 0
-			for i := 0; i < total; i++ {
-				if (metaPart{i, total}).proves(s) {
-					held++
-				}
-			}
-			if held != 1 {
-				t.Errorf("%q falls in %d of the %d ledger parts, not one", s, held, total)
-			}
-		}
-	}
-	if !(metaPart{}).proves("TestA.1.yml") {
-		t.Error("the whole of the meta lane does not prove everything")
 	}
 }
 

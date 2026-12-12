@@ -16,7 +16,7 @@ create: |
             git fetch origin refs/pull/1/head
             git worktree add --detach change FETCH_HEAD
             git reset --hard FETCH_HEAD
-mentions: 'runs "git reset'
+mentions: "This workflow runs with secrets on a trigger that anybody's pull request can reach, and that command replaces what is in the workspace"
 why: >
   A worktree is only a boundary while nothing moves the workspace onto the
   same commit. On a trigger that runs with secrets for anybody's pull

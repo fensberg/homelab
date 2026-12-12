@@ -1,7 +1,7 @@
 guard: TestAReleaseOfTheSameManifestsIsNotRepeated
-file: .github/workflows/fabricator.yml
-find: 'kubectl kustomize "$environment" >> "${RUNNER_TEMP}/fingerprint.yaml"'
-replace: 'cat "$kustomization" >> "${RUNNER_TEMP}/fingerprint.yaml"'
+file: scripts/tasks/build/release-reuse.sh
+find: "\tkubectl kustomize \"$environment\" >>\"${RUNNER_TEMP}/fingerprint.yaml\""
+replace: "\tcat \"$kustomization\" >>\"${RUNNER_TEMP}/fingerprint.yaml\""
 mentions: "a comment changed the release fingerprint"
 why: >
   Fingerprinting the files rather than what they render to counts a

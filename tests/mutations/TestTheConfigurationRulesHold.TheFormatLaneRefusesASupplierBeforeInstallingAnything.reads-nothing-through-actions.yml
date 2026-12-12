@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: format_lane_go
+file: policy/conftest/lib/lib.rego
+find: "\tparts[count(parts) - 1] in {\"action.yml\", \"action.yaml\"}\n\tdir :="
+replace: "\tparts[count(parts) - 1] in {\"actions.yml\", \"actions.yaml\"}\n\tdir :="
+mentions: "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
+why: >
+  If this repository's actions are looked for by a name none has,
+  lib.actions picks nothing, and a rule reading through it would pass on a
+  repository it never read.

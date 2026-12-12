@@ -1,7 +1,11 @@
 guard: TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake
 file: .github/pull-request-runner-image/Dockerfile
-find: "kwokctl opa opentofu pre-commit pre-commit-hooks regal semgrep shellcheck zizmor"
-replace: "kwokctl opa opentofu pre-commit pre-commit-hooks regal semgrep shellcheck"
+find: "regal semgrep shellcheck task trivy zizmor
+
+  "
+replace: "regal semgrep shellcheck task trivy
+
+  "
 mentions: "take delivery of zizmor"
 why: >
   An image that falls behind its jobs fails nothing. The job installs what

@@ -64,3 +64,13 @@ test_nothing_to_read_is_refused if {
 	denies(holds.deny, "found nothing in the repository that declares storage") with input as []
 	denies(holds.deny, "the storage driver's release declares no class") with input as []
 }
+
+test_reading_nothing_through_at_modules_infrastructure_core_json_is_refused if {
+	some msg in holds.deny with input as []
+	msg == "modules/infrastructure/core.json was not read, so what the core holds was not checked"
+}
+
+test_reading_nothing_through_named_application_json_is_refused if {
+	some msg in holds.deny with input as []
+	msg == "no application.json was read, so what each application holds was not checked"
+}

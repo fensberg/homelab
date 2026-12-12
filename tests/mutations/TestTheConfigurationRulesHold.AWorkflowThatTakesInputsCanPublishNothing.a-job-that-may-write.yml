@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: dispatch_inputs
+file: .github/workflows/integration-tests.yml
+find: "    permissions:\n      contents: read\n    outputs:"
+replace: "    permissions:\n      contents: write\n    outputs:"
+mentions: "takes inputs and its job sites may write contents. Whoever dispatches it would choose what goes into what it publishes"
+why: >
+  A job of a dispatched workflow that can write lets whoever dispatches it
+  choose what goes into what it publishes, whatever the workflow's own
+  permissions say.

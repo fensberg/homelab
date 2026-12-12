@@ -44,3 +44,8 @@ test_a_dispatched_job_with_write_all_is_refused if {
 	some msg in dispatch_inputs.deny with input as [dispatched({"publish": {"permissions": "write-all"}})]
 	contains(msg, "has permissions: write-all")
 }
+
+test_reading_nothing_through_workflows_is_refused if {
+	some msg in dispatch_inputs.deny with input as []
+	msg == "no workflow was read, so no dispatched input was checked"
+}

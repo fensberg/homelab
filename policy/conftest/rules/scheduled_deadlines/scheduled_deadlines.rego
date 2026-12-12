@@ -67,6 +67,11 @@ deadlines contains [file, object.get(r.labels, "asked_for", "")] if {
 }
 
 deny contains msg if {
+	count(lib.objects) == 0
+	msg := "nothing Flux applies was read, so no scheduled workflow was checked for its deadline"
+}
+
+deny contains msg if {
 	some [file, cron] in crons
 	count(split(trim_space(cron), " ")) != 5
 	msg := $"{file} is scheduled by \"{cron}\", which is not five fields"

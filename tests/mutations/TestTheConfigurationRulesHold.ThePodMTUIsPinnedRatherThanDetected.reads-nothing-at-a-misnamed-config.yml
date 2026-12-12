@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cni_mtu
+file: policy/conftest/rules/cni_mtu/cni_mtu.rego
+find: 'f.contents.metadata.name == "cilium-config"]'
+replace: 'f.contents.metadata.name == "cilium-configs"]'
+mentions: "0 ConfigMap named cilium-config were found, so what the committed render runs cannot be read"
+why: >
+  A name written wrong, or a manifest that renamed it, leaves the rule
+  reading nothing, and a rule reading nothing passes as if it held.

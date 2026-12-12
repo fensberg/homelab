@@ -1,0 +1,9 @@
+guard: TestARevertIsOfferedOnlyForAMergeItWouldTakeBack
+file: scripts/tasks/revert/offer-plan.sh
+find: "revert:*)"
+replace: "never-a-subject:*)"
+mentions: "a revert main failed after was offered back"
+why: >
+  A revert that still fails says the cause was not the merge it took back.
+  Offering its revert puts the merge back and leaves main as broken as
+  before, with a pull request that looks like a fix.

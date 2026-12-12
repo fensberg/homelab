@@ -86,6 +86,4 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          go build -C scripts/inspector -o ../../toolshed/inspector .
-          ./toolshed/inspector tally -base "$BASE" -head "$HEAD" -pr "$PR" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: task report:removals

@@ -1,0 +1,9 @@
+guard: TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom
+file: scripts/tasks/changes.sh
+find: "|clusters/|infrastructure/|modules/applications/)"
+replace: "|infrastructure/)"
+mentions: 'was to say "touched=true"'
+why: >
+  A change Flux deploys plans as no change to any root, and is planned all
+  the same: the plan is where a change is held to what the site can hold,
+  and these are the changes that add to it.

@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: scheduled_deadlines
+file: infrastructure/configs/scheduled-workflows.yaml
+find: 'instance=~"deploy-infrastructure.yml|expedite.yml|security-patrol.yml"'
+replace: 'instance!~"none"'
+mentions: "names no workflow, so it is about every one of them at one deadline"
+why: >
+  An alert that names no workflow holds every one to the same deadline, so
+  the weekly ones are late every day and the hourly ones are never late
+  enough to say so.

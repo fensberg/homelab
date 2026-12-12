@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: one_task_per_job
+file: scripts/approved-suppliers.yml
+find: "actions_probe: converge-estate.yml/probe-allowed-actions"
+replace: "actions_probe: converge-estate.yml/a-job-that-is-not-there"
+mentions: converge-estate.yml/probe-allowed-actions has a step that does work
+why: >
+  The probe runs no task because it references every allowed action and runs
+  none, and the suppliers list says which job it is. Named wrongly, the probe
+  is held to a task like any other job.

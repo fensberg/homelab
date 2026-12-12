@@ -78,3 +78,8 @@ test_a_stale_exemption_is_refused if {
 test_no_image_reference_is_refused if {
 	denies(supplier_images.deny, "no image references found in what Flux applies") with input as applied([list({})])
 }
+
+test_reading_nothing_through_at_scripts_approved_suppliers_yml_is_refused if {
+	some msg in supplier_images.deny with input as []
+	msg == "the suppliers list was not read, so no image was checked against it"
+}

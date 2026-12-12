@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: hook_tasks
+file: policy/conftest/rules/hook_tasks/hook_tasks.rego
+find: 'fields[0] == "task"'
+replace: 'fields[0] == "tasks"'
+mentions: "no hook invokes a task, so this checked nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

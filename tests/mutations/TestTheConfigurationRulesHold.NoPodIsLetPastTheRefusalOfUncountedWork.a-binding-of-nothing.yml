@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: uncounted_pods
+file: infrastructure/controllers/uncounted-pods.yaml
+find: "  policyName: uncounted-pods\n"
+replace: "  policyName: uncounted-pod\n"
+mentions: "0 bindings of uncounted-pods were found. A policy nothing binds refuses nothing"
+why: >
+  A policy nothing binds refuses nothing, and it still reads as the
+  refusal of uncounted work.

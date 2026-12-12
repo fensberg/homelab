@@ -54,6 +54,9 @@ type Tree struct {
 	scratch bool
 	// fixture is a tree a test made from nothing, holding only what it wrote.
 	fixture bool
+	// judged is the scratch copy a guard is run against in a process of its
+	// own (RootEnv): read there, and changed by nothing.
+	judged bool
 	// copied is every file a scratch tree holds as a copy of another tree's,
 	// whose text is never given back.
 	copied map[string]bool
@@ -67,7 +70,7 @@ func Repository(t testing.TB) *Tree {
 		if _, err := os.Stat(filepath.Join(override, "CLAUDE.md")); err != nil {
 			t.Fatalf("%s is set to %s, which does not look like the repository: %v", RootEnv, override, err)
 		}
-		return &Tree{root: override, scratch: true}
+		return &Tree{root: override, scratch: true, judged: true}
 	}
 	root, err := repopath.Root()
 	if err != nil {
@@ -293,12 +296,37 @@ func (r *Tree) Go(t testing.TB, fset *token.FileSet, rel string) *ast.File {
 func (r *Tree) Rego(t testing.TB, rel string) any {
 	t.Helper()
 	key := r.root + "\x00" + rel
-	if v, ok := regoParses.Load(key); ok {
+	if v, ok := r.recall(&regoParses, key); ok {
 		return v
 	}
 	tree := r.parseRego(t, rel)
-	regoParses.Store(key, tree)
+	r.remember(&regoParses, key, tree)
 	return tree
+}
+
+// keeps is the one rule every parse kept here follows: the repository's are
+// kept for every guard that asks, and so are those of the copy a guard is
+// judged against in a process of its own, which nothing there changes. A
+// copy or fixture a test made is never kept. The test changes it after
+// asking, so a kept answer would be the tree before the change; and the
+// mutation ledger copies the repository once for each of hundreds of
+// proofs, and kept every copy's parses until the runner killed it (#1039).
+// Keeping none for the judged copy too made each guard the ledger ran parse
+// again at every question, and some ran for twenty minutes where the
+// repository's take two seconds (#1039).
+func (r *Tree) keeps() bool { return !r.scratch || r.judged }
+
+func (r *Tree) recall(kept *sync.Map, key string) (any, bool) {
+	if !r.keeps() {
+		return nil, false
+	}
+	return kept.Load(key)
+}
+
+func (r *Tree) remember(kept *sync.Map, key string, v any) {
+	if r.keeps() {
+		kept.Store(key, v)
+	}
 }
 
 // regoParses is every policy file parsed already: a guard asks for the rules'
@@ -333,7 +361,7 @@ var conftestParses sync.Map
 func (r *Tree) Conftest(t testing.TB, rel, kind string) any {
 	t.Helper()
 	key := r.root + "\x00" + rel + "\x00" + kind
-	if v, ok := conftestParses.Load(key); ok {
+	if v, ok := r.recall(&conftestParses, key); ok {
 		return v
 	}
 	if _, err := exec.LookPath("conftest"); err != nil {
@@ -351,7 +379,7 @@ func (r *Tree) Conftest(t testing.TB, rel, kind string) any {
 	if err := json.Unmarshal(out, &parsed); err != nil || len(parsed) != 1 {
 		t.Fatalf("conftest's reading of %s could not be read: %v", rel, err)
 	}
-	conftestParses.Store(key, parsed[0].Contents)
+	r.remember(&conftestParses, key, parsed[0].Contents)
 	return parsed[0].Contents
 }
 
@@ -569,6 +597,9 @@ func (r *Tree) mustBeScratch(t testing.TB, what string) {
 	t.Helper()
 	if !r.scratch {
 		t.Fatalf("asked to %s the repository itself; only a scratch copy is changed", what)
+	}
+	if r.judged {
+		t.Fatalf("asked to %s the tree this guard is judged against; its parses are kept, so only a copy of it is changed", what)
 	}
 }
 

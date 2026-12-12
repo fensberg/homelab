@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: allowed_actions_probe
+file: .github/workflows/converge-estate.yml
+find: "    needs: converge\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions: {}\n"
+replace: "    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    permissions: {}\n"
+mentions: "does not need the job that converges the estate"
+why: >
+  A probe that does not wait for the converge proves the setting as it was
+  before the converge applied it.

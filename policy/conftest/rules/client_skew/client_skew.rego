@@ -22,7 +22,9 @@ package rules.client_skew
 import data.lib
 import rego.v1
 
-pins := object.union_n([f.contents | some f in lib.at("scripts/versions.env")])
+versions_file := "scripts/versions.env"
+
+pins := object.union_n([f.contents | some f in lib.at(versions_file)])
 
 # Each client, the cluster it talks to, and what drifting past a minor costs.
 pairs := [
@@ -45,6 +47,11 @@ version_parts(v) := [to_number(m[1]), to_number(m[2])] if {
 within_a_minor(a, b) if {
 	a[0] == b[0]
 	abs(a[1] - b[1]) <= 1
+}
+
+deny contains msg if {
+	count(lib.at(versions_file)) == 0
+	msg := "scripts/versions.env was not read, so no client was held to the cluster it talks to"
 }
 
 deny contains msg if {

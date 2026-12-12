@@ -1,0 +1,9 @@
+guard: TestShellCheckReadsEveryShellScriptGitTracks
+file: scripts/tasks/lint/shell.sh
+find: "\t[ -x \"$f\" ] || continue"
+replace: "\t:"
+mentions: "and was to be handed"
+why: >
+  An extensionless file with a shell's first line that is not executable is
+  not run as a script, and is not one ShellCheck should read: what it is
+  handed is what git tracks as a script, and nothing else.

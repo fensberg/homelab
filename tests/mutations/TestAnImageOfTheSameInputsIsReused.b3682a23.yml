@@ -1,7 +1,7 @@
 guard: TestAnImageOfTheSameInputsIsReused
-file: .github/workflows/fabricator.yml
-find: 'printf ''%s\n'' "$PINS"; } | sha256sum'
-replace: "true; } | sha256sum"
+file: scripts/tasks/build/reuse.sh
+find: "\tprintf '%s\\n' \"$PINS\"\n"
+replace: "\ttrue\n"
 mentions: "a new pin kept the old fingerprint"
 why: >
   A fingerprint that leaves out the pins reuses the old image when only a

@@ -42,3 +42,8 @@ test_too_few_manifests_is_refused if {
 	some msg in plan_flux_source_secret.deny with input as [secret("registry")]
 	contains(msg, "only 0 manifest(s) Flux applies were read")
 }
+
+test_reading_nothing_through_flux_is_refused if {
+	some msg in plan_flux_source_secret.deny with input as []
+	msg == "no Flux source was read, so no secret one names was checked"
+}

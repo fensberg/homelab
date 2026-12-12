@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_affinity
+file: infrastructure/configs/runner-scale-set.yaml
+find: "        priorityClassName: interactive\n        affinity:\n          nodeAffinity:\n            requiredDuringSchedulingIgnoredDuringExecution:\n              nodeSelectorTerms:\n                - matchExpressions:\n                    - key: node-role.kubernetes.io/control-plane\n                      operator: DoesNotExist\n"
+replace: "        priorityClassName: interactive\n        affinity:\n          nodeAffinity:\n            requiredDuringSchedulingIgnoredDuringExecution:\n              nodeSelectorTerms:\n                - matchExpressions:\n                    - key: kubernetes.io/os\n                      operator: DoesNotExist\n"
+mentions: "self-hosted: a CI runner would not schedule onto a worker either, so this affinity takes CI off the estate rather than moving it."
+why: >
+  An affinity no node meets keeps CI off the control plane by keeping it
+  off everything.

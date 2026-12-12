@@ -1,7 +1,7 @@
 guard: TestTheFabricatorRefusesAnUnpinnedArg
-file: .github/workflows/fabricator.yml
-find: 'value="$(printenv "$name" || true)"'
-replace: 'value="$(printenv "$name" || echo unset)"'
+file: scripts/tasks/build/pins.sh
+find: "\tvalue=\"$(printenv \"$name\" || true)\""
+replace: "\tvalue=\"$(printenv \"$name\" || echo unset)\""
 mentions: "passed a Dockerfile asking for UNPINNED_VERSION"
 why: >
   An ARG nobody pinned has to stop the build. Filled with a placeholder,

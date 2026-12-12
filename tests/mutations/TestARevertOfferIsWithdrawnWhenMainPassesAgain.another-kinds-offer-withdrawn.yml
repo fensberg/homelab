@@ -1,0 +1,9 @@
+guard: TestARevertOfferIsWithdrawnWhenMainPassesAgain
+file: scripts/tasks/revert/context.sh
+find: ' and (.title | endswith(\" ${broke}\"))'
+replace: " and true"
+mentions: "with no offer open for main's checks and this commit, another was found"
+why: >
+  The offer is found by its title, which names what failed and the commit.
+  Found by any revert's title, main's checks passing again closes the offer
+  a failed converge still needs, or one for another commit.

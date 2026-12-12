@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_hooks
+file: policy/conftest/rules/supplier_hooks/supplier_hooks.rego
+find: 'lib.at(".pre-commit-config.yaml")'
+replace: 'lib.at(".pre-commit-config.yml")'
+mentions: "no hook repositories were found in .pre-commit-config.yaml. Either the file changed shape"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

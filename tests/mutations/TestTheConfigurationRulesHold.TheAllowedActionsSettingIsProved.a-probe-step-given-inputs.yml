@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: allowed_actions_probe
+file: .github/workflows/converge-estate.yml
+find: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n"
+replace: "      - name: actions/download-artifact\n        if: github.run_attempt == '0'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333\n        with:\n          name: anything\n"
+mentions: "has with. The probe runs nothing and is given nothing"
+why: >
+  A probe step given inputs is a step somebody meant to run. The probe
+  proves the setting by being set up, and nothing more.

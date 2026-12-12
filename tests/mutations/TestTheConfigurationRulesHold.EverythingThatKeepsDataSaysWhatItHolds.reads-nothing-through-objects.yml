@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: holds
+file: policy/conftest/lib/lib.rego
+find: "\tis_object(f.contents)\n\tis_string(f.contents.kind)\n}"
+replace: "\tis_object(f.contents)\n\tis_string(f.contents.kinds)\n}"
+mentions: "found nothing in the repository that declares storage, so this looked for nothing"
+why: >
+  Objects read by a field none has leave everything that keeps data
+  unread, and a rule reading nothing passes as if every keeper said what
+  it holds.

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dependabot
+file: .github/dependabot.yml
+find: "    groups:\n      actions:\n"
+replace: "    group:\n      actions:\n"
+mentions: "declares no groups: every bump becomes its own pull request"
+why: >
+  An ecosystem with no groups opens a pull request per bump, and every one
+  of them rewrites the same lockfile.

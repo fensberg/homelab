@@ -21,6 +21,11 @@ read contains trigger if {
 }
 
 deny contains msg if {
+	count(lib.runnable) == 0
+	msg := "no workflow or action was read, so no privileged run was checked for what it runs"
+}
+
+deny contains msg if {
 	count(read) == 0
 	msg := "no workflow's triggers could be read, so no privileged run could be found - the reading has stopped matching"
 }

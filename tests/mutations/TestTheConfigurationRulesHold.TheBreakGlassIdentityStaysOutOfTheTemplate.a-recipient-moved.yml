@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: break_glass_identity
+file: config/management.tpl.json
+find: "op://estate-shared/state_backup/recipient"
+replace: "op://estate-shared/state-backup/recipient"
+mentions: "the config template no longer references state_backup/recipient - the rule keeping the identity out of it is checking the wrong file"
+why: >
+  The recipient is how the rule knows it reads the template that holds
+  backup secrets. Once the template stops naming it, the identity check
+  may be reading the wrong file.

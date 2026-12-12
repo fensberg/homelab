@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_actions
+file: scripts/approved-suppliers.yml
+find: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n"
+replace: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n  - action: actions/cache\n    called_by: [actions/checkout, actions/setup-go]\n    reason: planted\n"
+mentions: "the approved suppliers list says actions/checkout or actions/setup-go runs actions/cache, and none does at the commit pinned"
+why: >
+  A called_by the pinned commits do not bear out approves an action for a
+  reason that is not true. Planted, because an entry the list gets wrong
+  is the case, and no real one is wrong.

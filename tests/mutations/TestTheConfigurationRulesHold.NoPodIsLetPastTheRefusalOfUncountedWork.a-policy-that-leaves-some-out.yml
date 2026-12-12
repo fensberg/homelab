@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: uncounted_pods
+file: infrastructure/controllers/uncounted-pods.yaml
+find: "  matchConstraints:\n    resourceRules:\n"
+replace: "  matchConstraints:\n    namespaceSelector:\n      matchLabels:\n        judged: \"true\"\n    resourceRules:\n"
+mentions: "the policy's matchConstraints set namespaceSelector, which leaves some pods out"
+why: >
+  A selector on what the policy matches leaves every pod outside it
+  unjudged, and a namespace nobody labelled runs uncounted work.

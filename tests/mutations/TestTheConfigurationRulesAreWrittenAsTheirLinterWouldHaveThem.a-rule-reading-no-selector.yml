@@ -1,0 +1,15 @@
+guard: TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem
+file: policy/conftest/rules/planted/planted.rego
+create: |
+  # A rule that judges nothing it could name.
+  package rules.planted
+
+  deny contains msg if {
+      some f in input
+      f.path == "planted"
+      msg := f.path
+  }
+mentions: "reads-no-selector"
+why: >
+  A rule that reads through no selector reads no file, so it passes on
+  every repository and judges none of them.

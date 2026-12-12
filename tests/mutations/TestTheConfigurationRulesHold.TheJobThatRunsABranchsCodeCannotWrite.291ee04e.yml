@@ -3,7 +3,7 @@ rule: plan_writer
 file: .github/workflows/plan-infrastructure.yml
 find: "          # artifact and the scripts through the action.\n          checkout: \"false\""
 replace: "          # artifact and the scripts through the action.\n          checkout: \"true\""
-mentions: "checks the branch out"
+mentions: "and checks the branch out. It needs nothing from the repository"
 why: >
   The job that reports a plan holds the only token in that workflow that
   can write to the pull request. With the branch checked out beside it,

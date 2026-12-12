@@ -46,8 +46,12 @@ tools:
 
   conftest:
     arrives_as: [CONFTEST_VERSION]
-    # A rule is excused for a file by an exception rule in the policy.
-    marks: ["exception contains"]
+    # A rule is excused for a file by an exception rule in the policy. A
+    # selector in lib exempts what it excludes from every rule reading
+    # through it, so each exclusion in one is marked `exempts:` on its line
+    # and proved by the mutant that takes it out and is refused
+    # (.regal/rules' exclusion-names-its-mutant refuses one unmarked).
+    marks: ["exception contains", "exempts:"]
 
   hadolint:
     arrives_as: [HADOLINT_VERSION]
@@ -90,7 +94,7 @@ tools:
         tables: [allowlists]
 
   trivy:
-    arrives_as: [aquasecurity/trivy-action, TRIVY_VERSION]
+    arrives_as: [TRIVY_VERSION]
     marks: ["trivy:ignore"]
     config:
       - file: .trivyignore.yaml
@@ -164,13 +168,6 @@ tools:
 # Builds, fetches, formats or runs what it is given, and has no finding of
 # its own to silence.
 judges_nothing:
-  # The four below arrive only as witnesses in the allowed-actions probe
-  # (converge-estate.yml), whose steps never run; each is run for real by
-  # Trivy's actions, which judge.
-  actions/cache: keeps files between runs
-  actions/cache/restore: brings back files kept between runs
-  actions/cache/save: keeps files between runs
-  aquasecurity/setup-trivy: installs Trivy, which judges as trivy-action
   CILIUM_VERSION: the CNI's own manifests are rendered from it
   GATEWAY_API_VERSION: the version the rendered Gateway API definitions say they are
   TRAEFIK_CRDS_VERSION: the Gateway API's definitions are rendered from it

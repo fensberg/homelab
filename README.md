@@ -105,10 +105,12 @@ example file that proves it.
 ```sh
 ./scripts/install-dependencies.sh   # one-time setup: pinned tools and git hooks
 task fix                            # format everything, as the commit gate does
-task validate                       # tofu validate, kustomize builds, go vet
-task test                           # every hermetic tier: Go, OpenTofu, JS/TS
-task test:repo                      # the guard suite in tests/go, without -short
-task lint                           # checkov, hadolint, zizmor, codespell
+task check                          # everything a pull request runs, as CI runs it
+task lint                           # formatting, shellcheck, go vet, codespell
+task validate:infrastructure        # tofu validate, kustomize builds, kubeconform
+task test                           # every hermetic tier: Go, OpenTofu, JS/TS, guards
+task test:policy                    # the guard suite in tests/go, without -short
+task scan                           # checkov, hadolint, zizmor, semgrep, trivy, trufflehog
 task push                           # publish the branch as GitHub-signed commits
 ```
 

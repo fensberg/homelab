@@ -24,6 +24,11 @@ key(file, name) := $"{parts[count(parts) - 1]}/{name}" if parts := split(file, "
 offline_steps(job) := [s | some s in object.get(job, "steps", []); s.uses == "$/.github/workflows/offline"]
 
 deny contains msg if {
+	count(lib.jobs) == 0
+	msg := "no job of any workflow was read, so no offline job was found to run with no network"
+}
+
+deny contains msg if {
 	count(declared) == 0
 	msg := "no job in the egress section is offline, so nothing runs a pull request's check with no network"
 }

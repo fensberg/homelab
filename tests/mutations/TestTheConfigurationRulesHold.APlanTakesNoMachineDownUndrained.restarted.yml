@@ -12,7 +12,7 @@ create: |
      "change": {"actions": ["update"], "before": {"memory": [{"dedicated": 10240}]},
                 "after": {"memory": [{"dedicated": 8192}]}, "after_unknown": {}}}
   ]}
-mentions: "where it stands, with its work still on it"
+mentions: "where it stands, with its work still on it. Change a running machine by replacing it"
 why: >
   A plan that resizes every worker stops them all together, and with them
   whatever runs on them. Read as a plan of what a change would do, it is
