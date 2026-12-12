@@ -870,10 +870,21 @@ decision 19.
     is by `MUTANTS_SHARD=i/N`, takes every Nth mutant from the ith, works
     the count out again and fails if it differs, and is named
     `test / mutation (i of N)`. A value it cannot read fails the run.
+  - **The count leaves its job through the offline action (agreed
+    2026-12-12).** The counting job runs the pull request's own code, so it
+    is offline, and an offline job has no step of its own to say anything
+    with. It runs `task test:mutation-shards`, the ledger with
+    `MUTANTS_SHARD=count`, which kills nothing and writes the shards to
+    `$GITHUB_OUTPUT` as one entry each; the offline action hands that file
+    in, as it does the step summary, and says it as its `shards` output. A
+    count the pull request forges is no way past: each shard counts again.
+    Considered and not taken: an artifact read by a job of its own, which
+    is a third job and another runner's start; and a test of its own for
+    the count, which is another name and another list of tests to skip.
   - **No shard when nothing is reached.** A docs change runs none. The
     canary guarded against a selection silently returning nothing, which
     `TestAChangeReachesTheProofsItCouldAlter` and
-    `TestAPullRequestKillsWhatItTouchedAndASampleOfTheRest` already hold on
+    `TestAPullRequestKillsEveryMutantItReaches` already hold on
     every pull request. GitHub refuses an empty matrix, so the shards are
     skipped then, and `tests passed` takes a skipped shard job as passed
     only when the counting job succeeded and said none.
@@ -887,7 +898,7 @@ decision 19.
     2026-12-11: setup 120 s (checkout 5 s, the runner image pulled 62 s,
     tools, modules, providers and pinned actions fetched 33 s, the test
     binary compiled 20 s); a mutant 6.85 s of wall time, four at once; a
-    slow runner 1.8 times that (main's runs of 2026-12-10). So about 35 a
+    slow runner 1.8 times that (main's runs of 2026-12-10). So 34 a
     shard today, which a typical runner finishes in about seven minutes.
     Sixty was the typical-runner answer for one job, and ran to fourteen
     minutes on a slow one. The numbers are written once, beside the

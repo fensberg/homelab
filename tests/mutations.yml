@@ -171,7 +171,11 @@ unprovable:
     reason: table
   - test: TestReadsInputCountsTheInputAndNothingThatSaysIt
     reason: table
-  - test: TestAPullRequestKillsWhatItTouchedAndASampleOfTheRest
+  - test: TestAPullRequestKillsEveryMutantItReaches
+    reason: table
+  - test: TestTheMutantsAreDealtToShardsThatFitTenMinutes
+    reason: table
+  - test: TestARunReadsWhichShardItIs
     reason: table
   - test: TestOutputOfKeepsOneTestsLinesFromAnInterleavedRun
     reason: table

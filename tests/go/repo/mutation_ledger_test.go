@@ -216,6 +216,25 @@ func runGuard(t *testing.T, bin string, tree *parsed.Tree, name string) (passed 
 	return err == nil, text
 }
 
+// sayShards hands the counting job's answer to the shards' matrix, through
+// $GITHUB_OUTPUT, which the offline action hands in; at a terminal, with none
+// to write to, the log above is the answer.
+func sayShards(t *testing.T, shards int) {
+	t.Helper()
+	out := os.Getenv("GITHUB_OUTPUT")
+	if out == "" {
+		return
+	}
+	f, err := os.OpenFile(out, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatalf("the shards could not be said to the matrix: %v", err)
+	}
+	defer f.Close()
+	if _, err := fmt.Fprintf(f, "shards=%s\n", shardsSaid(shards)); err != nil {
+		t.Fatalf("the shards could not be said to the matrix: %v", err)
+	}
+}
+
 func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 	heavy(t, "a check on the checks: it copies the repository and runs a guard per mutation, side by side")
 	skipIfInner(t)
@@ -228,9 +247,27 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 
 	l := readLedger(t)
 	all := append(append([]mutation{}, l.Mutations...), applicationMutations(t)...)
-	seed := seedOf(t, repository(t))
-	entries, how := choose(all, change, since != "", seed, pullRequestCap)
-	t.Logf("%s; seed %s (%s=%s reruns this draw)", how, seed, seedEnv, seed)
+	entries, how := choose(all, change, since != "")
+	i, n, count, err := shardAsked(os.Getenv(shardEnv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shards := shardsFor(len(entries))
+	if count {
+		t.Logf("%s, in %d shards of at most %d", how, shards, shardSize())
+		sayShards(t, shards)
+		return
+	}
+	if n > 0 {
+		// Counted again, from the same tree and change: a count that
+		// differs would leave mutants in no shard, or in two.
+		if n != shards {
+			t.Fatalf("this is shard %d of %d, and %s is %d shards: what was counted is not what is here", i, n, how, shards)
+		}
+		entries = dealt(entries, i, n)
+		how = fmt.Sprintf("%s; shard %d of %d holds %d", how, i, n, len(entries))
+	}
+	t.Log(how)
 	for _, m := range entries {
 		t.Logf("  %s", m.Source)
 	}

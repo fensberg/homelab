@@ -818,12 +818,23 @@ tasks:
     cmds:
       - GOFLAGS="-timeout=30m -v" go test -C tests/go ./repo/ -run "$REMOVAL_TESTS" -skip "$META_TESTS|$OWN_LANE_TESTS"
 
+  test:mutation-shards:
+    desc: "Count the shards the mutants a change reaches take"
+    # Kills nothing: works out the selection test:mutation makes, compared
+    # with PROOFS_CHANGED_SINCE, and the shards it takes, each sized to fit
+    # ten minutes. Says them to $GITHUB_OUTPUT as shards=, for the matrix of
+    # pull-request jobs that each run test:mutation with MUTANTS_SHARD=i/N.
+    # Through test:mutation, so the count and the shards are one selection
+    # run one way.
+    cmds:
+      - MUTANTS_SHARD=count task test:mutation TIMEOUT=5m
+
   test:mutation:
     desc: "Kill the mutants: those a change reaches, or every one"
     # The mutants a change could alter, compared with PROOFS_CHANGED_SINCE:
-    # every one it touched, and a sample of the rest drawn by MUTANTS_SEED.
-    # Every mutant when that is empty, as at night. -v puts each mutant's
-    # time in the log.
+    # every one it touched or reaches. Every mutant when that is empty, as
+    # at night. MUTANTS_SHARD=i/N kills shard i of N, as test:mutation-shards
+    # counted them. -v puts each mutant's time in the log.
     cmds:
       # TIMEOUT: the night kills every mutant, which is past a pull
       # request's half hour.

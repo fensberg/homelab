@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: offline_jobs
 file: .github/workflows/pr-validation.yml
-find: "      - name: Kill the mutants the change could alter\n        uses: $/.github/workflows/offline\n"
-replace: "      - name: Take delivery on the runner\n        run: go mod download\n\n      - name: Kill the mutants the change could alter\n        uses: $/.github/workflows/offline\n"
+find: "      - name: Kill this shard of the mutants the change could alter\n        uses: $/.github/workflows/offline\n"
+replace: "      - name: Take delivery on the runner\n        run: go mod download\n\n      - name: Kill this shard of the mutants the change could alter\n        uses: $/.github/workflows/offline\n"
 mentions: "pr-validation.yml/mutation is offline, and its step 2 (Take delivery on the runner) runs on the runner"
 why: >
   A step of an offline job's own runs on the runner, which has a network:

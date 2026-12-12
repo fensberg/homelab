@@ -4,10 +4,10 @@
 # explicitly from the lanes' results; and the tree that passed, recorded in
 # tested/tree for the artifacts the queue and the ledger look for.
 #
-# Reads NEEDS (the job's needs, as JSON), IDENTICAL (task
-# gate:already-tested's answer), GATE (the comparison's result), EVENT,
-# REMOVAL (task gate:main-failing's answer as the run began), GITHUB_TOKEN and
-# REPO.
+# Reads NEEDS (the job's needs, as JSON, with their results and outputs),
+# IDENTICAL (task gate:already-tested's answer), GATE (the comparison's
+# result), EVENT, REMOVAL (task gate:main-failing's answer as the run
+# began), GITHUB_TOKEN and REPO.
 # Writes tree= to $GITHUB_OUTPUT when it is set, else to stdout.
 set -eo pipefail
 : "${GITHUB_OUTPUT:=/dev/stdout}"
@@ -40,8 +40,12 @@ fi
 # Every need this run owes, and not the comparison, which does not
 # run on a pull request. Main owes only what runs after a merge, and
 # the removal check is owed elsewhere only while main is failing it.
+# The mutation shards are owed none when the change reaches no mutant:
+# skipped, and passed, only when the job that counts them succeeded and
+# said none (epoch 16, decision 20).
 failed="$(jq -r --arg event "${EVENT}" --arg removal "${REMOVAL}" '
   del(."already-tested")
+  | if ."mutation-shards".result == "success" and ."mutation-shards".outputs.shards == "[]" and .mutation.result == "skipped" then del(.mutation) else . end
   | if $event == "push" then with_entries(select(.key | IN("main-failing", "removal"))) else . end
   | if $removal == "true" then . else del(.removal) end
   | to_entries[] | select(.value.result != "success") | "\(.key) finished as \(.value.result)"' <<<"${NEEDS}")"

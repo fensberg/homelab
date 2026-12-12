@@ -2,7 +2,7 @@ guard: TestWhatEveryCheckRunsInReachesTheWholeLedger
 file: taskfile.yml
 find: go test -C tests/go ./repo/ -run "$META_TESTS"
 replace: go test -C tests/go ./repo/ -run "$NO_SUCH_TESTS"
-mentions: "found 0 jobs that run TestTheLedgerProvesEachGuardFailsWhenItShould"
+mentions: "found no job that runs TestTheLedgerProvesEachGuardFailsWhenItShould"
 why: >
   What every proof runs in is read from the job that runs the ledger, found
   by what it runs. A workflow where no job can be found running it would

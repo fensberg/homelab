@@ -105,9 +105,16 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
 	root := repository(t).CopyOf(t, "scripts/tasks/gate/all-passed.sh")
 	root.Write(t, "scripts/tasks/gate/main-failing.sh", `printf '%s\n' "removal=${NOW_REMOVAL:-false}"`+"\n")
 	root.Commit(t, "base")
-	const passed = `{"already-tested":{"result":"success"},"main-failing":{"result":"success"},"unit":{"result":"success"},"mutation":{"result":"success"},"removal":{"result":"success"}}`
+	const passed = `{"already-tested":{"result":"success"},"main-failing":{"result":"success"},"unit":{"result":"success"},"mutation-shards":{"result":"success","outputs":{"shards":"[{\"i\":1,\"n\":1}]"}},"mutation":{"result":"success"},"removal":{"result":"success"}}`
 	failing := func(lane, result string) string {
 		return strings.Replace(passed, `"`+lane+`":{"result":"success"}`, `"`+lane+`":{"result":"`+result+`"}`, 1)
+	}
+	// The shards the counting job said, and the shards' own result.
+	counted := func(said, shards, result string) string {
+		return strings.Replace(strings.Replace(passed,
+			`"mutation-shards":{"result":"success","outputs":{"shards":"[{\"i\":1,\"n\":1}]"}}`,
+			`"mutation-shards":{"result":"`+result+`","outputs":{"shards":"`+said+`"}}`, 1),
+			`"mutation":{"result":"success"}`, `"mutation":{"result":"`+shards+`"}`, 1)
 	}
 	gate := func(env ...string) (string, error) {
 		t.Helper()
@@ -133,6 +140,10 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
 		{"on main, the mutation lane does not run", "", []string{"EVENT=push", "NEEDS=" + failing("mutation", "skipped")}},
 		{"the mutation lane failed", "mutation finished as failure", []string{"NEEDS=" + failing("mutation", "failure")}},
 		{"the mutation lane skipped", "mutation finished as skipped", []string{"NEEDS=" + failing("mutation", "skipped")}},
+		{"the change reaches no mutant", "", []string{"NEEDS=" + counted("[]", "skipped", "success")}},
+		{"the shards were skipped, and some were counted", "mutation finished as skipped", []string{"NEEDS=" + counted(`[{\"i\":1,\"n\":1}]`, "skipped", "success")}},
+		{"the count failed, and the shards were skipped", "mutation finished as skipped", []string{"NEEDS=" + counted("[]", "skipped", "failure")}},
+		{"the count said none, and a shard failed", "mutation finished as failure", []string{"NEEDS=" + counted("[]", "failure", "success")}},
 		{"the queue lands what passed", "", []string{"GATE=success", "IDENTICAL=true", "NEEDS=" + failing("mutation", "skipped")}},
 		{"main came to fail the removal check since the run began", "main is now failing the removal check", []string{"NOW_REMOVAL=true"}},
 	} {

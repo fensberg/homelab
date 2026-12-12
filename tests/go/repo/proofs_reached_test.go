@@ -1,17 +1,13 @@
 package repo
 
 import (
-	"crypto/sha256"
-	"encoding/binary"
 	"fmt"
 	"go/ast"
 	"go/token"
-	"os"
 	"path"
 	"reflect"
 	"regexp"
 	"runtime"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -32,10 +28,8 @@ import (
 // own machinery reaches everything: nothing else could say the machinery works.
 //
 // What a pull request reaches can be most of the ledger, which is more than
-// ten minutes. So it kills every mutant its change touched itself, and of the
-// rest at most one for each policy test or rule, drawn by a seed, up to a cap
-// (choose). A run that would kill nothing kills one, so a selection that
-// quietly chose nothing cannot pass every pull request until the night.
+// ten minutes in one job. So a first job counts the shards that fit it and
+// each shard kills its share, dealt round robin (shardsFor, dealt).
 
 // changedSinceEnv is the commit a pull request's run compares itself with.
 // Unset, as on main or at a terminal, the whole ledger runs.
@@ -99,99 +93,99 @@ func (r reach) holds(m mutation) bool {
 		r.harnesses[m.Guard]
 }
 
-// pullRequestCap is how many mutants a pull request's run kills, past the ones
-// its change touched itself. Sized for a slow runner: on main's runs of
-// 2026-12-10 a mutant cost about 5.3 s of a job's time, whatever it broke, and
-// the same job took from 582 s to 1,054 s from one run to the next. Sixty fit
-// ten minutes at that worst case. Each mutant's time is in the run's log (-v).
-const pullRequestCap = 60
-
-// seedEnv draws a run's sample again: the seed a run prints.
-const seedEnv = "MUTANTS_SEED"
-
-// seedOf is the run's seed: the one asked for, or the tree under test, so
-// the same tree always draws the same mutants and a different change draws
-// different ones, with nothing kept between runs.
-func seedOf(t *testing.T, tree *parsed.Tree) string {
-	t.Helper()
-	if s := os.Getenv(seedEnv); s != "" {
-		return s
-	}
-	out, errs, err := tree.Invoke(parsed.Run{}, "git", "rev-parse", "HEAD^{tree}")
-	if err != nil {
-		t.Fatalf("the tree a seed is drawn from could not be read: %v\n%s", err, errs)
-	}
-	return strings.TrimSpace(string(out))
-}
-
-// draw is where a name falls under a seed: a fixed order for one seed, and
-// another for the next.
-func draw(seed, name string) uint64 {
-	h := sha256.Sum256([]byte(seed + "\x00" + name))
-	return binary.BigEndian.Uint64(h[:8])
-}
-
-// target is what a mutant is evidence about: its policy test, and the rule or
-// application test it names.
-func target(m mutation) string { return m.Guard + "/" + m.Rule + "/" + m.Test }
-
-// choose is what a run kills, and says how it chose.
-//
-// With no change named (the night, or a terminal) it is everything. With one,
-// it is every mutant the change touched itself, and the rest of what it
-// reaches up to cap: all of it when it fits, otherwise at most one for each
-// target, drawn by the seed. When that is nothing, it is one mutant drawn from
-// all of them.
-func choose(all []mutation, r reach, named bool, seed string, cap int) ([]mutation, string) {
+// choose is what a run kills, and says how it chose: with no change named
+// (the night, or a terminal) every mutant, and with one every mutant the
+// change touched or reaches. A mutant it cannot reach could only fail for a
+// reason that is not the change's, and the night kills it (decision 20).
+func choose(all []mutation, r reach, named bool) ([]mutation, string) {
 	if !named {
 		return all, fmt.Sprintf("every mutant, %d", len(all))
 	}
-	var chosen, rest []mutation
+	var chosen []mutation
 	for _, m := range all {
-		switch {
-		case r.touches(m):
+		if r.holds(m) {
 			chosen = append(chosen, m)
-		case r.holds(m):
-			rest = append(rest, m)
 		}
 	}
-	touched := len(chosen)
-	if touched+len(rest) <= cap {
-		chosen = append(chosen, rest...)
-		if len(chosen) > 0 {
-			return chosen, fmt.Sprintf("every mutant the change reaches, %d", len(chosen))
-		}
-		if len(all) == 0 {
-			return nil, "no mutant at all"
-		}
-		one := all[0]
-		for _, m := range all[1:] {
-			if draw(seed, m.Source) < draw(seed, one.Source) {
-				one = m
-			}
-		}
-		return []mutation{one}, "the change reaches no mutant, so one drawn from them all"
+	return chosen, fmt.Sprintf("every mutant the change reaches, %d of %d", len(chosen), len(all))
+}
+
+// A pull request's mutants are dealt to shards, each sized to fit the
+// commit stage's ten minutes (epoch 16, decisions 2 and 20). The size is
+// worked out here, from what was measured, so a new measurement changes one
+// number and not a sum somebody did by hand. Measured on #1039 on
+// 2026-12-11, and on main's runs of 2026-12-10 for the slow runner.
+const (
+	// commitStage is the time a pull request's lane is held to.
+	commitStage = 600.0
+	// counting is the job that works out the shards, before any starts.
+	counting = 60.0
+	// shardSetup is a shard's start before its first mutant: checkout 5 s,
+	// the runner image pulled 62 s, tools, modules, providers and pinned
+	// actions fetched 33 s, the test binary compiled 20 s.
+	shardSetup = 120.0
+	// mutantTime is a mutant's share of a shard's wall time, four at once.
+	mutantTime = 6.85
+	// slowRunner is how much longer the same job took on a slow runner.
+	slowRunner = 1.8
+	// mostShards is the most jobs GitHub makes of one matrix.
+	mostShards = 256
+)
+
+// shardSize is how many mutants a shard kills inside the commit stage on a
+// slow runner.
+func shardSize() int {
+	fits := (commitStage - counting - shardSetup) / (mutantTime * slowRunner)
+	return int(fits)
+}
+
+// shardsFor is how many shards kill n mutants: none for none, and never
+// more than GitHub makes of a matrix, past which each shard holds more.
+func shardsFor(n int) int {
+	shards := (n + shardSize() - 1) / shardSize()
+	return min(shards, mostShards)
+}
+
+// shardEnv tells a run which shard it is, as i/N, or to count the shards and
+// kill nothing, as count. Unset, the run kills everything it chose.
+const shardEnv = "MUTANTS_SHARD"
+
+// shardAsked is what MUTANTS_SHARD asks of a run: to count (count), to kill
+// shard i of n, or, unset, everything it chose (n is 0). A value it cannot
+// read is an error, which the ledger fails on: guessing would prove another
+// shard's mutants, or none.
+func shardAsked(value string) (i, n int, count bool, err error) {
+	if value == "" {
+		return 0, 0, false, nil
 	}
-	best := map[string]mutation{}
-	for _, m := range rest {
-		k := target(m)
-		if b, ok := best[k]; !ok || draw(seed, m.Source) < draw(seed, b.Source) {
-			best[k] = m
-		}
+	if value == "count" {
+		return 0, 0, true, nil
 	}
-	targets := make([]string, 0, len(best))
-	for k := range best {
-		targets = append(targets, k)
+	if _, scanErr := fmt.Sscanf(value, "%d/%d", &i, &n); scanErr != nil || fmt.Sprintf("%d/%d", i, n) != value || i < 1 || i > n || n > mostShards {
+		return 0, 0, false, fmt.Errorf("%s is %q, which is neither count nor a shard i/N with 1 <= i <= N <= %d", shardEnv, value, mostShards)
 	}
-	sort.Slice(targets, func(i, j int) bool { return draw(seed, targets[i]) < draw(seed, targets[j]) })
-	for _, k := range targets {
-		if len(chosen) >= cap {
-			break
-		}
-		chosen = append(chosen, best[k])
+	return i, n, false, nil
+}
+
+// dealt is shard i of n: every nth mutant, from the ith. Round robin, so
+// each shard holds a like share of every policy test's mutants.
+func dealt(chosen []mutation, i, n int) []mutation {
+	var out []mutation
+	for k := i - 1; k < len(chosen); k += n {
+		out = append(out, chosen[k])
 	}
-	return chosen, fmt.Sprintf("the %d mutants the change touched and %d drawn of the %d more it reaches, at most one per policy test or rule; the night kills the rest",
-		touched, len(chosen)-touched, len(rest))
+	return out
+}
+
+// shardsSaid is how the counting job says the shards to its matrix, one
+// entry a shard, which names it (i of n) and tells it which it is: an empty
+// list when the change reaches nothing.
+func shardsSaid(n int) string {
+	entries := make([]string, 0, n)
+	for i := 1; i <= n; i++ {
+		entries = append(entries, fmt.Sprintf(`{"i":%d,"n":%d}`, i, n))
+	}
+	return "[" + strings.Join(entries, ",") + "]"
 }
 
 // guardsDeclaredIn is the guards a Go test file declares.
@@ -222,32 +216,33 @@ func changeSince(t *testing.T, tree *parsed.Tree, since string) (reach, error) {
 		return reach{}, fmt.Errorf("%s is %s, and what changed since it could not be read: %w\n%s", changedSinceEnv, since, err, errs)
 	}
 	r := reachOf(strings.Fields(string(out)), func(rel string) []string { return guardsDeclaredIn(t, tree, rel) }, checkEnvironment(t))
-	job := findLedgerJob(t)
-	before, there, err := tree.YAMLAt(since, job.workflow)
-	if err != nil {
-		return reach{}, fmt.Errorf("reading how %s ran the ledger at %s: %w", job.workflow, since, err)
-	}
-	after, _, err := tree.YAMLAt("HEAD", job.workflow)
-	if err != nil {
-		return reach{}, fmt.Errorf("reading how %s runs the ledger: %w", job.workflow, err)
-	}
-	// Not there before: the ledger's job is new, and so is everything about
-	// how it runs.
-	if !there || !sameLedgerJob(before, after, job.name) {
-		r.whole = true
-	}
-	// And the task the job runs, which is where the ledger's command is: the
-	// task itself and the variables the taskfile gives every task.
-	tasksBefore, there, err := tree.YAMLAt(since, parsed.Taskfile)
-	if err != nil {
-		return reach{}, fmt.Errorf("reading how %s ran the ledger at %s: %w", parsed.Taskfile, since, err)
-	}
-	tasksAfter, _, err := tree.YAMLAt("HEAD", parsed.Taskfile)
-	if err != nil {
-		return reach{}, fmt.Errorf("reading how %s runs the ledger: %w", parsed.Taskfile, err)
-	}
-	if !there || !sameLedgerTask(tasksBefore, tasksAfter, job.task) {
-		r.whole = true
+	for _, job := range findLedgerJobs(t) {
+		before, there, err := tree.YAMLAt(since, job.workflow)
+		if err != nil {
+			return reach{}, fmt.Errorf("reading how %s ran the ledger at %s: %w", job.workflow, since, err)
+		}
+		after, _, err := tree.YAMLAt("HEAD", job.workflow)
+		if err != nil {
+			return reach{}, fmt.Errorf("reading how %s runs the ledger: %w", job.workflow, err)
+		}
+		// Not there before: the job is new, and so is everything about how
+		// it runs.
+		if !there || !sameLedgerJob(before, after, job.name) {
+			r.whole = true
+		}
+		// And the task the job runs, which is where the ledger's command is:
+		// the task itself and the variables the taskfile gives every task.
+		tasksBefore, there, err := tree.YAMLAt(since, parsed.Taskfile)
+		if err != nil {
+			return reach{}, fmt.Errorf("reading how %s ran the ledger at %s: %w", parsed.Taskfile, since, err)
+		}
+		tasksAfter, _, err := tree.YAMLAt("HEAD", parsed.Taskfile)
+		if err != nil {
+			return reach{}, fmt.Errorf("reading how %s runs the ledger: %w", parsed.Taskfile, err)
+		}
+		if !there || !sameLedgerTask(tasksBefore, tasksAfter, job.task) {
+			r.whole = true
+		}
 	}
 	return r, nil
 }
@@ -272,14 +267,15 @@ func ledgerTest() string {
 // laneRunsVariable is a lane that runs the tests a taskfile variable names.
 var laneRunsVariable = regexp.MustCompile(`^go test -C tests/go \./repo/ -run "\$([A-Z_]+)"`)
 
-// findLedgerJob is the one job, in any workflow, that runs the ledger against
-// a change: found by what it runs and what it is handed, not by its name or
-// its file. The night runs it too, handed nothing, so it kills every mutant
-// and has no change for a selection to read. Its actions are followed
+// findLedgerJobs is every job, in any workflow, that runs the ledger against
+// a change - the one that counts the shards, and the shards - found by what
+// it runs and what it is handed, not by its name or its file. The night runs
+// it too, handed nothing, so it kills every mutant and has no change for a
+// selection to read. Its actions are followed
 // from its steps through every action of this repository they run, so an
 // action added to its steps, or to an action it runs, is part of what the
 // ledger runs in without anybody writing it down.
-func findLedgerJob(t *testing.T) ledgerJob {
+func findLedgerJobs(t *testing.T) []ledgerJob {
 	t.Helper()
 	tree := repository(t)
 	test := ledgerTest()
@@ -330,10 +326,11 @@ func findLedgerJob(t *testing.T) ledgerJob {
 			}
 		}
 	}
-	if len(found) != 1 {
-		t.Fatalf("found %d jobs that run %s handed %s, and what the ledger runs in is read from the one that is: %v", len(found), test, changedSinceEnv, found)
+	if len(found) == 0 {
+		t.Fatalf("found no job that runs %s handed %s, and what the ledger runs in is read from the jobs that do", test, changedSinceEnv)
 	}
-	return found[0]
+	sort.Slice(found, func(i, j int) bool { return found[i].workflow+"/"+found[i].name < found[j].workflow+"/"+found[j].name })
+	return found
 }
 
 // actionsRunBy is the directories of this repository's actions that these
@@ -399,7 +396,10 @@ func sameLedgerTask(before, after any, task string) bool {
 func checkEnvironment(t *testing.T) func(rel string) bool {
 	t.Helper()
 	order := pullRequestRunnerOrder(t)
-	within := append([]string{order.Context}, findLedgerJob(t).actions...)
+	within := []string{order.Context}
+	for _, job := range findLedgerJobs(t) {
+		within = append(within, job.actions...)
+	}
 	within = append(within, order.Reads...)
 	exact := map[string]bool{}
 	if order.Pins != "" {
@@ -483,16 +483,19 @@ func TestARunProvesTheWholeLedgerOrTheChangeItCanRead(t *testing.T) {
 func TestWhatEveryCheckRunsInReachesTheWholeLedger(t *testing.T) {
 	light(t)
 	in := checkEnvironment(t)
-	job := findLedgerJob(t)
-	if len(job.actions) == 0 {
-		t.Fatalf("%s runs no action of this repository's, which is not how the ledger runs: the reading of its steps has stopped matching", job.name)
-	}
 	order := pullRequestRunnerOrder(t)
 	path, _ := fluxObject(t, kindHelmRelease, runnerSets(t)[0])
 	reached := []string{order.Context + "/Dockerfile", path}
-	for _, dir := range job.actions {
-		reached = append(reached, dir+"/action.yml")
+	jobs := findLedgerJobs(t)
+	for _, job := range jobs {
+		if len(job.actions) == 0 {
+			t.Fatalf("%s runs no action of this repository's, which is not how the ledger runs: the reading of its steps has stopped matching", job.name)
+		}
+		for _, dir := range job.actions {
+			reached = append(reached, dir+"/action.yml")
+		}
 	}
+	job := jobs[0]
 	for _, rel := range reached {
 		if !in(rel) {
 			t.Errorf("%s is part of what every check runs in, and a change to it would prove only the proofs that name it", rel)
@@ -575,10 +578,9 @@ func TestTheLedgersJobIsComparedByWhatItIsGiven(t *testing.T) {
 	}
 }
 
-// A pull request kills what its change touched, then a sample of the rest by
-// the seed, at most one per target; the same seed draws the same sample, and
-// a change reaching nothing still kills one.
-func TestAPullRequestKillsWhatItTouchedAndASampleOfTheRest(t *testing.T) {
+// A pull request kills every mutant its change touched or reaches, and
+// nothing it cannot reach; with no change named, every mutant.
+func TestAPullRequestKillsEveryMutantItReaches(t *testing.T) {
 	light(t)
 	var all []mutation
 	for g := 0; g < 6; g++ {
@@ -590,62 +592,93 @@ func TestAPullRequestKillsWhatItTouchedAndASampleOfTheRest(t *testing.T) {
 			})
 		}
 	}
-	everything := reach{whole: true, files: map[string]bool{"scripts/g0/f0.sh": true, "scripts/g0/f1.sh": true}}
-	sources := func(ms []mutation) []string {
-		var out []string
-		for _, m := range ms {
-			out = append(out, m.Source)
-		}
-		return out
-	}
-
-	if got, _ := choose(all, everything, false, "s", 10); len(got) != len(all) {
-		t.Errorf("with no change named, %d of %d mutants run, want every one", len(got), len(all))
-	}
-
-	got, how := choose(all, everything, true, "s", 10)
-	if len(got) != 2+6 {
-		t.Errorf("a change reaching all %d killed %d, want the 2 it touched and one for each of the 6 policy tests (%s)", len(all), len(got), how)
-	}
-	if capped, how := choose(all, everything, true, "s", 5); len(capped) != 5 {
-		t.Errorf("a change reaching all %d killed %d, want the cap of 5 (%s)", len(all), len(capped), how)
-	}
-	if !slices.Contains(sources(got), "TestG0.m0.yml") || !slices.Contains(sources(got), "TestG0.m1.yml") {
-		t.Errorf("a mutant the change touched was left out of the run: %v", sources(got))
-	}
-	perTarget := map[string]int{}
-	for _, m := range got[2:] {
-		perTarget[target(m)]++
-	}
-	for k, n := range perTarget {
-		if n > 1 {
-			t.Errorf("%d mutants of %s were drawn; one per policy test or rule spreads the sample", n, k)
+	for _, c := range []struct {
+		name  string
+		r     reach
+		named bool
+		want  int
+	}{
+		{"no change named", reach{}, false, len(all)},
+		{"a change reaching everything", reach{whole: true}, true, len(all)},
+		{"a change reaching one policy test", reach{guards: map[string]bool{"TestG3": true}}, true, 10},
+		{"a change touching two files", reach{files: map[string]bool{"scripts/g0/f0.sh": true, "scripts/g5/f9.sh": true}}, true, 2},
+		{"a change reaching nothing", reach{}, true, 0},
+	} {
+		if got, how := choose(all, c.r, c.named); len(got) != c.want {
+			t.Errorf("%s: %d mutants run, want %d (%s)", c.name, len(got), c.want, how)
 		}
 	}
+}
 
-	again, _ := choose(all, everything, true, "s", 10)
-	if !slices.Equal(sources(got), sources(again)) {
-		t.Errorf("one seed drew two samples, so a rerun can disagree with the run: %v, then %v", sources(got), sources(again))
+// The shards a change's mutants need: none for none, one more each time a
+// shard is full, and each shard sized to fit ten minutes on a slow runner.
+// Dealt round robin, every mutant is in exactly one shard.
+func TestTheMutantsAreDealtToShardsThatFitTenMinutes(t *testing.T) {
+	light(t)
+	size := shardSize()
+	if worst := shardSetup + float64(size)*mutantTime*slowRunner; size < 1 || counting+worst > commitStage {
+		t.Errorf("a shard of %d mutants takes %.0f s on a slow runner after %.0f s of counting, past the %.0f s it is sized for", size, worst, counting, commitStage)
 	}
-	differs := false
-	for _, seed := range []string{"t", "u", "v", "w"} {
-		other, _ := choose(all, everything, true, seed, 10)
-		differs = differs || !slices.Equal(sources(got), sources(other))
-	}
-	if !differs {
-		t.Error("every seed drew the same sample, so the ones left out are left out on every pull request")
-	}
-
-	if got, _ := choose(all, everything, true, "s", 1); len(got) != 2 {
-		t.Errorf("past the cap, %d ran, want both mutants the change touched", len(got))
-	}
-
-	if got, how := choose(all, reach{}, true, "s", 10); len(got) != 1 {
-		t.Errorf("a change reaching nothing killed %d, want one drawn from them all (%s)", len(got), how)
+	for _, c := range []struct{ mutants, shards int }{
+		{0, 0}, {1, 1}, {size, 1}, {size + 1, 2}, {2 * size, 2}, {700, (700 + size - 1) / size}, {size * 1000, mostShards},
+	} {
+		if got := shardsFor(c.mutants); got != c.shards {
+			t.Errorf("%d mutants take %d shards, want %d", c.mutants, got, c.shards)
+		}
 	}
 
-	few := reach{guards: map[string]bool{"TestG3": true}}
-	if got, _ := choose(all, few, true, "s", 20); len(got) != 10 {
-		t.Errorf("a change reaching 10 mutants killed %d; under the cap it kills them all", len(got))
+	var chosen []mutation
+	for i := 0; i < 2*size+3; i++ {
+		chosen = append(chosen, mutation{Source: fmt.Sprintf("m%d.yml", i)})
+	}
+	n := shardsFor(len(chosen))
+	seen := map[string]int{}
+	for i := 1; i <= n; i++ {
+		share := dealt(chosen, i, n)
+		if len(share) > size {
+			t.Errorf("shard %d of %d holds %d mutants, past the %d that fit", i, n, len(share), size)
+		}
+		for _, m := range share {
+			seen[m.Source]++
+		}
+	}
+	for _, m := range chosen {
+		if seen[m.Source] != 1 {
+			t.Errorf("%s is in %d shards, want exactly one", m.Source, seen[m.Source])
+		}
+	}
+
+	if got, want := shardsSaid(2), `[{"i":1,"n":2},{"i":2,"n":2}]`; got != want {
+		t.Errorf("two shards are said as %s, want %s", got, want)
+	}
+	if got := shardsSaid(0); got != "[]" {
+		t.Errorf("no shard is said as %s, want []", got)
+	}
+}
+
+// MUTANTS_SHARD says which shard a run is, or to count: anything else fails
+// the run rather than proving another shard's mutants, or none.
+func TestARunReadsWhichShardItIs(t *testing.T) {
+	light(t)
+	for _, c := range []struct {
+		value       string
+		i, n        int
+		count, fail bool
+	}{
+		{"", 0, 0, false, false},
+		{"count", 0, 0, true, false},
+		{"1/1", 1, 1, false, false},
+		{"3/7", 3, 7, false, false},
+		{"0/7", 0, 0, false, true},
+		{"8/7", 0, 0, false, true},
+		{"1/257", 0, 0, false, true},
+		{"3/7 ", 0, 0, false, true},
+		{"3 of 7", 0, 0, false, true},
+		{"Count", 0, 0, false, true},
+	} {
+		i, n, count, err := shardAsked(c.value)
+		if (err != nil) != c.fail || i != c.i || n != c.n || count != c.count {
+			t.Errorf("%q read as shard %d of %d, count %v, error %v; want %d of %d, count %v, failing %v", c.value, i, n, count, err, c.i, c.n, c.count, c.fail)
+		}
 	}
 }
