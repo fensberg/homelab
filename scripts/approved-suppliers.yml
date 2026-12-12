@@ -262,6 +262,15 @@ registries:
       Replaces the GitHub-hosted docker builds in runner-image.yml,
       workload-images.yml and expedite.yml once the fabricator exists.
 
+      First used before that, and on GitHub's runner rather than the estate's:
+      the fabricator's build job starts the pinned image as a buildx builder
+      (`scripts/tasks/build/publish.sh`), because Docker's own builder pushes
+      layers in gzip only and BuildKit's image output writes zstd, which every
+      job that pulls the runner image unpacks faster (epoch 16, decision 20).
+      There it runs as the docker-container driver does, privileged inside
+      the runner's own Docker, which is no more than the daemon `docker build`
+      used already holds: a throwaway VM, building only what merged to main.
+
       Moby publishes it nowhere else. Probed rather than assumed:
       docker.io/moby/buildkit answers, while ghcr.io refuses a pull token for
       the same path and quay.io requires authentication. Approved as its own

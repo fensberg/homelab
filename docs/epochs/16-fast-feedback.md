@@ -967,6 +967,24 @@ decision 19.
     hands in, lets the pull request choose its matrix, up to 256 jobs; that
     is no more than editing its own workflow already allows, and every
     shard counts again.
+  - **The image is pushed in zstd (built 2026-12-12).** The fabricator
+    builds through BuildKit in a container of its own, pinned by digest
+    from Moby's image, whose image output writes zstd; Docker's own builder
+    could not. It reads what it pushed from what BuildKit says, since the
+    image never lands in the runner's store. BuildKit was already an
+    approved supplier, for the builds the fabricator is to move into the
+    estate; this uses it on GitHub's runner first. What the pull gains is
+    measured on the first build after the merge, not before: the unpacking
+    on the devbox says a fifth of gzip's time for the largest layer.
+  - **The count fetches the modules and nothing else (built 2026-12-12).**
+    Keeping the image, the counting job still fetched every provider every
+    lock names and built the pinned actions' reader, for a check that runs
+    neither. The offline action now fetches by the tools a job names:
+    providers for opentofu, what the pinned actions run for conftest, the
+    Go modules always. No new input: `tools` already says what a check
+    runs. A check is handed no setting for what was not fetched, so a job
+    that runs tofu without naming opentofu fails with no provider to
+    find, rather than passing on a mirror it never asked for.
   - **Round robin, not by time (measured 2026-12-12).** The shards ran
     3.5 to 7.1 minutes. About a third of that spread is setup (81 s to
     132 s), and two thirds the mix of mutants: most take seconds, the roll
