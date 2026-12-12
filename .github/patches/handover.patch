@@ -1,0 +1,1431 @@
+diff --git a/.github/workflows/offline/action.yml b/.github/workflows/offline/action.yml
+index 7e4a8069..3548f005 100644
+--- a/.github/workflows/offline/action.yml
++++ b/.github/workflows/offline/action.yml
+@@ -42,7 +42,7 @@
+ # else from the runner's environment: the check sees what it is given.
+ #
+ # WHAT IS HANDED OUT. The step's summary, and its outputs file, so a check
+-# can say an answer a later job reads: the mutation lane's count of its
++# can say an answer a later job reads: the count of each sharded lane's
+ # shards (epoch 16, decision 20). An offline job has no step of its own to
+ # say it with.
+ #
+@@ -78,11 +78,17 @@ inputs:
+     default: ""
+ 
+ outputs:
+-  shards:
++  mutation:
+     description: >-
+-      The shards a check said, as shards= in $GITHUB_OUTPUT: the mutation
+-      lane's count, which the shards' matrix is made from.
+-    value: ${{ steps.check.outputs.shards }}
++      The mutation lane's shards, as a check said them, mutation= in
++      $GITHUB_OUTPUT: the count its matrix is made from.
++    value: ${{ steps.check.outputs.mutation }}
++  policy:
++    description: The shards of test / policy, said as policy=.
++    value: ${{ steps.check.outputs.policy }}
++  unit:
++    description: The shards of test / unit, said as unit=.
++    value: ${{ steps.check.outputs.unit }}
+ 
+ runs:
+   using: composite
+diff --git a/.github/workflows/pr-validation.yml b/.github/workflows/pr-validation.yml
+index 81f5e308..1f59c556 100644
+--- a/.github/workflows/pr-validation.yml
++++ b/.github/workflows/pr-validation.yml
+@@ -273,10 +273,17 @@ jobs:
+   # later is covered by adding it to `needs` below.
+   test-go:
+     # Skipped, which the queue reads as passed, when the queue would land
+-    # exactly what the pull request already tested (already-tested).
+-    needs: already-tested
+-    if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
+-    name: "test / unit"
++    # exactly what the pull request already tested (already-tested). One
++    # shard of the lane's Go modules, whole, as shards counted them (epoch
++    # 16, decision 20); never more shards than the pool has runners.
++    needs: [already-tested, shards]
++    if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' && needs.shards.result == 'success' }}
++    name: "test / unit (${{ matrix.i }} of ${{ matrix.n }})"
++    strategy:
++      # Every shard reports: one failing says nothing about the others.
++      fail-fast: false
++      matrix:
++        include: ${{ fromJSON(needs.shards.outputs.unit) }}
+     runs-on: pr-builds-${{ vars.pull_request_runners_site }}
+     # Bounded so a stuck job cannot bill a metered vendor for six hours,
+     # which is what GitHub's default timeout allows.
+@@ -309,6 +316,9 @@ jobs:
+       - name: Unit and contract tests
+         env:
+           GO_COVERAGE_PROFILES: ${{ runner.temp }}/go-coverage
++          # Which shard this is: its modules, and in the first the guards'
++          # helpers and the OpenTofu roots.
++          SHARD: ${{ matrix.i }}/${{ matrix.n }}
+         run: task test:unit
+ 
+   vet:
+@@ -344,10 +354,17 @@ jobs:
+ 
+   invariants:
+     # Skipped, which the queue reads as passed, when the queue would land
+-    # exactly what the pull request already tested (already-tested).
+-    needs: already-tested
+-    if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
+-    name: "test / policy"
++    # exactly what the pull request already tested (already-tested). One
++    # shard of the guards, round robin, as shards counted them (epoch 16,
++    # decision 20).
++    needs: [already-tested, shards]
++    if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' && needs.shards.result == 'success' }}
++    name: "test / policy (${{ matrix.i }} of ${{ matrix.n }})"
++    strategy:
++      # Every shard reports: one failing says nothing about the others.
++      fail-fast: false
++      matrix:
++        include: ${{ fromJSON(needs.shards.outputs.policy) }}
+     # GitHub's runner: the check runs with no network, in the image the
+     # pull-request pools run (offline, below; epoch 16, decision 16).
+     runs-on: ubuntu-24.04
+@@ -372,6 +389,11 @@ jobs:
+           run: task test:policy
+           working-directory: .
+           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
++          env: SHARD
++        env:
++          # Which shard this is: each guard's opening skips one dealt to
++          # another.
++          SHARD: ${{ matrix.i }}/${{ matrix.n }}
+ 
+   removal:
+     # On main after a merge, and on a pull request only when main is failing
+@@ -403,18 +425,20 @@ jobs:
+           working-directory: .
+           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+ 
+-  mutation-shards:
+-    # The mutants a change could alter: on a pull request compared with its
+-    # base, and in the queue with the queue's base. Every one it touches or
+-    # reaches, dealt to shards each sized to fit ten minutes (epoch 16,
+-    # decision 20); this job counts them and kills none. Every mutant runs
+-    # at night (mutation-tests.yml), not here: a pull request that would
+-    # land past a mutant surviving at night is not held, and the night keeps
+-    # an issue open until a night kills it again. Skipped in the queue when
+-    # it would land exactly what the pull request tested (already-tested).
+-    needs: [already-tested]
+-    if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
+-    name: "test / mutation shards"
++  shards:
++    # The shards of each sharded lane, each sized to fit ten minutes (epoch
++    # 16, decision 20); this job counts them and runs none. The mutation
++    # lane's are the mutants a change could alter: on a pull request
++    # compared with its base, and in the queue with the queue's base, every
++    # one it touches or reaches. Every mutant runs at night
++    # (mutation-tests.yml), not here: a pull request that would land past a
++    # mutant surviving at night is not held, and the night keeps an issue
++    # open until a night kills it again. test / policy's are its guards,
++    # and test / unit's its Go modules. Started with the run, beside the
++    # jobs every lane waits for, so the count is no step of its own on the
++    # way to the lanes.
++    if: ${{ github.event_name != 'push' }}
++    name: "test / shards"
+     # GitHub's runner, for the reason the shards are there (mutation).
+     runs-on: ubuntu-24.04
+     # Bounded so a stuck job cannot bill a metered vendor for six hours,
+@@ -424,7 +448,9 @@ jobs:
+     permissions:
+       contents: read
+     outputs:
+-      shards: ${{ steps.count.outputs.shards }}
++      mutation: ${{ steps.count.outputs.mutation }}
++      policy: ${{ steps.count.outputs.policy }}
++      unit: ${{ steps.count.outputs.unit }}
+     steps:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+@@ -433,11 +459,11 @@ jobs:
+ 
+       # The pull request's own code works out the selection, so it runs
+       # with no network like the shards; it runs no tool, only Go and git.
+-      - name: Count the shards the change's mutants take
++      - name: Count the shards each lane takes
+         id: count
+         uses: $/.github/workflows/offline
+         with:
+-          run: task test:mutation-shards
++          run: task test:shards
+           working-directory: .
+           tools: ""
+           env: PROOFS_CHANGED_SINCE
+@@ -447,18 +473,19 @@ jobs:
+           PROOFS_CHANGED_SINCE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+ 
+   mutation:
+-    # One shard of the mutants the change reaches, as mutation-shards dealt
+-    # them. None when it reaches none: GitHub makes no job of an empty
+-    # matrix, and tests passed takes the shards' skip as passed only when
+-    # the count succeeded and said none.
+-    needs: [already-tested, mutation-shards]
+-    if: ${{ !cancelled() && needs.mutation-shards.result == 'success' && needs.mutation-shards.outputs.shards != '[]' }}
++    # One shard of the mutants the change reaches, as shards dealt them.
++    # None when it reaches none: GitHub makes no job of an empty matrix, and
++    # tests passed takes the shards' skip as passed only when the count
++    # succeeded and said none. Skipped in the queue when it would land
++    # exactly what the pull request tested (already-tested).
++    needs: [already-tested, shards]
++    if: ${{ !cancelled() && needs.already-tested.outputs.identical != 'true' && needs.shards.result == 'success' && needs.shards.outputs.mutation != '[]' }}
+     name: "test / mutation (${{ matrix.i }} of ${{ matrix.n }})"
+     strategy:
+       # Every shard reports: one failing says nothing about the others.
+       fail-fast: false
+       matrix:
+-        include: ${{ fromJSON(needs.mutation-shards.outputs.shards) }}
++        include: ${{ fromJSON(needs.shards.outputs.mutation) }}
+     # GitHub's runner: the job holds no credential, and on the untrusted
+     # worker the mutation tests and the removal check together waited for a
+     # processor most of the time and ran out of time (#855; epoch 16,
+@@ -484,14 +511,14 @@ jobs:
+           run: task test:mutation
+           working-directory: .
+           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+-          env: PROOFS_CHANGED_SINCE MUTANTS_SHARD
++          env: PROOFS_CHANGED_SINCE SHARD
+         env:
+           # What this run compares itself with: the pull request's base, or
+           # the queue's.
+           PROOFS_CHANGED_SINCE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+           # Which shard this is, which the run counts again and fails on
+           # if the count differs.
+-          MUTANTS_SHARD: ${{ matrix.i }}/${{ matrix.n }}
++          SHARD: ${{ matrix.i }}/${{ matrix.n }}
+ 
+   test-js:
+     # Skipped, which the queue reads as passed, when the queue would land
+@@ -543,7 +570,7 @@ jobs:
+         vet,
+         invariants,
+         removal,
+-        mutation-shards,
++        shards,
+         mutation,
+         test-js,
+         policy,
+diff --git a/CLAUDE.md b/CLAUDE.md
+index f1ac77af..2e202cf5 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -546,7 +546,9 @@ lives beside its reader (#962).
+   the Flux substitutions applied. **lint / vet** vets and builds every Go
+   module. **test / mutation** kills the mutants a change could alter on a
+   pull request and in the queue: every one it touches or reaches, in the
+-  shards **test / mutation shards** counts, each sized to fit ten minutes.
++  shards **test / shards** counts, each sized to fit ten minutes. The same
++  job counts the shards of **test / policy**, dealt by guard, and **test /
++  unit**, dealt by whole Go module and never past its pool's runners.
+   `mutation-tests.yml` kills every mutant at night, and a night a mutant
+   survives keeps one issue open until a night kills it; it holds no merge
+   (epoch 16, decision 20). **test / app
+diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
+index f72dac4c..fcd3fa5f 100644
+--- a/docs/epochs/16-fast-feedback.md
++++ b/docs/epochs/16-fast-feedback.md
+@@ -1024,6 +1024,50 @@ decision 19.
+     jobs at a time, so their 17 jobs queue for up to 249 s each; test /
+     unit waited 169 s and finished two minutes short of the gate.
+ 
++  - **What the end-to-end run decided (agreed 2026-12-12).**
++    - _A guard whose mutant takes past two minutes opens with
++      `extraHeavy(t, why)`_, beside `light`, `heavy` and `serial`: said on
++      the guard, not in a list beside the ledger. The mutation lane deals
++      their mutants first, one to a shard, and a shard starts its mutants
++      in the order dealt, so each starts first in a shard of its own. Five
++      guards took past two minutes: the coverage guard and four roll
++      tests. The night fails when a mutant of a guard not so opened takes
++      past three minutes, or the longest of one so opened under one, a
++      band so one slow night moves nothing.
++    - _The coverage guard is long because of one module._ Handed no
++      profiles, it runs every module's tests itself, and the engineer's
++      were 298 s of them, one test at a time. The four that start a real
++      scheduler now run side by side, each with a cluster of its own and
++      only their starts taking turns: the package took 95 s on the devbox.
++    - _One variable shards every lane: `SHARD=i/N`_, the form Jest,
++      Playwright and Vitest take as `--shard=i/N`. "Lane" stays this
++      repository's word for one check with one owner; a lane is dealt to
++      shards.
++    - _test / policy and test / unit are sharded now, sized as the mutation
++      lane is_, so each grows shards as it grows tests. Policy is dealt by
++      guard, round robin by name, by each guard's own opening: with `SHARD`
++      set, a guard dealt to another shard skips itself, so the command the
++      lane runs stays the whole run `TestHeavyGuardsRunOnEveryPullRequest`
++      reads. A guard a lane of its own selects is never dealt, so the
++      ledger and the coverage guard keep their lanes. Unit is dealt by
++      whole Go module, so each module's coverage is judged on all its own
++      tests, and the coverage guard judges the shard's own modules. Unit
++      never takes more shards than its pool has runners: past them a shard
++      waits for another and pays its start twice. Measured, policy's 317
++      guards take two shards and unit's 15 modules would take two and are
++      held to the builds pool's one.
++    - _The count runs beside the gate, not after it_, and says all three
++      lanes' shards. It still runs the pull request's code in the image:
++      counting from main's code, reading the pull request's tree as data,
++      runs no pull-request code at all and needs no image, but main does
++      not hold that code until this merges. So it is the next pull request,
++      with the caches main writes for it and for the shards' fetch and
++      compile, and the count no longer hands a pull request's code
++      `$GITHUB_OUTPUT`.
++    - _The pull-request pools grow as a piece of their own._ The untrusted
++      worker they share is sized in the cluster module, so more runners
++      is a module change, a release and a converge, sized from the load.
++
+   - **The night stays one job** of every mutant, with its two hours.
+   - **What cuts a shard's cost further is filed**, not built here: the image
+     pulled for every shard (#1043), four mutants at once only because the
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index c0568665..f3070846 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -1256,7 +1256,7 @@ egress:
+       - release-assets.githubusercontent.com:443
+       - storage.googleapis.com:443
+ 
+-  - job: pr-validation.yml/mutation-shards
++  - job: pr-validation.yml/shards
+     policy: offline
+     hosts:
+       - api.github.com:443
+diff --git a/scripts/assessor/measure.go b/scripts/assessor/measure.go
+index c508a775..82456368 100644
+--- a/scripts/assessor/measure.go
++++ b/scripts/assessor/measure.go
+@@ -183,7 +183,7 @@ var families = []struct {
+ }{
+ 	{"Acknowledgement gate (waits for a person)", regexp.MustCompile(`(?i)sensitive paths`)},
+ 	{"Repository guards (Go, Conftest and Semgrep rules of the estate)", regexp.MustCompile(`(?i)invariants|repo policy|test / policy|app removal`)},
+-	{"Mutation proofs of the guards", regexp.MustCompile(`(?i)meta-tests|mutation`)},
++	{"Mutation proofs of the guards", regexp.MustCompile(`(?i)meta-tests|mutation|test / shards`)},
+ 	{"Lint aggregate (Super-Linter, retired)", regexp.MustCompile(`(?i)super-linter`)},
+ 	{"Plan of the infrastructure", regexp.MustCompile(`(?i)^plan|^sites$|converge`)},
+ 	{"Unit tests and coverage floor", regexp.MustCompile(`(?i)^test \(|test / unit|frontend|vitest`)},
+diff --git a/scripts/assessor/measure_test.go b/scripts/assessor/measure_test.go
+index 2b0b831b..bfae997b 100644
+--- a/scripts/assessor/measure_test.go
++++ b/scripts/assessor/measure_test.go
+@@ -117,6 +117,9 @@ func TestAFailedJobIsPutInItsFamily(t *testing.T) {
+ 		"lint / vet":                          "Go vet",
+ 		"Repository invariants":               "Repository guards (Go, Conftest and Semgrep rules of the estate)",
+ 		"test / mutation (2 of 4)":            "Mutation proofs of the guards",
++		"test / shards":                       "Mutation proofs of the guards",
++		"test / policy (1 of 2)":              "Repository guards (Go, Conftest and Semgrep rules of the estate)",
++		"test / unit (2 of 2)":                "Unit tests and coverage floor",
+ 		"the SENSITIVE PATHS tripwire":        "Acknowledgement gate (waits for a person)",
+ 		"Spelling (codespell)":                "Spelling",
+ 		"tests passed":                        "",
+diff --git a/scripts/engineer/each_machine_test.go b/scripts/engineer/each_machine_test.go
+index ef8fa5f9..e70a9372 100644
+--- a/scripts/engineer/each_machine_test.go
++++ b/scripts/engineer/each_machine_test.go
+@@ -156,6 +156,11 @@ func TestAMachineTheWorkloadIsNotOnIsNotHeldAgainstTheChange(t *testing.T) {
+ // worker is nearly empty. The scheduler puts the application off its
+ // machine for the agent, and it has no other machine to go to.
+ func TestTheRealSchedulerRefusesAReservationOnEveryMachineThatCostsOneItsApplication(t *testing.T) {
++	// Side by side with the others that start a cluster: each has a
++	// cluster of its own, by name, and only their starts take turns
++	// (capacity.StartTrial), so the package's time is the slowest of them
++	// rather than their sum (epoch 16, decision 20).
++	t.Parallel()
+ 	for _, program := range []string{starter, asker, store, apiServer, scheduler} {
+ 		if _, err := exec.LookPath(program); err != nil {
+ 			if os.Getenv(needsScheduler) == "" {
+diff --git a/scripts/engineer/machines_test.go b/scripts/engineer/machines_test.go
+index c055322f..fbfd1350 100644
+--- a/scripts/engineer/machines_test.go
++++ b/scripts/engineer/machines_test.go
+@@ -112,6 +112,11 @@ func TestAResizeThatLeavesAWorkerNothingIsRefused(t *testing.T) {
+ // nowhere to run with one of the workers left also gone, as the roll takes
+ // them down one at a time; and stamped when it fits.
+ func TestTheSchedulerHoldsAChangeToTheWorkersItLeaves(t *testing.T) {
++	// Side by side with the others that start a cluster: each has a
++	// cluster of its own, by name, and only their starts take turns
++	// (capacity.StartTrial), so the package's time is the slowest of them
++	// rather than their sum (epoch 16, decision 20).
++	t.Parallel()
+ 	for _, program := range []string{starter, asker, store, apiServer, scheduler} {
+ 		if _, err := exec.LookPath(program); err != nil {
+ 			if os.Getenv(needsScheduler) == "" {
+@@ -133,6 +138,7 @@ func TestTheSchedulerHoldsAChangeToTheWorkersItLeaves(t *testing.T) {
+ 		{"three at 5 GiB, so two do not", template(t, 3, 5120, 4), true},
+ 	} {
+ 		t.Run(tc.name, func(t *testing.T) {
++			t.Parallel()
+ 			left, err := leftBy(s, was, tc.now, "north")
+ 			if err != nil {
+ 				t.Fatal(err)
+diff --git a/scripts/engineer/scheduler_real_test.go b/scripts/engineer/scheduler_real_test.go
+index ba7470ca..eed96fc2 100644
+--- a/scripts/engineer/scheduler_real_test.go
++++ b/scripts/engineer/scheduler_real_test.go
+@@ -22,6 +22,11 @@ const needsScheduler = "ENGINEER_NEEDS_SCHEDULER"
+ // free, so four are free between them, and a pod of three fits the total
+ // and fits no machine.
+ func TestTheRealSchedulerRefusesWhatFitsTheTotalAndNoMachine(t *testing.T) {
++	// Side by side with the others that start a cluster: each has a
++	// cluster of its own, by name, and only their starts take turns
++	// (capacity.StartTrial), so the package's time is the slowest of them
++	// rather than their sum (epoch 16, decision 20).
++	t.Parallel()
+ 	for _, program := range []string{starter, asker, store, apiServer, scheduler} {
+ 		if _, err := exec.LookPath(program); err != nil {
+ 			if os.Getenv(needsScheduler) == "" {
+diff --git a/scripts/tasks/gate/all-passed.sh b/scripts/tasks/gate/all-passed.sh
+index 9354bf89..31fe4822 100755
+--- a/scripts/tasks/gate/all-passed.sh
++++ b/scripts/tasks/gate/all-passed.sh
+@@ -45,7 +45,7 @@ fi
+ # said none (epoch 16, decision 20).
+ failed="$(jq -r --arg event "${EVENT}" --arg removal "${REMOVAL}" '
+   del(."already-tested")
+-  | if ."mutation-shards".result == "success" and ."mutation-shards".outputs.shards == "[]" and .mutation.result == "skipped" then del(.mutation) else . end
++  | if .shards.result == "success" and .shards.outputs.mutation == "[]" and .mutation.result == "skipped" then del(.mutation) else . end
+   | if $event == "push" then with_entries(select(.key | IN("main-failing", "removal"))) else . end
+   | if $removal == "true" then . else del(.removal) end
+   | to_entries[] | select(.value.result != "success") | "\(.key) finished as \(.value.result)"' <<<"${NEEDS}")"
+diff --git a/scripts/tasks/test/unit.sh b/scripts/tasks/test/unit.sh
+index bee5abaa..d42c6f15 100755
+--- a/scripts/tasks/test/unit.sh
++++ b/scripts/tasks/test/unit.sh
+@@ -18,11 +18,33 @@ mkdir -p "$profiles"
+ group() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::group::$1"; else echo "== $1"; fi; }
+ endgroup() { if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::endgroup::"; fi; }
+ 
+-# Every Go module under scripts/, discovered rather than listed: a list of
+-# what to test is an allow list, and everything missing from it is invisible
+-# rather than red. Each module's tests run once and write their coverage to
+-# one directory, which the gates and the guard below read (#815).
+-for dir in scripts/*/ .github/workflows/*/*/; do
++# A shard of the lane, as the counting job dealt it (SHARD=i/N; epoch 16,
++# decision 20): every Nth module from the ith, whole, so each module's
++# coverage is judged on all of its own tests. Unset, the one shard.
++shard="${SHARD:-1/1}"
++if [[ ! $shard =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
++	echo "SHARD is '$shard', which is not a shard i/N with 1 <= i <= N" >&2
++	exit 1
++fi
++i="${BASH_REMATCH[1]}"
++n="${BASH_REMATCH[2]}"
++
++# Every program's Go module, discovered rather than listed: a list of what
++# to test is an allow list, and everything missing from it is invisible
++# rather than red. In bytewise order, the order the coverage guard deals
++# them in, which fails a shard that tested other modules than it judges.
++mapfile -t modules < <(for dir in scripts/*/ .github/workflows/*/*/; do
++	if [ -f "$dir/go.mod" ]; then echo "${dir%/}"; fi
++done | LC_ALL=C sort)
++mine=()
++for k in "${!modules[@]}"; do
++	if ((k % n == i - 1)); then mine+=("${modules[k]}/"); fi
++done
++echo "shard $i of $n: ${mine[*]:-no module}"
++
++# Each module's tests run once and write their coverage to one directory,
++# which the gates and the guard below read (#815).
++for dir in "${mine[@]}"; do
+ 	[ -f "$dir/go.mod" ] || continue
+ 	group "$dir"
+ 	go test -C "$dir" -covermode=atomic -coverprofile="$profiles/$(basename "$dir").out" ./...
+@@ -32,7 +54,7 @@ done
+ # A ratchet, one floor per module: a change may not push coverage below the
+ # committed floor (tests/coverage-baseline.json), and is free to leave it
+ # exactly where it found it. The gate refuses a module it has no floor for.
+-for dir in scripts/*/ .github/workflows/*/*/; do
++for dir in "${mine[@]}"; do
+ 	[ -f "$dir/go.mod" ] || continue
+ 	module="$(basename "$dir")"
+ 	pct="$(go -C "$dir" tool cover -func="$profiles/$module.out" |
+@@ -40,6 +62,16 @@ for dir in scripts/*/ .github/workflows/*/*/; do
+ 	bash scripts/coverage-gate.sh "go/$module" "$pct"
+ done
+ 
++# Every function the tests above did not run is declared, judged on the
++# profiles they wrote: this shard's modules. task test:policy skips it by
++# OWN_LANE_TESTS.
++GOFLAGS=-v go test -C tests/go ./repo/ -run "$OWN_LANE_TESTS"
++
++# The rest is the first shard's.
++if [ "$i" -ne 1 ]; then
++	exit 0
++fi
++
+ # The guards' helpers, held to their floor as the modules are: a bug in one
+ # makes a guard wrong rather than absent, which looks green (#792). Each
+ # package that holds code, by its own tests; Go instruments no _test.go file,
+@@ -50,10 +82,6 @@ pct="$(go -C tests/go tool cover -func="$profiles/tests-helpers.out" |
+ 	awk '/^total:/ {print substr($3, 1, length($3)-1)}')"
+ bash scripts/coverage-gate.sh "go/tests-helpers" "$pct"
+ 
+-# Every function the tests above did not run is declared, judged on the
+-# profiles they wrote. task test:policy skips it by OWN_LANE_TESTS.
+-GOFLAGS=-v go test -C tests/go ./repo/ -run "$OWN_LANE_TESTS"
+-
+ # Every OpenTofu root with a tests/ directory, discovered rather than listed:
+ # fixtures and mocks only, so nothing here needs a credential.
+ for root in $(git ls-files '*.tftest.hcl' | xargs -n1 dirname | xargs -n1 dirname | sort -u); do
+diff --git a/taskfile.yml b/taskfile.yml
+index 7ee14299..da14c3b7 100644
+--- a/taskfile.yml
++++ b/taskfile.yml
+@@ -806,7 +806,9 @@ tasks:
+     # run in a check of their own, skipped here by the variable that selects
+     # them there, so one declaration decides both and no test can fall
+     # between the two. GOFLAGS: a ceiling for a stuck run, not the target;
+-    # -v prints each guard's time.
++    # -v prints each guard's time. SHARD=i/N runs shard i of N, as
++    # test:shards counted them: each guard's opening skips one dealt to
++    # another shard.
+     cmds:
+       - GOFLAGS="-timeout=30m -v" go test -C tests/go ./... -skip "$META_TESTS|$OWN_LANE_TESTS|$REMOVAL_TESTS"
+ 
+@@ -818,23 +820,24 @@ tasks:
+     cmds:
+       - GOFLAGS="-timeout=30m -v" go test -C tests/go ./repo/ -run "$REMOVAL_TESTS" -skip "$META_TESTS|$OWN_LANE_TESTS"
+ 
+-  test:mutation-shards:
+-    desc: "Count the shards the mutants a change reaches take"
+-    # Kills nothing: works out the selection test:mutation makes, compared
+-    # with PROOFS_CHANGED_SINCE, and the shards it takes, each sized to fit
+-    # ten minutes. Says them to $GITHUB_OUTPUT as shards=, for the matrix of
+-    # pull-request jobs that each run test:mutation with MUTANTS_SHARD=i/N.
+-    # Through test:mutation, so the count and the shards are one selection
+-    # run one way.
++  test:shards:
++    desc: "Count the shards each sharded lane takes"
++    # Runs nothing it counts: works out the selection test:mutation makes,
++    # compared with PROOFS_CHANGED_SINCE, and the shards it takes, and the
++    # shards of test:policy and test:unit, each sized to fit ten minutes.
++    # Says them to $GITHUB_OUTPUT as mutation=, policy= and unit=, for the
++    # matrices of pull-request jobs that each run their lane with
++    # SHARD=i/N. Through test:mutation, so the count and the shards are one
++    # selection run one way.
+     cmds:
+-      - MUTANTS_SHARD=count task test:mutation TIMEOUT=5m
++      - SHARD=count task test:mutation TIMEOUT=5m
+ 
+   test:mutation:
+     desc: "Kill the mutants: those a change reaches, or every one"
+     # The mutants a change could alter, compared with PROOFS_CHANGED_SINCE:
+     # every one it touched or reaches. Every mutant when that is empty, as
+-    # at night. MUTANTS_SHARD=i/N kills shard i of N, as test:mutation-shards
+-    # counted them. -v puts each mutant's time in the log.
++    # at night. SHARD=i/N kills shard i of N, as test:shards counted them.
++    # -v puts each mutant's time in the log.
+     cmds:
+       # TIMEOUT: the night kills every mutant, which is past a pull
+       # request's half hour.
+diff --git a/tests/go/repo/coverage_exemptions_test.go b/tests/go/repo/coverage_exemptions_test.go
+index 2f184ff5..a1084932 100644
+--- a/tests/go/repo/coverage_exemptions_test.go
++++ b/tests/go/repo/coverage_exemptions_test.go
+@@ -94,7 +94,38 @@ func coverageProfile(given, module string) (string, error) {
+ 	return profile, nil
+ }
+ 
+-func uncoveredByFile(t *testing.T) map[string][]string {
++// coveredModules is the modules this run judges: every program's, or, in a
++// shard of test / unit (SHARD is i/N, and the lane hands in the profiles
++// it wrote), the shard's own, dealt as scripts/tasks/test/unit.sh deals
++// them. The harness's runs against a copy are judged whole.
++func coveredModules(t *testing.T) []goProgram {
++	t.Helper()
++	all := goModules(t)
++	value := os.Getenv(shardEnv)
++	if os.Getenv(coverageProfilesEnv) == "" || value == "" || parsed.Inner() {
++		return all
++	}
++	i, n, count, err := shardAsked(value)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if count {
++		return all
++	}
++	mine := map[string]bool{}
++	for _, dir := range dealtModules(unitModuleDirs(t), i, n) {
++		mine[dir] = true
++	}
++	var out []goProgram
++	for _, m := range all {
++		if mine[m.dir] {
++			out = append(out, m)
++		}
++	}
++	return out
++}
++
++func uncoveredByFile(t *testing.T, modules []goProgram, somethingDeclared bool) map[string][]string {
+ 	t.Helper()
+ 	tree := repository(t)
+ 	counts := map[string][]string{}
+@@ -111,7 +142,7 @@ func uncoveredByFile(t *testing.T) map[string][]string {
+ 	// Paths are prefixed with the module, so two modules with an internal/run
+ 	// cannot collide and the file says which program each entry is about.
+ 	given := os.Getenv(coverageProfilesEnv)
+-	for _, program := range goModules(t) {
++	for _, program := range modules {
+ 		module, dir := program.name, program.dir
+ 
+ 		profile, err := coverageProfile(given, module)
+@@ -149,7 +180,7 @@ func uncoveredByFile(t *testing.T) map[string][]string {
+ 			}
+ 		}
+ 	}
+-	if len(counts) == 0 {
++	if len(counts) == 0 && somethingDeclared {
+ 		t.Fatal("the coverage profiles reported no untested functions at all, which " +
+ 			"is not these programs - the reading of the profile has stopped matching its shape")
+ 	}
+@@ -243,7 +274,7 @@ func untestedFunctions(fset *token.FileSet, file *ast.File, blocks []coverageBlo
+ }
+ 
+ func TestEveryUncoveredFunctionIsDeclared(t *testing.T) {
+-	heavy(t, "runs every module's tests with coverage")
++	extraHeavy(t, "runs every module's tests with coverage")
+ 	var declared coverageExemptions
+ 	repository(t).YAMLInto(t, "tests/coverage-exemptions.yml", &declared)
+ 	if len(declared.Files) == 0 {
+@@ -251,8 +282,18 @@ func TestEveryUncoveredFunctionIsDeclared(t *testing.T) {
+ 			"a program with no coverage at all")
+ 	}
+ 
++	modules := coveredModules(t)
++	judged := map[string]bool{}
++	for _, m := range modules {
++		judged[m.name] = true
++	}
+ 	want := map[string]int{}
+ 	for _, f := range declared.Files {
++		// A shard of test / unit judges its own modules, and the shards
++		// between them judge every one.
++		if module, _, _ := strings.Cut(f.Path, "/"); !judged[module] {
++			continue
++		}
+ 		if _, dup := want[f.Path]; dup {
+ 			t.Errorf("%s is declared twice; the second entry silently wins", f.Path)
+ 		}
+@@ -268,7 +309,7 @@ allowed and is the point - a gap somebody wrote down beats one nobody did.`,
+ 		}
+ 	}
+ 
+-	actual := uncoveredByFile(t)
++	actual := uncoveredByFile(t, modules, len(want) > 0)
+ 
+ 	var paths []string
+ 	for p := range want {
+diff --git a/tests/go/repo/fail_closed_test.go b/tests/go/repo/fail_closed_test.go
+index a7391b42..72c3ca74 100644
+--- a/tests/go/repo/fail_closed_test.go
++++ b/tests/go/repo/fail_closed_test.go
+@@ -43,6 +43,10 @@ import (
+ // patches genuinely has nothing to check; a guard that cannot reach the thing
+ // it guards does not.
+ var skipIsHonest = map[string]string{
++	"lane_shards_test.go": "a shard of test / policy skips each guard dealt to another " +
++		"shard of the same run, which runs it: the skip says which shard, and the guards " +
++		"dealt between the shards are each one exactly once " +
++		"(TestPolicyDealsEveryGuardButThoseOfALaneOfItsOwn).",
+ 	"mutation_ledger_test.go": "the ledger runs each guard twice - once as the harness " +
+ 		"and once as the subject - and the inner run must not recurse. The skip is " +
+ 		"keyed on parsed.Inner, which only the harness's runs answer yes to.",
+diff --git a/tests/go/repo/heavy_test.go b/tests/go/repo/heavy_test.go
+index 473c9e0e..9917f1ee 100644
+--- a/tests/go/repo/heavy_test.go
++++ b/tests/go/repo/heavy_test.go
+@@ -35,16 +35,32 @@ func heavy(t *testing.T, why string) {
+ 	if testing.Short() {
+ 		t.Skip("heavy, so it runs on the pull request rather than at push: " + why)
+ 	}
++	dealtHere(t)
+ }
+ 
+ // light is how a guard that answers in milliseconds opens: it runs at push,
+-// beside the others. Every guard opens with light, heavy or serial, so its
+-// first line says how it runs (TestEveryGuardOpensBySayingHowItRuns).
++// beside the others. Every guard opens with light, heavy, extraHeavy or
++// serial, so its first line says how it runs
++// (TestEveryGuardOpensBySayingHowItRuns).
+ func light(t *testing.T) {
+ 	t.Helper()
++	dealtHere(t)
+ 	t.Parallel()
+ }
+ 
++// extraHeavy is how a heavy guard opens whose every run is long: a mutant
++// of it took past two minutes. It is heavy in every way, and one thing
++// more: the mutation lane deals its mutants first, one to a shard, so each
++// starts first in a shard of its own rather than last behind thirty others
++// (epoch 16, decision 20). Said on the guard, where how it runs is said,
++// rather than in a list beside the ledger. The night says when a heavy
++// guard's mutant has grown long enough to be this, or this one short
++// enough not to be (TestTheLedgerProvesEachGuardFailsWhenItShould).
++func extraHeavy(t *testing.T, why string) {
++	t.Helper()
++	heavy(t, why)
++}
++
+ // serial is how a guard opens that cannot run beside another, because it
+ // changes the process - its environment or where it runs - and says why. It
+ // still runs at push, after the guards beside it are done.
+@@ -53,6 +69,7 @@ func serial(t *testing.T, why string) {
+ 	if why == "" {
+ 		t.Fatal("serial needs the reason this guard cannot run beside the others")
+ 	}
++	dealtHere(t)
+ }
+ 
+ // The skip above is honest only while something runs the heavy guards. It is
+@@ -210,7 +227,7 @@ func TestEveryGuardOpensBySayingHowItRuns(t *testing.T) {
+ 			}
+ 			read++
+ 			if opening(fn) == "" {
+-				t.Errorf("%s: %s does not open by saying how it runs. Its first statement is light(t), heavy(t, why) or serial(t, why).", fset.Position(fn.Pos()), fn.Name.Name)
++				t.Errorf("%s: %s does not open by saying how it runs. Its first statement is light(t), heavy(t, why), extraHeavy(t, why) or serial(t, why).", fset.Position(fn.Pos()), fn.Name.Name)
+ 			}
+ 		}
+ 	}
+@@ -219,8 +236,29 @@ func TestEveryGuardOpensBySayingHowItRuns(t *testing.T) {
+ 	}
+ }
+ 
++// extraHeavyGuards is every guard that opens with extraHeavy, by name, read
++// from how each guard opens.
++func extraHeavyGuards(t *testing.T) map[string]bool {
++	t.Helper()
++	tree := repository(t)
++	fset := token.NewFileSet()
++	extra := map[string]bool{}
++	for _, rel := range tree.Files(t) {
++		if filepath.Dir(rel) != guardsDir || !strings.HasSuffix(rel, "_test.go") {
++			continue
++		}
++		for _, d := range tree.Go(t, fset, rel).Decls {
++			fn, ok := d.(*ast.FuncDecl)
++			if ok && fn.Recv == nil && fn.Body != nil && strings.HasPrefix(fn.Name.Name, "Test") && opening(fn) == "extraHeavy" {
++				extra[fn.Name.Name] = true
++			}
++		}
++	}
++	return extra
++}
++
+ // openings is each way a guard may say how it runs.
+-var openings = map[string]bool{"light": true, "heavy": true, "serial": true}
++var openings = map[string]bool{"light": true, "heavy": true, "extraHeavy": true, "serial": true}
+ 
+ // opening is how a test's first statement says it runs, or nothing when it
+ // does not.
+@@ -249,6 +287,7 @@ func TestAGuardsOpeningIsReadFromItsFirstStatement(t *testing.T) {
+ 		"func TestA(t *testing.T) { light(t) }":                 "light",
+ 		"func TestA(t *testing.T) { heavy(t, \"slow\") }":       "heavy",
+ 		"func TestA(t *testing.T) { serial(t, \"sets HOME\") }": "serial",
++		"func TestA(t *testing.T) { extraHeavy(t, \"long\") }":  "extraHeavy",
+ 		"func TestA(t *testing.T) { t.Parallel() }":             "",
+ 		"func TestA(t *testing.T) { x := 1; _ = x; light(t) }":  "",
+ 		"func TestA(t *testing.T) { s := \"light(t)\"; _ = s }": "",
+diff --git a/tests/go/repo/lane_shards_test.go b/tests/go/repo/lane_shards_test.go
+new file mode 100644
+index 00000000..57082927
+--- /dev/null
++++ b/tests/go/repo/lane_shards_test.go
+@@ -0,0 +1,302 @@
++package repo
++
++import (
++	"os"
++	"regexp"
++	"slices"
++	"sort"
++	"strings"
++	"sync"
++	"testing"
++
++	"homelab/tests/parsed"
++)
++
++// test / policy and test / unit are dealt to shards as the mutation lane
++// is, and counted by the same job (epoch 16, decision 20). Policy is dealt
++// by guard, round robin, by each guard's own opening; unit by Go module,
++// whole, so every module's coverage is still judged on all of its tests in
++// one place. Each lane's size is worked out from what was measured, as the
++// mutation lane's is, so a lane grows shards as it grows tests and nobody
++// sets a number by hand. Measured on #1039's run 49013809189, 2026-12-12.
++const (
++	// policySetup is test / policy's start: checkout, the runner image
++	// pulled, and modules, providers and pinned actions fetched.
++	policySetup = 76.0
++	// guardTime is a guard's share of test / policy's wall time, four
++	// processors at once: 417 s over the 370 tests it ran.
++	guardTime = 1.13
++	// unitSetup is test / unit's start: checkout, tools delivered, Go set
++	// up.
++	unitSetup = 30.0
++	// moduleTime is a Go module's share of test / unit's wall time: 373 s
++	// over the 18 modules it tested, 298 s of it scripts/engineer.
++	moduleTime = 20.7
++)
++
++// policyShards is how many shards test / policy runs n guards in: one at
++// least, since every guard outside a lane of its own is run there.
++func policyShards(n int) int {
++	fits := (commitStage - counting - policySetup) / (guardTime * slowRunner)
++	size := int(fits)
++	return min(max((n+size-1)/size, 1), mostShards)
++}
++
++// unitShards is how many shards test / unit runs n modules in: one at
++// least, and never more than the runners its pool has, past which a shard
++// waits for another to finish and pays its start again for nothing.
++func unitShards(n, runners int) int {
++	fits := (commitStage - counting - unitSetup) / (moduleTime * slowRunner)
++	size := int(fits)
++	return min(max((n+size-1)/size, 1), runners, mostShards)
++}
++
++// laneSelected is every guard a lane of its own selects, by the taskfile
++// variables that name them ("^(TestA|TestB)$"): the full run skips them,
++// and they are never dealt with the others.
++func laneSelected(t *testing.T) map[string]bool {
++	t.Helper()
++	var tf struct {
++		Env map[string]string `yaml:"env"`
++	}
++	repository(t).YAMLInto(t, parsed.Taskfile, &tf)
++	named := regexp.MustCompile(`^\^\(([A-Za-z0-9_|]+)\)\$$`)
++	selected := map[string]bool{}
++	for _, value := range tf.Env {
++		if m := named.FindStringSubmatch(value); m != nil {
++			for _, name := range strings.Split(m[1], "|") {
++				selected[name] = true
++			}
++		}
++	}
++	return selected
++}
++
++// policyGuards is every guard test / policy deals: each in this package
++// that no lane of its own selects, by name.
++func policyGuards(t *testing.T) []string {
++	t.Helper()
++	own := laneSelected(t)
++	var guards []string
++	for _, name := range repoTestFuncs(t) {
++		if !own[name] {
++			guards = append(guards, name)
++		}
++	}
++	sort.Strings(guards)
++	return guards
++}
++
++var (
++	dealingOnce  sync.Once
++	dealingIndex map[string]int
++)
++
++// dealtHere skips a guard that is not this shard's, when the run is a shard
++// of test / policy: SHARD is i/N, and the guard is one policy deals. Every
++// guard's opening calls it, so a guard added is dealt without anybody
++// listing it, and the command the lane runs is the whole run it always was.
++// A guard of a lane of its own is never dealt: the mutation lane runs the
++// ledger with SHARD set, and the ledger deals its mutants itself. Nor is a
++// guard run by the harness against a copy, which is judged whole.
++func dealtHere(t *testing.T) {
++	t.Helper()
++	value := os.Getenv(shardEnv)
++	if value == "" || parsed.Inner() {
++		return
++	}
++	i, n, count, err := shardAsked(value)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if count {
++		return
++	}
++	dealingOnce.Do(func() {
++		dealingIndex = map[string]int{}
++		for k, name := range policyGuards(t) {
++			dealingIndex[name] = k
++		}
++	})
++	if shard, dealt := guardShard(dealingIndex, t.Name(), n); dealt && shard != i {
++		t.Skipf("test / policy is dealt to %d shards, round robin by name, and this guard is shard %d's; this is shard %d", n, shard, i)
++	}
++}
++
++// guardShard is the shard of n a guard is dealt to, by its place among the
++// guards policy deals, and whether policy deals it at all.
++func guardShard(index map[string]int, name string, n int) (shard int, dealt bool) {
++	k, dealt := index[name]
++	if !dealt {
++		return 0, false
++	}
++	return k%n + 1, true
++}
++
++// unitModuleDirs is every program's Go module, by directory, in the order
++// test / unit deals them: bytewise, as `LC_ALL=C sort` puts them.
++func unitModuleDirs(t *testing.T) []string {
++	t.Helper()
++	var dirs []string
++	for _, m := range goModules(t) {
++		dirs = append(dirs, m.dir)
++	}
++	sort.Strings(dirs)
++	return dirs
++}
++
++// dealtModules is the modules shard i of n tests: every nth from the ith,
++// as scripts/tasks/test/unit.sh takes them.
++func dealtModules(dirs []string, i, n int) []string {
++	var out []string
++	for k := i - 1; k < len(dirs); k += n {
++		out = append(out, dirs[k])
++	}
++	return out
++}
++
++// runnersFor is how many jobs at once the runners of the job that runs a
++// task can take: its pool's maxRunners, read from the release that makes
++// the set it asks for, or as many as a matrix makes on GitHub's own.
++func runnersFor(t *testing.T, workflow, task string) int {
++	t.Helper()
++	var wf struct {
++		Jobs map[string]struct {
++			RunsOn string `yaml:"runs-on"`
++		} `yaml:"jobs"`
++	}
++	repository(t).YAMLInto(t, workflowPath(workflow), &wf)
++	var jobs []string
++	for job, commands := range jobCommands(t, workflow) {
++		if slices.ContainsFunc(commands, func(c parsed.Command) bool { named, ok := taskRun(c); return ok && named == task }) {
++			jobs = append(jobs, job)
++		}
++	}
++	if len(jobs) != 1 {
++		t.Fatalf("%s runs task %s in %d jobs, %v, where its shards are one job's matrix", workflow, task, len(jobs), jobs)
++	}
++	runsOn := wf.Jobs[jobs[0]].RunsOn
++	for _, release := range runnerSets(t) {
++		_, manifest := fluxObject(t, kindHelmRelease, release)
++		prefix, templated := strings.CutSuffix(yamlScalar(t, manifest, "runnerScaleSetName"), "${SITE}")
++		if !templated || prefix == "" || !strings.HasPrefix(runsOn, prefix) {
++			continue
++		}
++		for _, d := range manifest {
++			var doc struct {
++				Kind string `yaml:"kind"`
++				Spec struct {
++					Values struct {
++						MaxRunners int `yaml:"maxRunners"`
++					} `yaml:"values"`
++				} `yaml:"spec"`
++			}
++			if as(d, &doc) == nil && doc.Kind == kindHelmRelease {
++				if doc.Spec.Values.MaxRunners < 1 {
++					t.Fatalf("the runners %s asks for (%s) take %d jobs at once, which is no runner", jobs[0], release, doc.Spec.Values.MaxRunners)
++				}
++				return doc.Spec.Values.MaxRunners
++			}
++		}
++		t.Fatalf("the runners %s asks for (%s) are made by no release found in their manifest", jobs[0], release)
++	}
++	return mostShards
++}
++
++// laneShards is the shards of test / policy and test / unit, as the
++// counting job says them to their matrices.
++func laneShards(t *testing.T) (policy, unit int) {
++	t.Helper()
++	return policyShards(len(policyGuards(t))), unitShards(len(unitModuleDirs(t)), runnersFor(t, "pr-validation.yml", "test:unit"))
++}
++
++// Each lane's shard is sized to fit the commit stage on a slow runner, after
++// the count; one shard at least; unit no more than its pool's runners.
++func TestThePolicyAndUnitLanesAreDealtToShardsThatFitTenMinutes(t *testing.T) {
++	light(t)
++	guardsFit := (commitStage - counting - policySetup) / (guardTime * slowRunner)
++	guards := int(guardsFit)
++	if worst := policySetup + float64(guards)*guardTime*slowRunner; guards < 1 || counting+worst > commitStage {
++		t.Errorf("a policy shard of %d guards takes %.0f s on a slow runner after %.0f s of counting, past %.0f s", guards, worst, counting, commitStage)
++	}
++	for _, c := range []struct{ guards, shards int }{
++		{0, 1}, {1, 1}, {guards, 1}, {guards + 1, 2}, {3 * guards, 3},
++	} {
++		if got := policyShards(c.guards); got != c.shards {
++			t.Errorf("%d guards take %d policy shards, want %d", c.guards, got, c.shards)
++		}
++	}
++	modulesFit := (commitStage - counting - unitSetup) / (moduleTime * slowRunner)
++	modules := int(modulesFit)
++	for _, c := range []struct{ modules, runners, shards int }{
++		{0, 4, 1}, {modules, 4, 1}, {modules + 1, 4, 2}, {modules + 1, 1, 1}, {10 * modules, 4, 4}, {10 * modules, mostShards, 10},
++	} {
++		if got := unitShards(c.modules, c.runners); got != c.shards {
++			t.Errorf("%d modules on %d runners take %d unit shards, want %d", c.modules, c.runners, got, c.shards)
++		}
++	}
++
++	// Every module in exactly one shard, at any count.
++	dirs := []string{".github/workflows/a/b", "scripts/a", "scripts/b", "scripts/c", "scripts/d"}
++	for n := 1; n <= len(dirs)+1; n++ {
++		seen := map[string]int{}
++		for i := 1; i <= n; i++ {
++			for _, d := range dealtModules(dirs, i, n) {
++				seen[d]++
++			}
++		}
++		for _, d := range dirs {
++			if seen[d] != 1 {
++				t.Errorf("in %d shards, %s is dealt %d times, want once", n, d, seen[d])
++			}
++		}
++	}
++}
++
++// The guards test / policy deals are this package's, less those a lane of
++// its own runs: the ledger is never dealt away from the mutation lane, nor
++// the coverage guard from test / unit.
++func TestPolicyDealsEveryGuardButThoseOfALaneOfItsOwn(t *testing.T) {
++	light(t)
++	guards := policyGuards(t)
++	own := laneSelected(t)
++	if len(own) == 0 {
++		t.Fatal("no taskfile variable names a lane's own guards, so policy would deal the ledger and the coverage guard away from their lanes")
++	}
++	for _, g := range []string{ledgerTest(), "TestEveryUncoveredFunctionIsDeclared"} {
++		if slices.Contains(guards, g) {
++			t.Errorf("test / policy deals %s, which a lane of its own runs, so that lane's shards would skip it", g)
++		}
++	}
++	if len(guards)+len(own) < len(repoTestFuncs(t)) {
++		t.Errorf("test / policy deals %d guards and lanes of their own select %d, short of the %d this package declares", len(guards), len(own), len(repoTestFuncs(t)))
++	}
++	if !sort.StringsAreSorted(guards) {
++		t.Error("the guards are not dealt in their sorted order, so two shards could each count another's")
++	}
++
++	// Every guard in exactly one shard, at any count; none of a lane of its
++	// own in any.
++	index := map[string]int{}
++	for k, g := range guards {
++		index[g] = k
++	}
++	for n := 1; n <= 3; n++ {
++		ran := map[string]int{}
++		for i := 1; i <= n; i++ {
++			for _, g := range guards {
++				if shard, dealt := guardShard(index, g, n); dealt && shard == i {
++					ran[g]++
++				}
++			}
++		}
++		for _, g := range guards {
++			if ran[g] != 1 {
++				t.Errorf("in %d shards, %s runs in %d of them, want one", n, g, ran[g])
++			}
++		}
++	}
++	if _, dealt := guardShard(index, ledgerTest(), 2); dealt {
++		t.Errorf("%s is dealt, and a shard of the mutation lane would skip the ledger itself", ledgerTest())
++	}
++}
+diff --git a/tests/go/repo/machine_roll_test.go b/tests/go/repo/machine_roll_test.go
+index ad96bafe..146284f3 100644
+--- a/tests/go/repo/machine_roll_test.go
++++ b/tests/go/repo/machine_roll_test.go
+@@ -622,7 +622,7 @@ func (s *rollSite) nodeState(t *testing.T) map[string]string {
+ }
+ 
+ func TestTheRollMovesEveryMachineInOrderAndHoldsTheSiteToItsHealth(t *testing.T) {
+-	heavy(t, rollIsHeavy)
++	extraHeavy(t, rollIsHeavy)
+ 	s := startRollSite(t)
+ 	r := s.roll(t, baseRollCase())
+ 	if r.err != nil {
+@@ -673,7 +673,7 @@ func TestTheRollMovesEveryMachineInOrderAndHoldsTheSiteToItsHealth(t *testing.T)
+ }
+ 
+ func TestTheRollHandsItsOwnMachineToTheNextJob(t *testing.T) {
+-	heavy(t, rollIsHeavy)
++	extraHeavy(t, rollIsHeavy)
+ 	s := startRollSite(t)
+ 	c := baseRollCase()
+ 	c.runner = "wk-201"
+@@ -751,7 +751,7 @@ func TestARollWhoseDrainIsRefusedGivesTheMachineBack(t *testing.T) {
+ 
+ // Every way a site can be unfit to roll, and the roll touches nothing.
+ func TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing(t *testing.T) {
+-	heavy(t, rollIsHeavy)
++	extraHeavy(t, rollIsHeavy)
+ 	s := startRollSite(t)
+ 	for name, tc := range map[string]struct {
+ 		change func(*rollCase)
+@@ -972,7 +972,7 @@ func TestARollRefusesToReplaceWhatIsNotAWorkerOfTheSite(t *testing.T) {
+ // One roll: a worker behind its pool is replaced, and machines behind on the
+ // version are upgraded, in the same run. The replaced one is not upgraded too.
+ func TestARollUpgradesAndReplacesInOneRun(t *testing.T) {
+-	heavy(t, rollIsHeavy)
++	extraHeavy(t, rollIsHeavy)
+ 	s := startRollSite(t)
+ 	c := baseRollCase()
+ 	c.replace = []string{"201"}
+diff --git a/tests/go/repo/main_failing_test.go b/tests/go/repo/main_failing_test.go
+index 4bfdc9f9..8b3ecac3 100644
+--- a/tests/go/repo/main_failing_test.go
++++ b/tests/go/repo/main_failing_test.go
+@@ -105,15 +105,15 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
+ 	root := repository(t).CopyOf(t, "scripts/tasks/gate/all-passed.sh")
+ 	root.Write(t, "scripts/tasks/gate/main-failing.sh", `printf '%s\n' "removal=${NOW_REMOVAL:-false}"`+"\n")
+ 	root.Commit(t, "base")
+-	const passed = `{"already-tested":{"result":"success"},"main-failing":{"result":"success"},"unit":{"result":"success"},"mutation-shards":{"result":"success","outputs":{"shards":"[{\"i\":1,\"n\":1}]"}},"mutation":{"result":"success"},"removal":{"result":"success"}}`
++	const passed = `{"already-tested":{"result":"success"},"main-failing":{"result":"success"},"unit":{"result":"success"},"shards":{"result":"success","outputs":{"mutation":"[{\"i\":1,\"n\":1}]"}},"mutation":{"result":"success"},"removal":{"result":"success"}}`
+ 	failing := func(lane, result string) string {
+ 		return strings.Replace(passed, `"`+lane+`":{"result":"success"}`, `"`+lane+`":{"result":"`+result+`"}`, 1)
+ 	}
+ 	// The shards the counting job said, and the shards' own result.
+ 	counted := func(said, shards, result string) string {
+ 		return strings.Replace(strings.Replace(passed,
+-			`"mutation-shards":{"result":"success","outputs":{"shards":"[{\"i\":1,\"n\":1}]"}}`,
+-			`"mutation-shards":{"result":"`+result+`","outputs":{"shards":"`+said+`"}}`, 1),
++			`"shards":{"result":"success","outputs":{"mutation":"[{\"i\":1,\"n\":1}]"}}`,
++			`"shards":{"result":"`+result+`","outputs":{"mutation":"`+said+`"}}`, 1),
+ 			`"mutation":{"result":"success"}`, `"mutation":{"result":"`+shards+`"}`, 1)
+ 	}
+ 	gate := func(env ...string) (string, error) {
+diff --git a/tests/go/repo/mutation_ledger_test.go b/tests/go/repo/mutation_ledger_test.go
+index e430d128..0013e7e5 100644
+--- a/tests/go/repo/mutation_ledger_test.go
++++ b/tests/go/repo/mutation_ledger_test.go
+@@ -7,10 +7,12 @@ import (
+ 	"path/filepath"
+ 	"regexp"
+ 	"runtime"
++	"sort"
+ 	"strings"
+ 	"sync"
+ 	"syscall"
+ 	"testing"
++	"time"
+ 
+ 	"homelab/tests/parsed"
+ )
+@@ -247,12 +249,14 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
+ 
+ 	l := readLedger(t)
+ 	all := append(append([]mutation{}, l.Mutations...), applicationMutations(t)...)
+-	entries, how := choose(all, change, since != "")
++	chosen, how := choose(all, change, since != "")
++	extraHeavy := extraHeavyGuards(t)
++	entries, extras := extraHeavyFirst(chosen, extraHeavy)
+ 	i, n, count, err := shardAsked(os.Getenv(shardEnv))
+ 	if err != nil {
+ 		t.Fatal(err)
+ 	}
+-	shards := shardsFor(len(entries))
++	shards := shardsFor(len(entries), extras)
+ 	if count {
+ 		t.Logf("%s, in %d shards of at most %d", how, shards, shardSize())
+ 		sayShards(t, shards)
+@@ -291,6 +295,13 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
+ 		return unbroken[guard]
+ 	}
+ 
++	// How long each guard's mutants took. Every mutant run, at night, says
++	// which guards open as they should with extraHeavy and which not.
++	longest := map[string]time.Duration{}
++	if since == "" && n == 0 {
++		t.Cleanup(func() { judgeHeaviness(t, longest, extraHeavy) })
++	}
++
+ 	for _, m := range entries {
+ 		name := m.Guard
+ 		if m.Test != "" {
+@@ -302,6 +313,12 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
+ 			// does can be seen by another - and one after another, two
+ 			// hundred of them were four minutes of every pull request.
+ 			t.Parallel()
++			began := time.Now()
++			defer func() {
++				mu.Lock()
++				defer mu.Unlock()
++				longest[m.Guard] = max(longest[m.Guard], time.Since(began))
++			}()
+ 			// A copy of the tree to break. The entry's target is read from
+ 			// the copy, so what is counted and what is broken are one file.
+ 			scratch := scratchRepo(t)
+@@ -356,6 +373,63 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
+ 	}
+ }
+ 
++// A guard is extra heavy when a mutant of it takes past two minutes, run
++// four at once as a shard runs them (epoch 16, decision 20). The night
++// holds the guards to that with a band either side, so one slow night does
++// not move a guard near the line back and forth.
++const (
++	extraHeavyOver  = 180 * time.Second
++	extraHeavyUnder = 60 * time.Second
++)
++
++// judgeHeaviness fails a run of every mutant on a guard whose opening says
++// the wrong thing about how long its mutants take.
++func judgeHeaviness(t *testing.T, longest map[string]time.Duration, extra map[string]bool) {
++	t.Helper()
++	for _, problem := range heavinessProblems(longest, extra) {
++		t.Error(problem)
++	}
++}
++
++// heavinessProblems is each guard whose opening says the wrong thing about
++// how long its longest mutant took.
++func heavinessProblems(longest map[string]time.Duration, extra map[string]bool) []string {
++	guards := make([]string, 0, len(longest))
++	for guard := range longest {
++		guards = append(guards, guard)
++	}
++	sort.Strings(guards)
++	var problems []string
++	for _, guard := range guards {
++		took := longest[guard].Round(time.Second)
++		switch {
++		case !extra[guard] && took > extraHeavyOver:
++			problems = append(problems, fmt.Sprintf("a mutant of %s took %s, past %s: open it with extraHeavy, so its mutants are dealt first, one to a shard, and start first in it", guard, took, extraHeavyOver))
++		case extra[guard] && took < extraHeavyUnder:
++			problems = append(problems, fmt.Sprintf("%s opens with extraHeavy, and its longest mutant took %s, under %s: open it with heavy, so it does not hold a shard to itself", guard, took, extraHeavyUnder))
++		}
++	}
++	return problems
++}
++
++// The night's band, on times made up here: a heavy guard past it and an
++// extra-heavy one under it are named, and anything between is let be.
++func TestTheNightSaysWhichGuardsAreExtraHeavy(t *testing.T) {
++	light(t)
++	longest := map[string]time.Duration{
++		"TestSlowHeavy":     extraHeavyOver + time.Minute,
++		"TestNearHeavy":     extraHeavyOver - time.Second,
++		"TestQuickExtra":    extraHeavyUnder - time.Second,
++		"TestNearExtra":     extraHeavyUnder + time.Second,
++		"TestQuickAndPlain": time.Second,
++	}
++	extra := map[string]bool{"TestQuickExtra": true, "TestNearExtra": true}
++	problems := heavinessProblems(longest, extra)
++	if len(problems) != 2 || !strings.Contains(problems[0], "open it with heavy") || !strings.Contains(problems[1], "open it with extraHeavy") {
++		t.Errorf("the night said %q, want TestQuickExtra told to open with heavy and TestSlowHeavy with extraHeavy, and nothing else", problems)
++	}
++}
++
+ // memoryNow is how much memory the machine has free, how much the ledger
+ // holds, and the most any one guard's process has held, as a line of the
+ // log. The runner killed the ledger with no word of why, part-way through
+diff --git a/tests/go/repo/proofs_reached_test.go b/tests/go/repo/proofs_reached_test.go
+index 99a28cfd..cf38efd6 100644
+--- a/tests/go/repo/proofs_reached_test.go
++++ b/tests/go/repo/proofs_reached_test.go
+@@ -144,19 +144,41 @@ func shardSize() int {
+ 	return int(fits)
+ }
+ 
+-// shardsFor is how many shards kill n mutants: none for none, and never
+-// more than GitHub makes of a matrix, past which each shard holds more.
+-func shardsFor(n int) int {
+-	shards := (n + shardSize() - 1) / shardSize()
++// shardsFor is how many shards kill n mutants, extra of them an
++// extra-heavy guard's: none for none, one for each extra-heavy mutant at
++// least, so each has a shard to start first in, and never more than GitHub
++// makes of a matrix, past which each shard holds more.
++func shardsFor(n, extra int) int {
++	shards := max((n+shardSize()-1)/shardSize(), extra)
+ 	return min(shards, mostShards)
+ }
+ 
+-// shardEnv tells a run which shard it is, as i/N, or to count the shards and
+-// kill nothing, as count. Unset, the run kills everything it chose.
+-const shardEnv = "MUTANTS_SHARD"
++// extraHeavyFirst is the chosen mutants with every extra-heavy guard's
++// first, each kind in the order it was chosen. Dealt round robin to at
++// least as many shards as there are of them, each extra-heavy mutant is
++// the first of a shard of its own, and a shard starts its mutants in the
++// order they are dealt: on #1039's run of 2026-12-12 the longest was dealt
++// last of 34, and its shard took 491 s of ledger for a mutant of 389.
++func extraHeavyFirst(chosen []mutation, extra map[string]bool) (ordered []mutation, extras int) {
++	var rest []mutation
++	for _, m := range chosen {
++		if extra[m.Guard] {
++			ordered = append(ordered, m)
++		} else {
++			rest = append(rest, m)
++		}
++	}
++	return append(ordered, rest...), len(ordered)
++}
++
++// shardEnv tells a run of a sharded lane which shard it is, as i/N, or to
++// count the shards and run nothing, as count. Unset, the run runs
++// everything it chose. One name for every lane, the form Jest, Playwright
++// and Vitest take as --shard=i/N.
++const shardEnv = "SHARD"
+ 
+-// shardAsked is what MUTANTS_SHARD asks of a run: to count (count), to kill
+-// shard i of n, or, unset, everything it chose (n is 0). A value it cannot
++// shardAsked is what SHARD asks of a run: to count (count), to run shard i
++// of n, or, unset, everything it chose (n is 0). A value it cannot
+ // read is an error, which the ledger fails on: guessing would prove another
+ // shard's mutants, or none.
+ func shardAsked(value string) (i, n int, count bool, err error) {
+@@ -266,7 +288,7 @@ type ledgerJob struct {
+ }
+ 
+ // onlyCounts reports whether a job runs the ledger only to count the shards
+-// (MUTANTS_SHARD=count), wherever that is set: the workflow's variables, the
++// (SHARD=count), wherever that is set: the workflow's variables, the
+ // job's, a step's, a command's own, or those of a task it runs. Such a job
+ // kills no mutant, so it is not what runs the ledger (#1047).
+ func onlyCounts(t *testing.T, workflow, job string, commands []parsed.Command) bool {
+@@ -672,29 +694,50 @@ func TestTheMutantsAreDealtToShardsThatFitTenMinutes(t *testing.T) {
+ 	if worst := shardSetup + float64(size)*mutantTime*slowRunner; size < 1 || counting+worst > commitStage {
+ 		t.Errorf("a shard of %d mutants takes %.0f s on a slow runner after %.0f s of counting, past the %.0f s it is sized for", size, worst, counting, commitStage)
+ 	}
+-	for _, c := range []struct{ mutants, shards int }{
+-		{0, 0}, {1, 1}, {size, 1}, {size + 1, 2}, {2 * size, 2}, {700, (700 + size - 1) / size}, {size * 1000, mostShards},
++	for _, c := range []struct{ mutants, extra, shards int }{
++		{0, 0, 0}, {1, 0, 1}, {size, 0, 1}, {size + 1, 0, 2}, {2 * size, 0, 2}, {700, 0, (700 + size - 1) / size}, {size * 1000, 0, mostShards},
++		{3, 3, 3}, {size, 2, 2}, {2 * size, 1, 2},
+ 	} {
+-		if got := shardsFor(c.mutants); got != c.shards {
+-			t.Errorf("%d mutants take %d shards, want %d", c.mutants, got, c.shards)
++		if got := shardsFor(c.mutants, c.extra); got != c.shards {
++			t.Errorf("%d mutants, %d of them extra heavy, take %d shards, want %d", c.mutants, c.extra, got, c.shards)
+ 		}
+ 	}
+ 
++	// Three extra-heavy among them, chosen last: each is still the first
++	// of a shard, and no shard holds two.
+ 	var chosen []mutation
+ 	for i := 0; i < 2*size+3; i++ {
+-		chosen = append(chosen, mutation{Source: fmt.Sprintf("m%d.yml", i)})
++		guard := "TestLight"
++		if i >= 2*size {
++			guard = "TestLong"
++		}
++		chosen = append(chosen, mutation{Guard: guard, Source: fmt.Sprintf("m%d.yml", i)})
++	}
++	ordered, extras := extraHeavyFirst(chosen, map[string]bool{"TestLong": true})
++	if extras != 3 || len(ordered) != len(chosen) {
++		t.Fatalf("%d extra-heavy of %d ordered, want 3 of %d", extras, len(ordered), len(chosen))
+ 	}
+-	n := shardsFor(len(chosen))
++	n := shardsFor(len(ordered), extras)
+ 	seen := map[string]int{}
++	long := 0
+ 	for i := 1; i <= n; i++ {
+-		share := dealt(chosen, i, n)
++		share := dealt(ordered, i, n)
+ 		if len(share) > size {
+ 			t.Errorf("shard %d of %d holds %d mutants, past the %d that fit", i, n, len(share), size)
+ 		}
+-		for _, m := range share {
++		for k, m := range share {
+ 			seen[m.Source]++
++			if m.Guard == "TestLong" {
++				long++
++				if k != 0 {
++					t.Errorf("shard %d of %d starts an extra-heavy mutant %d of %d, not first", i, n, k+1, len(share))
++				}
++			}
+ 		}
+ 	}
++	if long != 3 {
++		t.Errorf("%d extra-heavy mutants were dealt, want 3", long)
++	}
+ 	for _, m := range chosen {
+ 		if seen[m.Source] != 1 {
+ 			t.Errorf("%s is in %d shards, want exactly one", m.Source, seen[m.Source])
+@@ -709,7 +752,7 @@ func TestTheMutantsAreDealtToShardsThatFitTenMinutes(t *testing.T) {
+ 	}
+ }
+ 
+-// MUTANTS_SHARD says which shard a run is, or to count: anything else fails
++// SHARD says which shard a run is, or to count: anything else fails
+ // the run rather than proving another shard's mutants, or none.
+ func TestARunReadsWhichShardItIs(t *testing.T) {
+ 	light(t)
+diff --git a/tests/mutations.yml b/tests/mutations.yml
+index a8dcd2e8..7dfa5d78 100644
+--- a/tests/mutations.yml
++++ b/tests/mutations.yml
+@@ -177,6 +177,8 @@ unprovable:
+     reason: table
+   - test: TestARunReadsWhichShardItIs
+     reason: table
++  - test: TestThePolicyAndUnitLanesAreDealtToShardsThatFitTenMinutes
++    reason: table
+   - test: TestOutputOfKeepsOneTestsLinesFromAnInterleavedRun
+     reason: table
+   - test: TestAChangeReachesTheProofsItCouldAlter
+diff --git a/tests/mutations/TestHeavyGuardsRunOnEveryPullRequest.only-the-count-runs-the-ledger.yml b/tests/mutations/TestHeavyGuardsRunOnEveryPullRequest.only-the-count-runs-the-ledger.yml
+index d5b33b9a..8d5c1876 100644
+--- a/tests/mutations/TestHeavyGuardsRunOnEveryPullRequest.only-the-count-runs-the-ledger.yml
++++ b/tests/mutations/TestHeavyGuardsRunOnEveryPullRequest.only-the-count-runs-the-ledger.yml
+@@ -4,7 +4,7 @@ find: "          run: task test:mutation\n"
+ replace: "          run: task test:unit\n"
+ mentions: "no lane runs them"
+ why: >
+-  The job counting the mutation shards runs the ledger's test with
+-  MUTANTS_SHARD=count, and kills nothing. If the shards stop running the
++  The job counting the shards runs the ledger's test with SHARD=count, and
++  kills nothing. If the shards stop running the
+   ledger, the count still names it, and every mutant a pull request
+   reaches goes unkilled with every check green (#1047).
+diff --git a/tests/mutations/TestPolicyDealsEveryGuardButThoseOfALaneOfItsOwn.own-lane-not-read.yml b/tests/mutations/TestPolicyDealsEveryGuardButThoseOfALaneOfItsOwn.own-lane-not-read.yml
+new file mode 100644
+index 00000000..8558e1cf
+--- /dev/null
++++ b/tests/mutations/TestPolicyDealsEveryGuardButThoseOfALaneOfItsOwn.own-lane-not-read.yml
+@@ -0,0 +1,10 @@
++guard: TestPolicyDealsEveryGuardButThoseOfALaneOfItsOwn
++file: taskfile.yml
++find: 'OWN_LANE_TESTS: "^(TestEveryUncoveredFunctionIsDeclared)$"'
++replace: 'OWN_LANE_TESTS: "^TestEveryUncoveredFunctionIsDeclared$"'
++mentions: "deals TestEveryUncoveredFunctionIsDeclared, which a lane of its own runs"
++why: >
++  A guard a lane of its own runs is read off the taskfile variable that
++  selects it. Read wrong, test / policy deals it too, and in test / unit's
++  shards it skips itself wherever it was dealt elsewhere: the coverage
++  guard runs in one shard of unit's and judges only that shard's modules.
+diff --git a/tests/mutations/TestTheGatePassesOnlyWhatEveryOwedLaneSays.shards-skipped-while-owed.yml b/tests/mutations/TestTheGatePassesOnlyWhatEveryOwedLaneSays.shards-skipped-while-owed.yml
+index bc069d5d..82cc5cea 100644
+--- a/tests/mutations/TestTheGatePassesOnlyWhatEveryOwedLaneSays.shards-skipped-while-owed.yml
++++ b/tests/mutations/TestTheGatePassesOnlyWhatEveryOwedLaneSays.shards-skipped-while-owed.yml
+@@ -1,6 +1,6 @@
+ guard: TestTheGatePassesOnlyWhatEveryOwedLaneSays
+ file: scripts/tasks/gate/all-passed.sh
+-find: '"success" and ."mutation-shards".outputs.shards == "[]" and .mutation.result'
++find: '"success" and .shards.outputs.mutation == "[]" and .mutation.result'
+ replace: '"success" and .mutation.result'
+ mentions: "the shards were skipped, and some were counted: the gate passed it"
+ why: >
+diff --git a/tests/mutations/TestWhatEveryCheckRunsInReachesTheWholeLedger.only-the-count-runs-the-ledger.yml b/tests/mutations/TestWhatEveryCheckRunsInReachesTheWholeLedger.only-the-count-runs-the-ledger.yml
+index 5eea6988..93b77fbb 100644
+--- a/tests/mutations/TestWhatEveryCheckRunsInReachesTheWholeLedger.only-the-count-runs-the-ledger.yml
++++ b/tests/mutations/TestWhatEveryCheckRunsInReachesTheWholeLedger.only-the-count-runs-the-ledger.yml
+@@ -2,7 +2,7 @@ guard: TestWhatEveryCheckRunsInReachesTheWholeLedger
+ file: .github/workflows/pr-validation.yml
+ find: "          run: task test:mutation\n"
+ replace: "          run: task test:unit\n"
+-mentions: "runs it with MUTANTS_SHARD=count, which kills no mutant"
++mentions: "runs it with SHARD=count, which kills no mutant"
+ why: >
+   What every proof runs in is read from the jobs that run the ledger. A
+   job that only counts the shards is one of them, and is not the ledger:
