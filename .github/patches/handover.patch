@@ -1,0 +1,226 @@
+diff --git a/.github/workflows/offline/action.yml b/.github/workflows/offline/action.yml
+index c9a6fc3f..7e4a8069 100644
+--- a/.github/workflows/offline/action.yml
++++ b/.github/workflows/offline/action.yml
+@@ -16,7 +16,11 @@
+ # mirror` - and none of the three runs a line of the pull request's code: a
+ # module is downloaded and checked against go.sum, not built; a provider is
+ # downloaded and checked against its lock, not run; and an action's metadata
+-# is read, not run. The configuration the
++# is read, not run. Each job fetches only what the tools it names read: the
++# modules always, the providers when it takes opentofu, and what the pinned
++# actions run when it takes conftest, whose rules judge them. A job that
++# takes no tool, like the mutation lane's count, fetches the modules alone,
++# and is handed no setting for what it did not fetch. The configuration the
+ # providers are mirrored from is written here, out of each lock, rather than
+ # read from the roots: a root names its modules by a value worked out when it
+ # is planned, which a mirror cannot.
+@@ -109,48 +113,64 @@ runs:
+       env:
+         IMAGE: ${{ steps.image.outputs.ref }}
+         OFFLINE: ${{ runner.temp }}/offline
++        TOOLS: ${{ inputs.tools }}
+       run: |
+         set -euo pipefail
+-        mkdir -p "$OFFLINE/go" "$OFFLINE/providers" "$OFFLINE/locks" "$OFFLINE/cache"
++        mkdir -p "$OFFLINE/go" "$OFFLINE/cache"
++        takes() { [[ " $TOOLS " == *" $1 "* ]]; }
++        PROVIDERS=""
++        PINNED=""
++        if takes opentofu; then PROVIDERS=1; fi
++        if takes conftest; then PINNED=1; fi
++        export PROVIDERS PINNED
+         # A configuration per lock, requiring exactly what the lock holds: two
+         # roots may lock one provider at two versions, which one configuration
+         # cannot ask for.
+         n=0
+-        while IFS= read -r -d '' lock; do
+-          n=$((n + 1))
+-          dir="$OFFLINE/locks/$n"
+-          mkdir -p "$dir"
+-          cp "$lock" "$dir/.terraform.lock.hcl"
+-          awk '
+-            BEGIN { print "terraform {\n  required_providers {" }
+-            /^provider "/ { src = $2; gsub(/"/, "", src); k = split(src, part, "/"); name = part[k] }
+-            /^  version *=/ { v = $3; gsub(/"/, "", v); printf "    %s = { source = \"%s\", version = \"= %s\" }\n", name, src, v }
+-            END { print "  }\n}" }
+-          ' "$lock" > "$dir/main.tf"
+-        done < <(git ls-files -z -- '*.terraform.lock.hcl')
+-        if [ "$n" -eq 0 ]; then
+-          echo "::error::offline found no provider lock, so it fetched no provider and every plan would fail with no network to fetch one"
+-          exit 1
++        if [ -n "$PROVIDERS" ]; then
++          mkdir -p "$OFFLINE/providers" "$OFFLINE/locks"
++          while IFS= read -r -d '' lock; do
++            n=$((n + 1))
++            dir="$OFFLINE/locks/$n"
++            mkdir -p "$dir"
++            cp "$lock" "$dir/.terraform.lock.hcl"
++            awk '
++              BEGIN { print "terraform {\n  required_providers {" }
++              /^provider "/ { src = $2; gsub(/"/, "", src); k = split(src, part, "/"); name = part[k] }
++              /^  version *=/ { v = $3; gsub(/"/, "", v); printf "    %s = { source = \"%s\", version = \"= %s\" }\n", name, src, v }
++              END { print "  }\n}" }
++            ' "$lock" > "$dir/main.tf"
++          done < <(git ls-files -z -- '*.terraform.lock.hcl')
++          if [ "$n" -eq 0 ]; then
++            echo "::error::offline found no provider lock, so it fetched no provider and every plan would fail with no network to fetch one"
++            exit 1
++          fi
++          echo "providers: ${n} lock(s)"
+         fi
+-        echo "providers: ${n} lock(s)"
+         docker run --rm \
+           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" \
+           -w "$GITHUB_WORKSPACE/tests/go" \
+           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \
+-          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE \
++          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED \
+           "$IMAGE" bash -euo pipefail -c '
+             go mod download
+-            for dir in "$OFFLINE"/locks/*/; do
+-              tofu -chdir="$dir" providers mirror -platform=linux_amd64 "$OFFLINE/providers" >/dev/null
+-            done
++            if [ -n "$PROVIDERS" ]; then
++              for dir in "$OFFLINE"/locks/*/; do
++                tofu -chdir="$dir" providers mirror -platform=linux_amd64 "$OFFLINE/providers" >/dev/null
++              done
++            fi
+             # What each pinned action runs, for the rule that holds them to
+             # the suppliers list: their metadata, and nothing of them run. The
+             # program is beside this file, behind the same permission, and
+             # runs from the top of the checkout it reads.
+-            go -C "$GITHUB_WORKSPACE/.github/workflows/offline/pinnedactions" build -o "$OFFLINE/pinnedactions" .
+-            cd "$GITHUB_WORKSPACE"
+-            "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json"'
+-        printf 'provider_installation {\n  filesystem_mirror {\n    path = "%s"\n  }\n}\n' "$OFFLINE/providers" > "$OFFLINE/tofurc"
++            if [ -n "$PINNED" ]; then
++              go -C "$GITHUB_WORKSPACE/.github/workflows/offline/pinnedactions" build -o "$OFFLINE/pinnedactions" .
++              cd "$GITHUB_WORKSPACE"
++              "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json"
++            fi'
++        if [ -n "$PROVIDERS" ]; then
++          printf 'provider_installation {\n  filesystem_mirror {\n    path = "%s"\n  }\n}\n' "$OFFLINE/providers" > "$OFFLINE/tofurc"
++        fi
+ 
+     - name: Run the check with no network
+       id: check
+@@ -175,6 +195,15 @@ runs:
+         if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+           summary=(-v "$GITHUB_STEP_SUMMARY:$GITHUB_STEP_SUMMARY" -e GITHUB_STEP_SUMMARY)
+         fi
++        # A setting for each thing the fetch fetched, and none for what it
++        # did not: a check that takes no tofu is told of no provider mirror.
++        fetched=()
++        if [ -f "$OFFLINE/tofurc" ]; then
++          fetched+=(-e TF_CLI_CONFIG_FILE="$OFFLINE/tofurc")
++        fi
++        if [ -f "$OFFLINE/pinned-actions.json" ]; then
++          fetched+=(-e PINNED_ACTIONS="$OFFLINE/pinned-actions.json")
++        fi
+         said=()
+         if [ -n "${GITHUB_OUTPUT:-}" ]; then
+           said=(-v "$GITHUB_OUTPUT:$GITHUB_OUTPUT" -e GITHUB_OUTPUT)
+@@ -188,8 +217,7 @@ runs:
+           -v "$(command -v task):/usr/local/bin/task:ro" \
+           -w "$GITHUB_WORKSPACE/$WORKING_DIRECTORY" \
+           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local \
+-          -e PINNED_ACTIONS="$OFFLINE/pinned-actions.json" \
+           -e GOPROXY=off -e GOFLAGS -e XDG_CACHE_HOME="$OFFLINE/cache" \
+-          -e TF_CLI_CONFIG_FILE="$OFFLINE/tofurc" -e CI=true \
++          -e CI=true "${fetched[@]}" \
+           "${handed[@]}" \
+           "$IMAGE" bash -euo pipefail -c "$COMMAND"
+diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
+index 645a2c0c..7fc30783 100644
+--- a/docs/epochs/16-fast-feedback.md
++++ b/docs/epochs/16-fast-feedback.md
+@@ -967,6 +967,24 @@ decision 19.
+     hands in, lets the pull request choose its matrix, up to 256 jobs; that
+     is no more than editing its own workflow already allows, and every
+     shard counts again.
++  - **The image is pushed in zstd (built 2026-12-12).** The fabricator
++    builds through BuildKit in a container of its own, pinned by digest
++    from Moby's image, whose image output writes zstd; Docker's own builder
++    could not. It reads what it pushed from what BuildKit says, since the
++    image never lands in the runner's store. BuildKit was already an
++    approved supplier, for the builds the fabricator is to move into the
++    estate; this uses it on GitHub's runner first. What the pull gains is
++    measured on the first build after the merge, not before: the unpacking
++    on the devbox says a fifth of gzip's time for the largest layer.
++  - **The count fetches the modules and nothing else (built 2026-12-12).**
++    Keeping the image, the counting job still fetched every provider every
++    lock names and built the pinned actions' reader, for a check that runs
++    neither. The offline action now fetches by the tools a job names:
++    providers for opentofu, what the pinned actions run for conftest, the
++    Go modules always. No new input: `tools` already says what a check
++    runs. A check is handed no setting for what was not fetched, so a job
++    that runs tofu without naming opentofu fails with no provider to
++    find, rather than passing on a mirror it never asked for.
+   - **Round robin, not by time (measured 2026-12-12).** The shards ran
+     3.5 to 7.1 minutes. About a third of that spread is setup (81 s to
+     132 s), and two thirds the mix of mutants: most take seconds, the roll
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index 8a139da7..c0568665 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -262,6 +262,15 @@ registries:
+       Replaces the GitHub-hosted docker builds in runner-image.yml,
+       workload-images.yml and expedite.yml once the fabricator exists.
+ 
++      First used before that, and on GitHub's runner rather than the estate's:
++      the fabricator's build job starts the pinned image as a buildx builder
++      (`scripts/tasks/build/publish.sh`), because Docker's own builder pushes
++      layers in gzip only and BuildKit's image output writes zstd, which every
++      job that pulls the runner image unpacks faster (epoch 16, decision 20).
++      There it runs as the docker-container driver does, privileged inside
++      the runner's own Docker, which is no more than the daemon `docker build`
++      used already holds: a throwaway VM, building only what merged to main.
++
+       Moby publishes it nowhere else. Probed rather than assumed:
+       docker.io/moby/buildkit answers, while ghcr.io refuses a pull token for
+       the same path and quay.io requires authentication. Approved as its own
+diff --git a/scripts/tasks/build/publish.sh b/scripts/tasks/build/publish.sh
+index fd5a0baf..4f36b5bb 100755
+--- a/scripts/tasks/build/publish.sh
++++ b/scripts/tasks/build/publish.sh
+@@ -14,18 +14,34 @@ if [ -n "$REUSED" ]; then
+ fi
+ # A list of flags, built above as one line; split into words here.
+ read -ra pins <<<"${PINS:-}"
+-docker build "${pins[@]}" \
++# Built by BuildKit in a container of its own, which writes the layers in
++# zstd: Docker's own builder pushes gzip only. Every job that runs the
++# runner image pulls it, 1.39 GB, and zstd unpacked its largest layer in a
++# fifth of gzip's time (epoch 16, decision 20; #1043). Pinned by digest,
++# from the BuildKit project's own image (scripts/approved-suppliers.yml).
++buildkit="docker.io/moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
++builder="fabricator-$$"
++docker buildx create --name "$builder" --driver docker-container --driver-opt "image=${buildkit}" >/dev/null
++trap 'docker buildx rm "$builder" >/dev/null 2>&1 || true' EXIT
++# What was pushed, by its digest: the image is never in the runner's own
++# store, so the digest is read from what BuildKit says it pushed.
++metadata="$(mktemp)"
++docker buildx build --builder "$builder" "${pins[@]}" \
+ 	--build-context "reads=${READS_DIR}" \
+ 	--label "org.opencontainers.image.revision=${SHA}" \
+ 	--label "org.opencontainers.image.source=${SOURCE}" \
+ 	-t "${IMAGE}:${SHA}" \
+ 	-t "${IMAGE}:latest" \
+ 	-t "${IMAGE}:${FINGERPRINT}" \
++	--output "type=image,push=true,compression=zstd,force-compression=true,oci-mediatypes=true" \
++	--metadata-file "$metadata" \
+ 	"$CONTEXT"
+-docker push "${IMAGE}:${SHA}"
+-docker push "${IMAGE}:latest"
+-docker push "${IMAGE}:${FINGERPRINT}"
+-digest="$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE}:${SHA}")"
++pushed="$(jq -r '."containerimage.digest" // empty' "$metadata")"
++if [[ ! $pushed =~ ^sha256:[0-9a-f]{64}$ ]]; then
++	echo "::error::BuildKit pushed ${IMAGE} and said no digest for it: '${pushed}'"
++	exit 1
++fi
++digest="${IMAGE}@${pushed}"
+ {
+ 	echo "### ${IMAGE##*/}"
+ 	echo ""
