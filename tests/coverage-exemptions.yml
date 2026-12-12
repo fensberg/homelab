@@ -266,12 +266,6 @@ files:
   - path: inspector/main.go
     uncovered: 4
     covered_by: nothing
-  - path: signedpush/api.go
-    uncovered: 3
-    covered_by: nothing
-  - path: signedpush/jwt.go
-    uncovered: 1
-    covered_by: nothing
   - path: signedpush/main.go
     uncovered: 6
     covered_by: nothing

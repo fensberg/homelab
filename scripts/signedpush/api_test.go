@@ -118,3 +118,82 @@ func TestSetRefNeverForces(t *testing.T) {
 		t.Errorf("force = %v, want false or absent", force)
 	}
 }
+
+// The App's assertion is exchanged for a token of its one installation, and
+// anything else - no installation, several, or no token in the answer - is
+// refused rather than guessed at.
+func TestTheInstallationTokenIsOneInstallations(t *testing.T) {
+	for _, c := range []struct {
+		name, installs, token, refusal string
+		want                           string
+	}{
+		{"one installation", `[{"id": 7}]`, `{"token": "ghs_x"}`, "", "ghs_x"},
+		{"none", `[]`, "", "not installed on any account", ""},
+		{"several", `[{"id": 7}, {"id": 8}]`, "", "2 installations", ""},
+		{"no token in the answer", `[{"id": 7}]`, `{}`, "no token", ""},
+	} {
+		a, _ := stub(t, func(w http.ResponseWriter, r *http.Request) {
+			if got := r.Header.Get("Authorization"); !strings.HasSuffix(got, "the-assertion") {
+				t.Errorf("%s: asked with %q, not the App's assertion", c.name, got)
+			}
+			switch {
+			case r.Method == http.MethodGet && r.URL.Path == "/app/installations":
+				_, _ = w.Write([]byte(c.installs))
+			case r.Method == http.MethodPost && r.URL.Path == "/app/installations/7/access_tokens":
+				_, _ = w.Write([]byte(c.token))
+			default:
+				t.Errorf("%s: unexpected %s %s", c.name, r.Method, r.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+			}
+		})
+		got, err := installationToken("the-assertion", a.http)
+		switch {
+		case c.refusal == "" && (err != nil || got != c.want):
+			t.Errorf("%s: got %q, %v; want %q", c.name, got, err, c.want)
+		case c.refusal != "" && (err == nil || !strings.Contains(err.Error(), c.refusal)):
+			t.Errorf("%s: got %q, %v; want a refusal saying %q", c.name, got, err, c.refusal)
+		}
+	}
+}
+
+// A branch GitHub does not have is a new branch, not an error; any other
+// failure to read it is an error, since publishing on a guess could create
+// a branch that exists.
+func TestARefIsReadAsThereNotThereOrUnknown(t *testing.T) {
+	there, _ := stub(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/o/r/git/ref/heads/b" {
+			t.Errorf("read %s", r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"object": {"sha": "abc"}}`))
+	})
+	if sha, ok, err := there.refSHA("o", "r", "heads/b"); sha != "abc" || !ok || err != nil {
+		t.Errorf("an existing branch read as %q, %v, %v", sha, ok, err)
+	}
+	gone, _ := stub(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message": "Not Found"}`))
+	})
+	if sha, ok, err := gone.refSHA("o", "r", "heads/b"); sha != "" || ok || err != nil {
+		t.Errorf("a missing branch read as %q, %v, %v", sha, ok, err)
+	}
+	broken, _ := stub(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"message": "Forbidden"}`))
+	})
+	if _, ok, err := broken.refSHA("o", "r", "heads/b"); ok || err == nil {
+		t.Errorf("a refused read was taken as an answer: %v, %v", ok, err)
+	}
+}
+
+// The scratch ref is deleted by its own name, and nothing else.
+func TestTheScratchRefIsDeletedByName(t *testing.T) {
+	a, _ := stub(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete || r.URL.Path != "/repos/o/r/git/refs/signing/x" {
+			t.Errorf("deleted with %s %s", r.Method, r.URL.Path)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	if err := a.deleteRef("o", "r", "signing/x"); err != nil {
+		t.Errorf("deleting the scratch ref: %v", err)
+	}
+}

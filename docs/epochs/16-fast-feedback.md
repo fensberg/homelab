@@ -817,6 +817,13 @@ and setup actions, and nothing that does work.
   with no checkout of history and no build. GitHub names the branch, so an
   offer is found by its title, which names what failed and the commit, and
   a commit no pull request merged is refused, having nothing to revert.
+  signedpush's mode for a job went with it (2026-12-12, #1042): a token
+  handed in, and `-open-pr` with its title, description and draft. The
+  offer was its only user, nobody opens a pull request with it by hand, and
+  it was code nothing ran in the one program that reads the App's key. Its
+  tests went with it, and the token exchange, the reading and deleting of
+  refs, and the reading of the key gained tests of their own, so the
+  program's coverage rose from 51.2% to 58.9% rather than falling.
 
 ### 19. Nothing a change takes away goes unaccounted (agreed 2026-12-11)
 
@@ -881,6 +888,13 @@ decision 19.
     Considered and not taken: an artifact read by a job of its own, which
     is a third job and another runner's start; and a test of its own for
     the count, which is another name and another list of tests to skip.
+  - **A job that counts is not a job that kills (2026-12-12, #1047).** The
+    guards that find the job running the ledger read a job by what it runs,
+    and the counting job runs the ledger's test: with the shards gone, it
+    would have been found, and the ledger run nowhere with every check
+    green. A job given `MUTANTS_SHARD=count` anywhere - the workflow's
+    variables, the job's, a step's, a command's or its task's - is not one,
+    and at least one that is not must remain.
   - **No shard when nothing is reached.** A docs change runs none. The
     canary guarded against a selection silently returning nothing, which
     `TestAChangeReachesTheProofsItCouldAlter` and
