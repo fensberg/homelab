@@ -286,7 +286,17 @@ The operator's to answer. Each has a recommendation, and none is decided.
 
 ## Decisions
 
-None yet.
+1. **A mutation tool's gate is every mutant killed, not a score (agreed
+   2026-12-11).** Piece 9 stands as planned. A survivor on a changed line
+   fails the pull request; no mutation score or percentage is a threshold,
+   as for the mutants written by hand (epoch 16, decision 20). A mutant no
+   test can kill because it changes nothing observable is marked so, and
+   the mark is a silencing that names its proof (`tests/silencers.yml`).
+2. **Rego waits for a mutation tool, for now (agreed 2026-12-11).** No
+   released tool mutates Rego today. Until one is chosen, what holds the
+   configuration rules is `TestEveryRefusalHasAMutant` (epoch 16, decision
+   19): every refusal has a mutant, and the mutant is killed. Open question
+   11 stays open for Rego, to be asked again when piece 9's survey runs.
 
 ## Deferred
 

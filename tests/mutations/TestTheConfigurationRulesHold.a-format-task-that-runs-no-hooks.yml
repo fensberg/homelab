@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: format_lane_go
+file: taskfile.yml
+find: "pre-commit run --all-files --show-diff-on-failure --color always"
+replace: "pre-commit run --show-diff-on-failure --color always"
+mentions: "no job runs the Format lane's task, so the lane's Go cannot be read"
+why: >
+  The rule finds the lane by the task it runs, so it reads the taskfile. A
+  task that stops running every hook is no Format lane, and nothing is left
+  to hold to the pinned Go.

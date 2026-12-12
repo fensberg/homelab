@@ -1,0 +1,11 @@
+guard: TestAConvergeRecordsItsVerdictAndASupersededOneIsNotAFailure
+file: scripts/tasks/converge/site.sh
+find: "if [ \"$code\" = 3 ]; then\n\texit 0\nfi\n"
+replace: "# A superseded converge fails like any other.
+
+  "
+mentions: "a converge that exited 3: the task failed=true"
+why: >
+  A converge superseded did not run because main had moved on, and the
+  converge of the newer merge is already under way. Failing it offers a
+  revert of a merge nothing was wrong with.

@@ -60,9 +60,9 @@ const estateRootDir = "management/estate"
 type rootSightings struct {
 	tracked []string
 	tofu    []parsed.OpenTofuFile
-	// Each directory a step of the pull request checks runs in, each a
-	// task validates OpenTofu in, each Dependabot watches, and each path
-	// .gitignore leaves out.
+	// Each directory the pull request checks validate OpenTofu in, each
+	// `task validate:infrastructure` does, each Dependabot watches, and each
+	// path .gitignore leaves out.
 	checkedIn, validatedIn, watched, ignored map[string]bool
 }
 
@@ -72,47 +72,19 @@ func sightingsOf(t *testing.T, tree *parsed.Tree, files []string) rootSightings 
 	s := rootSightings{tracked: files, tofu: tree.OpenTofu(t),
 		checkedIn: map[string]bool{}, validatedIn: map[string]bool{}, watched: map[string]bool{}, ignored: map[string]bool{}}
 
-	var workflow struct {
-		Jobs map[string]struct {
-			Defaults struct {
-				Run struct {
-					Dir string `yaml:"working-directory"`
-				} `yaml:"run"`
-			} `yaml:"defaults"`
-			Steps []struct {
-				Dir string `yaml:"working-directory"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
-	}
-	tree.YAMLInto(t, ".github/workflows/pr-validation.yml", &workflow)
-	for _, job := range workflow.Jobs {
-		s.checkedIn[job.Defaults.Run.Dir] = true
-		for _, step := range job.Steps {
-			s.checkedIn[step.Dir] = true
+	// What a pull request's checks validate is what its jobs' tasks run;
+	// what `task validate:infrastructure` validates is what that task runs. Each is read
+	// through the taskfile and the scripts its tasks hand to bash.
+	for _, commands := range jobCommands(t, "pr-validation.yml") {
+		for _, c := range commands {
+			if dir, ok := validates(c); ok {
+				s.checkedIn[dir] = true
+			}
 		}
 	}
-
-	var taskfile struct {
-		Tasks map[string]struct {
-			Cmds []any `yaml:"cmds"`
-		} `yaml:"tasks"`
-	}
-	tree.YAMLInto(t, "taskfile.yml", &taskfile)
-	for _, task := range taskfile.Tasks {
-		for _, c := range task.Cmds {
-			cmd, _ := c.(string)
-			if m, ok := c.(map[string]any); ok {
-				cmd, _ = m["cmd"].(string)
-			}
-			commands, err := parsed.WorkflowCommands("taskfile.yml", cmd)
-			if err != nil {
-				t.Fatalf("taskfile.yml writes down a command that is not shell that can be read: %v", err)
-			}
-			for _, c := range commands {
-				if dir, ok := validates(c); ok {
-					s.validatedIn[dir] = true
-				}
-			}
+	for _, c := range tree.TaskCommands(t, "validate:infrastructure") {
+		if dir, ok := validates(c); ok {
+			s.validatedIn[dir] = true
 		}
 	}
 
@@ -162,10 +134,10 @@ func (s rootSightings) problems(root string) []string {
 		say("has no committed .terraform.lock.hcl, so every machine resolves its providers for itself and none of them is pinned by hash.")
 	}
 	if !s.checkedIn[root] {
-		say("is not validated by the pull request checks (no step in pr-validation.yml runs in it), so a change that does not parse there merges green.")
+		say("is not validated by the pull request checks (no job of pr-validation.yml runs `tofu -chdir=%s validate` through its task), so a change that does not parse there merges green.", root)
 	}
 	if !s.validatedIn[root] {
-		say("is not validated by `task validate`, so the pre-push hook passes a change that does not parse there.")
+		say("is not validated by `task validate:infrastructure`, so a run of it before a push passes a change that does not parse there.")
 	}
 	if !s.watched[root] {
 		say("has no entry in .github/dependabot.yml, so its providers are never offered an update and a vulnerable one stays pinned.")
@@ -267,7 +239,7 @@ func TestRootSightingsNamesEachThingThatCannotSeeARoot(t *testing.T) {
 	}{
 		"no lock file":          {func(s *rootSightings) { s.tracked = s.tracked[1:] }, "no committed .terraform.lock.hcl"},
 		"not validated in CI":   {func(s *rootSightings) { s.checkedIn = set("management/other") }, "not validated by the pull request checks"},
-		"not validated at push": {func(s *rootSightings) { s.validatedIn = nil }, "not validated by `task validate`"},
+		"not validated locally": {func(s *rootSightings) { s.validatedIn = nil }, "not validated by `task validate:infrastructure`"},
 		"no provider updates":   {func(s *rootSightings) { s.watched = set(r + "-other") }, "no entry in .github/dependabot.yml"},
 		"backend not ignored":   {func(s *rootSightings) { s.ignored = nil }, "does not list " + r + "/backend_pg.tf"},
 		"asserts and untested": {func(s *rootSightings) {
@@ -307,5 +279,74 @@ func TestSiteRootProblemsHoldsTheRootsToTheContractors(t *testing.T) {
 		if (tc.want == "") != (got == "") || !strings.Contains(got, tc.want) {
 			t.Errorf("%s: got %q, want %q", name, got, tc.want)
 		}
+	}
+}
+
+// Validation proves the code resolves: every root initialised and
+// validated against the placeholder config, which is removed after; every
+// layer of the core, every site's entry and every environment of every
+// application built and checked against its schemas with the Flux
+// substitutions and the applications' stand-ins applied, an application's
+// base only through what uses it; and every Go file gofmt-clean. A manifest
+// the checker refuses, or a file not formatted, fails it.
+func TestValidationResolvesEveryRootEveryLayerAndEveryApplication(t *testing.T) {
+	light(t)
+	logs, read := toolLog(t)
+	root := repository(t).CopyOf(t, "scripts/tasks/validate/infrastructure.sh")
+	root.WriteExecutable(t, ".github/scripts/placeholder-config.sh", "mkdir -p config && echo '{}' > config/management.placeholder.json\n")
+	root.WriteExecutable(t, ".github/scripts/application-standins.sh", "echo STANDIN=from-the-applications\n")
+	root.Write(t, "tests/flux-substitutions.env", "SUBSTITUTED=from-flux\n")
+	for _, rel := range []string{fluxCore + "controllers/kustomization.yaml", fluxTree + "/site0/kustomization.yaml",
+		"modules/applications/app/base/kustomization.yaml", "modules/applications/app/staging/kustomization.yaml"} {
+		root.Write(t, rel, "resources: []\n")
+	}
+	root.Write(t, fluxTree+"/site0/sync.yaml", "kind: Sync\n")
+	root.Write(t, fluxTree+"/unused/README.md", "not an entry\n")
+	root.Write(t, "x/clean.go", "package x\n")
+	root.Commit(t, "fixture")
+	path := fakeTools(t, map[string]string{
+		"tofu":        `echo "$*" >> "` + logs + `/tofu"`,
+		"kustomize":   `echo "$*" >> "` + logs + `/kustomize"; echo "built: $2"`,
+		"envsubst":    `cat; echo "subst: $SUBSTITUTED $STANDIN"`,
+		"kubeconform": `cat >> "` + logs + `/checked"; [ -z "${REFUSE:-}" ]`,
+	})
+	run := func(env ...string) (string, error) {
+		t.Helper()
+		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + t.TempDir(), "GIT_CONFIG_GLOBAL=/dev/null"}, env...)},
+			"bash", "scripts/tasks/validate/infrastructure.sh")
+		return string(out) + string(errs), err
+	}
+	if out, err := run(); err != nil {
+		t.Fatalf("validation failed: %v\n%s", err, out)
+	}
+	tofu := read("tofu")
+	for _, want := range []string{"fmt -check -recursive management/",
+		"-chdir=management/cluster init -backend=false", "-chdir=management/cluster validate",
+		"-chdir=management/platform init -backend=false", "-chdir=management/platform validate",
+		"-chdir=management/estate init -backend=false", "-chdir=management/estate validate"} {
+		if !strings.Contains(tofu, want) {
+			t.Errorf("tofu was not asked %q:\n%s", want, tofu)
+		}
+	}
+	checked := read("checked")
+	for _, want := range []string{"built: infrastructure/controllers/\nsubst: from-flux from-the-applications",
+		"kind: Sync\nsubst: from-flux from-the-applications", "built: modules/applications/app/staging/\nsubst: from-flux from-the-applications"} {
+		if !strings.Contains(checked, want) {
+			t.Errorf("the schema check was not handed %q:\n%s", want, checked)
+		}
+	}
+	if strings.Contains(checked, "/base/") || !strings.Contains(read("kustomize"), "build clusters/site0/") {
+		t.Errorf("an application's base was checked on its own, or a site's entry was not built:\n%s\n%s", checked, read("kustomize"))
+	}
+	if root.Exists("config/management.placeholder.json") {
+		t.Error("the placeholder config was left behind")
+	}
+	if out, err := run("REFUSE=1"); err == nil {
+		t.Errorf("a manifest the schema check refused passed validation:\n%s", out)
+	}
+	root.Write(t, "x/unformatted.go", "package x\nfunc  f( ) {}\n")
+	root.Commit(t, "unformatted")
+	if out, err := run(); err == nil || !strings.Contains(out, "not gofmt-clean") || !strings.Contains(out, "x/unformatted.go") {
+		t.Errorf("a Go file that is not formatted passed validation: %v\n%s", err, out)
 	}
 }

@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: cni_ipam
+file: modules/infrastructure/cluster/cni/cilium.yaml
+find: "  ipam: \"kubernetes\"\n"
+replace: "  ipam-mode: \"kubernetes\"\n"
+mentions: "the rendered Cilium manifest declares no ipam mode, so this cannot tell which range pods are allocated from"
+why: >
+  A render that drops the ipam mode leaves Cilium on its own default,
+  which allocates pods from a range of its own rather than the one each
+  node was given.

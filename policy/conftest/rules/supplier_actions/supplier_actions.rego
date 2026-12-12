@@ -71,6 +71,16 @@ runs contains [name(caller), name(r)] if {
 }
 
 deny contains msg if {
+	count(lib.uses) == 0
+	msg := "no use of an action was read, so none was held to the suppliers list"
+}
+
+deny contains msg if {
+	count(lib.outside_actions) == 0
+	msg := "no action from outside this repository was read, so the suppliers list was held to nothing"
+}
+
+deny contains msg if {
 	count(listed) == 0
 	msg := "the approved suppliers list names no action, so nothing says what a job may run"
 }

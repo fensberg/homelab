@@ -10,7 +10,7 @@ import (
 // there names a job.
 //
 // The rule lives in `security guard-egress` rather than here, because it is a
-// refusal rather than an observation: it runs from `task validate` and the
+// refusal rather than an observation: it runs from `task egress-guard` in the
 // pre-push hook, where it stops work before it is published. This runs the same
 // verb so CI answers the question too, and so the mutation ledger can prove it
 // catches something - the ledger judges tests in this package.

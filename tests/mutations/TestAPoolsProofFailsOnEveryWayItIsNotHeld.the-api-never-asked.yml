@@ -1,0 +1,9 @@
+guard: TestAPoolsProofFailsOnEveryWayItIsNotHeld
+file: scripts/tasks/test/runner-isolation.sh
+find: 'if curl --insecure --silent --max-time 10 --output /dev/null "https://${KUBERNETES_SERVICE_HOST}'
+replace: 'if false && curl --insecure --silent --max-time 10 --output /dev/null "https://${KUBERNETES_SERVICE_HOST}'
+mentions: "the cluster's API answering: the proof passed"
+why: >
+  A pull request's job that can speak to the cluster's API can try every
+  credential it finds against the cluster it runs in. A proof that never
+  asks says the pool is held either way.

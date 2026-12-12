@@ -1,5 +1,5 @@
 guard: TestNoGoCommandResolvesAgainstTheRootlessRepository
-file: .github/workflows/sensitive-paths.yml
+file: scripts/tasks/review/sensitive-paths.sh
 find: "go run -C scripts/security . challenge-keys"
 replace: "go run ./scripts/security challenge-keys"
 mentions: "resolves that path from the repository root"

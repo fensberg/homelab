@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: scheduled_deadlines
+file: infrastructure/configs/scheduled-workflows.yaml
+find: 'instance=~"integration-tests.yml|mutation-tests.yml|site-sweep.yml"'
+replace: 'instance=~"integration-tests.yml|mutation-tests.yml|site-sweep.yml|security-patrol.yml"'
+mentions: "security-patrol.yml is given 2 deadlines in"
+why: >
+  A workflow named in two alerts is held to the looser one in practice,
+  and the tighter one says it is late when it is not.

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: job_timeout
+file: policy/conftest/lib/lib.rego
+find: "\tsome name, job in doc.jobs\n}"
+replace: "\tsome name, job in doc.job\n}"
+mentions: "found no jobs in any workflow, so no job was checked for a bound"
+why: >
+  A workflow's jobs read from a key no workflow has leave every job
+  unread, and a rule reading nothing passes as if every job had a bound.

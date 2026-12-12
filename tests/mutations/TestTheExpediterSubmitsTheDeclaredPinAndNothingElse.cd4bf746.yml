@@ -1,7 +1,7 @@
 guard: TestTheExpediterSubmitsTheDeclaredPinAndNothingElse
-file: .github/workflows/expedite.yml
-find: '-f "tree[][path]=${pins}" \'
-replace: '-f "tree[][path]=scripts/versions.env" \'
+file: scripts/tasks/update/submit.sh
+find: "\t\t-f \"tree[][path]=${pins}\" \\"
+replace: "\t\t-f \"tree[][path]=scripts/versions.env\" \\"
 mentions: "the application's own pins file"
 why: >
   What the expediter commits is what is merged without a review. A commit

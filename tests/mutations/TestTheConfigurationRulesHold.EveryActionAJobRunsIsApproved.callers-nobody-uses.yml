@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_actions
+file: scripts/approved-suppliers.yml
+find: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n"
+replace: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n  - action: example/caller\n    reason: planted\n  - action: actions/cache\n    called_by: [example/caller]\n    reason: planted\n"
+mentions: "the approved suppliers list names actions/cache for example/caller, and no workflow uses any of them. Take it off the list."
+why: >
+  An action approved for callers nobody uses is exposure the list claims
+  and nothing takes. Planted, because an entry the list gets wrong is the
+  case, and no real one is wrong.

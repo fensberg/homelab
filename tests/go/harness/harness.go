@@ -125,7 +125,7 @@ These tiers read the same file the start button reads, so rendering it is the
 setup step. The render task wipes what it wrote on its way out, so it is run
 directly and told to keep it:
 
-    task build
+    task build:contractor
     GH_TOKEN=$(gh auth token) ./toolshed/contractor build-site -site %s -phase render -keep-on-failure
 
 and wiping it again is the teardown:

@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: holds
+file: infrastructure/controllers/storage-driver.yaml
+find: "      chart: proxmox-csi-plugin\n"
+replace: "      chart: proxmox-csi-plugins\n"
+mentions: "the storage driver's release declares no class, so nothing could be said to outlive a machine"
+why: >
+  Which classes outlive a machine is read from the storage driver's
+  release. Read as none, every volume would be taken to live on a machine,
+  and every hold would say so.

@@ -34,3 +34,8 @@ test_an_exporter_that_writes_anything_is_refused if {
 test_no_exporter_is_refused if {
 	denies(version_exports.deny, "is missing") with input as [pins]
 }
+
+test_reading_nothing_through_at_scripts_versions_env_is_refused if {
+	some msg in version_exports.deny with input as []
+	msg == "scripts/versions.env was not read, so no pin was found a workflow can read"
+}

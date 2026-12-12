@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_namespaces
+file: policy/conftest/rules/runner_namespaces/runner_namespaces.rego
+find: "own_sets contains f if {\n\tsome f in releases(\"gha-runner-scale-set\")"
+replace: "own_sets contains f if {\n\tsome f in releases(\"gha-runner-scale-sets\")"
+mentions: "no set of the estate's own runners was read, so their namespace was not held"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

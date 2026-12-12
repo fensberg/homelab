@@ -1,0 +1,9 @@
+guard: TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed
+file: scripts/tasks/gate/already-tested.sh
+find: "| select(.workflow_run.head_sha == $head)"
+replace: "| select(true)"
+mentions: "and was to say identical=false"
+why: >
+  A tree kept by a run at another head says that tree passed somewhere, not
+  that this pull request passed it. Taken as the pull request's, the queue
+  skips every lane for a change that never passed them.

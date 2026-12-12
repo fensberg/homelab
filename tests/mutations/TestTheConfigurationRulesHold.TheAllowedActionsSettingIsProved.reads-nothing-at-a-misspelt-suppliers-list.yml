@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: allowed_actions_probe
+file: policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego
+find: 'suppliers_list := "scripts/approved-suppliers.yml"'
+replace: 'suppliers_list := "scripts/approved-supplier.yml"'
+mentions: "the suppliers list was not read, so which job proves the allowed-actions setting was not checked"
+why: >
+  A path written wrong, or a file moved, leaves
+  scripts/approved-suppliers.yml unread, and a rule reading nothing passes
+  as if it held.

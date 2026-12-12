@@ -43,3 +43,8 @@ test_too_few_roots_is_refused if {
 	some msg in plan_custom_blocks.deny with input as [roots[0], listing([])]
 	contains(msg, "found 1 plan(s) of a root")
 }
+
+test_reading_nothing_through_at_declarations_is_refused if {
+	some msg in plan_custom_blocks.deny with input as []
+	msg == "tests/custom-blocks.yml was not read, so no resource declared in a root was given its reason"
+}

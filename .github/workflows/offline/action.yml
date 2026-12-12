@@ -37,6 +37,11 @@
 # variables `env` names, and the few every check needs, set here. Nothing
 # else from the runner's environment: the check sees what it is given.
 #
+# WHAT IS HANDED OUT. The step's summary, and its outputs file, so a check
+# can say an answer a later job reads: the mutation lane's count of its
+# shards (epoch 16, decision 20). An offline job has no step of its own to
+# say it with.
+#
 # WHY IT LIVES UNDER .github/workflows. It decides what a pull request's code
 # may reach, so it sits behind the same `workflows` permission Mobilize does,
 # and the agent does not hold.
@@ -67,6 +72,13 @@ inputs:
       spaces. Only these reach it.
     required: false
     default: ""
+
+outputs:
+  shards:
+    description: >-
+      The shards a check said, as shards= in $GITHUB_OUTPUT: the mutation
+      lane's count, which the shards' matrix is made from.
+    value: ${{ steps.check.outputs.shards }}
 
 runs:
   using: composite
@@ -141,6 +153,7 @@ runs:
         printf 'provider_installation {\n  filesystem_mirror {\n    path = "%s"\n  }\n}\n' "$OFFLINE/providers" > "$OFFLINE/tofurc"
 
     - name: Run the check with no network
+      id: check
       shell: bash
       env:
         IMAGE: ${{ steps.image.outputs.ref }}
@@ -162,8 +175,17 @@ runs:
         if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
           summary=(-v "$GITHUB_STEP_SUMMARY:$GITHUB_STEP_SUMMARY" -e GITHUB_STEP_SUMMARY)
         fi
+        said=()
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          said=(-v "$GITHUB_OUTPUT:$GITHUB_OUTPUT" -e GITHUB_OUTPUT)
+        fi
+        # Task, as mobilize delivered it by its hash, read-only: the command
+        # is a task, the one a person runs, and a static binary needs nothing
+        # else from the runner. Not baked into the image, which a pull
+        # request is checked in as main pins it (#877).
         docker run --rm --network none \
-          -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$OFFLINE:$OFFLINE" "${summary[@]}" \
+          -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$OFFLINE:$OFFLINE" "${summary[@]}" "${said[@]}" \
+          -v "$(command -v task):/usr/local/bin/task:ro" \
           -w "$GITHUB_WORKSPACE/$WORKING_DIRECTORY" \
           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local \
           -e PINNED_ACTIONS="$OFFLINE/pinned-actions.json" \

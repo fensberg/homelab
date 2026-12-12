@@ -1,0 +1,8 @@
+guard: TestRegalsCustomRulesPassTheirTests
+file: .regal/rules/custom/regal/rules/selectors/refuses-reading-nothing/refuses_reading_nothing.rego
+find: "\tnot p in refused\n"
+replace: "\tp in refused\n"
+mentions: "a custom Regal rule fails its tests"
+why: >
+  A custom rule that reports the opposite of what it says passes every
+  lint it is asked into; only its own tests can show it reports anything.

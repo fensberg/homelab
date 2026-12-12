@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: app_keys
+file: policy/conftest/rules/app_keys/app_keys.rego
+find: "_PRIVATE_KEY)\\b"
+replace: "_PRIVATE_KEYS)\\b"
+mentions: "is handed no App key, so it proves nothing"
+why: >
+  A keys job handed nothing it can sign in with proves nothing, and every
+  key a workflow holds would pass as proved.

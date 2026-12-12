@@ -1,0 +1,11 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_takes_no_machine_down_undrained
+file: policy/conftest/lib/lib.rego
+find: "change_plans contains f.path if {\n\tsome f in input\n\tis_object(f.contents)\n\tis_array(f.contents.resource_changes)\n}"
+replace: "change_plans contains f.path if {\n\tsome f in input\n\tis_object(f.contents)\n\tis_array(f.contents.resource_change)\n}"
+mentions: "no plan of what a change would do is in any input, so this checked nothing"
+why: >
+  A plan found by a field no plan has leaves the rule reading no plan, and
+  a rule reading nothing passes every plan as if none took a machine down.
+  A plan that changes nothing is a plan, so this is what says the rule
+  still reads one, and not a count of its changes.

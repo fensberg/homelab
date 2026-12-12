@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_released_modules
+file: policy/conftest/lib/lib.rego
+find: 'object.get(f.contents.configuration.root_module, "module_calls", {})'
+replace: 'object.get(f.contents.configuration.root_module, "module_call", {})'
+mentions: "no module call was read from a plan, so no site was held to its release"
+why: >
+  If a plan's module calls are read from a key no plan has,
+  lib.plan_module_calls picks nothing, and a rule reading through it would
+  pass on a repository it never read.

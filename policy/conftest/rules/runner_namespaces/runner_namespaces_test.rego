@@ -94,3 +94,8 @@ test_nothing_to_read_is_refused if {
 	denies(runner_namespaces.deny, "no pull-request pool was read") with input as [fact]
 	denies(runner_namespaces.deny, "gives no system namespace") with input as []
 }
+
+test_reading_nothing_through_facts_is_refused if {
+	some msg in runner_namespaces.deny with input as []
+	msg == "no facts file was read, so no runner set was held to its namespace"
+}

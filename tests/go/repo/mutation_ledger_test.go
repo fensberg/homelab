@@ -3,13 +3,13 @@ package repo
 import (
 	"flag"
 	"fmt"
-	"hash/fnv"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
+	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"homelab/tests/parsed"
@@ -216,11 +216,28 @@ func runGuard(t *testing.T, bin string, tree *parsed.Tree, name string) (passed 
 	return err == nil, text
 }
 
+// sayShards hands the counting job's answer to the shards' matrix, through
+// $GITHUB_OUTPUT, which the offline action hands in; at a terminal, with none
+// to write to, the log above is the answer.
+func sayShards(t *testing.T, shards int) {
+	t.Helper()
+	out := os.Getenv("GITHUB_OUTPUT")
+	if out == "" {
+		return
+	}
+	f, err := os.OpenFile(out, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatalf("the shards could not be said to the matrix: %v", err)
+	}
+	defer f.Close()
+	if _, err := fmt.Fprintf(f, "shards=%s\n", shardsSaid(shards)); err != nil {
+		t.Fatalf("the shards could not be said to the matrix: %v", err)
+	}
+}
+
 func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 	heavy(t, "a check on the checks: it copies the repository and runs a guard per mutation, side by side")
 	skipIfInner(t)
-
-	part := readMetaPartOrFail(t)
 
 	since := os.Getenv(changedSinceEnv)
 	change, err := changeSince(t, repository(t), since)
@@ -229,18 +246,30 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 	}
 
 	l := readLedger(t)
-
-	var entries []mutation
-	for _, m := range append(append([]mutation{}, l.Mutations...), applicationMutations(t)...) {
-		if part.proves(m.Source) && change.holds(m) {
-			entries = append(entries, m)
+	all := append(append([]mutation{}, l.Mutations...), applicationMutations(t)...)
+	entries, how := choose(all, change, since != "")
+	i, n, count, err := shardAsked(os.Getenv(shardEnv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shards := shardsFor(len(entries))
+	if count {
+		t.Logf("%s, in %d shards of at most %d", how, shards, shardSize())
+		sayShards(t, shards)
+		return
+	}
+	if n > 0 {
+		// Counted again, from the same tree and change: a count that
+		// differs would leave mutants in no shard, or in two.
+		if n != shards {
+			t.Fatalf("this is shard %d of %d, and %s is %d shards: what was counted is not what is here", i, n, how, shards)
 		}
+		entries = dealt(entries, i, n)
+		how = fmt.Sprintf("%s; shard %d of %d holds %d", how, i, n, len(entries))
 	}
-	if len(entries) == 0 && since != "" {
-		t.Skipf("nothing changed since %s reaches a proof; main proves them all after the merge", since)
-	}
-	if len(entries) == 0 {
-		t.Fatalf("part %d of %d of the meta lane holds no proof, so it proves nothing; the ledger was read as %d proofs", part.index, part.total, len(l.Mutations))
+	t.Log(how)
+	for _, m := range entries {
+		t.Logf("  %s", m.Source)
 	}
 
 	bin := testBinary(t)
@@ -294,6 +323,7 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 			}
 
 			ok, out := runGuard(t, bin, scratch, m.Guard)
+			t.Log(memoryNow())
 			if ok {
 				t.Errorf("%s still passes with %s broken.\n\n"+
 					"What was broken:\n  %s\n\nWhy that matters:\n  %s\n\n"+
@@ -324,6 +354,27 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 			}
 		})
 	}
+}
+
+// memoryNow is how much memory the machine has free, how much the ledger
+// holds, and the most any one guard's process has held, as a line of the
+// log. The runner killed the ledger with no word of why, part-way through
+// three hundred mutants (#1039); these showed the ledger's own heap growing by
+// every copy's parsed policy, which tests/go/parsed now keeps only for the
+// repository. A run whose heap climbs again shows it here.
+func memoryNow() string {
+	var held runtime.MemStats
+	runtime.ReadMemStats(&held)
+	var machine syscall.Sysinfo_t
+	var guards syscall.Rusage
+	if err := syscall.Sysinfo(&machine); err != nil {
+		return "memory: " + err.Error()
+	}
+	if err := syscall.Getrusage(syscall.RUSAGE_CHILDREN, &guards); err != nil {
+		return "memory: " + err.Error()
+	}
+	return fmt.Sprintf("memory: %d MB free, the ledger holds %d MB, the largest guard process held %d MB",
+		machine.Freeram*uint64(machine.Unit)>>20, held.HeapInuse>>20, guards.Maxrss>>10)
 }
 
 // The harnesses that run many rules at once, and where each keeps them.
@@ -427,54 +478,6 @@ func TestRefusedByReadsTheRuleFromEachHarnesssReport(t *testing.T) {
 	}
 }
 
-// metaPartEnv says which of the meta lane's jobs this is, as "<index>/<total>"
-// - GitHub's own count of the jobs it made from one definition, so no number
-// is written down that could stop matching how many there are. The parts
-// share the ledger's proofs. Unset, as at a terminal, one run is all of them.
-const metaPartEnv = "META_PART"
-
-// metaPart is which part of the meta lane a run is. The zero value is the
-// whole of it.
-type metaPart struct{ index, total int }
-
-func readMetaPart(value string) (metaPart, error) {
-	if value == "" {
-		return metaPart{}, nil
-	}
-	i, n, ok := strings.Cut(value, "/")
-	index, errI := strconv.Atoi(i)
-	total, errN := strconv.Atoi(n)
-	if !ok || errI != nil || errN != nil || total < 2 || index < 0 || index >= total {
-		return metaPart{}, fmt.Errorf("%s is %q, which is not a part of the meta lane: it is <index>/<total>, with at least two parts", metaPartEnv, value)
-	}
-	return metaPart{index, total}, nil
-}
-
-// readMetaPartOrFail is this run's part. A part it cannot read fails rather
-// than running everything or nothing: either would say the ledger was proved.
-func readMetaPartOrFail(t *testing.T) metaPart {
-	t.Helper()
-	part, err := readMetaPart(os.Getenv(metaPartEnv))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return part
-}
-
-func (p metaPart) whole() bool { return p.total == 0 }
-
-// proves reports whether this part proves the proof written at source. Each
-// proof falls in exactly one part, by a hash of where it is written, so a
-// proof added or removed moves no other.
-func (p metaPart) proves(source string) bool {
-	if p.whole() {
-		return true
-	}
-	h := fnv.New32a()
-	h.Write([]byte(source))
-	return int(h.Sum32()%uint32(p.total)) == p.index
-}
-
 // A copy is handed the skips this run was given, and nothing when it was
 // given none. Read from the pattern rather than by setting the flag: the
 // flag is the whole binary's, and a guard running beside this one reads it.
@@ -488,50 +491,6 @@ func TestACopyIsSkippedWhatTheLaneSkips(t *testing.T) {
 	}
 	if got := skipsFor("^(TestElsewhere)$"); len(got) != 2 || got[0] != "-test.skip" || got[1] != "^(TestElsewhere)$" {
 		t.Errorf("a copy was handed %v, want the lane's own skip", got)
-	}
-}
-
-func TestReadMetaPartTakesOnlyAPartItCanPlace(t *testing.T) {
-	light(t)
-	for _, c := range []struct {
-		value string
-		want  metaPart
-		ok    bool
-	}{
-		{"", metaPart{}, true},
-		{"0/17", metaPart{0, 17}, true},
-		{"16/17", metaPart{16, 17}, true},
-		{"17/17", metaPart{}, false},
-		{"0/1", metaPart{}, false},
-		{"-1/3", metaPart{}, false},
-		{"3", metaPart{}, false},
-		{"a/b", metaPart{}, false},
-	} {
-		got, err := readMetaPart(c.value)
-		if (err == nil) != c.ok || got != c.want {
-			t.Errorf("readMetaPart(%q) = %v, %v", c.value, got, err)
-		}
-	}
-}
-
-func TestEveryProofFallsInExactlyOnePartOfTheLedger(t *testing.T) {
-	light(t)
-	sources := []string{"TestA.1.yml", "TestA.2.yml", "TestB.x.yml", "modules/applications/a/tests/mutations.yml#0", "", "TestC.long-name-of-a-proof.yml"}
-	for _, total := range []int{2, 4, 17} {
-		for _, s := range sources {
-			held := 0
-			for i := 0; i < total; i++ {
-				if (metaPart{i, total}).proves(s) {
-					held++
-				}
-			}
-			if held != 1 {
-				t.Errorf("%q falls in %d of the %d ledger parts, not one", s, held, total)
-			}
-		}
-	}
-	if !(metaPart{}).proves("TestA.1.yml") {
-		t.Error("the whole of the meta lane does not prove everything")
 	}
 }
 

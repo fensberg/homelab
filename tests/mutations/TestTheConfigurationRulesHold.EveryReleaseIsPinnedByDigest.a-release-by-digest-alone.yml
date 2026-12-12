@@ -1,0 +1,11 @@
+guard: TestTheConfigurationRulesHold
+rule: releases
+file: infrastructure/configs/host-metrics.yaml
+find: "---\n# The host under the machines, scraped.\n"
+replace: "---\napiVersion: source.toolkit.fluxcd.io/v1\nkind: OCIRepository\nmetadata:\n  name: planted\n  namespace: flux-system\nspec:\n  interval: 1m\n  url: oci://example.invalid/planted\n  ref:\n    digest: \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\n---\n# The host under the machines, scraped.\n"
+mentions: 'the release "planted" has no tag, so a diff moving its digest says nothing a person can read'
+why: >
+  A release pinned by digest alone moves by a string nobody can read, so a
+  pull request changing it says nothing about which version it takes.
+  Planted, because the platform's own releases are written by the
+  fabricator and not by hand.

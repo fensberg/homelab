@@ -1,7 +1,7 @@
 guard: TestAReleaseThatReachesOutsideItsApplicationIsNotMade
-file: .github/workflows/fabricator.yml
-find: 'cp -R "$module" "${rendered}/${module}"'
-replace: 'cp -R . "${rendered}/"'
+file: scripts/tasks/build/release-reuse.sh
+find: cp -R "$module" "${rendered}/${module}"
+replace: cp -R . "${rendered}/"
 mentions: "reach outside its directory"
 why: >
   What an application is made of is its own directory because the release

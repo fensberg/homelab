@@ -8,11 +8,18 @@ package rules.format_lane_go
 import data.lib
 import rego.v1
 
-# The Format lane: the job that runs pre-commit over every file.
+tasks := object.get([f | some f in lib.at("taskfile.yml")][0].contents, "tasks", {})
+
+# The Format lane: the job that runs a task that runs pre-commit over every
+# file.
 lanes contains [file, name, job] if {
 	some [file, name, job] in lib.jobs
 	some step in object.get(job, "steps", [])
-	contains(lib.command(step), "pre-commit run --all-files")
+	words := split(trim_space(lib.command(step)), " ")
+	count(words) == 2
+	words[0] == "task"
+	some c in object.get(tasks[words[1]], "cmds", [])
+	contains($"{c}", "pre-commit run --all-files")
 }
 
 reads_the_pin(job) if {
@@ -31,12 +38,17 @@ reads_the_pin(job) if {
 }
 
 deny contains msg if {
+	count(lib.actions) == 0
+	msg := "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
+}
+
+deny contains msg if {
 	count(lanes) == 0
-	msg := "no job runs pre-commit run --all-files, so the Format lane's Go cannot be read"
+	msg := "no job runs the Format lane's task, so the lane's Go cannot be read"
 }
 
 deny contains msg if {
 	some [file, name, job] in lanes
 	not reads_the_pin(job)
-	msg := $"{file}: the Format lane sets up Go without reading GO_VERSION from scripts/versions.env, so it can validate on a different toolchain than the one the estate pins"
+	msg := $"{file}: the Format lane ({name}) sets up Go without reading GO_VERSION from scripts/versions.env, so it can validate on a different toolchain than the one the estate pins"
 }

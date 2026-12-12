@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: uncounted_pods
+file: infrastructure/controllers/uncounted-pods.yaml
+find: "        resources: [\"pods\"]\n"
+replace: "        resources: [\"deployments\"]\n"
+mentions: "the policy's resourceRules do not name pods, so it judges nothing"
+why: >
+  A policy that does not name pods judges something else, and every pod is
+  let in unjudged.

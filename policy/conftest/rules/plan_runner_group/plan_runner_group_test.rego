@@ -132,3 +132,8 @@ test_nothing_to_read_is_refused if {
 	denies(plan_runner_group.deny, "no workflow asks for the estate's runner") with input as []
 	denies(plan_runner_group.deny, "only 0 workflow(s) were read") with input as []
 }
+
+test_reading_nothing_through_objects_is_refused if {
+	some msg in plan_runner_group.deny with input as []
+	msg == "nothing Flux applies was read, so no runner set was found for a workflow to ask for"
+}

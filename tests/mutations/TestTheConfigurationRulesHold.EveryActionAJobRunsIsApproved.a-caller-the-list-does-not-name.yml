@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_actions
+file: scripts/approved-suppliers.yml
+find: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n"
+replace: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n  - action: actions/cache\n    called_by: [example/caller]\n    reason: planted\n"
+mentions: "the approved suppliers list says example/caller runs actions/cache, but does not name example/caller itself"
+why: >
+  An action that runs another is approved for it only if it is approved
+  itself. Planted, because an entry the list gets wrong is the case, and
+  no real one is wrong.

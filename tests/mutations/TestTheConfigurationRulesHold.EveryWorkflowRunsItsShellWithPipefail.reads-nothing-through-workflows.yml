@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: workflow_pipefail
+file: policy/conftest/lib/lib.rego
+find: "\tstartswith(f.path, \".github/workflows/\")\n"
+replace: "\tstartswith(f.path, \".github/workflow/\")\n"
+mentions: "found no workflows, so no workflow's shell was checked"
+why: >
+  Workflows looked for in a directory that is not theirs leave every shell
+  unread, and a rule reading nothing passes as if every one set pipefail.

@@ -1,5 +1,5 @@
 guard: TestARerunOfAFailureOnMainStillCounts
-file: scripts/main-failing.sh
+file: scripts/tasks/gate/main-failing.sh
 find: ' or (.status != "completed" and .run_attempt > 1)'
 replace: " or false"
 mentions: "main's failed run is being rerun and a pull request was told"

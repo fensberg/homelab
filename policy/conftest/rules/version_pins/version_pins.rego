@@ -25,7 +25,7 @@ open := "{"
 
 close := "}"
 
-pins := [f.contents | some f in lib.at("scripts/versions.env")][0]
+pins := object.union_n([f.contents | some f in lib.at("scripts/versions.env")])
 
 literal := `^["']?[^$\s"']`
 
@@ -71,6 +71,11 @@ inputs contains [file, key, v] if {
 	key := path[count(path) - 1]
 	is_string(key)
 	regex.match(setup_input, key)
+}
+
+deny contains msg if {
+	count(lib.workflows) == 0
+	msg := "no workflow was read, so none was checked for a pin of its own"
 }
 
 deny contains msg if {

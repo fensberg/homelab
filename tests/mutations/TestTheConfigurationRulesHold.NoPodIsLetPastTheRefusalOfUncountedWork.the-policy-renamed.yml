@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: uncounted_pods
+file: infrastructure/controllers/uncounted-pods.yaml
+find: "kind: ValidatingAdmissionPolicy\nmetadata:\n  name: uncounted-pods\n"
+replace: "kind: ValidatingAdmissionPolicy\nmetadata:\n  name: uncounted-pod\n"
+mentions: "0 ValidatingAdmissionPolicy named uncounted-pods were found, and the refusal of uncounted work is one"
+why: >
+  The refusal of uncounted work is found by its name. Renamed, nothing
+  reads it, and a policy that judged nothing would pass.

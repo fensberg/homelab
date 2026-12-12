@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: front_door_gets_no_certificates
+file: infrastructure/controllers/traefik.yaml
+find: "  values:\n    image:\n      registry: ghcr.io\n      repository: traefik/traefik\n"
+replace: "  valuesOf:\n    image:\n      registry: ghcr.io\n      repository: traefik/traefik\n"
+mentions: "declares the front door and its settings could not be read, so this checked nothing"
+why: >
+  Settings moved somewhere the rule does not read are settings it cannot
+  check, and a resolver added there would pass.

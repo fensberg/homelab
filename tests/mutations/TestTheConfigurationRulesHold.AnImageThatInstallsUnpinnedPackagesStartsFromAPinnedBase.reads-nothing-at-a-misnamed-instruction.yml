@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: image_bases
+file: policy/conftest/rules/image_bases/image_bases.rego
+find: 'i.Cmd == "run"'
+replace: 'i.Cmd == "runs"'
+mentions: "Dockerfile(s) and no package install, so nothing was checked"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

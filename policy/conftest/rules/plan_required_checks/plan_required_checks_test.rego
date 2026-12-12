@@ -62,3 +62,8 @@ test_a_required_job_that_is_not_a_gate_holds_nothing_else if {
 	i := [lanes({"gate": {"name": "gate"}, "b": {}}), plan([ruleset(["gate"])])]
 	count(plan_required_checks.deny) == 0 with input as i
 }
+
+test_reading_nothing_through_jobs_is_refused if {
+	some msg in plan_required_checks.deny with input as []
+	msg == "no job of any workflow was read, so no required check was found to be one"
+}

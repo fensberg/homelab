@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cni_ipam
+file: policy/conftest/rules/cni_ipam/cni_ipam.rego
+find: 'f.contents.metadata.name == "cilium-config"]'
+replace: 'f.contents.metadata.name == "cilium-configs"]'
+mentions: "0 ConfigMap named cilium-config were found, so which range pods are allocated from cannot be read"
+why: >
+  A name written wrong, or a manifest that renamed it, leaves the rule
+  reading nothing, and a rule reading nothing passes as if it held.

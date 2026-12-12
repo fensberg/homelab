@@ -3,7 +3,7 @@ rule: scheduled_deadlines
 file: infrastructure/configs/scheduled-workflows.yaml
 find: 'instance=~"deploy-infrastructure.yml|expedite.yml|security-patrol.yml"'
 replace: 'instance=~"deploy-infrastructure.yml|expedite.yml"'
-mentions: "has no deadline"
+mentions: "has no deadline: if it stopped running, nothing would say so"
 why: >
   A workflow is added to the watch by adding its address to a list, and the
   deadline is a second place that has to name it. Left out of the second, it

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: client_skew
+file: policy/conftest/rules/client_skew/client_skew.rego
+find: 'versions_file := "scripts/versions.env"'
+replace: 'versions_file := "scripts/version.env"'
+mentions: "scripts/versions.env was not read, so no client was held to the cluster it talks to"
+why: >
+  A path written wrong, or a file moved, leaves scripts/versions.env
+  unread, and a rule reading nothing passes as if it held.

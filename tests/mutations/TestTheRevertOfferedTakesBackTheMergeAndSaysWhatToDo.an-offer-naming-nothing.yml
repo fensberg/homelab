@@ -1,0 +1,9 @@
+guard: TestTheRevertOfferedTakesBackTheMergeAndSaysWhatToDo
+file: scripts/tasks/revert/offer.sh
+find: '-f title="revert: #${origin} ${broke}"'
+replace: '-f title="revert: ${broke}"'
+mentions: "GitHub was not asked for"
+why: >
+  The title is what a person reads in the list of pull requests. Without
+  the pull request it takes back, they have to open it to learn whose
+  change it is.

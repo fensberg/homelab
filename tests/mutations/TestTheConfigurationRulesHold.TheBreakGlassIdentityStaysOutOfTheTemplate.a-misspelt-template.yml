@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: break_glass_identity
+file: policy/conftest/rules/break_glass_identity/break_glass_identity.rego
+find: 'lib.at("config/management.tpl.json")'
+replace: 'lib.at("config/management.tpl.jsn")'
+mentions: "found no config template at config/management.tpl.json (0 read), so whether it holds the break-glass identity cannot be read"
+why: >
+  A template the rule cannot find is a template whose secrets nobody
+  reads, and the identity could be added to it unseen.

@@ -1,0 +1,8 @@
+guard: TestTheReleaseIsDueInTheFirstSitesWindowOrByHand
+file: scripts/tasks/update/due.sh
+find: ".[0].value.timezone // empty"
+replace: ".[-1].value.timezone // empty"
+mentions: "the window was not asked in the first site's zone"
+why: >
+  The window is 4am where the first site is. Asked in another site's zone,
+  a release lands in the middle of that site's working day.

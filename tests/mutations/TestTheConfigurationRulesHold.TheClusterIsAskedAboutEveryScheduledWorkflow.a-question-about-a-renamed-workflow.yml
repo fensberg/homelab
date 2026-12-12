@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: scheduled_workflows
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "actions/workflows/codeql.yml/runs?event=schedule&status=completed&per_page=1\n"
+replace: "actions/workflows/codeql-analysis.yml/runs?event=schedule&status=completed&per_page=1\n"
+mentions: "asks about codeql-analysis.yml, and no workflow of that name runs on a schedule."
+why: >
+  A renamed workflow drops out of the watch without a word: the cluster
+  asks about a name GitHub no longer runs.

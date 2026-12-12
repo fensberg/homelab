@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dns_resolvers
+file: modules/infrastructure/cluster/variables.tf
+find: "  dns_resolvers = jsondecode("
+replace: "  dns_servers = jsondecode("
+mentions: "local.dns_resolvers is declared 0 time(s); it has to be exactly one, or it is not a single source"
+why: >
+  The resolvers are declared once so every reader takes them from one
+  place. Renamed there, nothing is that place.

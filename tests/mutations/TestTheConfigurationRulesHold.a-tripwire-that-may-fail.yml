@@ -1,8 +1,10 @@
 guard: TestTheConfigurationRulesHold
 rule: sensitive_gate_refuses
 file: .github/workflows/sensitive-paths.yml
-find: "      - name: Require an acknowledgement nobody gave themselves\n"
-replace: "      - name: Require an acknowledgement nobody gave themselves\n        continue-on-error: true\n"
+find: "      - name: Review the sensitive paths
+
+  "
+replace: "      - name: Review the sensitive paths\n        continue-on-error: true\n"
 mentions: "the gate cannot refuse"
 why: >
   The step that waits for the acknowledgement is the gate. Allowed to fail

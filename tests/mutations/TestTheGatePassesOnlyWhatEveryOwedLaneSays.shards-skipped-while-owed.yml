@@ -1,0 +1,10 @@
+guard: TestTheGatePassesOnlyWhatEveryOwedLaneSays
+file: scripts/tasks/gate/all-passed.sh
+find: '"success" and ."mutation-shards".outputs.shards == "[]" and .mutation.result'
+replace: '"success" and .mutation.result'
+mentions: "the shards were skipped, and some were counted: the gate passed it"
+why: >
+  The shards are skipped, and passed, only when the job counting them said
+  the change reaches no mutant. Taking any skip as passed lets a pull
+  request whose shards never ran merge as if every mutant it reached had
+  been killed.

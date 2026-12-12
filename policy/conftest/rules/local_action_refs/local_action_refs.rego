@@ -13,6 +13,11 @@ import data.lib
 import rego.v1
 
 deny contains msg if {
+	count(lib.uses) == 0
+	msg := "no use of an action was read, so no relative path to one of this repository's own was looked for"
+}
+
+deny contains msg if {
 	count(lib.workflows) == 0
 	msg := "found no workflows, so none was read for how it reaches a local action"
 }

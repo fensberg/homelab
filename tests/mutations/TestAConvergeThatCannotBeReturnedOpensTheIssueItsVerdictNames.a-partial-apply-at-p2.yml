@@ -1,0 +1,9 @@
+guard: TestAConvergeThatCannotBeReturnedOpensTheIssueItsVerdictNames
+file: scripts/tasks/report/converge.sh
+find: '--label "priority:P1,type:correctness,epoch:01"'
+replace: '--label "priority:P2,type:correctness,epoch:01"'
+mentions: "EXACT=false: gh was asked"
+why: >
+  A converge that may have applied something leaves the estate somewhere
+  between two configs, and is the issue to read first. Filed beside the
+  ones that applied nothing, it waits its turn.

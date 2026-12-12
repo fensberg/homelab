@@ -1,7 +1,7 @@
 guard: TestTheFabricatorReadsEveryWorkOrder
-file: .github/workflows/fabricator.yml
-find: '[ -f "${dir}/image/Dockerfile" ] || continue'
-replace: "continue"
+file: scripts/tasks/build/targets.sh
+find: "\t[ -f \"${dir}/image/Dockerfile\" ] || continue"
+replace: "\tcontinue"
 mentions: "the step's orders for the fixture are"
 why: >
   A step that hands the matrix fewer orders than there are builds some

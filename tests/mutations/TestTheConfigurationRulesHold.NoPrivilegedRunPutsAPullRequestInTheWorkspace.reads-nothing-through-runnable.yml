@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: privileged_workspace
+file: policy/conftest/lib/lib.rego
+find: "runnable[path] := doc if {\n\tsome path, doc in workflows\n}\n\nrunnable[f.path] := f.contents if {\n\tsome f in input\n\tparts := split(f.path, \"/\")\n\tparts[count(parts) - 1] in {\"action.yml\", \"action.yaml\"}\n"
+replace: "runnable[path] := doc if {\n\tsome path, doc in workflows\n\tstartswith(path, \"$/\")\n}\n\nrunnable[f.path] := f.contents if {\n\tsome f in input\n\tparts := split(f.path, \"/\")\n\tparts[count(parts) - 1] in {\"actions.yml\", \"actions.yaml\"}\n"
+mentions: "no workflow or action was read, so no privileged run was checked for what it runs"
+why: >
+  If what GitHub runs is picked by tests no file passes, lib.runnable picks
+  nothing, and a rule reading through it would pass on a repository it
+  never read.

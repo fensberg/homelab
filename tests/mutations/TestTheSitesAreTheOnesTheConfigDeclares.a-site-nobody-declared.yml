@@ -1,0 +1,8 @@
+guard: TestTheSitesAreTheOnesTheConfigDeclares
+file: scripts/tasks/sites.sh
+find: "'index($s) != null'"
+replace: "'true'"
+mentions: "a site the config does not declare was not refused"
+why: >
+  A site handed to a matrix that the config does not declare finds no
+  runner, and the job waits for one until it times out, naming nothing.

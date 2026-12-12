@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dashboards
+file: infrastructure/configs/dashboards/where-the-time-goes.json
+find: "      \"description\": \"The same, for the write itself.\",\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"targets\": ["
+replace: "      \"description\": \"The same, for the write itself.\",\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"targets\": [],\n      \"queries\": ["
+mentions: 'the panel "A write, at each layer" asks Prometheus nothing'
+why: >
+  A panel that asks Prometheus nothing draws an empty picture, which reads
+  the same as nothing happening.

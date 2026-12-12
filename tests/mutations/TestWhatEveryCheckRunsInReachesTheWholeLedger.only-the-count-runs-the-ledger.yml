@@ -1,0 +1,10 @@
+guard: TestWhatEveryCheckRunsInReachesTheWholeLedger
+file: .github/workflows/pr-validation.yml
+find: "          run: task test:mutation\n"
+replace: "          run: task test:unit\n"
+mentions: "runs it with MUTANTS_SHARD=count, which kills no mutant"
+why: >
+  What every proof runs in is read from the jobs that run the ledger. A
+  job that only counts the shards is one of them, and is not the ledger:
+  with the shards gone, it would still be found, and the ledger would run
+  nowhere with nothing failing (#1047).

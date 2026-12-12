@@ -148,15 +148,15 @@ there is one more job for the same runners. This stops the timeouts and no more.
 
 ## The target
 
-| Stage        | What runs                                              | Target                                      |
-| ------------ | ------------------------------------------------------ | ------------------------------------------- |
-| Local hooks  | Format, fast guards                                    | Under ten seconds, as now                   |
-| Commit stage | Compile, unit tests, static analysis, changed proofs   | Ten minutes                                 |
-| Merge queue  | The whole commit stage against the latest `main`       | The same, or nothing if the tree was tested |
-| The bake     | Whole ledger, removal, sweeps on each commit to `main` | About half an hour                          |
-| Promotion    | The pin moves when the bake passes                     | Unattended                                  |
-| Nightly      | What truly needs a schedule                            | Alerts                                      |
-| Monitoring   | Runner health, drift, live state                       | Continuous, not CI                          |
+| Stage        | What runs                                            | Target                                      |
+| ------------ | ---------------------------------------------------- | ------------------------------------------- |
+| Local hooks  | Format, fast guards                                  | Under ten seconds, as now                   |
+| Commit stage | Compile, unit tests, static analysis, changed proofs | Ten minutes                                 |
+| Merge queue  | The whole commit stage against the latest `main`     | The same, or nothing if the tree was tested |
+| The bake     | Removal, sweeps on each commit to `main`             | About half an hour                          |
+| Promotion    | The pin moves when the bake passes                   | Unattended                                  |
+| Nightly      | Every mutant (Decision 20), what needs a schedule    | One issue kept open                         |
+| Monitoring   | Runner health, drift, live state                     | Continuous, not CI                          |
 
 Three questions, three schedules. _Is this change right?_ runs on every push.
 _Can our checks be trusted?_ runs on `main` after a merge. _Is the running
@@ -170,7 +170,7 @@ and the second is checks on checks.
 | No delivery numbers                        | DORA's four keys                           | 1     |
 | Logic in 7,170 lines of workflow           | A job calls one command                    | 3     |
 | One package of 265 guards                  | Small packages split by past timings       | 4     |
-| `META_PART` by hand                        | `gotestsum` timing split                   | 4     |
+| Mutation shards dealt round robin by count | Split by past timings                      | 4     |
 | Every lane runs for every change           | Path filters                               | 5     |
 | Nothing requested, nothing skippable       | Labels or comments                         | 5     |
 | Whole ledger on every push                 | Changed code on the PR, the full set after | 6     |
@@ -303,6 +303,9 @@ runs the whole commit stage with no path filters. Agreed 2026-10-31.
 **Because:** standard and fastest. A bad guard can reach `main`, and is found in
 about half an hour, and the gate in Decision 10 then closes.
 
+**Amended 2026-12-11 by Decision 20:** every mutant runs at night, not after
+each merge, and the queue runs the pull request's selection.
+
 ### 3. Whether results are reused (open)
 
 Go's cache is standard and is off: it gave a false pass, so `-count=1` stays
@@ -418,6 +421,12 @@ change to a helper a guard calls is not seen, and is answered on main.
 past it. There were no sweeps to move: nothing in the pull request's lanes is
 one. The route to a person is piece 9; until then a failure is a red check on
 the commit.
+
+**Amended 2026-12-11 by Decision 20:** the mutation tests left `main`'s run and
+the four parts. A pull request and the queue kill what the change touched and a
+sample of the rest in one job; the night kills every mutant and keeps one issue
+open while one survives, holding no merge. `main` still runs the removal check
+after a merge.
 
 **A failing monitor cannot be cleared by a tree.** **Chose:** it holds the pin
 and alerts, and merges go on. Agreed 2026-10-31: an unrelated pull request must
@@ -739,6 +748,321 @@ such as Kargo, are read before anything is designed, so a standard tool is
 not rebuilt. It reuses #963's per-site `flux-system/`. It comes before any
 client's estate (11).
 
+### 18. Thin workflows: a job is one task (agreed 2026-12-10)
+
+Piece 3, brought forward. Every job's body is one `task` command, the same
+one a person runs (criterion 10); the job's setup is mobilize, the versions
+and setup actions, and nothing that does work.
+
+- **Standard verbs, not the construction theme.** A task is named for what it
+  does (`lint`, `test`, `scan`, `build`, `update`, `promote`, `plan`), and a
+  suite runs with one command (`task check`, `task test`), so nobody types
+  `test:x`, `test:y`, `test:z` line by line. `repo-policy` is `policy`: there
+  is no other.
+- **A job that mints a token only on a condition is two jobs**, one that
+  decides and one that acts, so the token exists only when it is used.
+- **Task reaches every runner through mobilize**, by hash from the lock, with
+  any tool a job names in `deliveries`.
+- **Trivy is its binary** (#1036). GitHub's own CodeQL, Scorecard and
+  dependency review stay as GitHub ships them, exempt by class.
+- **Our composite actions that hold work move into tasks**: offer-revert,
+  withdraw-revert, pool-proof and github-script. The setup actions and the
+  command wrappers (masked, offline) stay.
+- **A pull request's plan is `task plan:as-built`.** `task plan` stays the
+  workstation's plan against the estate's real state. Whether a change
+  touches what a site is built from is its own job, `task changes`, the name
+  deploy's path filters will share.
+- **Three kinds of job are exempt, by kind** (`one_task_per_job`): GitHub's
+  own analysis, the allowed-actions probe, and a job that checks nothing out.
+  The last are the plan's report, which holds the only token that writes on
+  the pull request, and `held`, the check a merge is held to. A task there
+  would be the change's own taskfile: the change would hold the token, or
+  grade itself. Nobody runs either by hand, so the exemption costs the
+  criterion nothing. The `plan:check` once proposed for `held` is dropped.
+- **A job's body moved into a script is tested as a script (agreed
+  2026-12-11).** Inline, a step was a unit nothing counted; as
+  `scripts/tasks/<ns>/<name>.sh` it is one `TestEveryUnitIsExecutedByATestOrIsADeclaredDebt`
+  counts. Each is run as shipped with stand-ins on PATH, in the piece that
+  moved it, and the blocklist's ceiling is not raised for any of them.
+- **Rules whose subject moved into a script follow it.** Where a rule read a
+  workflow step that is now a task's script, its question is asked where the
+  script is: a behaviour test of the script (`fabricator_describing`), a
+  guard that follows the step through its task (`bypass_merge`,
+  `expedite_duty`, `contractor_token`), or a Semgrep text rule over every
+  file (`workflow_tmpdir`). The format lane's rules read its task in the
+  taskfile. A rule whose subject is gone goes with it: `coverage_shim` tied
+  the bare `go` floor to the step that asked for it, both are gone, and
+  `TestEveryCoverageFloorIsOneALaneMeasures` refuses either coming back.
+- **The dormant workload apply is deleted (agreed 2026-12-10).** It applied
+  `environments/<env>/infrastructure/`, which has never existed, so it had
+  never run. A task nobody can run is not kept for a workload that may come;
+  #561 brings it back as a task when one does. Its path filter went with it.
+- **What a job runs is a sensitive path.** With the work in `taskfile.yml`
+  and `scripts/tasks/`, a change there changes what runs under a job's token
+  as surely as a change to the workflow did, so both are in
+  `.github/sensitive-paths` beside `.github/workflows/`.
+- **GitHub's own analysis is exempt only alone.** A job is exempt as GitHub's
+  analysis when every step is its setup or GitHub's own action; one step of
+  work beside them holds the job like any other. The allowed-actions probe
+  references `dependency-review-action` and was exempt by that alone, which
+  left its own exemption deciding nothing.
+- **A revert is GitHub's, not ours (agreed 2026-12-11, #1041).** Followed
+  into its tasks, the estate converge's revert offer built signedpush, which
+  its filter did not name. Neither naming the push tool in the filter nor
+  exempting jobs that run only on failure was taken. #891 wrote its own
+  revert because every branch here must hold signed commits and an App
+  cannot sign, so it published through signedpush; GitHub's own revert
+  (`revertPullRequest`) answers that, since GitHub signs the commit it makes.
+  #891 names no standard tool it weighed. Both offers now ask GitHub,
+  with no checkout of history and no build. GitHub names the branch, so an
+  offer is found by its title, which names what failed and the commit, and
+  a commit no pull request merged is refused, having nothing to revert.
+  signedpush's mode for a job went with it (2026-12-12, #1042): a token
+  handed in, and `-open-pr` with its title, description and draft. The
+  offer was its only user, nobody opens a pull request with it by hand, and
+  it was code nothing ran in the one program that reads the App's key. Its
+  tests went with it, and the token exchange, the reading and deleting of
+  refs, and the reading of the key gained tests of their own, so the
+  program's coverage rose from 51.2% to 58.9% rather than falling.
+
+### 19. Nothing a change takes away goes unaccounted (agreed 2026-12-11)
+
+The second pass over piece 3 found four things the move had lost: a ShellCheck
+lane left red, a rule's "found nothing" refusal, the link between the
+Sensitive Paths check and the review it runs, and a step's "no site" error.
+Each was found by comparing main with the branch whole, which nothing did
+while the work was built.
+
+- **Every refusal is tested by a mutant.** A refusal no mutant names can be
+  dropped with no `Removes-mutant` trailer to account for it, which is how
+  bypass_merge's went. A policy test refuses one, with no debt list: about
+  294 refusals get their mutants now.
+- **ShellCheck runs at push** (`task lint:shell`, about a second), so a moved
+  script cannot first meet it in CI.
+- **A patch is checked by the whole pre-push stage** on a copy with it
+  applied, before it is handed over, not only by `-short`.
+- **A piece that moves code compares old with new whole** before it opens its
+  pull request: every job's settings and step conditions, every command, and
+  every refusal of every rule it retires.
+
+### 20. Mutation tests run in full nightly (agreed 2026-12-11)
+
+Amends decisions 2 and 10. They were made without a compute constraint;
+there is one now, and the full set grows by about 294 mutants with
+decision 19.
+
+- **A pull request runs the mutants its change could alter**, as before: it is
+  the one moment the change that blinded a policy test is plain.
+- **The full set runs nightly**, not after every merge. The policy tests
+  themselves still run on every pull request and every merge; only the test
+  of them waits.
+- **A pull request kills every mutant its change touches or reaches, in
+  shards sized to fit ten minutes (agreed 2026-12-12).** This replaces the
+  one job with a budget of sixty, its seeded sample of what a change
+  reaches, and its canary, agreed the day before. The budget was why a
+  sample was drawn at all; with shards sized to the selection, it is not
+  needed, and a mutant the change cannot reach never runs on it, since it
+  could only fail for a reason that is not the change's: the night has it.
+  #1039 found the gap, a change touching 401 mutants with no bound on
+  touched ones, and a lane that fit about 260 in its thirty minutes.
+  - **Why the shards went, and why they come back.** `META_PART`'s four
+    fixed parts existed so the whole set fit ten minutes after every merge
+    (#783), and went when the night took the whole set: one job at night
+    costs the same compute, and they were hand-built, always four however
+    little a change reached. Shards sized by what the change selects are a
+    different thing, and cheap: a count, and each mutant dealt round robin.
+  - **How.** A first job, `test / mutation shards`, works out the selection
+    and the number of shards, under a minute: the selection itself costs
+    nothing, the job is start-up and a compile. Each shard is told which it
+    is by `MUTANTS_SHARD=i/N`, takes every Nth mutant from the ith, works
+    the count out again and fails if it differs, and is named
+    `test / mutation (i of N)`. A value it cannot read fails the run.
+  - **The count leaves its job through the offline action (agreed
+    2026-12-12).** The counting job runs the pull request's own code, so it
+    is offline, and an offline job has no step of its own to say anything
+    with. It runs `task test:mutation-shards`, the ledger with
+    `MUTANTS_SHARD=count`, which kills nothing and writes the shards to
+    `$GITHUB_OUTPUT` as one entry each; the offline action hands that file
+    in, as it does the step summary, and says it as its `shards` output. A
+    count the pull request forges is no way past: each shard counts again.
+    Considered and not taken: an artifact read by a job of its own, which
+    is a third job and another runner's start; and a test of its own for
+    the count, which is another name and another list of tests to skip.
+  - **A job that counts is not a job that kills (2026-12-12, #1047).** The
+    guards that find the job running the ledger read a job by what it runs,
+    and the counting job runs the ledger's test: with the shards gone, it
+    would have been found, and the ledger run nowhere with every check
+    green. A job given `MUTANTS_SHARD=count` anywhere - the workflow's
+    variables, the job's, a step's, a command's or its task's - is not one,
+    and at least one that is not must remain.
+  - **No shard when nothing is reached.** A docs change runs none. The
+    canary guarded against a selection silently returning nothing, which
+    `TestAChangeReachesTheProofsItCouldAlter` and
+    `TestAPullRequestKillsEveryMutantItReaches` already hold on
+    every pull request. GitHub refuses an empty matrix, so the shards are
+    skipped then, and `tests passed` takes a skipped shard job as passed
+    only when the counting job succeeded and said none.
+  - **No cap on the number of shards** beyond GitHub's 256 jobs a matrix.
+    More than the plan's concurrent jobs wait in GitHub's queue. A change to
+    the ledger's own job selects every mutant, about 700, which is the one
+    case that fills the pool.
+  - **A shard's size is computed, not written.** From the commit stage's
+    ten minutes (the target above), less the counting job and a shard's
+    setup, over a mutant's time on a slow runner. Measured on #1039's run
+    of 2026-12-12 that killed all 711 mutants in 21 shards: the counting
+    job 132 s, most of it the runner image pulled; a shard's setup a mean
+    of 109 s (81 s to 132 s); a mutant 5.77 s of the ledger's wall time,
+    four at once, the test binary's compile included; a slow runner 1.8
+    times a typical one (main's runs of 2026-12-10). So 34 a shard, and
+    the shards ran 3.5 to 7.1 minutes. The first numbers, 120 s of setup,
+    60 s of counting and 6.85 s a mutant, came from a run cut off at
+    mutant 262 in name order and slowed by the cache fault below; they gave
+    34 too, by luck. The numbers are written once, beside the computation,
+    and piece 1's declared budget takes over the ten minutes.
+  - **Round robin, not by tool (considered 2026-12-12, corrected the same
+    day).** Dealing mutants by the tools their policy test needs saves
+    nothing: no tool is fetched. The runner image holds every one, and the
+    offline action's `tools` input only says which a check needs. What a
+    shard fetches is Go modules, OpenTofu providers and the pinned actions'
+    metadata, the same for every shard. This was first recorded as "tools
+    are at most 33 s of the 120", which was wrong. The groups would also be
+    uneven: the configuration rules held 260 of #1039's 401, the cluster
+    tests one or two, and a shard of two still pays the whole setup.
+  - **Setup is two fifths of the lane (measured 2026-12-12).** On the run
+    that killed all 711, the shards spent 4,099 s killing mutants and
+    2,478 s on everything else: the runner image pulled (mean 51 s), modules,
+    providers and pinned actions fetched (31 s), the test package compiled
+    before the ledger starts (21 s), checkout and teardown (16 s). The
+    counting job took 125 s and spent none of it counting: 63 s pulling
+    the image, 35 s fetching providers and actions it never uses, 21 s
+    compiling. It runs before any shard starts, so it is a fixed two
+    minutes of every pull request's wait. Setup was known to be about a
+    third of a shard when the shards were designed (120 s against 34
+    mutants at 6.85 s); its cost was filed (#1043 to #1045) rather than
+    built, and the counting job's own setup was not weighed at all.
+  - **Round robin, not by time (measured 2026-12-12).** The shards ran
+    3.5 to 7.1 minutes. About a third of that spread is setup (81 s to
+    132 s), and two thirds the mix of mutants: most take seconds, the roll
+    tests 100 s to 208 s, and one, `TestEveryUncoveredFunctionIsDeclared`,
+    320 s. Dealing the same 711 by their measured times, longest first onto
+    the least-loaded shard, gives 178 s to 320 s of ledger a shard against
+    round robin's 117 s to 329 s: the slowest shard, which is the lane's
+    time, is nine seconds shorter, because the longest mutant alone sets
+    it. It would also need each mutant's time kept between runs. What
+    shortens the lane is the longest mutants themselves.
+  - **The night stays one job** of every mutant, with its two hours.
+  - **What cuts a shard's cost further is filed**, not built here: the image
+    pulled for every shard (#1043), four mutants at once only because the
+    runner has four processors (#1044), and each shard running every
+    policy test it holds once unmutated (#1045). Lending the lane the
+    estate's pull-request pools is a capacity question (#1046): they still
+    run 24 pull-request jobs, and the lane left them for want of a
+    processor (#855).
+- **The ledger keeps no copy's parses (2026-12-12).** The lane was killed
+  part-way through on every push of #1039, by the runner, with no word of
+  why. Each mutant now logs memory free, the ledger's heap and the largest
+  policy test's process, and they showed the heap growing by about 150 MB a
+  mutant to 17 GB: `tests/go/parsed` kept every scratch copy's policy, Flux
+  and Conftest parses by the copy's root. A scratch tree's parses are not
+  kept now, as OpenTofu's already were not.
+  - **The copy a guard is judged against keeps its parses (2026-12-12).**
+    The first sharded run timed four shards out at Go's thirty minutes,
+    and passed four more within five minutes of it. A guard the policy lane
+    ran in two seconds ran for twenty-four minutes in the ledger: the copy
+    a guard reads in a process of its own (`HOMELAB_REPO_ROOT`) is a
+    scratch tree too, so the fix above had it parse again at every
+    question, and OpenTofu's rule had always done the same there. Nothing
+    in that process changes it, so it keeps its parses now, by the one
+    rule every kept parse follows, and refuses to be changed. The 6.85 s a
+    mutant the shards are sized by was measured under that slowdown, on a
+    run cut off at mutant 262 in name order; the shards' logs after this
+    fix measure it again.
+  - **A proof whose premise moved (2026-12-12).** The same run's one
+    failing proof planted `SKIP` in `versions.env` as a key a workflow
+    declares itself; piece 3 moved the format lane's `SKIP` into its task,
+    so no workflow declared it, and the proof was red for another rule's
+    reason. It plants `TIMEOUT`, which the night's job declares.
+- **The night's job has two hours (agreed 2026-12-11).** One job killing
+  every mutant takes about 45 minutes, and about 75 once decision 19's are
+  written; it cannot run at all inside the pull request's 35. Piece 1's
+  budget takes this number over too.
+- **The merge queue runs the pull request's selection (agreed 2026-12-11)**,
+  compared with the queue's base, not every mutant: in one job that is over
+  an hour in the queue. Amends decision 2's "the whole commit stage" for this
+  lane only; every mutant runs at night.
+- **A surviving mutant at night holds nothing; it keeps one issue open
+  (amended 2026-12-11).** The nightly opens the issue on its first red night,
+  comments each further red night with the merges since the last green one,
+  and the next green night closes it; nobody closes it by hand. The patrol
+  watches that the nightly still succeeds, as it watches the integration
+  tier, so a night that stops running is not a quiet way to forget. A pull
+  request whose change selects the surviving mutant still fails, so the fix
+  falls to whoever next works there and nobody else waits. `main-failing`
+  reads only `main`'s own lanes. The operator: the intent is that a failing
+  mutation test is not forgotten, not a roadblock that irritates later.
+- **A red nightly integration run holds promotion**, which decision 10 chose
+  for a failing monitor and nothing built: no release reaches a site while
+  the newest one failed, and merges go on.
+
+### 21. Tests are named by their type (agreed 2026-12-11)
+
+The operator is a quality engineer, and the words here were the
+repository's own.
+
+- **Policy test**, not guard: a test in `tests/go/repo` that reads the
+  repository and fails when a rule is broken. Conftest and Semgrep keep their
+  tools' word, **rule**.
+- **Mutant**, not proof: one deliberate break of the repository, in
+  `tests/mutations/`. Together they are the **mutation tests**, not the
+  ledger.
+- **A mutant is killed** when its policy test catches the break, for the
+  reason the mutant states, and **survives** when the policy test misses
+  it. A surviving mutant fails the mutation test. These are the words
+  PIT, Stryker and the mutation-testing literature use; the operator
+  weighed pass and fail and chose the standard, because a reviewer who
+  knows mutation testing reads it without a glossary.
+- **`Removes-mutant:`** is the trailer for taking one away (#814).
+- **The hand-written mutants of the programs' decisions take the same words**
+  (`tests/logic-mutations.yml`), until a Go mutation tool retires them (#948).
+  The `security guard-*` commands and the `guard-secrets` hook keep their
+  names: they are commands, not tests.
+- **Folded into the same work (agreed 2026-12-11):** a mutant may not anchor
+  on a pin or a value a routine change moves (#951); a policy test no mutant
+  can break says so in its own body, `byTable(t)`, and the shared
+  `unprovable:` list goes (#822); the sensitive-path gate watches `policy/`
+  (#838); and [17](17-assurance.md)'s piece 10 for Conftest.
+- **What the selector policy test checked moves, and none of it is lost
+  (agreed 2026-12-11).** `TestEverySelectorARuleReadsThroughIsProved`
+  checked five things, and a "read nothing" refusal replaces one of them, so
+  each moves to the home that already does its kind of check, and the test
+  and its parser go:
+  - no rule hands a selector a path worked out as it runs: a custom Regal
+    rule, because how a rule is written is the linter's question;
+  - every rule reads through a selector: a second custom Regal rule;
+  - every place a rule reads is proved: a "read nothing" refusal for each
+    place, where a rule has none, and decision 19's mutant of it;
+  - a rule reads a file that is not there today: a behaviour test of the
+    Conftest harness, which plants one in a fixture;
+  - every exclusion in `lib` exempts something: each is a silencing, and
+    names the mutant that takes it out and is refused, in
+    `tests/silencers.yml`'s scheme.
+
+  Built 2026-12-11. The Regal rules are under `.regal/rules`, in Regal's
+  own layout, and read every policy file together as aggregate rules:
+  `computed-selector-path`, `reads-no-selector`, `refuses-reading-nothing`
+  and `exclusion-names-its-mutant`, the last refusing an exclusion in a
+  selector that carries no `exempts: proved by <mutant>` on its line.
+  `TestRegalsCustomRulesPassTheirTests` runs their tests; Regal's own lint
+  is not asked of them, since a custom rule names the library Regal hands
+  it only when it runs it. A refusal of reading nothing is a deny that does
+  not iterate and asks `count(...)` of a place, or that something is `not`
+  there: 33 places in 30 rules had none, and each now has one, its test and
+  its mutant, the mutant either breaking the selector in `lib` or
+  misspelling the rule's path, now written once as a constant.
+  `TestTheRulesReadAFileNobodyHasWrittenYet` plants a workflow in a copy of
+  the repository and has Conftest judge it. A silencing's `proved by` may
+  name a mutant, as `<guard>.<name>`, which must be in `tests/mutations`.
+
 ## Depends on
 
 - **#772's follow-ups:** the roll proved on site0, for piece 14, which depends
@@ -775,9 +1099,9 @@ client's estate (11).
 
 ## What stays ours
 
-The guards, the Conftest and Semgrep rules, a changed-only ledger (no standard
-mutation tool targets policy rules), the contractor and `plan-as-built`, whose
-reasons are in epoch 04.
+The guards, the Conftest and Semgrep rules, the mutation tests and their
+runner (no standard mutation tool targets policy rules), the contractor and
+`plan-as-built`, whose reasons are in epoch 04.
 
 ## Deferred
 

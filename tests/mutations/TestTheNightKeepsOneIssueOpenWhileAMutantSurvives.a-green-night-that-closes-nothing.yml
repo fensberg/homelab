@@ -1,0 +1,10 @@
+guard: TestTheNightKeepsOneIssueOpenWhileAMutantSurvives
+file: scripts/tasks/report/mutation-night.sh
+find: 'gh issue close "${existing}"'
+replace: 'echo "${existing}"'
+mentions: "a green night left the open issue open"
+why: >
+  The issue closes itself on the first night that kills every mutant, and
+  nobody closes it by hand. A night that leaves it open says a mutant
+  survives when none does, and an issue that never closes is one nobody
+  reads.

@@ -1,0 +1,8 @@
+guard: TestTheFrontendTierHoldsTheCoverageItMeasured
+file: scripts/tasks/test/frontend.sh
+find: "pnpm typecheck\n"
+replace: "true\n"
+mentions: "pnpm was asked"
+why: >
+  tsc is the sole owner of TypeScript correctness here. A tier that skips
+  it passes code vitest happens not to execute, type errors and all.

@@ -4,8 +4,10 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"homelab/tests/parsed"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -59,49 +61,41 @@ func serial(t *testing.T, why string) {
 // heavy guard into a green skip with nothing left anywhere that runs it.
 //
 // The tier runs in several lanes, so "runs the whole package" is several
-// commands: the invariants lane runs `go test ./...` skipping the meta-tests
-// and the guards with lanes of their own, and those lanes run only them. Each
-// set is named once, in a variable at the top of the workflow (META_TESTS,
-// OWN_LANE_TESTS, REMOVAL_TESTS), and that is where this looks for the gap. A name in it that matches no test
-// would be skipped by one lane and selected by nothing in the other - `-run`
-// with no match passes with "no tests to run" - so every name must be a test
-// that exists.
+// commands: test:policy runs `go test ./...` skipping the meta-tests and the
+// guards with lanes of their own, and those lanes run only them. Each set is
+// named once, in a variable at the top of the taskfile (META_TESTS,
+// OWN_LANE_TESTS, REMOVAL_TESTS), and that is where this looks for the gap.
+// A name in it that matches no test would be skipped by one lane and
+// selected by nothing in the other - `-run` with no match passes with "no
+// tests to run" - so every name must be a test that exists.
+//
+// What a lane runs is read through its task: a job's work is one task
+// (epoch 16, decision 18), so the commands are the taskfile's and its
+// scripts', reached from pr-validation.yml's jobs.
 func TestHeavyGuardsRunOnEveryPullRequest(t *testing.T) {
 	light(t)
-	var wf struct {
-		Env  map[string]string `yaml:"env"`
-		Jobs map[string]struct {
-			Steps []struct {
-				Run  string `yaml:"run"`
-				Dir  string `yaml:"working-directory"`
-				With struct {
-					Run string `yaml:"run"`
-					Dir string `yaml:"working-directory"`
-				} `yaml:"with"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
+	var tf struct {
+		Env map[string]string `yaml:"env"`
 	}
-	repository(t).YAMLInto(t, workflowPath("pr-validation.yml"), &wf)
+	repository(t).YAMLInto(t, parsed.Taskfile, &tf)
 
 	// The full run, and the variables it skips by: `-skip "$META_TESTS"` or
 	// `-skip "$META_TESTS|$OWN_LANE_TESTS"`. Each one names tests some other
-	// lane runs with `go test ./repo/ -run "$NAME"`.
-	fullRun := regexp.MustCompile(`^go test \./\.\.\.(?: -skip "((?:\$[A-Z_]+\|)*\$[A-Z_]+)")?$`)
+	// lane runs with `go test -C tests/go ./repo/ -run "$NAME"`.
+	fullRun := regexp.MustCompile(`^go test -C tests/go \./\.\.\.(?: -skip "((?:\$[A-Z_]+\|)*\$[A-Z_]+)")?$`)
 	// A lane may carry a -skip of its own: a guard that runs the suite in copies
 	// hands them the lane's, so the tests of other lanes do not run in them.
-	laneRun := regexp.MustCompile(`^go test \./repo/ -run "\$([A-Z_]+)"(?: -skip "(?:\$[A-Z_]+\|)*\$[A-Z_]+")?$`)
+	laneRun := regexp.MustCompile(`^go test -C tests/go \./repo/ -run "\$([A-Z_]+)"(?: -skip "(?:\$[A-Z_]+\|)*\$[A-Z_]+")?$`)
 	full := false
 	var skipped []string
 	ranBy := map[string]bool{}
-	for _, job := range wf.Jobs {
-		for _, step := range job.Steps {
-			// The command a step runs: its own, or the one it hands an action
-			// to run - .github/workflows/offline runs it with no network.
-			run, dir := strings.TrimSpace(step.Run), step.Dir
-			if run == "" {
-				run, dir = strings.TrimSpace(step.With.Run), step.With.Dir
-			}
-			if m := fullRun.FindStringSubmatch(run); dir == "tests/go" && m != nil {
+	for job, commands := range jobCommands(t, "pr-validation.yml") {
+		// A job that only counts the mutation shards runs the ledger and
+		// kills nothing, so it is no lane that runs it (#1047).
+		counts := onlyCounts(t, "pr-validation.yml", job, commands)
+		for _, c := range commands {
+			run := strings.Join(c.Words, " ")
+			if m := fullRun.FindStringSubmatch(run); m != nil {
 				full = true
 				for _, v := range strings.Split(m[1], "|") {
 					if v != "" {
@@ -109,20 +103,18 @@ func TestHeavyGuardsRunOnEveryPullRequest(t *testing.T) {
 					}
 				}
 			}
-			if m := laneRun.FindStringSubmatch(run); m != nil {
+			if m := laneRun.FindStringSubmatch(run); m != nil && !counts {
 				ranBy[m[1]] = true
 			}
-			for _, line := range strings.Split(run, "\n") {
-				if strings.Contains(line, "go test") && strings.Contains(line, "-short") {
-					t.Errorf("pr-validation.yml runs Go tests with -short: %s\n\n"+
-						"-short is the push budget, and the pull request is where the heavy guards "+
-						"it skips are supposed to run", strings.TrimSpace(line))
-				}
+			if len(c.Words) >= 2 && c.Words[0] == "go" && c.Words[1] == "test" && slices.Contains(c.Words, "-short") {
+				t.Errorf("pr-validation.yml runs Go tests with -short: %s\n\n"+
+					"-short is the push budget, and the pull request is where the heavy guards "+
+					"it skips are supposed to run", run)
 			}
 		}
 	}
 	if !full {
-		t.Error("pr-validation.yml no longer runs `go test ./...` in tests/go, so the guards " +
+		t.Error("pr-validation.yml no longer runs `go test -C tests/go ./...` through any job's task, so the guards " +
 			"heavy() skips at push run nowhere - every one of them is switched off")
 		return
 	}
@@ -137,18 +129,18 @@ func TestHeavyGuardsRunOnEveryPullRequest(t *testing.T) {
 	for _, name := range skipped {
 		if !ranBy[name] {
 			t.Errorf("pr-validation.yml skips $%s in the full run of tests/go and no lane "+
-				"runs them with `go test ./repo/ -run \"$%s\"`, so they run nowhere", name, name)
+				"runs them with `go test -C tests/go ./repo/ -run \"$%s\"`, so they run nowhere", name, name)
 		}
-		decl := regexp.MustCompile(`^\^\(([A-Za-z0-9_|]+)\)\$$`).FindStringSubmatch(wf.Env[name])
+		decl := regexp.MustCompile(`^\^\(([A-Za-z0-9_|]+)\)\$$`).FindStringSubmatch(tf.Env[name])
 		if decl == nil {
-			t.Errorf("pr-validation.yml uses $%s but does not declare it at the top as "+
-				"%s: \"^(TestA|TestB)$\", so this cannot check that each name is a real test", name, name)
+			t.Errorf("the full run skips $%s but %s does not declare it at the top as "+
+				"%s: \"^(TestA|TestB)$\", so this cannot check that each name is a real test", name, parsed.Taskfile, name)
 			continue
 		}
 		for _, test := range strings.Split(decl[1], "|") {
 			if !defined[test] {
 				t.Errorf("%s names %s, which is not a test in tests/go/repo.\n\n"+
-					"The invariants lane skips it and the lane's -run matches nothing, which "+
+					"The full run skips it and the lane's -run matches nothing, which "+
 					"passes with \"no tests to run\". Rename it here to match the test.", name, test)
 			}
 		}

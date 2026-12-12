@@ -54,6 +54,11 @@ waits_on(file, gate) := graph.reachable(
 )
 
 deny contains msg if {
+	count(lib.jobs) == 0
+	msg := "no job of any workflow was read, so no required check was found to be one"
+}
+
+deny contains msg if {
 	count(checks) == 0
 	msg := "no ruleset in any plan holds a merge to a check, so nothing here says which checks a merge is held to"
 }

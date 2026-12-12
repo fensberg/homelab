@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: format_lane
+file: .github/workflows/pr-validation.yml
+find: "        run: task lint:format\n"
+replace: "        run: task lint:spelling\n"
+mentions: "no job runs a task that runs pre-commit run --all-files"
+why: >
+  The lane is the job that runs the task. A job that stops running it leaves
+  the hooks run by nobody in CI, so a skipped or missing local hook goes
+  unnoticed.

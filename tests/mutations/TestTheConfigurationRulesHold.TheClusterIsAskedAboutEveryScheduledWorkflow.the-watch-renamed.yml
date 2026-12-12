@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: scheduled_workflows
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "kind: ScrapeConfig\nmetadata:\n  name: scheduled-workflows\n"
+replace: "kind: ScrapeConfig\nmetadata:\n  name: scheduled-workflow\n"
+mentions: "0 ScrapeConfig named scheduled-workflows were found, and the watch is one"
+why: >
+  The watch is found by its name. Renamed, the rule reads no question
+  asked of GitHub, and every scheduled workflow goes unwatched with
+  nothing saying so.

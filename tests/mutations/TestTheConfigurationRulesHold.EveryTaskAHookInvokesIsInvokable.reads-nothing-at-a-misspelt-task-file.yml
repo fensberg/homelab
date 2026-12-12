@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: hook_tasks
+file: policy/conftest/rules/hook_tasks/hook_tasks.rego
+find: 'task_file := "taskfile.yml"'
+replace: 'task_file := "Taskfile.yml"'
+mentions: "taskfile.yml was not read, so no task a hook invokes was found to exist"
+why: >
+  A path written wrong, or a file moved, leaves taskfile.yml unread, and a
+  rule reading nothing passes as if it held.

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: scheduled_workflows
+file: policy/conftest/rules/scheduled_workflows/scheduled_workflows.rego
+find: '"schedule" in lib.triggers(doc)'
+replace: '"schedules" in lib.triggers(doc)'
+mentions: "no workflow runs on a schedule, so this checked nothing: the reader has stopped matching"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

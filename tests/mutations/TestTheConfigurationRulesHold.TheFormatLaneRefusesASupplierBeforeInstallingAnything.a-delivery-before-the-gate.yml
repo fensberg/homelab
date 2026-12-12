@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: format_lane
+file: taskfile.yml
+find: "      - go run -C scripts/security . guard-deliveries -before-install\n      # pre-commit, and pre-commit-hooks whose checks run as local system\n      # hooks, from scripts/deliveries.lock by hash (#416).\n      - scripts/take-delivery.sh pre-commit pre-commit-hooks\n"
+replace: "      # pre-commit, and pre-commit-hooks whose checks run as local system\n      # hooks, from scripts/deliveries.lock by hash (#416).\n      - scripts/take-delivery.sh pre-commit pre-commit-hooks\n      - go run -C scripts/security . guard-deliveries -before-install\n"
+mentions: 'runs "scripts/take-delivery.sh" before the supplier gate. The gate then reports on code that has already been downloaded'
+why: >
+  Ordering is the whole property. A gate after the delivery reports on
+  code that was already downloaded and had its setup run, which is a
+  receipt rather than a refusal.

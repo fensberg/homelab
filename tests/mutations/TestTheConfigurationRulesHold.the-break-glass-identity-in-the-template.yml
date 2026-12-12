@@ -3,7 +3,7 @@ rule: break_glass_identity
 file: config/management.tpl.json
 find: "  \"state_backup\": {\n"
 replace: "  \"state_backup\": {\n    \"identity\": \"{{ op://estate/state_backup/identity }}\",\n"
-mentions: 'references "state_backup/identity"'
+mentions: 'references "state_backup/identity". Adding it there would render the private half'
 why: >
   The template is rendered to disk on every run, beside every other secret,
   and read by the program the break-glass key exists to outlive. The

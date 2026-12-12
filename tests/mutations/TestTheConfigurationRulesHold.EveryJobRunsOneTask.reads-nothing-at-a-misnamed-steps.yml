@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: one_task_per_job
+file: policy/conftest/rules/one_task_per_job/one_task_per_job.rego
+find: "is_array(job.steps)"
+replace: "is_array(job.step)"
+mentions: "no job of any workflow is held to running one task, so this has stopped reading the jobs it guards"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

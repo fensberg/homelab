@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_providers
+file: scripts/approved-suppliers.yml
+find: "\nproviders:\n"
+replace: "\nprovider:\n"
+mentions: "approved-suppliers.yml declares no providers, so this rule proves nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

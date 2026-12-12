@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: flux_controllers
+file: policy/conftest/rules/flux_controllers/flux_controllers.rego
+find: 'components := "gotk-components.yaml"'
+replace: 'components := "gotk-component.yaml"'
+mentions: "and Flux ships at least four. The parse has stopped matching"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

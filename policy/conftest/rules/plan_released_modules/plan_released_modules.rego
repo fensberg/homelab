@@ -25,6 +25,8 @@ package rules.plan_released_modules
 import data.lib
 import rego.v1
 
+site_versions := "management/versions.json"
+
 handed := {"release", "digest", "unreleased"}
 
 site_plans contains path if {
@@ -39,9 +41,19 @@ checkout(path) := given if {
 	given != ""
 }
 
-lines := object.union_n([f.contents | some f in lib.at("management/versions.json")])
+lines := object.union_n([f.contents | some f in lib.at(site_versions)])
 
 sites := object.union_n([f.contents.sites | some f in lib.at("config/management.tpl.json")])
+
+deny contains msg if {
+	count(lib.at(site_versions)) == 0
+	msg := "management/versions.json was not read, so which release each site runs was not checked"
+}
+
+deny contains msg if {
+	count(lib.plan_module_calls) == 0
+	msg := "no module call was read from a plan, so no site was held to its release"
+}
 
 deny contains msg if {
 	some path in site_plans

@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: gitops
+file: clusters/site0/flux-system/gotk-sync.yaml
+find: "  url: https://github.com/"
+replace: "  url: ssh://git@github.com/"
+mentions: "which is not an anonymous https:// URL. Anonymous sync is what makes the missing secretRef correct"
+why: >
+  An ssh remote needs a deploy key, and that key is the credential the
+  rule keeps out of state. Cloning anonymously over https is what lets the
+  source carry no secret at all.

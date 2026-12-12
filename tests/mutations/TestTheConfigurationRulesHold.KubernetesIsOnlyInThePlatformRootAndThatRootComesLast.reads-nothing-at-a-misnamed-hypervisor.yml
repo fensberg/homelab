@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: kubernetes_only_in_the_platform
+file: policy/conftest/rules/kubernetes_only_in_the_platform/kubernetes_only_in_the_platform.rego
+find: 'hypervisor := "registry.opentofu.org/bpg/proxmox"'
+replace: 'hypervisor := "registry.opentofu.org/bpg/proxmoxve"'
+mentions: "so nothing here knows what builds the machines and this checked nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: format_lane
-file: .github/workflows/pr-validation.yml
-find: "guard-deliveries -before-install"
-replace: "guard-deliveries"
+file: taskfile.yml
+find: "exists to prevent. So the same program runs first, with\n      # -before-install: is every configured repository approved, and does\n      # scripts/deliveries.lock say what the declarations say. Ordering is the\n      # whole property; a gate after the delivery is a receipt.\n      - go run -C scripts/security . guard-deliveries -before-install\n"
+replace: "exists to prevent. So the same program runs first, with\n      # -before-install: is every configured repository approved, and does\n      # scripts/deliveries.lock say what the declarations say. Ordering is the\n      # whole property; a gate after the delivery is a receipt.\n      - go run -C scripts/security . guard-deliveries\n"
 mentions: "does not run the supplier gate before installing"
 why: >
   pre-commit installs every hook repository before running any hook, so a

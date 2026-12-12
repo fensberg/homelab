@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dependabot
+file: .github/dependabot.yml
+find: "      actions:\n        applies-to: version-updates\n        patterns:\n          - \"*\"\n        update-types:\n          - minor\n"
+replace: "      actions:\n        applies-to: version-updates\n        patterns:\n          - \"actions/*\"\n        update-types:\n          - minor\n"
+mentions: 'want ["*"]: anything the group does not match gets its own pull request'
+why: >
+  A group that matches only some packages leaves the rest to arrive one by
+  one, conflicting with the group over the lockfile.

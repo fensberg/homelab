@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: concurrency_groups
+file: policy/conftest/lib/lib.rego
+find: "\tstartswith(f.path, \".github/workflows/\")\n"
+replace: "\tstartswith(f.path, \".github/workflow/\")\n"
+mentions: "no concurrency group was found in any workflow, so the concurrency rule examined nothing"
+why: >
+  Workflows looked for in a directory that is not theirs leave every
+  concurrency group unread, and a rule reading nothing passes as if it
+  held.

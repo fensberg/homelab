@@ -119,15 +119,17 @@ ENV PATH=/home/runner/.local/bin:/opt/hostedtoolcache/go/${GO_VERSION}/x64/bin:/
 #
 # Every delivery a pull request's job takes is here, and nothing else;
 # TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake holds this list to
-# the workflows. kubectl is among them for the cluster the plan tries a
+# the workflows. task is among them because every job runs one task, and
+# mobilize takes delivery of it for every job (epoch 16, decision 18).
+# kubectl is among them for the cluster the plan tries a
 # change in, which it starts itself and which holds nothing.
 RUN --mount=type=bind,from=reads,target=/reads \
     bash /reads/scripts/take-delivery.sh \
         ansible ansible-core checkov codespell conftest etcd flux hadolint kube-apiserver kube-scheduler kubeconform kubectl \
-        kubernetes kustomize kwokctl opa opentofu pre-commit pre-commit-hooks regal semgrep shellcheck zizmor
+        kubernetes kustomize kwokctl opa opentofu pre-commit pre-commit-hooks regal semgrep shellcheck task trivy zizmor
 
 # Each one runs, as the account a job runs as, before the image is published.
 RUN for b in go node git envsubst tofu checkov codespell conftest etcd flux hadolint kube-apiserver kube-scheduler \
-        kubeconform kubectl kustomize kwokctl opa pre-commit regal semgrep shellcheck zizmor; do \
+        kubeconform kubectl kustomize kwokctl opa pre-commit regal semgrep shellcheck task trivy zizmor; do \
         command -v "$b" >/dev/null || { echo "missing: $b"; exit 1; }; \
     done

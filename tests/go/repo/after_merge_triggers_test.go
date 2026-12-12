@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"homelab/tests/parsed"
 )
 
 // A run on main starts on every change to what it is built from.
@@ -49,7 +47,7 @@ func TestEveryRunOnMainStartsOnWhatItIsBuiltFrom(t *testing.T) {
 			continue
 		}
 		filtered++
-		for _, dir := range programsBuilt(t, rel, doc) {
+		for _, dir := range programsBuilt(t, rel) {
 			for _, d := range uncovered(paths, tree.BuiltFrom(t, dir)) {
 				t.Errorf("%s runs the program in %s, which is built from %s, and no path its push filter names covers %s: a change there merges and starts nothing. Add %q to its paths.", rel, dir, d, d, d+"/**")
 			}
@@ -82,33 +80,21 @@ func pushPaths(doc map[string]any) ([]string, bool) {
 	return out, true
 }
 
-// programsBuilt is every directory a step of a workflow builds or runs a Go
-// program from, by `go build -C dir` or `go run -C dir`.
-func programsBuilt(t *testing.T, rel string, doc map[string]any) []string {
+// programsBuilt is every directory a job of a workflow builds or runs a Go
+// program from, by `go build -C dir` or `go run -C dir`: in a step's own
+// shell, or in what the task a step runs runs in turn, since a job's work is
+// one task (epoch 16, decision 18).
+func programsBuilt(t *testing.T, rel string) []string {
 	t.Helper()
 	var out []string
-	jobs, _ := doc["jobs"].(map[string]any)
-	for name, j := range jobs {
-		job, _ := j.(map[string]any)
-		steps, _ := job["steps"].([]any)
-		for _, s := range steps {
-			step, _ := s.(map[string]any)
-			run := commandOf(step)
-			if run == "" {
-				continue
-			}
-			commands, err := parsed.WorkflowCommands(rel+" job "+name, run)
+	for name, commands := range jobCommands(t, path.Base(rel)) {
+		for _, c := range commands {
+			dir, builds, err := goBuildDir(c.Words)
 			if err != nil {
-				t.Fatalf("%s job %s runs shell that cannot be read: %v", rel, name, err)
+				t.Errorf("%s job %s: %v", rel, name, err)
 			}
-			for _, c := range commands {
-				dir, builds, err := goBuildDir(c.Words)
-				if err != nil {
-					t.Errorf("%s job %s: %v", rel, name, err)
-				}
-				if builds && !slices.Contains(out, dir) {
-					out = append(out, dir)
-				}
+			if builds && !slices.Contains(out, dir) {
+				out = append(out, dir)
 			}
 		}
 	}
@@ -117,10 +103,16 @@ func programsBuilt(t *testing.T, rel string, doc map[string]any) []string {
 
 // goBuildDir is the directory a `go build` or `go run` builds from, when the
 // command is one: what its -C names. One with no -C, or a -C worked out as it
-// runs, is an error, as which program it builds cannot be read.
+// runs, is an error, as which program it builds cannot be read. A build to
+// /dev/null only compiles: it leaves no program, so it runs none.
 func goBuildDir(words []string) (string, bool, error) {
 	if len(words) < 2 || words[0] != "go" || (words[1] != "build" && words[1] != "run") {
 		return "", false, nil
+	}
+	for i, w := range words[2:] {
+		if w == "-o" && i+3 < len(words) && words[i+3] == "/dev/null" {
+			return "", false, nil
+		}
 	}
 	for i, w := range words[2:] {
 		if w == "-C" && i+3 < len(words) {

@@ -134,6 +134,11 @@ where("", name) := name
 where(ns, name) := $"{ns}/{name}" if ns != ""
 
 deny contains msg if {
+	count(lib.plan) == 0
+	msg := "no plan was read, so what Flux applies was not held to what a release makes"
+}
+
+deny contains msg if {
 	some [layer, kind, ns, name] in needs
 	not made_by_manifest(kind, ns, name)
 	resolvable(layer, name)

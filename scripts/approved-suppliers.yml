@@ -529,14 +529,6 @@ endpoints:
     hosts:
       - mirror.gcr.io:443
 
-  - group: vulnerability-scanner-release
-    reason: >-
-      Trivy's own address for its releases. The scanner's installer asks it
-      for the binary, and it sends the request on to the release on GitHub,
-      where the checksum the installer verifies against is also fetched.
-    hosts:
-      - get.trivy.dev:443
-
   - group: game-server-delivery
     reason: >-
       Valve, for SteamCMD and for the dedicated server software it fetches.
@@ -675,29 +667,17 @@ egress:
       - api.github.com:443
       - api.securityscorecards.dev:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
-  - job: deploy-infrastructure.yml/changes
+  - job: deploy-infrastructure.yml/sites
     policy: block
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
-  - job: deploy-infrastructure.yml/apply
-    policy: audit
-    reason: >-
-      Applies whatever environments/ and modules/ need - Proxmox,
-      Cloudflare, Tailscale, object storage, the state Postgres, the OpenTofu
-      registry.
-
-      HARDEN-RUNNER DOES NOTHING ON THIS RUNNER. The scale set's pods are
-      detected as ARC, and harden-runner then only writes its policy to
-      stdout for a StepSecurity agent inside the cluster - which this estate
-      does not run. It installs nothing, blocks nothing and records nothing:
-      a real converge's log holds no destinations at all. So `audit` here
-      audits nothing, `block` would block nothing, and there is no observed
-      list to transcribe. Egress for these pods has to be controlled at the
-      cluster's network layer instead (#411); until then it is uncontrolled
-      and unrecorded, and this entry says so rather than implying otherwise.
   - job: site-sweep.yml/sweep
     policy: block
     reason: >-
@@ -767,7 +747,39 @@ egress:
       - objects.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
 
+  - job: deploy-infrastructure.yml/roll-revert
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
+  - job: deploy-infrastructure.yml/roll-report
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
   - job: deploy-infrastructure.yml/aftermath
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
+  - job: deploy-infrastructure.yml/revert
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
+  - job: deploy-infrastructure.yml/report
     policy: block
     hosts:
       - api.github.com:443
@@ -781,6 +793,17 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
+  - job: plan-infrastructure.yml/changes
+    pool: source
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: plan-infrastructure.yml/plan
     pool: builds
@@ -789,7 +812,7 @@ egress:
       Plans a pull request's change against the as-built record (#554), on
       GitHub's runner and with no credential of the estate's. The Go
       toolchain and OpenTofu with its providers, fetched as the Validate lane
-      fetches them, GitHub's API to find and download the record, and its
+      fetches them, GitHub's API to find the record, and the platform's storage it downloads from, and its
       registry for the release of the platform the site runs. And Go's module
       proxy and checksum database, for the one dependency in the estate's
       programs: the drafter reads YAML with a library, which it may because
@@ -822,6 +845,8 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: plan-infrastructure.yml/report
     pool: source
@@ -842,6 +867,8 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: fabricator.yml/build
     policy: audit
@@ -907,8 +934,28 @@ egress:
       SteamCMD reaches Valve's content servers, the rotating set of
       hosts recorded under game-server-delivery above, so an allowlist
       would break on Valve's schedule rather than this estate's. Only
-      this one of the expedite workflow's three jobs downloads game files: the
-      doorbell above and the release below are both blocked to a list.
+      this one of the expedite workflow's jobs downloads game files: every
+      other one is blocked to a list.
+
+  - job: expedite.yml/submit
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
+  - job: expedite.yml/window
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - go.dev:443
+      - objects.githubusercontent.com:443
+      - proxy.golang.org:443
+      - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
+      - sum.golang.org:443
 
   - job: expedite.yml/release
     policy: block
@@ -938,30 +985,50 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
-  # As main's revert offer below: the revert is made with git and published
-  # by signedpush, built with Go.
+  # As main's revert offer below: whether to offer it is asked of GitHub
+  # and git, and the revert is GitHub's own, asked of its API.
   - job: converge-estate.yml/offer-revert
     policy: block
     hosts:
       - api.github.com:443
       - github.com:443
-      - go.dev:443
       - objects.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
-      - storage.googleapis.com:443
+
+  - job: converge-estate.yml/open-revert
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: converge-estate.yml/withdraw-revert
     policy: block
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
+  - job: converge-estate.yml/close-revert
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: converge-estate.yml/probe-allowed-actions
     policy: block
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: converge-estate.yml/converge
     policy: audit
@@ -979,6 +1046,8 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: integration-tests.yml/test
     policy: audit
@@ -995,6 +1064,30 @@ egress:
       list to transcribe. Egress for these pods has to be controlled at the
       cluster's network layer instead (#411); until then it is uncontrolled
       and unrecorded, and this entry says so rather than implying otherwise.
+  - job: mutation-tests.yml/mutation
+    policy: offline
+    hosts:
+      - api.github.com:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
+      - raw.githubusercontent.com:443
+      - registry.opentofu.org:443
+      - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
+
+  # The night's one issue: opened, added to or closed with gh, and the
+  # merges since the last green night read from the checkout.
+  - job: mutation-tests.yml/report
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
   - job: pr-validation.yml/pool-source
     pool: source
     policy: block
@@ -1005,6 +1098,8 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/pool-builds
     pool: builds
@@ -1016,7 +1111,9 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
       - proxy.golang.org:443
+      - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/pool-packages
     pool: packages
@@ -1028,7 +1125,9 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
       - registry.npmjs.org:443
+      - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/main-failing
     pool: source
@@ -1036,6 +1135,8 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/already-tested
     pool: source
@@ -1043,6 +1144,8 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/format
     pool: packages
@@ -1120,8 +1223,8 @@ egress:
     policy: offline
     hosts:
       - api.github.com:443
-      - github.com:443
       - ghcr.io:443
+      - github.com:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
@@ -1134,8 +1237,8 @@ egress:
     policy: offline
     hosts:
       - api.github.com:443
-      - github.com:443
       - ghcr.io:443
+      - github.com:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
@@ -1144,12 +1247,26 @@ egress:
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
 
-  - job: pr-validation.yml/meta
+  - job: pr-validation.yml/mutation-shards
     policy: offline
     hosts:
       - api.github.com:443
-      - github.com:443
       - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
+      - raw.githubusercontent.com:443
+      - registry.opentofu.org:443
+      - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
+
+  - job: pr-validation.yml/mutation
+    policy: offline
+    hosts:
+      - api.github.com:443
+      - ghcr.io:443
+      - github.com:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
@@ -1175,25 +1292,43 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
-  # After a failed merge, on main only: the revert is made with git, built
-  # into a signed pull request by signedpush, which has no dependency to
-  # fetch beyond Go itself (#885).
+  # After a failed merge, on main only: whether the revert is offered,
+  # asked of GitHub and git alone, with no token of the App's (#885).
   - job: pr-validation.yml/offer-revert
     policy: block
     hosts:
       - api.github.com:443
       - github.com:443
-      - go.dev:443
       - objects.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
-      - storage.googleapis.com:443
+
+  # The revert is GitHub's own, asked of its API, which signs it (#1041).
+  - job: pr-validation.yml/open-revert
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/withdraw-revert
     policy: block
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
+  - job: pr-validation.yml/close-revert
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/dockerfiles
     pool: source
@@ -1248,12 +1383,11 @@ egress:
   - job: pr-validation.yml/trivy
     pool: packages
     policy: block
-    # get.trivy.dev is the publisher's own address for its releases: its
-    # installer fetches the binary there, and it answers by sending the
-    # request on to the release on GitHub.
+    # The binary arrives from the lock, from the publisher's release on
+    # GitHub; the vulnerability and misconfiguration databases from the
+    # registries Trivy publishes them to.
     hosts:
       - api.github.com:443
-      - get.trivy.dev:443
       - ghcr.io:443
       - github.com:443
       - mirror.gcr.io:443
@@ -1275,6 +1409,16 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
+  - job: pr-validation.yml/shared-script
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: warm-caches.yml/go
     policy: block
@@ -1298,8 +1442,10 @@ egress:
       - api.securityscorecards.dev:443
       - fulcio.sigstore.dev:443
       - github.com:443
+      - objects.githubusercontent.com:443
       - oss-fuzz-build-logs.storage.googleapis.com:443
       - rekor.sigstore.dev:443
+      - release-assets.githubusercontent.com:443
       - tuf-repo-cdn.sigstore.dev:443
       - www.bestpractices.dev:443
 
@@ -1322,6 +1468,8 @@ egress:
     hosts:
       - api.github.com:443
       - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
 
   - job: sensitive-paths.yml/tripwire
     pool: builds
@@ -1524,7 +1672,7 @@ tools:
 
       It has a second consumer that matters more than the lane. actionlint finds
       shellcheck by name on PATH and, when it is absent, DISABLES the
-      integration and exits 0 - so on a machine without it `task validate` and
+      integration and exits 0 - so on a machine without it `task validate:infrastructure` and
       the pre-commit hook cannot report any SC-class finding in a workflow's
       run: block, and report clean instead of reporting that they did not look
       (#398).
@@ -1751,12 +1899,6 @@ actions:
     reason: >-
       Checks out the commit a job is for. Every job's first step, through
       Mobilize.
-  - action: actions/cache
-    paths: [".", restore, save]
-    called_by: [aquasecurity/trivy-action, aquasecurity/setup-trivy]
-    reason: >-
-      Keeps Trivy and its vulnerability database between runs. Run by the
-      Trivy actions, not by a workflow here.
   - action: actions/create-github-app-token
     reason: >-
       Turns an App's key into a token that lasts an hour, for the few jobs
@@ -1778,13 +1920,6 @@ actions:
     reason: Installs the pinned Node for the jobs that run the TypeScript tests.
   - action: actions/upload-artifact
     reason: Keeps a file a job made, for a later job or for a person to read.
-  - action: aquasecurity/setup-trivy
-    called_by: [aquasecurity/trivy-action]
-    reason: Installs Trivy. Run by trivy-action, not by a workflow here.
-  - action: aquasecurity/trivy-action
-    reason: >-
-      Scans the repository for vulnerable dependencies and wrong
-      configuration, by the people who make Trivy.
   - action: github/codeql-action
     paths: [init, analyze, upload-sarif]
     reason: >-
@@ -1830,10 +1965,6 @@ exemptions: []
 # One entry for every job that asks for one of the estate's runners, and none
 # for a job that does not.
 work:
-  - job: deploy-infrastructure.yml/apply
-    kind: cannot-wait
-    takes: 5m
-
   - job: deploy-infrastructure.yml/converge
     kind: cannot-wait
     takes: 5m
@@ -1885,6 +2016,10 @@ work:
   # that fails to start on one runner in eight (#725). Each takes what it
   # took on GitHub's on 2026-10-15, rounded up.
   - job: plan-infrastructure.yml/sites
+    kind: cannot-wait
+    takes: 1m
+
+  - job: plan-infrastructure.yml/changes
     kind: cannot-wait
     takes: 1m
 

@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: push_hooks
+file: .pre-commit-config.yaml
+find: "        stages: [pre-push]\n        fail_fast: true\n        # First among"
+replace: "        stages: [pre-commit, pre-push]\n        fail_fast: true\n        # First among"
+mentions: "; it only guards anything at pre-push"
+why: >
+  The guard refuses a push. Run at another stage as well, it either
+  refuses work that was never being pushed or is taken for a commit check
+  and moved.

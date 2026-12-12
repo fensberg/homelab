@@ -83,6 +83,11 @@ carried(layer, v, written, plans) if {
 }
 
 deny contains msg if {
+	count(lib.plan) == 0
+	msg := "no plan was read, so no layer was checked for the variables it names"
+}
+
+deny contains msg if {
 	some [layer, docs] in layers
 	some v in named(docs)
 	not given(layer, v)

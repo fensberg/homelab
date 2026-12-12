@@ -1,0 +1,26 @@
+guard: TestTheConfigurationRulesHold
+rule: watcher_runs
+file: .github/workflows/planted-watcher.yml
+create: |
+  name: Planted watcher
+  on:
+    workflow_run:
+      workflows: [Anything]
+      types: [completed]
+  permissions:
+    contents: write
+  jobs:
+    watch:
+      runs-on: ubuntu-24.04
+      permissions:
+        contents: read
+      steps:
+        - name: Mobilize
+          uses: $/.github/workflows/mobilize
+          with:
+            checkout: "false"
+mentions: "may write contents, and it runs with the default branch's token whoever started the run it watches"
+why: >
+  A watcher that may write does so for whoever started the run it watches,
+  a fork's pull request included.
+  Planted, because no workflow here is started by another yet.

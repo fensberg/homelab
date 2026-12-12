@@ -1,0 +1,10 @@
+guard: TestThePackageTaskDescribesAVersionWhetherOrNotItPublished
+file: scripts/tasks/package/package.sh
+find: 'if [ "$(output package/reuse needed)" = true ]; then'
+replace: '[ "$(output package/reuse needed)" = true ] || exit 0; if true; then'
+mentions: "a version published already is described as"
+why: >
+  A version that was published and could not be described is described
+  by the next run to find it. Described only by the run that published
+  it, a version the release refused stays undescribed, and the pull
+  request moving a site to it shows nothing.

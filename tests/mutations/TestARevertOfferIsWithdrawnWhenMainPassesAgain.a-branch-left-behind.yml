@@ -1,0 +1,9 @@
+guard: TestARevertOfferIsWithdrawnWhenMainPassesAgain
+file: scripts/tasks/revert/withdraw.sh
+find: "--delete-branch \\"
+replace: "\\"
+mentions: "was not closed with its branch"
+why: >
+  GitHub makes a branch for every revert it opens. Closing the offer
+  without it leaves one branch behind for every failure that passed again,
+  holding a revert nobody will merge.

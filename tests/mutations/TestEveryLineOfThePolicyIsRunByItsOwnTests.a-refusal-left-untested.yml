@@ -1,8 +1,16 @@
 guard: TestEveryLineOfThePolicyIsRunByItsOwnTests
-file: policy/conftest/rules/workflow_tmpdir/workflow_tmpdir_test.rego
-find: "\ntest_no_workflow_is_refused if {\n"
-replace: "\nno_workflow_is_refused if {\n"
-mentions: "workflow_tmpdir/workflow_tmpdir.rego: rows"
+file: policy/conftest/rules/format_lane_go/format_lane_go_test.rego
+find: "
+
+  test_no_job_running_the_lane_is_refused if {
+
+  "
+replace: "
+
+  no_job_running_the_lane_is_refused if {
+
+  "
+mentions: "format_lane_go/format_lane_go.rego: rows"
 why: >
   A refusal with no test of its own may never fire, and the ledger, which
   proves the rule refuses a broken tree somewhere, cannot tell. Named so

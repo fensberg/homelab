@@ -1,7 +1,7 @@
 guard: TestTheConfigurationRulesHold
 rule: action_commits
 file: policy/conftest/lib/lib.rego
-find: "\tnot in_actions_probe(file, where)\n"
+find: "\tnot in_actions_probe(file, where) # exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses\n"
 replace: "\tcount(where) > 1\n"
 mentions: "actions/checkout is written in 2 places"
 why: >

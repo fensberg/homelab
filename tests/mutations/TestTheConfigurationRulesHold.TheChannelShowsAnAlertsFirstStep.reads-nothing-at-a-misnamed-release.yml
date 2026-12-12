@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: alert_channel
+file: policy/conftest/rules/alert_channel/alert_channel.rego
+find: 'f.contents.metadata.name == "kube-prometheus-stack"]'
+replace: 'f.contents.metadata.name == "kube-prometheus-stacks"]'
+mentions: "0 HelmRelease named kube-prometheus-stack were found, so what the channel is shown cannot be read"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

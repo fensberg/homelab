@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cni_mtu
+file: modules/infrastructure/cluster/cni/cilium.yaml
+find: "  mtu: \"1450\"\n"
+replace: "  mtu-pinned: \"1450\"\n"
+mentions: "carries no mtu in its config, so the pinned value never reached the manifest"
+why: >
+  A render that carries no mtu runs whatever Cilium detects, whatever the
+  values pin.

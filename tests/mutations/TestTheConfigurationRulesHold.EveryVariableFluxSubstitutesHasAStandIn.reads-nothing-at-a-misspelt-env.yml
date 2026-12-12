@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: rendered_stand_ins
+file: policy/conftest/rules/rendered_stand_ins/rendered_stand_ins.rego
+find: 'lib.at("tests/flux-substitutions.env")'
+replace: 'lib.at("tests/flux-substitution.env")'
+mentions: "tests/flux-substitutions.env declares no stand-ins, so this checked nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

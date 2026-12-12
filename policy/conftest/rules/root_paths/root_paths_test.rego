@@ -20,3 +20,8 @@ test_the_way_to_the_top_and_staying_inside_pass if {
 	not found(root_paths.deny) with input as file("one/two/a.tf", `${file("${path.module}/files/x")}`)
 	not found(root_paths.deny) with input as file("one/two/three/a.tf", `${file("${path.module}/../../../x")}`)
 }
+
+test_reading_nothing_through_opentofu_is_refused if {
+	some msg in root_paths.deny with input as []
+	msg == "no OpenTofu file was read, so no way out of a directory was checked"
+}

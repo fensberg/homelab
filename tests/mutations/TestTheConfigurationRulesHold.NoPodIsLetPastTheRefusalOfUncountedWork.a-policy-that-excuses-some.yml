@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: uncounted_pods
+file: infrastructure/controllers/uncounted-pods.yaml
+find: "  matchConstraints:\n"
+replace: "  matchConditions:\n    - name: some\n      expression: \"true\"\n  matchConstraints:\n"
+mentions: "the policy sets matchConditions, which excuse a pod from being judged at all"
+why: >
+  A match condition is the quiet way out: a pod it excuses is not refused,
+  and nothing says it was let in.

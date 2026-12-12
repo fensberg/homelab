@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: dns_resolvers
+file: policy/conftest/lib/lib.rego
+find: "\tendswith(f.path, \".tf\")\n}"
+replace: "\tendswith(f.path, \".tofu\")\n}"
+mentions: "OpenTofu file(s) were read, so the enumeration has stopped matching"
+why: >
+  OpenTofu files picked by an extension none has leave the rule reading
+  nothing, and a rule reading nothing passes as if it held.

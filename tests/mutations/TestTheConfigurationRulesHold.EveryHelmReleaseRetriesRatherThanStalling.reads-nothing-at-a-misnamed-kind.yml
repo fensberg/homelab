@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: helmrelease_remediation
+file: policy/conftest/rules/helmrelease_remediation/helmrelease_remediation.rego
+find: 'f.contents.kind == "HelmRelease"'
+replace: 'f.contents.kind == "HelmReleases"'
+mentions: "no HelmRelease was found, so this checked nothing"
+why: >
+  A name written wrong, or a file that renamed it, leaves the rule reading
+  nothing, and a rule reading nothing passes as if it held.

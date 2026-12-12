@@ -69,6 +69,4 @@ jobs:
           # repository by GitHub. It reaches nothing in the estate.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: |
-          go build -C scripts/sweeper -o ../../toolshed/sweeper .
-          ./toolshed/sweeper clear-queue -confirm | tee "$GITHUB_STEP_SUMMARY"
+        run: task clean:queue

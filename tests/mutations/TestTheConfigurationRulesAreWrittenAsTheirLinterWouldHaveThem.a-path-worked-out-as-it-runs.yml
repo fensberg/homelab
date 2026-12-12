@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem
+file: policy/conftest/rules/root_paths/root_paths.rego
+find: "\tsome f in lib.opentofu\n\twalk(f.contents, [_, v])\n"
+replace: "\tsome f in lib.at(concat(\"\", [\"main\", \".tf\"]))\n\twalk(f.contents, [_, v])\n"
+mentions: "computed-selector-path"
+why: >
+  A path a rule works out as it runs is a place nothing can name before the
+  rule runs, so nothing can show the rule reads it, or that it refuses
+  reading nothing there.
