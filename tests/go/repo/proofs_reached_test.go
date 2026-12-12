@@ -126,6 +126,10 @@ const (
 	// actions fetched 33 s, the test binary compiled 20 s.
 	shardSetup = 120.0
 	// mutantTime is a mutant's share of a shard's wall time, four at once.
+	// Measured while each guard the ledger ran parsed its tree again at
+	// every question (#1039, 2026-12-12), which ran some for twenty minutes:
+	// the shards' own logs after that fix are where the next number comes
+	// from.
 	mutantTime = 6.85
 	// slowRunner is how much longer the same job took on a slow runner.
 	slowRunner = 1.8

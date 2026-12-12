@@ -939,6 +939,23 @@ decision 19.
   mutant to 17 GB: `tests/go/parsed` kept every scratch copy's policy, Flux
   and Conftest parses by the copy's root. A scratch tree's parses are not
   kept now, as OpenTofu's already were not.
+  - **The copy a guard is judged against keeps its parses (2026-12-12).**
+    The first sharded run timed four shards out at Go's thirty minutes,
+    and passed four more within five minutes of it. A guard the policy lane
+    ran in two seconds ran for twenty-four minutes in the ledger: the copy
+    a guard reads in a process of its own (`HOMELAB_REPO_ROOT`) is a
+    scratch tree too, so the fix above had it parse again at every
+    question, and OpenTofu's rule had always done the same there. Nothing
+    in that process changes it, so it keeps its parses now, by the one
+    rule every kept parse follows, and refuses to be changed. The 6.85 s a
+    mutant the shards are sized by was measured under that slowdown, on a
+    run cut off at mutant 262 in name order; the shards' logs after this
+    fix measure it again.
+  - **A proof whose premise moved (2026-12-12).** The same run's one
+    failing proof planted `SKIP` in `versions.env` as a key a workflow
+    declares itself; piece 3 moved the format lane's `SKIP` into its task,
+    so no workflow declared it, and the proof was red for another rule's
+    reason. It plants `TIMEOUT`, which the night's job declares.
 - **The night's job has two hours (agreed 2026-12-11).** One job killing
   every mutant takes about 45 minutes, and about 75 once decision 19's are
   written; it cannot run at all inside the pull request's 35. Piece 1's

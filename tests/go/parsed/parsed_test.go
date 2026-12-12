@@ -121,6 +121,41 @@ func TestAFileIsReadAsItWasAtACommit(t *testing.T) {
 // it, so a parse kept from before the change would judge the tree it was, not
 // the one it is; and a run copying the repository hundreds of times would keep
 // every copy's parses at once (#1039).
+// The copy a guard is judged against in a process of its own keeps what it
+// parsed, as the repository does: nothing there changes it, and parsing it
+// again at every question was what made the ledger's guards run for minutes
+// (#1039). Its files are changed here behind its back, through the tree
+// that made them, to see the answer kept.
+func TestTheTreeAGuardIsJudgedAgainstKeepsWhatItParsed(t *testing.T) {
+	made := Empty(t)
+	manifest := path.Join(harness.FluxTree, "layer", "m.yaml")
+	write := func(word string) {
+		made.Write(t, "CLAUDE.md", "the repository\n")
+		made.Write(t, "p.rego", "package "+word+"\n")
+		made.Write(t, "x.env", word+"=1\n")
+		made.Write(t, manifest, "kind: ConfigMap\nmetadata:\n  name: "+word+"\n")
+		made.Index(t)
+	}
+	write("before")
+	t.Setenv(RootEnv, made.root)
+	judged := Repository(t)
+	read := func() (rego, env string, flux []string) {
+		return fmt.Sprint(judged.Rego(t, "p.rego")), fmt.Sprint(judged.Conftest(t, "x.env", "dotenv")), judged.FluxObjectPaths(t, "ConfigMap", "before")
+	}
+	read()
+	write("after")
+	rego, env, flux := read()
+	if !strings.Contains(rego, "before") {
+		t.Errorf("the policy file was parsed again: %s", rego)
+	}
+	if !strings.Contains(env, "before") {
+		t.Errorf("the env file was parsed again: %s", env)
+	}
+	if len(flux) != 1 {
+		t.Errorf("the Flux tree was read again: the object it held is in %v", flux)
+	}
+}
+
 func TestAScratchTreeIsReadAsItIsNow(t *testing.T) {
 	tree := Empty(t)
 	manifest := path.Join(harness.FluxTree, "layer", "m.yaml")

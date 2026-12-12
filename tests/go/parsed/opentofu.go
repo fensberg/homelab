@@ -49,11 +49,11 @@ var (
 // order: its roots and its modules, and none of their tests' fixtures. A file
 // under a directory named tests is a test's input, not the estate.
 //
-// The repository's is parsed once for every guard that asks; a scratch tree
-// is parsed each time, since a test changes it.
+// Parsed once for every guard that asks, by the rule every kept parse
+// follows (keeps); a copy a test made is parsed each time, since it changes.
 func (r *Tree) OpenTofu(t testing.TB) []OpenTofuFile {
 	t.Helper()
-	if !r.scratch {
+	if r.keeps() {
 		tofuMu.Lock()
 		defer tofuMu.Unlock()
 		if files, ok := tofuCache[r.root]; ok {
@@ -75,7 +75,7 @@ func (r *Tree) OpenTofu(t testing.TB) []OpenTofuFile {
 		t.Fatal("no tracked OpenTofu file was found, so there is nothing to check")
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
-	if !r.scratch {
+	if r.keeps() {
 		tofuCache[r.root] = files
 	}
 	return files
