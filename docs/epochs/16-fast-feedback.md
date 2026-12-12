@@ -940,6 +940,33 @@ decision 19.
     third of a shard when the shards were designed (120 s against 34
     mutants at 6.85 s); its cost was filed (#1043 to #1045) rather than
     built, and the counting job's own setup was not weighed at all.
+  - **What the image pull is (measured 2026-12-12).** The image is 1.39 GB
+    in 18 gzip layers and 4.0 GB unpacked: 733 MB of it every tool the
+    estate delivers, 306 MB the Actions runner the pools run, 105 MB Docker
+    and buildx, which no offline check uses. Fetched on the devbox, the
+    layers took 34 s and gzip took 19.6 s on one thread to unpack them, the
+    733 MB layer alone 10.3 s. zstd at its default level unpacks the same
+    layer in 1.9 s at 686 MB, and at level 19 in 1.9 s at 564 MB. A shard
+    pulls in 27 s to 68 s; how much of that is download and how much
+    unpacking was not measured on GitHub's runner. A cache or an artifact
+    of the image restores the same bytes and unpacks the same 4 GB, so
+    neither was taken. Layers in zstd need a builder that writes them: the
+    fabricator builds with Docker's own, which pushes gzip only, so it
+    would take BuildKit in a container of its own, a tool that compresses
+    again after the push, or the containerd image store on the runner.
+  - **The count runs in the image like any offline check (considered
+    2026-12-12).** Counting outside it, on the runner under a network
+    namespace (`unshare --net`) with Go from setup-go, would save the pull
+    and most of the fetch, and a wrong count would still fail, since every
+    shard counts again in the image. It was not taken, because the
+    container is more than the missing network: run as the runner's own
+    user, the pull request's code could write `$GITHUB_ENV` or
+    `$GITHUB_PATH`, which later steps read with the network, and read the
+    runner's own processes. The container is what hides those, whatever
+    image it runs. The count's `$GITHUB_OUTPUT`, which the offline action
+    hands in, lets the pull request choose its matrix, up to 256 jobs; that
+    is no more than editing its own workflow already allows, and every
+    shard counts again.
   - **Round robin, not by time (measured 2026-12-12).** The shards ran
     3.5 to 7.1 minutes. About a third of that spread is setup (81 s to
     132 s), and two thirds the mix of mutants: most take seconds, the roll
