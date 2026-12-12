@@ -919,13 +919,27 @@ decision 19.
     mutant 262 in name order and slowed by the cache fault below; they gave
     34 too, by luck. The numbers are written once, beside the computation,
     and piece 1's declared budget takes over the ten minutes.
-  - **Round robin, not by tool (considered 2026-12-12).** Dealing mutants
-    by the tools their policy test needs would fetch fewer tools a shard,
-    but tools are at most 33 s of the 120, and the image pull, half of it,
-    is the same for every group. It would need a list of the tools each
-    policy test runs, which nothing keeps today, and the groups are uneven:
-    the configuration rules held 260 of #1039's 401, the cluster tests one
-    or two, and a shard of two still pays the whole setup.
+  - **Round robin, not by tool (considered 2026-12-12, corrected the same
+    day).** Dealing mutants by the tools their policy test needs saves
+    nothing: no tool is fetched. The runner image holds every one, and the
+    offline action's `tools` input only says which a check needs. What a
+    shard fetches is Go modules, OpenTofu providers and the pinned actions'
+    metadata, the same for every shard. This was first recorded as "tools
+    are at most 33 s of the 120", which was wrong. The groups would also be
+    uneven: the configuration rules held 260 of #1039's 401, the cluster
+    tests one or two, and a shard of two still pays the whole setup.
+  - **Setup is two fifths of the lane (measured 2026-12-12).** On the run
+    that killed all 711, the shards spent 4,099 s killing mutants and
+    2,478 s on everything else: the runner image pulled (mean 51 s), modules,
+    providers and pinned actions fetched (31 s), the test package compiled
+    before the ledger starts (21 s), checkout and teardown (16 s). The
+    counting job took 125 s and spent none of it counting: 63 s pulling
+    the image, 35 s fetching providers and actions it never uses, 21 s
+    compiling. It runs before any shard starts, so it is a fixed two
+    minutes of every pull request's wait. Setup was known to be about a
+    third of a shard when the shards were designed (120 s against 34
+    mutants at 6.85 s); its cost was filed (#1043 to #1045) rather than
+    built, and the counting job's own setup was not weighed at all.
   - **Round robin, not by time (measured 2026-12-12).** The shards ran
     3.5 to 7.1 minutes. About a third of that spread is setup (81 s to
     132 s), and two thirds the mix of mutants: most take seconds, the roll
