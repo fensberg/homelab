@@ -1024,6 +1024,50 @@ decision 19.
     jobs at a time, so their 17 jobs queue for up to 249 s each; test /
     unit waited 169 s and finished two minutes short of the gate.
 
+  - **What the end-to-end run decided (agreed 2026-12-12).**
+    - _A guard whose mutant takes past two minutes opens with
+      `extraHeavy(t, why)`_, beside `light`, `heavy` and `serial`: said on
+      the guard, not in a list beside the ledger. The mutation lane deals
+      their mutants first, one to a shard, and a shard starts its mutants
+      in the order dealt, so each starts first in a shard of its own. Five
+      guards took past two minutes: the coverage guard and four roll
+      tests. The night fails when a mutant of a guard not so opened takes
+      past three minutes, or the longest of one so opened under one, a
+      band so one slow night moves nothing.
+    - _The coverage guard is long because of one module._ Handed no
+      profiles, it runs every module's tests itself, and the engineer's
+      were 298 s of them, one test at a time. The four that start a real
+      scheduler now run side by side, each with a cluster of its own and
+      only their starts taking turns: the package took 95 s on the devbox.
+    - _One variable shards every lane: `SHARD=i/N`_, the form Jest,
+      Playwright and Vitest take as `--shard=i/N`. "Lane" stays this
+      repository's word for one check with one owner; a lane is dealt to
+      shards.
+    - _test / policy and test / unit are sharded now, sized as the mutation
+      lane is_, so each grows shards as it grows tests. Policy is dealt by
+      guard, round robin by name, by each guard's own opening: with `SHARD`
+      set, a guard dealt to another shard skips itself, so the command the
+      lane runs stays the whole run `TestHeavyGuardsRunOnEveryPullRequest`
+      reads. A guard a lane of its own selects is never dealt, so the
+      ledger and the coverage guard keep their lanes. Unit is dealt by
+      whole Go module, so each module's coverage is judged on all its own
+      tests, and the coverage guard judges the shard's own modules. Unit
+      never takes more shards than its pool has runners: past them a shard
+      waits for another and pays its start twice. Measured, policy's 317
+      guards take two shards and unit's 15 modules would take two and are
+      held to the builds pool's one.
+    - _The count runs beside the gate, not after it_, and says all three
+      lanes' shards. It still runs the pull request's code in the image:
+      counting from main's code, reading the pull request's tree as data,
+      runs no pull-request code at all and needs no image, but main does
+      not hold that code until this merges. So it is the next pull request,
+      with the caches main writes for it and for the shards' fetch and
+      compile, and the count no longer hands a pull request's code
+      `$GITHUB_OUTPUT`.
+    - _The pull-request pools grow as a piece of their own._ The untrusted
+      worker they share is sized in the cluster module, so more runners
+      is a module change, a release and a converge, sized from the load.
+
   - **The night stays one job** of every mutant, with its two hours.
   - **What cuts a shard's cost further is filed**, not built here: the image
     pulled for every shard (#1043), four mutants at once only because the

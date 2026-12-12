@@ -177,6 +177,8 @@ unprovable:
     reason: table
   - test: TestARunReadsWhichShardItIs
     reason: table
+  - test: TestThePolicyAndUnitLanesAreDealtToShardsThatFitTenMinutes
+    reason: table
   - test: TestOutputOfKeepsOneTestsLinesFromAnInterleavedRun
     reason: table
   - test: TestAChangeReachesTheProofsItCouldAlter

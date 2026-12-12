@@ -806,7 +806,9 @@ tasks:
     # run in a check of their own, skipped here by the variable that selects
     # them there, so one declaration decides both and no test can fall
     # between the two. GOFLAGS: a ceiling for a stuck run, not the target;
-    # -v prints each guard's time.
+    # -v prints each guard's time. SHARD=i/N runs shard i of N, as
+    # test:shards counted them: each guard's opening skips one dealt to
+    # another shard.
     cmds:
       - GOFLAGS="-timeout=30m -v" go test -C tests/go ./... -skip "$META_TESTS|$OWN_LANE_TESTS|$REMOVAL_TESTS"
 
@@ -818,23 +820,24 @@ tasks:
     cmds:
       - GOFLAGS="-timeout=30m -v" go test -C tests/go ./repo/ -run "$REMOVAL_TESTS" -skip "$META_TESTS|$OWN_LANE_TESTS"
 
-  test:mutation-shards:
-    desc: "Count the shards the mutants a change reaches take"
-    # Kills nothing: works out the selection test:mutation makes, compared
-    # with PROOFS_CHANGED_SINCE, and the shards it takes, each sized to fit
-    # ten minutes. Says them to $GITHUB_OUTPUT as shards=, for the matrix of
-    # pull-request jobs that each run test:mutation with MUTANTS_SHARD=i/N.
-    # Through test:mutation, so the count and the shards are one selection
-    # run one way.
+  test:shards:
+    desc: "Count the shards each sharded lane takes"
+    # Runs nothing it counts: works out the selection test:mutation makes,
+    # compared with PROOFS_CHANGED_SINCE, and the shards it takes, and the
+    # shards of test:policy and test:unit, each sized to fit ten minutes.
+    # Says them to $GITHUB_OUTPUT as mutation=, policy= and unit=, for the
+    # matrices of pull-request jobs that each run their lane with
+    # SHARD=i/N. Through test:mutation, so the count and the shards are one
+    # selection run one way.
     cmds:
-      - MUTANTS_SHARD=count task test:mutation TIMEOUT=5m
+      - SHARD=count task test:mutation TIMEOUT=5m
 
   test:mutation:
     desc: "Kill the mutants: those a change reaches, or every one"
     # The mutants a change could alter, compared with PROOFS_CHANGED_SINCE:
     # every one it touched or reaches. Every mutant when that is empty, as
-    # at night. MUTANTS_SHARD=i/N kills shard i of N, as test:mutation-shards
-    # counted them. -v puts each mutant's time in the log.
+    # at night. SHARD=i/N kills shard i of N, as test:shards counted them.
+    # -v puts each mutant's time in the log.
     cmds:
       # TIMEOUT: the night kills every mutant, which is past a pull
       # request's half hour.

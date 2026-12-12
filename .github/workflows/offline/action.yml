@@ -42,7 +42,7 @@
 # else from the runner's environment: the check sees what it is given.
 #
 # WHAT IS HANDED OUT. The step's summary, and its outputs file, so a check
-# can say an answer a later job reads: the mutation lane's count of its
+# can say an answer a later job reads: the count of each sharded lane's
 # shards (epoch 16, decision 20). An offline job has no step of its own to
 # say it with.
 #
@@ -78,11 +78,17 @@ inputs:
     default: ""
 
 outputs:
-  shards:
+  mutation:
     description: >-
-      The shards a check said, as shards= in $GITHUB_OUTPUT: the mutation
-      lane's count, which the shards' matrix is made from.
-    value: ${{ steps.check.outputs.shards }}
+      The mutation lane's shards, as a check said them, mutation= in
+      $GITHUB_OUTPUT: the count its matrix is made from.
+    value: ${{ steps.check.outputs.mutation }}
+  policy:
+    description: The shards of test / policy, said as policy=.
+    value: ${{ steps.check.outputs.policy }}
+  unit:
+    description: The shards of test / unit, said as unit=.
+    value: ${{ steps.check.outputs.unit }}
 
 runs:
   using: composite

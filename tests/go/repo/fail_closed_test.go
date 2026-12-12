@@ -43,6 +43,10 @@ import (
 // patches genuinely has nothing to check; a guard that cannot reach the thing
 // it guards does not.
 var skipIsHonest = map[string]string{
+	"lane_shards_test.go": "a shard of test / policy skips each guard dealt to another " +
+		"shard of the same run, which runs it: the skip says which shard, and the guards " +
+		"dealt between the shards are each one exactly once " +
+		"(TestPolicyDealsEveryGuardButThoseOfALaneOfItsOwn).",
 	"mutation_ledger_test.go": "the ledger runs each guard twice - once as the harness " +
 		"and once as the subject - and the inner run must not recurse. The skip is " +
 		"keyed on parsed.Inner, which only the harness's runs answer yes to.",

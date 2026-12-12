@@ -4,7 +4,7 @@ find: "          run: task test:mutation\n"
 replace: "          run: task test:unit\n"
 mentions: "no lane runs them"
 why: >
-  The job counting the mutation shards runs the ledger's test with
-  MUTANTS_SHARD=count, and kills nothing. If the shards stop running the
+  The job counting the shards runs the ledger's test with SHARD=count, and
+  kills nothing. If the shards stop running the
   ledger, the count still names it, and every mutant a pull request
   reaches goes unkilled with every check green (#1047).

@@ -1256,7 +1256,7 @@ egress:
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
 
-  - job: pr-validation.yml/mutation-shards
+  - job: pr-validation.yml/shards
     policy: offline
     hosts:
       - api.github.com:443

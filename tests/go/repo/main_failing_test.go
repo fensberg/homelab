@@ -105,15 +105,15 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
 	root := repository(t).CopyOf(t, "scripts/tasks/gate/all-passed.sh")
 	root.Write(t, "scripts/tasks/gate/main-failing.sh", `printf '%s\n' "removal=${NOW_REMOVAL:-false}"`+"\n")
 	root.Commit(t, "base")
-	const passed = `{"already-tested":{"result":"success"},"main-failing":{"result":"success"},"unit":{"result":"success"},"mutation-shards":{"result":"success","outputs":{"shards":"[{\"i\":1,\"n\":1}]"}},"mutation":{"result":"success"},"removal":{"result":"success"}}`
+	const passed = `{"already-tested":{"result":"success"},"main-failing":{"result":"success"},"unit":{"result":"success"},"shards":{"result":"success","outputs":{"mutation":"[{\"i\":1,\"n\":1}]"}},"mutation":{"result":"success"},"removal":{"result":"success"}}`
 	failing := func(lane, result string) string {
 		return strings.Replace(passed, `"`+lane+`":{"result":"success"}`, `"`+lane+`":{"result":"`+result+`"}`, 1)
 	}
 	// The shards the counting job said, and the shards' own result.
 	counted := func(said, shards, result string) string {
 		return strings.Replace(strings.Replace(passed,
-			`"mutation-shards":{"result":"success","outputs":{"shards":"[{\"i\":1,\"n\":1}]"}}`,
-			`"mutation-shards":{"result":"`+result+`","outputs":{"shards":"`+said+`"}}`, 1),
+			`"shards":{"result":"success","outputs":{"mutation":"[{\"i\":1,\"n\":1}]"}}`,
+			`"shards":{"result":"`+result+`","outputs":{"mutation":"`+said+`"}}`, 1),
 			`"mutation":{"result":"success"}`, `"mutation":{"result":"`+shards+`"}`, 1)
 	}
 	gate := func(env ...string) (string, error) {

@@ -622,7 +622,7 @@ func (s *rollSite) nodeState(t *testing.T) map[string]string {
 }
 
 func TestTheRollMovesEveryMachineInOrderAndHoldsTheSiteToItsHealth(t *testing.T) {
-	heavy(t, rollIsHeavy)
+	extraHeavy(t, rollIsHeavy)
 	s := startRollSite(t)
 	r := s.roll(t, baseRollCase())
 	if r.err != nil {
@@ -673,7 +673,7 @@ func TestTheRollMovesEveryMachineInOrderAndHoldsTheSiteToItsHealth(t *testing.T)
 }
 
 func TestTheRollHandsItsOwnMachineToTheNextJob(t *testing.T) {
-	heavy(t, rollIsHeavy)
+	extraHeavy(t, rollIsHeavy)
 	s := startRollSite(t)
 	c := baseRollCase()
 	c.runner = "wk-201"
@@ -751,7 +751,7 @@ func TestARollWhoseDrainIsRefusedGivesTheMachineBack(t *testing.T) {
 
 // Every way a site can be unfit to roll, and the roll touches nothing.
 func TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing(t *testing.T) {
-	heavy(t, rollIsHeavy)
+	extraHeavy(t, rollIsHeavy)
 	s := startRollSite(t)
 	for name, tc := range map[string]struct {
 		change func(*rollCase)
@@ -972,7 +972,7 @@ func TestARollRefusesToReplaceWhatIsNotAWorkerOfTheSite(t *testing.T) {
 // One roll: a worker behind its pool is replaced, and machines behind on the
 // version are upgraded, in the same run. The replaced one is not upgraded too.
 func TestARollUpgradesAndReplacesInOneRun(t *testing.T) {
-	heavy(t, rollIsHeavy)
+	extraHeavy(t, rollIsHeavy)
 	s := startRollSite(t)
 	c := baseRollCase()
 	c.replace = []string{"201"}

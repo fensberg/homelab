@@ -1,0 +1,10 @@
+guard: TestPolicyDealsEveryGuardButThoseOfALaneOfItsOwn
+file: taskfile.yml
+find: 'OWN_LANE_TESTS: "^(TestEveryUncoveredFunctionIsDeclared)$"'
+replace: 'OWN_LANE_TESTS: "^TestEveryUncoveredFunctionIsDeclared$"'
+mentions: "deals TestEveryUncoveredFunctionIsDeclared, which a lane of its own runs"
+why: >
+  A guard a lane of its own runs is read off the taskfile variable that
+  selects it. Read wrong, test / policy deals it too, and in test / unit's
+  shards it skips itself wherever it was dealt elsewhere: the coverage
+  guard runs in one shard of unit's and judges only that shard's modules.

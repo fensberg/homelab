@@ -45,7 +45,7 @@ fi
 # said none (epoch 16, decision 20).
 failed="$(jq -r --arg event "${EVENT}" --arg removal "${REMOVAL}" '
   del(."already-tested")
-  | if ."mutation-shards".result == "success" and ."mutation-shards".outputs.shards == "[]" and .mutation.result == "skipped" then del(.mutation) else . end
+  | if .shards.result == "success" and .shards.outputs.mutation == "[]" and .mutation.result == "skipped" then del(.mutation) else . end
   | if $event == "push" then with_entries(select(.key | IN("main-failing", "removal"))) else . end
   | if $removal == "true" then . else del(.removal) end
   | to_entries[] | select(.value.result != "success") | "\(.key) finished as \(.value.result)"' <<<"${NEEDS}")"

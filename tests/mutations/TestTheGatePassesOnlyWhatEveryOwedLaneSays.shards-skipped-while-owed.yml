@@ -1,6 +1,6 @@
 guard: TestTheGatePassesOnlyWhatEveryOwedLaneSays
 file: scripts/tasks/gate/all-passed.sh
-find: '"success" and ."mutation-shards".outputs.shards == "[]" and .mutation.result'
+find: '"success" and .shards.outputs.mutation == "[]" and .mutation.result'
 replace: '"success" and .mutation.result'
 mentions: "the shards were skipped, and some were counted: the gate passed it"
 why: >

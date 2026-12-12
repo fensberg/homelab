@@ -35,14 +35,30 @@ func heavy(t *testing.T, why string) {
 	if testing.Short() {
 		t.Skip("heavy, so it runs on the pull request rather than at push: " + why)
 	}
+	dealtHere(t)
 }
 
 // light is how a guard that answers in milliseconds opens: it runs at push,
-// beside the others. Every guard opens with light, heavy or serial, so its
-// first line says how it runs (TestEveryGuardOpensBySayingHowItRuns).
+// beside the others. Every guard opens with light, heavy, extraHeavy or
+// serial, so its first line says how it runs
+// (TestEveryGuardOpensBySayingHowItRuns).
 func light(t *testing.T) {
 	t.Helper()
+	dealtHere(t)
 	t.Parallel()
+}
+
+// extraHeavy is how a heavy guard opens whose every run is long: a mutant
+// of it took past two minutes. It is heavy in every way, and one thing
+// more: the mutation lane deals its mutants first, one to a shard, so each
+// starts first in a shard of its own rather than last behind thirty others
+// (epoch 16, decision 20). Said on the guard, where how it runs is said,
+// rather than in a list beside the ledger. The night says when a heavy
+// guard's mutant has grown long enough to be this, or this one short
+// enough not to be (TestTheLedgerProvesEachGuardFailsWhenItShould).
+func extraHeavy(t *testing.T, why string) {
+	t.Helper()
+	heavy(t, why)
 }
 
 // serial is how a guard opens that cannot run beside another, because it
@@ -53,6 +69,7 @@ func serial(t *testing.T, why string) {
 	if why == "" {
 		t.Fatal("serial needs the reason this guard cannot run beside the others")
 	}
+	dealtHere(t)
 }
 
 // The skip above is honest only while something runs the heavy guards. It is
@@ -210,7 +227,7 @@ func TestEveryGuardOpensBySayingHowItRuns(t *testing.T) {
 			}
 			read++
 			if opening(fn) == "" {
-				t.Errorf("%s: %s does not open by saying how it runs. Its first statement is light(t), heavy(t, why) or serial(t, why).", fset.Position(fn.Pos()), fn.Name.Name)
+				t.Errorf("%s: %s does not open by saying how it runs. Its first statement is light(t), heavy(t, why), extraHeavy(t, why) or serial(t, why).", fset.Position(fn.Pos()), fn.Name.Name)
 			}
 		}
 	}
@@ -219,8 +236,29 @@ func TestEveryGuardOpensBySayingHowItRuns(t *testing.T) {
 	}
 }
 
+// extraHeavyGuards is every guard that opens with extraHeavy, by name, read
+// from how each guard opens.
+func extraHeavyGuards(t *testing.T) map[string]bool {
+	t.Helper()
+	tree := repository(t)
+	fset := token.NewFileSet()
+	extra := map[string]bool{}
+	for _, rel := range tree.Files(t) {
+		if filepath.Dir(rel) != guardsDir || !strings.HasSuffix(rel, "_test.go") {
+			continue
+		}
+		for _, d := range tree.Go(t, fset, rel).Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if ok && fn.Recv == nil && fn.Body != nil && strings.HasPrefix(fn.Name.Name, "Test") && opening(fn) == "extraHeavy" {
+				extra[fn.Name.Name] = true
+			}
+		}
+	}
+	return extra
+}
+
 // openings is each way a guard may say how it runs.
-var openings = map[string]bool{"light": true, "heavy": true, "serial": true}
+var openings = map[string]bool{"light": true, "heavy": true, "extraHeavy": true, "serial": true}
 
 // opening is how a test's first statement says it runs, or nothing when it
 // does not.
@@ -249,6 +287,7 @@ func TestAGuardsOpeningIsReadFromItsFirstStatement(t *testing.T) {
 		"func TestA(t *testing.T) { light(t) }":                 "light",
 		"func TestA(t *testing.T) { heavy(t, \"slow\") }":       "heavy",
 		"func TestA(t *testing.T) { serial(t, \"sets HOME\") }": "serial",
+		"func TestA(t *testing.T) { extraHeavy(t, \"long\") }":  "extraHeavy",
 		"func TestA(t *testing.T) { t.Parallel() }":             "",
 		"func TestA(t *testing.T) { x := 1; _ = x; light(t) }":  "",
 		"func TestA(t *testing.T) { s := \"light(t)\"; _ = s }": "",

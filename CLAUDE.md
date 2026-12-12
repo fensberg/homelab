@@ -546,7 +546,9 @@ lives beside its reader (#962).
   the Flux substitutions applied. **lint / vet** vets and builds every Go
   module. **test / mutation** kills the mutants a change could alter on a
   pull request and in the queue: every one it touches or reaches, in the
-  shards **test / mutation shards** counts, each sized to fit ten minutes.
+  shards **test / shards** counts, each sized to fit ten minutes. The same
+  job counts the shards of **test / policy**, dealt by guard, and **test /
+  unit**, dealt by whole Go module and never past its pool's runners.
   `mutation-tests.yml` kills every mutant at night, and a night a mutant
   survives keeps one issue open until a night kills it; it holds no merge
   (epoch 16, decision 20). **test / app

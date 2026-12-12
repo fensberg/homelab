@@ -183,7 +183,7 @@ var families = []struct {
 }{
 	{"Acknowledgement gate (waits for a person)", regexp.MustCompile(`(?i)sensitive paths`)},
 	{"Repository guards (Go, Conftest and Semgrep rules of the estate)", regexp.MustCompile(`(?i)invariants|repo policy|test / policy|app removal`)},
-	{"Mutation proofs of the guards", regexp.MustCompile(`(?i)meta-tests|mutation`)},
+	{"Mutation proofs of the guards", regexp.MustCompile(`(?i)meta-tests|mutation|test / shards`)},
 	{"Lint aggregate (Super-Linter, retired)", regexp.MustCompile(`(?i)super-linter`)},
 	{"Plan of the infrastructure", regexp.MustCompile(`(?i)^plan|^sites$|converge`)},
 	{"Unit tests and coverage floor", regexp.MustCompile(`(?i)^test \(|test / unit|frontend|vitest`)},

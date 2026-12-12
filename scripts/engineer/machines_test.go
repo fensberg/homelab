@@ -112,6 +112,11 @@ func TestAResizeThatLeavesAWorkerNothingIsRefused(t *testing.T) {
 // nowhere to run with one of the workers left also gone, as the roll takes
 // them down one at a time; and stamped when it fits.
 func TestTheSchedulerHoldsAChangeToTheWorkersItLeaves(t *testing.T) {
+	// Side by side with the others that start a cluster: each has a
+	// cluster of its own, by name, and only their starts take turns
+	// (capacity.StartTrial), so the package's time is the slowest of them
+	// rather than their sum (epoch 16, decision 20).
+	t.Parallel()
 	for _, program := range []string{starter, asker, store, apiServer, scheduler} {
 		if _, err := exec.LookPath(program); err != nil {
 			if os.Getenv(needsScheduler) == "" {
@@ -133,6 +138,7 @@ func TestTheSchedulerHoldsAChangeToTheWorkersItLeaves(t *testing.T) {
 		{"three at 5 GiB, so two do not", template(t, 3, 5120, 4), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			left, err := leftBy(s, was, tc.now, "north")
 			if err != nil {
 				t.Fatal(err)

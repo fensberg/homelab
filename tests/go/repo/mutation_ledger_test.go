@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"homelab/tests/parsed"
 )
@@ -247,12 +249,14 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 
 	l := readLedger(t)
 	all := append(append([]mutation{}, l.Mutations...), applicationMutations(t)...)
-	entries, how := choose(all, change, since != "")
+	chosen, how := choose(all, change, since != "")
+	extraHeavy := extraHeavyGuards(t)
+	entries, extras := extraHeavyFirst(chosen, extraHeavy)
 	i, n, count, err := shardAsked(os.Getenv(shardEnv))
 	if err != nil {
 		t.Fatal(err)
 	}
-	shards := shardsFor(len(entries))
+	shards := shardsFor(len(entries), extras)
 	if count {
 		t.Logf("%s, in %d shards of at most %d", how, shards, shardSize())
 		sayShards(t, shards)
@@ -291,6 +295,13 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 		return unbroken[guard]
 	}
 
+	// How long each guard's mutants took. Every mutant run, at night, says
+	// which guards open as they should with extraHeavy and which not.
+	longest := map[string]time.Duration{}
+	if since == "" && n == 0 {
+		t.Cleanup(func() { judgeHeaviness(t, longest, extraHeavy) })
+	}
+
 	for _, m := range entries {
 		name := m.Guard
 		if m.Test != "" {
@@ -302,6 +313,12 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 			// does can be seen by another - and one after another, two
 			// hundred of them were four minutes of every pull request.
 			t.Parallel()
+			began := time.Now()
+			defer func() {
+				mu.Lock()
+				defer mu.Unlock()
+				longest[m.Guard] = max(longest[m.Guard], time.Since(began))
+			}()
 			// A copy of the tree to break. The entry's target is read from
 			// the copy, so what is counted and what is broken are one file.
 			scratch := scratchRepo(t)
@@ -353,6 +370,63 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 				t.Errorf("%s failed with %s broken, but %s is not the test that failed.\n\n%s", m.Guard, m.File, m.Test, out)
 			}
 		})
+	}
+}
+
+// A guard is extra heavy when a mutant of it takes past two minutes, run
+// four at once as a shard runs them (epoch 16, decision 20). The night
+// holds the guards to that with a band either side, so one slow night does
+// not move a guard near the line back and forth.
+const (
+	extraHeavyOver  = 180 * time.Second
+	extraHeavyUnder = 60 * time.Second
+)
+
+// judgeHeaviness fails a run of every mutant on a guard whose opening says
+// the wrong thing about how long its mutants take.
+func judgeHeaviness(t *testing.T, longest map[string]time.Duration, extra map[string]bool) {
+	t.Helper()
+	for _, problem := range heavinessProblems(longest, extra) {
+		t.Error(problem)
+	}
+}
+
+// heavinessProblems is each guard whose opening says the wrong thing about
+// how long its longest mutant took.
+func heavinessProblems(longest map[string]time.Duration, extra map[string]bool) []string {
+	guards := make([]string, 0, len(longest))
+	for guard := range longest {
+		guards = append(guards, guard)
+	}
+	sort.Strings(guards)
+	var problems []string
+	for _, guard := range guards {
+		took := longest[guard].Round(time.Second)
+		switch {
+		case !extra[guard] && took > extraHeavyOver:
+			problems = append(problems, fmt.Sprintf("a mutant of %s took %s, past %s: open it with extraHeavy, so its mutants are dealt first, one to a shard, and start first in it", guard, took, extraHeavyOver))
+		case extra[guard] && took < extraHeavyUnder:
+			problems = append(problems, fmt.Sprintf("%s opens with extraHeavy, and its longest mutant took %s, under %s: open it with heavy, so it does not hold a shard to itself", guard, took, extraHeavyUnder))
+		}
+	}
+	return problems
+}
+
+// The night's band, on times made up here: a heavy guard past it and an
+// extra-heavy one under it are named, and anything between is let be.
+func TestTheNightSaysWhichGuardsAreExtraHeavy(t *testing.T) {
+	light(t)
+	longest := map[string]time.Duration{
+		"TestSlowHeavy":     extraHeavyOver + time.Minute,
+		"TestNearHeavy":     extraHeavyOver - time.Second,
+		"TestQuickExtra":    extraHeavyUnder - time.Second,
+		"TestNearExtra":     extraHeavyUnder + time.Second,
+		"TestQuickAndPlain": time.Second,
+	}
+	extra := map[string]bool{"TestQuickExtra": true, "TestNearExtra": true}
+	problems := heavinessProblems(longest, extra)
+	if len(problems) != 2 || !strings.Contains(problems[0], "open it with heavy") || !strings.Contains(problems[1], "open it with extraHeavy") {
+		t.Errorf("the night said %q, want TestQuickExtra told to open with heavy and TestSlowHeavy with extraHeavy, and nothing else", problems)
 	}
 }
 

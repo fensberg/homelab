@@ -144,19 +144,41 @@ func shardSize() int {
 	return int(fits)
 }
 
-// shardsFor is how many shards kill n mutants: none for none, and never
-// more than GitHub makes of a matrix, past which each shard holds more.
-func shardsFor(n int) int {
-	shards := (n + shardSize() - 1) / shardSize()
+// shardsFor is how many shards kill n mutants, extra of them an
+// extra-heavy guard's: none for none, one for each extra-heavy mutant at
+// least, so each has a shard to start first in, and never more than GitHub
+// makes of a matrix, past which each shard holds more.
+func shardsFor(n, extra int) int {
+	shards := max((n+shardSize()-1)/shardSize(), extra)
 	return min(shards, mostShards)
 }
 
-// shardEnv tells a run which shard it is, as i/N, or to count the shards and
-// kill nothing, as count. Unset, the run kills everything it chose.
-const shardEnv = "MUTANTS_SHARD"
+// extraHeavyFirst is the chosen mutants with every extra-heavy guard's
+// first, each kind in the order it was chosen. Dealt round robin to at
+// least as many shards as there are of them, each extra-heavy mutant is
+// the first of a shard of its own, and a shard starts its mutants in the
+// order they are dealt: on #1039's run of 2026-12-12 the longest was dealt
+// last of 34, and its shard took 491 s of ledger for a mutant of 389.
+func extraHeavyFirst(chosen []mutation, extra map[string]bool) (ordered []mutation, extras int) {
+	var rest []mutation
+	for _, m := range chosen {
+		if extra[m.Guard] {
+			ordered = append(ordered, m)
+		} else {
+			rest = append(rest, m)
+		}
+	}
+	return append(ordered, rest...), len(ordered)
+}
 
-// shardAsked is what MUTANTS_SHARD asks of a run: to count (count), to kill
-// shard i of n, or, unset, everything it chose (n is 0). A value it cannot
+// shardEnv tells a run of a sharded lane which shard it is, as i/N, or to
+// count the shards and run nothing, as count. Unset, the run runs
+// everything it chose. One name for every lane, the form Jest, Playwright
+// and Vitest take as --shard=i/N.
+const shardEnv = "SHARD"
+
+// shardAsked is what SHARD asks of a run: to count (count), to run shard i
+// of n, or, unset, everything it chose (n is 0). A value it cannot
 // read is an error, which the ledger fails on: guessing would prove another
 // shard's mutants, or none.
 func shardAsked(value string) (i, n int, count bool, err error) {
@@ -266,7 +288,7 @@ type ledgerJob struct {
 }
 
 // onlyCounts reports whether a job runs the ledger only to count the shards
-// (MUTANTS_SHARD=count), wherever that is set: the workflow's variables, the
+// (SHARD=count), wherever that is set: the workflow's variables, the
 // job's, a step's, a command's own, or those of a task it runs. Such a job
 // kills no mutant, so it is not what runs the ledger (#1047).
 func onlyCounts(t *testing.T, workflow, job string, commands []parsed.Command) bool {
@@ -672,28 +694,49 @@ func TestTheMutantsAreDealtToShardsThatFitTenMinutes(t *testing.T) {
 	if worst := shardSetup + float64(size)*mutantTime*slowRunner; size < 1 || counting+worst > commitStage {
 		t.Errorf("a shard of %d mutants takes %.0f s on a slow runner after %.0f s of counting, past the %.0f s it is sized for", size, worst, counting, commitStage)
 	}
-	for _, c := range []struct{ mutants, shards int }{
-		{0, 0}, {1, 1}, {size, 1}, {size + 1, 2}, {2 * size, 2}, {700, (700 + size - 1) / size}, {size * 1000, mostShards},
+	for _, c := range []struct{ mutants, extra, shards int }{
+		{0, 0, 0}, {1, 0, 1}, {size, 0, 1}, {size + 1, 0, 2}, {2 * size, 0, 2}, {700, 0, (700 + size - 1) / size}, {size * 1000, 0, mostShards},
+		{3, 3, 3}, {size, 2, 2}, {2 * size, 1, 2},
 	} {
-		if got := shardsFor(c.mutants); got != c.shards {
-			t.Errorf("%d mutants take %d shards, want %d", c.mutants, got, c.shards)
+		if got := shardsFor(c.mutants, c.extra); got != c.shards {
+			t.Errorf("%d mutants, %d of them extra heavy, take %d shards, want %d", c.mutants, c.extra, got, c.shards)
 		}
 	}
 
+	// Three extra-heavy among them, chosen last: each is still the first
+	// of a shard, and no shard holds two.
 	var chosen []mutation
 	for i := 0; i < 2*size+3; i++ {
-		chosen = append(chosen, mutation{Source: fmt.Sprintf("m%d.yml", i)})
+		guard := "TestLight"
+		if i >= 2*size {
+			guard = "TestLong"
+		}
+		chosen = append(chosen, mutation{Guard: guard, Source: fmt.Sprintf("m%d.yml", i)})
 	}
-	n := shardsFor(len(chosen))
+	ordered, extras := extraHeavyFirst(chosen, map[string]bool{"TestLong": true})
+	if extras != 3 || len(ordered) != len(chosen) {
+		t.Fatalf("%d extra-heavy of %d ordered, want 3 of %d", extras, len(ordered), len(chosen))
+	}
+	n := shardsFor(len(ordered), extras)
 	seen := map[string]int{}
+	long := 0
 	for i := 1; i <= n; i++ {
-		share := dealt(chosen, i, n)
+		share := dealt(ordered, i, n)
 		if len(share) > size {
 			t.Errorf("shard %d of %d holds %d mutants, past the %d that fit", i, n, len(share), size)
 		}
-		for _, m := range share {
+		for k, m := range share {
 			seen[m.Source]++
+			if m.Guard == "TestLong" {
+				long++
+				if k != 0 {
+					t.Errorf("shard %d of %d starts an extra-heavy mutant %d of %d, not first", i, n, k+1, len(share))
+				}
+			}
 		}
+	}
+	if long != 3 {
+		t.Errorf("%d extra-heavy mutants were dealt, want 3", long)
 	}
 	for _, m := range chosen {
 		if seen[m.Source] != 1 {
@@ -709,7 +752,7 @@ func TestTheMutantsAreDealtToShardsThatFitTenMinutes(t *testing.T) {
 	}
 }
 
-// MUTANTS_SHARD says which shard a run is, or to count: anything else fails
+// SHARD says which shard a run is, or to count: anything else fails
 // the run rather than proving another shard's mutants, or none.
 func TestARunReadsWhichShardItIs(t *testing.T) {
 	light(t)

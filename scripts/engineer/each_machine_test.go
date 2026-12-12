@@ -156,6 +156,11 @@ func TestAMachineTheWorkloadIsNotOnIsNotHeldAgainstTheChange(t *testing.T) {
 // worker is nearly empty. The scheduler puts the application off its
 // machine for the agent, and it has no other machine to go to.
 func TestTheRealSchedulerRefusesAReservationOnEveryMachineThatCostsOneItsApplication(t *testing.T) {
+	// Side by side with the others that start a cluster: each has a
+	// cluster of its own, by name, and only their starts take turns
+	// (capacity.StartTrial), so the package's time is the slowest of them
+	// rather than their sum (epoch 16, decision 20).
+	t.Parallel()
 	for _, program := range []string{starter, asker, store, apiServer, scheduler} {
 		if _, err := exec.LookPath(program); err != nil {
 			if os.Getenv(needsScheduler) == "" {
