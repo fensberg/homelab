@@ -995,6 +995,35 @@ decision 19.
     time, is nine seconds shorter, because the longest mutant alone sets
     it. It would also need each mutant's time kept between runs. What
     shortens the lane is the longest mutants themselves.
+    Corrected by the next run: that weighed each mutant's time alone, and
+    four run at once. The shard holding the longest mutant ran its ledger
+    for 491 s against that mutant's 389 s, and the configuration-rule
+    mutants beside it took a median of 44 s, against 11 s in the shard
+    that finished first. A mutant that long slows the ones sharing its
+    processors.
+  - **The whole run, end to end (measured 2026-12-12, run 49013809189).**
+    Fourteen minutes 43 s from the push to the gate's answer, and every
+    second of it on one chain of jobs:
+    - 64 s waiting for an estate pull-request runner to start, then 10 s
+      for the job that checks what main is failing, which every lane waits
+      for;
+    - 3 s queued, then 112 s for the count: 6 s of setup, 56 s pulling
+      the image, 8 s fetching (35 s before it fetched by its tools), 38 s
+      compiling the test, under a second counting;
+    - 2 s queued, then 622 s for the slowest shard: 5 s of setup, 55 s
+      pulling, 28 s fetching, 26 s compiling, 491 s of ledger and 16 s
+      ending;
+    - 60 s waiting for an estate runner again, then 10 s for the gate.
+
+    Of the 883 s, 129 s is waiting for a runner, 211 s is pulling, fetching
+    and compiling twice over, and 491 s is the ledger, 389 s of that one
+    mutant of `TestEveryUncoveredFunctionIsDeclared`. Off that chain, two
+    shards waited about four minutes for a slot, because GitHub runs twenty
+    of a repository's jobs at once and this run asked for 27. The estate's
+    three pull-request pools start from nothing and run one, one and two
+    jobs at a time, so their 17 jobs queue for up to 249 s each; test /
+    unit waited 169 s and finished two minutes short of the gate.
+
   - **The night stays one job** of every mutant, with its two hours.
   - **What cuts a shard's cost further is filed**, not built here: the image
     pulled for every shard (#1043), four mutants at once only because the
