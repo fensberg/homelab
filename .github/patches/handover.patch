@@ -1,0 +1,117 @@
+diff --git a/.github/workflows/offline/action.yml b/.github/workflows/offline/action.yml
+index 8adf2782..5a537614 100644
+--- a/.github/workflows/offline/action.yml
++++ b/.github/workflows/offline/action.yml
+@@ -157,7 +157,7 @@ runs:
+               fi
+             done
+             mkdir -p "$OFFLINE/schemas/$name/$dir"
+-            curl --proto '=https' --tlsv1.2 -fsSL --retry 2 --retry-all-errors -o "$OFFLINE/schemas/$name/$dir/$file" "$url"
++            scripts/retry.sh 3 15 curl --proto '=https' --tlsv1.2 -fsSL -o "$OFFLINE/schemas/$name/$dir/$file" "$url"
+             if ! echo "${hash#--hash=sha256:}  $OFFLINE/schemas/$name/$dir/$file" | sha256sum -c --quiet -; then
+               echo "::error::${url} is not the file scripts/deliveries.lock was ordered with"
+               exit 1
+@@ -189,35 +189,25 @@ runs:
+           fi
+           echo "providers: ${n} lock(s)"
+         fi
+-        # A supplier that does not answer once is not a broken change: the
+-        # fetch is asked again, up to three times in all, and what it takes
+-        # is still held to the lockfiles' hashes. A pull request's lane went
+-        # red on one TLS handshake to the Go proxy that timed out (#1066).
+-        retry() {
+-          local attempt
+-          for attempt in 1 2 3; do
+-            if "$@"; then
+-              return 0
+-            fi
+-            if [ "$attempt" -lt 3 ]; then
+-              echo "::warning::the fetch failed on attempt ${attempt} of 3; asking again in $((attempt * 15))s"
+-              sleep $((attempt * 15))
+-            fi
+-          done
+-          return 1
+-        }
+-        retry docker run --rm \
++        docker run --rm \
+           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" \
+           -w "$GITHUB_WORKSPACE" \
+           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \
+           -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e TRIVY -e MODULES \
+           "$IMAGE" bash -euo pipefail -c '
++            # A supplier that does not answer once is not a broken change,
++            # so each download is asked again through the one retry helper,
++            # and what it takes is still held to the hashes the locks name.
++            # A lane went red on one TLS handshake to the Go proxy that timed
++            # out. The checks bundle comes only by a scan, and a scan is a
++            # verdict, so it is not asked again.
++            retry="$GITHUB_WORKSPACE/scripts/retry.sh"
+             for module in $MODULES; do
+-              go -C "$GITHUB_WORKSPACE/$module" mod download
++              (cd "$GITHUB_WORKSPACE/$module" && "$retry" 3 15 go mod download)
+             done
+             if [ -n "$PROVIDERS" ]; then
+               for dir in "$OFFLINE"/locks/*/; do
+-                tofu -chdir="$dir" providers mirror -platform=linux_amd64 "$OFFLINE/providers" >/dev/null
++                (cd "$dir" && "$retry" 3 15 tofu providers mirror -platform=linux_amd64 "$OFFLINE/providers" >/dev/null)
+               done
+             fi
+             # What each pinned action runs, for the rule that holds them to
+@@ -234,7 +224,7 @@ runs:
+             # back to the checks built into the binary, older than an online
+             # scan reads.
+             if [ -n "$TRIVY" ]; then
+-              trivy image --quiet --download-db-only --cache-dir "$OFFLINE/trivy"
++              "$retry" 3 15 trivy image --quiet --download-db-only --cache-dir "$OFFLINE/trivy"
+               mkdir -p "$OFFLINE/trivy-empty"
+               trivy fs --quiet --scanners misconfig --cache-dir "$OFFLINE/trivy" "$OFFLINE/trivy-empty" >/dev/null
+             fi'
+diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
+index 472c1ec9..cdc17914 100644
+--- a/docs/epochs/16-fast-feedback.md
++++ b/docs/epochs/16-fast-feedback.md
+@@ -840,9 +840,13 @@ layer, unverified and with no network.
+    wrong tree. Names: main-gate is the layer where main checks;
+    `offline` stays the layer where the pull request checks itself. The
+    first run of it went red on one TLS handshake to the Go proxy that timed
+-   out in test / shards' fetch, so the fetch now asks a supplier up to three
+-   times before failing; what it takes is still held to the lockfiles'
+-   hashes.
++   out in test / shards' fetch, so each download of the fetch now goes
++   through `scripts/retry.sh`, three attempts, and what it takes is still
++   held to the lockfiles' hashes. Its first form was a loop of its own, and
++   then an exemption from the guard that allows one retry helper; both
++   were wrong, and the helper's list of fetches gained the two it lacked.
++   Trivy's checks bundle comes only by a scan, a verdict, so it is not
++   retried.
+ 
+    **Next: each job left on the pools, one at a time, each its own design.**
+    What stays is lint / format (pre-commit installs the hooks a pull
+diff --git a/scripts/retry.sh b/scripts/retry.sh
+index d428f142..fc4f574e 100755
+--- a/scripts/retry.sh
++++ b/scripts/retry.sh
+@@ -103,6 +103,8 @@ readonly RETRYABLE=(
+ 	"npm ci"         # a registry install
+ 	"pnpm install"   # a registry install
+ 	"go mod download"
++	"tofu providers mirror" # the providers a lock pins, by hash; idempotent, and the failure is the registry's
++	"--download-db-only"    # Trivy's database and nothing else: a download, no scan
+ )
+ 
+ is_retryable() {
+diff --git a/tests/go/repo/one_retry_test.go b/tests/go/repo/one_retry_test.go
+index f0aa1c56..f996ba8e 100644
+--- a/tests/go/repo/one_retry_test.go
++++ b/tests/go/repo/one_retry_test.go
+@@ -54,10 +54,6 @@ var declaredRetries = map[string]string{
+ 	"scripts/retry.sh":                "the shell helper: wraps a command, sees its exit status",
+ 	"tests/go/repo/one_retry_test.go": "this file, which carries the shapes in order to refuse them",
+ 	"tests/go/repo/retry_test.go":     "the helper's own tests",
+-	// The fetch runs on the runner with a network, so it runs no script the
+-	// pull request can change: scripts/retry.sh is the pull request's, and
+-	// this action is behind the workflows permission the agent does not hold.
+-	".github/workflows/offline/action.yml": "the offline fetch, which may run nothing of the pull request's own",
+ }
+ 
+ func TestThereIsOnlyOneRetryAndANewOneIsRefused(t *testing.T) {
