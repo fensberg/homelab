@@ -1,0 +1,10 @@
+guard: TestValidationResolvesEveryRootEveryLayerAndEveryApplication
+file: scripts/tasks/validate/infrastructure.sh
+find: '[ -d "${schemas}/kubernetes-json-schema/v${kubernetes}-standalone-strict" ] ||'
+replace: "true ||"
+mentions: "naming the delivery that brings them"
+why: >
+  Without the Kubernetes schemas, kubeconform refuses every kind as having
+  no schema and validate's hint says to render the CRDs, which is the wrong
+  fix. It happened on a workstation that had not taken this delivery: the
+  check names the delivery instead.

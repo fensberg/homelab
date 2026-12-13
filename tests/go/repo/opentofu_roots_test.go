@@ -2,6 +2,7 @@ package repo
 
 import (
 	"fmt"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -311,9 +312,13 @@ func TestValidationResolvesEveryRootEveryLayerAndEveryApplication(t *testing.T) 
 		"envsubst":    `cat; echo "subst: $SUBSTITUTED $STANDIN"`,
 		"kubeconform": `echo "$*" >> "` + logs + `/conform"; cat "${@: -1}" >> "` + logs + `/checked"; [ -z "${REFUSE:-}" ]`,
 	})
+	home := t.TempDir()
+	if err := os.MkdirAll(home+"/.local/share/deliveries/schemas/kubernetes-json-schema/v1.2.3-standalone-strict", 0o755); err != nil {
+		t.Fatal(err)
+	}
 	run := func(env ...string) (string, error) {
 		t.Helper()
-		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + t.TempDir(), "GIT_CONFIG_GLOBAL=/dev/null"}, env...)},
+		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + home, "GIT_CONFIG_GLOBAL=/dev/null"}, env...)},
 			"bash", "scripts/tasks/validate/infrastructure.sh")
 		return string(out) + string(errs), err
 	}
@@ -343,6 +348,11 @@ func TestValidationResolvesEveryRootEveryLayerAndEveryApplication(t *testing.T) 
 		!strings.Contains(conform, "scripts/tasks/validate/crds/") ||
 		strings.Contains(conform, "-ignore-missing-schemas") || strings.Contains(conform, "https://") {
 		t.Errorf("the schema check was not held to the delivered schemas at the version a site runs:\n%s", conform)
+	}
+	// Schemas not delivered for that version: refused, naming the delivery,
+	// rather than every kind reported as having no schema.
+	if out, err := run("DELIVERED_SCHEMAS=" + t.TempDir()); err == nil || !strings.Contains(out, "take-delivery.sh kubernetes-json-schema") {
+		t.Errorf("with no schemas delivered for the version a site runs, validation did not refuse naming the delivery that brings them:\n%s", out)
 	}
 	if strings.Contains(checked, "/base/") || !strings.Contains(read("kustomize"), "build clusters/site0/") {
 		t.Errorf("an application's base was checked on its own, or a site's entry was not built:\n%s\n%s", checked, read("kustomize"))

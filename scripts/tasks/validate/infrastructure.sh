@@ -49,6 +49,13 @@ TF_VAR_config_path=./tests/fixtures/valid.json tofu -chdir=management/estate val
 # schema of the kinds it defines rather than one held to a schema.
 schemas="${DELIVERED_SCHEMAS:-${HOME}/.local/share/deliveries/schemas}"
 kubernetes="$(sed -n 's/^KUBERNETES_VERSION=//p' scripts/versions.env)"
+# Delivered to a workstation by install-dependencies, and to the lane by the
+# offline action. Without them every kind would be refused as having no
+# schema, and the cause would be named nowhere.
+[ -d "${schemas}/kubernetes-json-schema/v${kubernetes}-standalone-strict" ] || {
+	echo "::error::No schemas for Kubernetes ${kubernetes} in ${schemas}: run bash scripts/take-delivery.sh kubernetes-json-schema."
+	exit 1
+}
 bash scripts/tasks/validate/manifests.sh "$scratch/manifests"
 for manifest in "$scratch"/manifests/*.yaml; do
 	echo "==> $(head -1 "$manifest" | cut -c3-)"
