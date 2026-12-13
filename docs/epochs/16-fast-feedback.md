@@ -860,6 +860,16 @@ layer, unverified and with no network.
    audited for drift first. The pools are turned off only once all of them
    have moved.
 
+   **Deferred, 2026-12-13.** The tail is set aside, and the work goes back
+   to the order in `README.md`, which put 16's remaining pieces fifth. What
+   each move left buys is a small step in posture, and each costs the
+   operator a patch; the pools' memory comes back only once all of them
+   have moved, and three wait on #877 or #1055. Eleven lanes are sealed.
+   Left on the pools: lint / format and test / frontend (#877), scan /
+   workflows, tally (#1069: its comment may not be worth a privileged
+   poster, and decision 19 may be its better home), the tripwire (#1067)
+   and the plan (#1055).
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave
@@ -1450,6 +1460,7 @@ runner (no standard mutation tool targets policy rules), the contractor and
 ## Deferred
 
 - Bazel, unless path filters and packages fall short.
+- The pull-request pools' last jobs (decision 16, deferred 2026-12-13).
 
 ## Gotchas
 
