@@ -741,6 +741,17 @@ layer, unverified and with no network.
      Each schema names its source, and
      `TestEveryCustomResourceSchemaIsOfTheDefinitionTheEstateInstalls`
      refuses one whose chart, file or pin has moved since.
+   - _A schema holds what kubeconform reads, and nothing else._ The first
+     render committed each definition's prose, and the repository's own
+     scans judged it as ours: codespell flagged a selector operator, and
+     the reference guard took a Flux field's doc for a test name.
+     `render-crds` drops the prose (2.4 MB to 1.1 MB). What is left is names
+     spelt as their publishers spell them, so codespell skips the folder,
+     and `TestAnExcludedPathHoldsNothingTheToolWasMeantToRead` excuses a
+     file there only when it carries the source stamp. The schemas are
+     marked `linguist-generated`, so a pull request folds them away; the
+     vendored manifests and the lock stay unfolded, because their diff is
+     what a reviewer reads.
    - _One way to render a chart._ The three render tasks share
      `scripts/tasks/render/chart.sh`, and helm is a locked delivery: it was
      installed apart from the lock, and a machine that had any helm kept
