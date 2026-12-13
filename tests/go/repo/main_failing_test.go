@@ -186,21 +186,29 @@ func TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed(t *testing.T) {
 	head := rev("rev-parse", "HEAD")
 	rev("update-ref", "refs/pull/7/head", head)
 	rev("remote", "add", "origin", ".")
+	// The queue's commit is the pull request on top of main, so its tree is
+	// not the tree at the pull request's head: the tree that counts is the
+	// one the queue would land, which the pull request's run kept by name.
+	root.Write(t, "main-moved", "main, merged under the pull request\n")
+	root.Commit(t, "the queue")
+	queued, alone := rev("rev-parse", "HEAD^{tree}"), rev("rev-parse", head+"^{tree}")
 	path := fakeTools(t, map[string]string{"curl": `case "$*" in
-*name=tested-tree-*) printf '%s' "$KEPT" ;;
+*"name=tested-tree-$TREE&"*) printf '%s' "$KEPT" ;;
+*name=tested-tree-*) printf '{"artifacts":[]}' ;;
 *) exit 22 ;;
 esac
 `})
 	kept := func(sha string) string {
-		return `{"artifacts":[{"expired":false,"workflow_run":{"head_sha":"` + sha + `"}},{"expired":true,"workflow_run":{"head_sha":"` + head + `"}}]}`
+		return `{"artifacts":[{"expired":false,"workflow_run":{"head_sha":"` + sha + `"}}]}`
 	}
 	const none = `{"artifacts":[]}`
+	expired := `{"artifacts":[{"expired":true,"workflow_run":{"head_sha":"` + head + `"}}]}`
 	run := func(env ...string) string {
 		t.Helper()
 		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{
 			"PATH=" + path, "HOME=" + t.TempDir(), "GITHUB_OUTPUT=/dev/stdout", "GIT_CONFIG_GLOBAL=/dev/null",
 			"GITHUB_TOKEN=t", "REPO=o/r", "QUEUED=refs/heads/gh-readonly-queue/main/pr-7-0123abcd",
-			"MAIN_REMOVAL=false", "KEPT=" + kept(head),
+			"MAIN_REMOVAL=false", "KEPT=" + kept(head), "TREE=" + queued,
 		}, env...)}, "bash", "scripts/tasks/gate/already-tested.sh")
 		if err != nil {
 			t.Fatalf("the step failed with %v: %v\n%s%s", env, err, out, errs)
@@ -213,7 +221,9 @@ esac
 	}{
 		{"what passed at the pull request's head", "identical=true", nil},
 		{"a tree passed at another head", "identical=false", []string{"KEPT=" + kept(strings.Repeat("0", 40))}},
-		{"a tree kept only in an expired artifact", "identical=false", []string{"KEPT=" + none}},
+		{"no tree kept", "identical=false", []string{"KEPT=" + none}},
+		{"the tree kept only in an expired artifact", "identical=false", []string{"KEPT=" + expired}},
+		{"only the pull request's own tree kept, main having moved", "identical=false", []string{"TREE=" + alone}},
 		{"main failing the removal check", "identical=false", []string{"MAIN_REMOVAL=true"}},
 		{"a queue branch of no one pull request", "identical=false", []string{"QUEUED=refs/heads/gh-readonly-queue/main/something-else"}},
 	} {

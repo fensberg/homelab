@@ -593,7 +593,11 @@ lives beside its reader (#962).
   shard count, policy, unit, vet, validate, shell, spelling, containers,
   misconfiguration and vulnerabilities run this way;
   `policy/conftest/rules/offline_jobs` refuses a step of such a job's own,
-  which would run on the runner with a network.
+  which would run on the runner with a network. The gates, which read
+  GitHub's API to decide what runs and what merges, run main's script and
+  not the pull request's, through `$/.github/workflows/main-gate`, with a
+  read-only token; `policy/conftest/rules/main_gate` refuses a gate run any
+  other way.
 
   **Which job may reach what is declared once**, in
   `scripts/approved-suppliers.yml` under `egress:`: one entry per job, carrying

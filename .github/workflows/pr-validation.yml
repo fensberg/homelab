@@ -81,7 +81,7 @@ jobs:
   # What main is failing, and so what this run owes beyond its own lanes.
   main-failing:
     name: "check what main is failing"
-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -98,7 +98,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-        run: task gate:main-failing
+        uses: $/.github/workflows/main-gate
+        with:
+          run: task gate:main-failing
 
   # Whether the merge queue is being asked to test something that has already
   # been tested.
@@ -121,7 +123,7 @@ jobs:
     name: "skip if already tested"
     needs: main-failing
     if: github.event_name == 'merge_group'
-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -139,7 +141,9 @@ jobs:
           REPO: ${{ github.repository }}
           QUEUED: ${{ github.event.merge_group.head_ref }}
           MAIN_REMOVAL: ${{ needs.main-failing.outputs.removal }}
-        run: task gate:already-tested
+        uses: $/.github/workflows/main-gate
+        with:
+          run: task gate:already-tested
 
   # -----------------------------------------------------------------
   # LANE 1: Formatting - fast, and the only lane that also runs locally
@@ -583,7 +587,7 @@ jobs:
     # always(), or a failed lane would SKIP this job - and a skipped required
     # check counts as passing. The result is read explicitly instead.
     if: always()
-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -603,7 +607,9 @@ jobs:
           REMOVAL: ${{ needs.main-failing.outputs.removal }}
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: task gate:all-passed
+        uses: $/.github/workflows/main-gate
+        with:
+          run: task gate:all-passed
 
       # What this run tested, for the queue: it reruns nothing unless main
       # has moved (already-tested).

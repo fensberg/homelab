@@ -1,0 +1,9 @@
+guard: TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed
+file: scripts/tasks/gate/already-tested.sh
+find: "| select(.expired | not)"
+replace: "| select(true)"
+mentions: "the tree kept only in an expired artifact"
+why: >
+  An expired artifact is GitHub's to delete, and what it said is no longer
+  kept: the run that made it may be older than what main now fails. Counted,
+  the queue skips every lane on a pass nobody can show any more.

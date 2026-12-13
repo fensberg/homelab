@@ -1,0 +1,74 @@
+# How a gate runs: main's script, never the pull request's (epoch 16,
+# decision 16).
+#
+#   - uses: $/.github/workflows/main-gate
+#     env:
+#       GITHUB_TOKEN: ${{ github.token }}
+#     with:
+#       run: task gate:main-failing
+#
+# A gate decides what runs and what may merge, and it reads GitHub's API to
+# do it, so it has a network and a token. A pull request's code has neither
+# (decision 16): its checks run through $/.github/workflows/offline. So a
+# gate runs the gate as main has it - main's taskfile and main's gate
+# scripts, over the pull request's checkout - with the job's read-only
+# token. The two layers:
+#
+#   - MAIN CHECKS THE PULL REQUEST, with privilege: this action.
+#   - THE PULL REQUEST CHECKS ITSELF, with none: its offline checks, among
+#     them the tests of the gate scripts (tests/go/repo/main_failing_test.go)
+#     and the rule that a gate job runs through here
+#     (policy/conftest/rules/main_gate). A pull request that breaks a gate
+#     fails its own checks; it is never judged by the gate it breaks.
+#
+# The checkout stays what the job checked out. HEAD, and the tree the gates
+# compare, are the pull request's; only the files a gate runs are main's.
+#
+# It runs a gate and nothing else: `task gate:<name>`.
+#
+# WHY IT LIVES UNDER .github/workflows. It decides whose code a gate runs,
+# so it sits behind the same `workflows` permission Mobilize does, and the
+# agent does not hold.
+name: "Main gate"
+description: >-
+  Run a gate as main has it - main's taskfile and gate scripts - over the
+  pull request's checkout, with the job's token.
+
+inputs:
+  run:
+    description: >-
+      The gate, as `task gate:<name>`. What it writes to GITHUB_OUTPUT
+      becomes this action's outputs.
+    required: true
+
+outputs:
+  removal:
+    description: Whether main is failing the removal check, said as removal=.
+    value: ${{ steps.gate.outputs.removal }}
+  identical:
+    description: Whether the queue would land what already passed, said as identical=.
+    value: ${{ steps.gate.outputs.identical }}
+  tree:
+    description: The tree this run tested, said as tree=.
+    value: ${{ steps.gate.outputs.tree }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run the gate as main has it
+      id: gate
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.run }}
+        MAIN: ${{ github.event.repository.default_branch }}
+      run: |
+        set -euo pipefail
+        if [[ ! "$COMMAND" =~ ^task\ gate:[a-z][a-z-]*$ ]]; then
+          echo "::error::main-gate runs a gate, as task gate:<name>, and '$COMMAND' is not one"
+          exit 1
+        fi
+        git fetch --no-tags --depth=1 origin "refs/heads/$MAIN"
+        git checkout FETCH_HEAD -- taskfile.yml scripts/tasks/gate
+        echo "::notice::the gate runs as main has it, at $(git rev-parse FETCH_HEAD)"
+        read -ra command <<<"$COMMAND"
+        "${command[@]}"

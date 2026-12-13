@@ -1139,7 +1139,6 @@ egress:
       - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/main-failing
-    pool: source
     policy: block
     hosts:
       - api.github.com:443
@@ -1148,7 +1147,6 @@ egress:
       - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/already-tested
-    pool: source
     policy: block
     hosts:
       - api.github.com:443
@@ -1295,7 +1293,6 @@ egress:
       - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/tests-passed
-    pool: source
     policy: block
     hosts:
       - api.github.com:443
@@ -2123,18 +2120,6 @@ work:
   # it takes on the pools and says where the two have parted.
 
   - job: pr-validation.yml/test-js
-    kind: cannot-wait
-    takes: 1m
-
-  - job: pr-validation.yml/main-failing
-    kind: cannot-wait
-    takes: 1m
-
-  - job: pr-validation.yml/already-tested
-    kind: cannot-wait
-    takes: 1m
-
-  - job: pr-validation.yml/tests-passed
     kind: cannot-wait
     takes: 1m
 
