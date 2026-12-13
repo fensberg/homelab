@@ -9,3 +9,10 @@
 infrastructure/flux-system/gotk-components.yaml linguist-vendored
 modules/infrastructure/cluster/cni/cilium.yaml linguist-vendored
 infrastructure/controllers/gateway-api.yaml linguist-vendored
+
+# Our own output, written by a program from something else in this
+# repository: folded away in a pull request, because the review is of its
+# source and a guard holds the two to each other. A lock is not here: its
+# diff is a supplier's hash changing, which is read.
+scripts/details/facts/*.generated.go linguist-generated
+scripts/tasks/validate/crds/*.json linguist-generated
