@@ -1177,13 +1177,16 @@ egress:
       - sum.golang.org:443
 
   - job: pr-validation.yml/shellcheck
-    pool: source
-    policy: block
+    policy: offline
     hosts:
       - api.github.com:443
+      - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
 
   - job: pr-validation.yml/validate
     policy: offline
@@ -1336,13 +1339,16 @@ egress:
       - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/dockerfiles
-    pool: source
-    policy: block
+    policy: offline
     hosts:
       - api.github.com:443
+      - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
 
   - job: pr-validation.yml/policy
     pool: packages
@@ -1356,15 +1362,16 @@ egress:
       - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/spelling
-    pool: packages
-    policy: block
+    policy: offline
     hosts:
       - api.github.com:443
-      - files.pythonhosted.org:443
+      - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
-      - pypi.org:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
 
   - job: pr-validation.yml/workflowscan
     pool: packages
@@ -2105,19 +2112,7 @@ work:
     kind: cannot-wait
     takes: 2m
 
-  - job: pr-validation.yml/shellcheck
-    kind: cannot-wait
-    takes: 1m
-
-  - job: pr-validation.yml/dockerfiles
-    kind: cannot-wait
-    takes: 1m
-
   - job: pr-validation.yml/policy
-    kind: cannot-wait
-    takes: 1m
-
-  - job: pr-validation.yml/spelling
     kind: cannot-wait
     takes: 1m
 
