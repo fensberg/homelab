@@ -763,6 +763,25 @@ layer, unverified and with no network.
      `plan-as-built` is a task script on standard tools, out of the
      contractor; criterion 19.
 
+   **Unit moves, 2026-12-13.** test / unit runs offline on GitHub's
+   runners, in main's image, which already held every program it runs:
+   tofu for the contractor's address plan and the roots' own tests, and
+   kwokctl, etcd, kube-apiserver, kube-scheduler and kubectl for the
+   engineer's real scheduler. `ENGINEER_NEEDS_SCHEDULER` and `SHARD` are
+   handed in by name. The builds pool keeps the plan alone, and unit's
+   shards are no longer held to that pool's one runner; they now share
+   GitHub's twenty jobs at once with the mutation lane, which #1061 is to
+   answer, measured on the first run after this.
+
+   **Next: each job left on the pools, one at a time, each its own design.**
+   What stays is lint / format (pre-commit installs the hooks a pull
+   request names, and installing one runs its code), the scans (trivy's
+   database is fetched daily and hash-locked by no one), test / frontend,
+   lint / shell, lint / spelling, scan / containers and scan / workflows,
+   the gates (which run the pull request's own `task gate:*` with a token),
+   tally and the tripwire, and the plan (#1055, criterion 19). The pools
+   are turned off only once all of them have moved.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave
@@ -1124,7 +1143,8 @@ decision 19.
       never takes more shards than its pool has runners: past them a shard
       waits for another and pays its start twice. Measured, policy's 317
       guards take two shards and unit's 15 modules would take two and are
-      held to the builds pool's one.
+      held to the builds pool's one. Since unit moved to GitHub's runners
+      (2026-12-13) it takes the shards it counts, two.
     - _The count runs beside the gate, not after it_, and says all three
       lanes' shards. It still runs the pull request's code in the image:
       counting from main's code, reading the pull request's tree as data,
@@ -1132,7 +1152,14 @@ decision 19.
       not hold that code until this merges. So it is the next pull request,
       with the caches main writes for it and for the shards' fetch and
       compile, and the count no longer hands a pull request's code
-      `$GITHUB_OUTPUT`.
+      `$GITHUB_OUTPUT`. _Set aside, 2026-12-13._ Designed, it grew
+      past its worth: Mobilize checks out only the run's own commit
+      (#409), so main's code would have to run from actions, behind the
+      workflows permission; a cache of test results could pass a shard
+      that never ran, and an artifact's provenance needed the same checks
+      the plan's lookup of the as-built record makes; and it saves about
+      85 s of a run whose shards then wait on GitHub's twenty jobs at once
+      for most of it.
     - _The pull-request pools grow as a piece of their own._ The untrusted
       worker they share is sized in the cluster module, so more runners
       is a module change, a release and a converge, sized from the load.
@@ -1168,6 +1195,22 @@ decision 19.
       s; the count 119 s beside the gate. Pool jobs waited 40 to 272 s to
       run for 6 to 33 s. A one-line pin change still runs all of policy and
       unit (#1052).
+    - _#1056, 2026-12-13: 891 s_ (run 49119598303), 720 mutants in 22
+      shards of at most 33, policy in two, unit in one. The count ended
+      at 3.1 minutes; mutation shards 5, 12, 16 and 21 then waited 232 to
+      246 s for one of GitHub's twenty slots, and shard 5 ended last, at
+      13.5 minutes; the gate waited 68 s for a source runner and ended at
+      14.8. Summed over the 26 offline jobs, pulling the image took
+      1,285 s, the fetch 722 s and the checks 5,477 s. Dealing is by count,
+      not time: mutation shard 6 checked for 436 s against a median near
+      210 s. Vet's check took 116 s and its job three minutes (#1058).
+      Pool jobs waited up to 197 s, none of them on the path but the gate.
+    - _#1056 in the queue: 222 s._ The tree matched the pull request's, so
+      every lane skipped, and the count ran 100 s for an answer the skip
+      threw away. The plan is last in every queue run measured, 35 to 51 s
+      after the gate (#1039, #1054, #1056): its pool jobs waited 71 to
+      137 s for a cold runner, and the plan itself takes 60 s (#1059,
+      #1060).
 
   - **The night stays one job** of every mutant, with its two hours.
   - **What cuts a shard's cost further is filed**, not built here: the image

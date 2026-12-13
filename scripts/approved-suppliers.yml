@@ -1200,20 +1200,17 @@ egress:
       - storage.googleapis.com:443
 
   - job: pr-validation.yml/test-go
-    pool: builds
-    policy: block
+    policy: offline
     hosts:
       - api.github.com:443
-      - dl.k8s.io:443
-      - get.opentofu.org:443
+      - ghcr.io:443
       - github.com:443
-      - go.dev:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
       - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
-      - sum.golang.org:443
 
   - job: pr-validation.yml/vet
     policy: offline
@@ -2135,10 +2132,6 @@ work:
   # The heavy lanes, on the pools since #800. Each says what it took on
   # GitHub's runners on 2026-10-15, rounded up, until tests/go/api reads what
   # it takes on the pools and says where the two have parted.
-
-  - job: pr-validation.yml/test-go
-    kind: cannot-wait
-    takes: 5m
 
   - job: pr-validation.yml/test-js
     kind: cannot-wait

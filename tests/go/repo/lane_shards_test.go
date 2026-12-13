@@ -44,12 +44,11 @@ func policyShards(n int) int {
 }
 
 // unitShards is how many shards test / unit runs n modules in: one at
-// least, and never more than the runners its pool has, past which a shard
-// waits for another to finish and pays its start again for nothing.
-func unitShards(n, runners int) int {
+// least, and never more than GitHub makes of a matrix.
+func unitShards(n int) int {
 	fits := (commitStage - counting - unitSetup) / (moduleTime * slowRunner)
 	size := int(fits)
-	return min(max((n+size-1)/size, 1), runners, mostShards)
+	return min(max((n+size-1)/size, 1), mostShards)
 }
 
 // laneSelected is every guard a lane of its own selects, by the taskfile
@@ -156,63 +155,15 @@ func dealtModules(dirs []string, i, n int) []string {
 	return out
 }
 
-// runnersFor is how many jobs at once the runners of the job that runs a
-// task can take: its pool's maxRunners, read from the release that makes
-// the set it asks for, or as many as a matrix makes on GitHub's own.
-func runnersFor(t *testing.T, workflow, task string) int {
-	t.Helper()
-	var wf struct {
-		Jobs map[string]struct {
-			RunsOn string `yaml:"runs-on"`
-		} `yaml:"jobs"`
-	}
-	repository(t).YAMLInto(t, workflowPath(workflow), &wf)
-	var jobs []string
-	for job, commands := range jobCommands(t, workflow) {
-		if slices.ContainsFunc(commands, func(c parsed.Command) bool { named, ok := taskRun(c); return ok && named == task }) {
-			jobs = append(jobs, job)
-		}
-	}
-	if len(jobs) != 1 {
-		t.Fatalf("%s runs task %s in %d jobs, %v, where its shards are one job's matrix", workflow, task, len(jobs), jobs)
-	}
-	runsOn := wf.Jobs[jobs[0]].RunsOn
-	for _, release := range runnerSets(t) {
-		_, manifest := fluxObject(t, kindHelmRelease, release)
-		prefix, templated := strings.CutSuffix(yamlScalar(t, manifest, "runnerScaleSetName"), "${SITE}")
-		if !templated || prefix == "" || !strings.HasPrefix(runsOn, prefix) {
-			continue
-		}
-		for _, d := range manifest {
-			var doc struct {
-				Kind string `yaml:"kind"`
-				Spec struct {
-					Values struct {
-						MaxRunners int `yaml:"maxRunners"`
-					} `yaml:"values"`
-				} `yaml:"spec"`
-			}
-			if as(d, &doc) == nil && doc.Kind == kindHelmRelease {
-				if doc.Spec.Values.MaxRunners < 1 {
-					t.Fatalf("the runners %s asks for (%s) take %d jobs at once, which is no runner", jobs[0], release, doc.Spec.Values.MaxRunners)
-				}
-				return doc.Spec.Values.MaxRunners
-			}
-		}
-		t.Fatalf("the runners %s asks for (%s) are made by no release found in their manifest", jobs[0], release)
-	}
-	return mostShards
-}
-
 // laneShards is the shards of test / policy and test / unit, as the
 // counting job says them to their matrices.
 func laneShards(t *testing.T) (policy, unit int) {
 	t.Helper()
-	return policyShards(len(policyGuards(t))), unitShards(len(unitModuleDirs(t)), runnersFor(t, "pr-validation.yml", "test:unit"))
+	return policyShards(len(policyGuards(t))), unitShards(len(unitModuleDirs(t)))
 }
 
 // Each lane's shard is sized to fit the commit stage on a slow runner, after
-// the count; one shard at least; unit no more than its pool's runners.
+// the count; one shard at least.
 func TestThePolicyAndUnitLanesAreDealtToShardsThatFitTenMinutes(t *testing.T) {
 	light(t)
 	guardsFit := (commitStage - counting - policySetup) / (guardTime * slowRunner)
@@ -229,11 +180,11 @@ func TestThePolicyAndUnitLanesAreDealtToShardsThatFitTenMinutes(t *testing.T) {
 	}
 	modulesFit := (commitStage - counting - unitSetup) / (moduleTime * slowRunner)
 	modules := int(modulesFit)
-	for _, c := range []struct{ modules, runners, shards int }{
-		{0, 4, 1}, {modules, 4, 1}, {modules + 1, 4, 2}, {modules + 1, 1, 1}, {10 * modules, 4, 4}, {10 * modules, mostShards, 10},
+	for _, c := range []struct{ modules, shards int }{
+		{0, 1}, {modules, 1}, {modules + 1, 2}, {10 * modules, 10}, {1000 * modules, mostShards},
 	} {
-		if got := unitShards(c.modules, c.runners); got != c.shards {
-			t.Errorf("%d modules on %d runners take %d unit shards, want %d", c.modules, c.runners, got, c.shards)
+		if got := unitShards(c.modules); got != c.shards {
+			t.Errorf("%d modules take %d unit shards, want %d", c.modules, got, c.shards)
 		}
 	}
 
