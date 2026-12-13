@@ -1,0 +1,9 @@
+guard: TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed
+file: scripts/tasks/gate/already-tested.sh
+find: 'tree="$(git rev-parse ''HEAD^{tree}'')"'
+replace: 'tree="$(git rev-parse ''FETCH_HEAD^{tree}'')"'
+mentions: "only the pull request's own tree kept, main having moved"
+why: >
+  The tree that counts is the one the queue would land. The pull request's
+  own head is that tree only while main has not moved; asked for instead,
+  the queue skips every lane for a merge that nothing tested.

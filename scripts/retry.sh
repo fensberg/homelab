@@ -103,6 +103,8 @@ readonly RETRYABLE=(
 	"npm ci"         # a registry install
 	"pnpm install"   # a registry install
 	"go mod download"
+	"tofu providers mirror" # the providers a lock pins, by hash; idempotent, and the failure is the registry's
+	"--download-db-only"    # Trivy's database and nothing else: a download, no scan
 )
 
 is_retryable() {

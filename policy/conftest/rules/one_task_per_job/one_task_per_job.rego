@@ -6,9 +6,9 @@
 #
 # A job is its setup - the steps that bring the repository and the tools to
 # the runner - and then exactly one `task <name>`, run directly or handed to
-# one of the command wrappers (masked, offline). Its inputs come in through
-# the step's env, never on the command line, so the command a person types
-# is the same word for word.
+# one of the command wrappers (masked, offline, main-gate). Its inputs come
+# in through the step's env, never on the command line, so the command a
+# person types is the same word for word.
 #
 # Three kinds of job are not held to it, each for a reason of its kind:
 #
@@ -41,7 +41,7 @@ setup := {
 setup_from_publishers := {"pnpm/action-setup", "actions/setup-node"}
 
 # Ours, that run the command they are handed.
-wrappers := {".github/workflows/masked", ".github/workflows/offline"}
+wrappers := {".github/workflows/masked", ".github/workflows/offline", ".github/workflows/main-gate"}
 
 githubs_own := {"github/codeql-action", "ossf/scorecard-action", "actions/dependency-review-action"}
 

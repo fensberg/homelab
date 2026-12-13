@@ -1139,7 +1139,6 @@ egress:
       - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/main-failing
-    pool: source
     policy: block
     hosts:
       - api.github.com:443
@@ -1148,7 +1147,6 @@ egress:
       - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/already-tested
-    pool: source
     policy: block
     hosts:
       - api.github.com:443
@@ -1295,7 +1293,6 @@ egress:
       - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/tests-passed
-    pool: source
     policy: block
     hosts:
       - api.github.com:443
@@ -1351,15 +1348,16 @@ egress:
       - storage.googleapis.com:443
 
   - job: pr-validation.yml/policy
-    pool: packages
-    policy: block
+    policy: offline
     hosts:
       - api.github.com:443
-      - files.pythonhosted.org:443
+      - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
-      - pypi.org:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
 
   - job: pr-validation.yml/spelling
     policy: offline
@@ -1393,11 +1391,10 @@ egress:
       first, then transcribe what it logged.
 
   - job: pr-validation.yml/trivy
-    pool: packages
-    policy: block
-    # The binary arrives from the lock, from the publisher's release on
-    # GitHub; the vulnerability and misconfiguration databases from the
-    # registries Trivy publishes them to.
+    policy: offline
+    # The check has no network. The fetch before it takes Trivy's
+    # vulnerability database and checks bundle from the registries Trivy
+    # publishes them to, the newest, as an online scan would read them.
     hosts:
       - api.github.com:443
       - ghcr.io:443
@@ -1405,7 +1402,9 @@ egress:
       - mirror.gcr.io:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
 
   - job: pr-validation.yml/secrets
     policy: audit
@@ -2112,15 +2111,7 @@ work:
     kind: cannot-wait
     takes: 2m
 
-  - job: pr-validation.yml/policy
-    kind: cannot-wait
-    takes: 1m
-
   - job: pr-validation.yml/workflowscan
-    kind: cannot-wait
-    takes: 1m
-
-  - job: pr-validation.yml/trivy
     kind: cannot-wait
     takes: 1m
 
@@ -2129,18 +2120,6 @@ work:
   # it takes on the pools and says where the two have parted.
 
   - job: pr-validation.yml/test-js
-    kind: cannot-wait
-    takes: 1m
-
-  - job: pr-validation.yml/main-failing
-    kind: cannot-wait
-    takes: 1m
-
-  - job: pr-validation.yml/already-tested
-    kind: cannot-wait
-    takes: 1m
-
-  - job: pr-validation.yml/tests-passed
     kind: cannot-wait
     takes: 1m
 

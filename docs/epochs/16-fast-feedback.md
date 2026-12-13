@@ -802,13 +802,62 @@ layer, unverified and with no network.
      mutation lane, 539 s, then 154 s of the gate waiting for a source
      runner, 19% of the run.
 
+   **Misconfiguration moves, 2026-12-13.** scan / misconfiguration runs
+   Checkov offline on GitHub's runners, the same shape as the three above:
+   its task already passes `--skip-download`, so it reads the checkout and
+   nothing else, and main's image holds it at the version the lock orders.
+
+   **Vulnerabilities moves, 2026-12-13.** scan / vulnerabilities runs Trivy
+   offline. The fetch takes its vulnerability database and its checks
+   bundle, the newest published, as the online scan read them, and logs
+   the database's date; nothing pins them by hash (agreed: newest,
+   recorded). Without the bundle a scan with no network falls back to the
+   checks built into the binary, older than an online scan reads, so the
+   fetch takes it too, by scanning an empty directory. The terraform
+   modules Trivy fails to load fail online as well (404). The packages pool
+   no longer reaches `ghcr.io`, `mirror.gcr.io` or
+   `pkg-containers.githubusercontent.com`. Its first run failed: the image
+   the pools pinned was built on 2026-12-09, before Trivy and task were in
+   its Dockerfile, and on the pool Trivy had arrived through mobilize. The
+   pin moves to the image `main` built at 06723964, which carries both.
+   Nothing holds the pin to the image the tree builds (#884), and the
+   rehearsal ran Trivy from the workstation, not from the image.
+
+   **The gates move, 2026-12-13.** The three gates of `pr-validation.yml`
+   (what main is failing, whether the queue is asked again, whether every
+   lane passed) run on GitHub's runners, each through
+   `$/.github/workflows/main-gate`: it fetches main and runs main's
+   taskfile and gate scripts over the pull request's checkout, with the
+   job's read-only token. HEAD, and the trees the gates compare, stay the
+   pull request's. Two layers hold them. Main checks the pull request, with
+   privilege: main-gate. The pull request checks itself, with none: its
+   offline tests of the gate scripts, and `policy/conftest/rules/main_gate`,
+   which refuses a gate run any other way, main-gate handed anything but
+   one gate, and a step of a gate job's own beside it. A pull request that
+   breaks a gate fails its own checks and is never judged by the gate it
+   breaks. The queue's test now tells the queue's tree from the pull
+   request's, and two mutants hold it to an expired artifact and to the
+   wrong tree. Names: main-gate is the layer where main checks;
+   `offline` stays the layer where the pull request checks itself. The
+   first run of it went red on one TLS handshake to the Go proxy that timed
+   out in test / shards' fetch, so each download of the fetch now goes
+   through `scripts/retry.sh`, three attempts, and what it takes is still
+   held to the lockfiles' hashes. Its first form was a loop of its own, and
+   then an exemption from the guard that allows one retry helper; both
+   were wrong, and the helper's list of fetches gained the two it lacked.
+   Trivy's checks bundle comes only by a scan, a verdict, so it is not
+   retried.
+
    **Next: each job left on the pools, one at a time, each its own design.**
    What stays is lint / format (pre-commit installs the hooks a pull
-   request names, and installing one runs its code), the scans (trivy's
-   database is fetched daily and hash-locked by no one), test / frontend,
-   scan / workflows (above), the gates (which run the pull request's own
-   `task gate:*` with a token), tally and the tripwire, and the plan
-   (#1055, criterion 19). The pools are turned off only once all of them
+   request names, and installing one runs its code), test / frontend,
+   scan / workflows (above), tally and the tripwire, and the plan
+   (#1055, criterion 19). The tripwire is a gate as well as a poster: its
+   attestation reads who acknowledged the sensitive part of the diff. It
+   fired on 22 of the last 40 merges and is ignored, so it moves only once
+   it is remade (#1067, agreed 2026-12-13): it stops a merge only when a
+   sensitive path loses something, with no lesser notice, and its list is
+   audited for drift first. The pools are turned off only once all of them
    have moved.
 
 4. Push protection and secret scanning on, in code. TruffleHog without a
