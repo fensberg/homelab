@@ -550,9 +550,9 @@ lives beside its reader (#962).
   could alter on a pull request and in the queue: every one it touches or
   reaches, in the shards **test / shards** counts, each sized to fit ten
   minutes. The same job counts the shards of **test / policy**, dealt by guard,
-  and **test / unit**, dealt by whole Go module and never past its pool's
-  runners. `mutation-tests.yml` kills every mutant at night, and a night a
-  mutant survives keeps one issue open until a night kills it; it holds no merge
+  and **test / unit**, dealt by whole Go module. `mutation-tests.yml` kills
+  every mutant at night, and a night a mutant survives keeps one issue open
+  until a night kills it; it holds no merge
   (epoch 16, decision 20). **test / app
   removal** runs only on `main` after the merge. A lane failing on `main` is
   owed by every pull request until one clears it
@@ -590,7 +590,7 @@ lives beside its reader (#962).
   declares `offline` fetches what its lockfiles name, then runs its check
   through `$/.github/workflows/offline`, in the image the pull-request pools
   run, with `docker run --network none`. The ledger, the removal check, the
-  shard count, policy, vet and validate run this way;
+  shard count, policy, unit, vet and validate run this way;
   `policy/conftest/rules/offline_jobs` refuses a step of such a job's own,
   which would run on the runner with a network.
 
