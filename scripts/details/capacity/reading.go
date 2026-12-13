@@ -12,10 +12,13 @@ import (
 // worker is told: Kubernetes gives it no label of its own.
 const ControlPlaneLabel = "node-role.kubernetes.io/control-plane"
 
-// CanWait is the priority class of work that can wait, which is not counted,
-// and PriorityClassKey the key a pod names its class under.
+// waits is the priority class of work that can wait, which is not counted.
+// It is this package's own: whether a pod can wait is asked of CanWait, so
+// nothing else has a name to compare and the next path added cannot miss
+// the question (#946). PriorityClassKey is the key a pod names its class
+// under.
 const (
-	CanWait          = "batch"
+	waits            = "batch"
 	PriorityClassKey = "priorityClassName"
 	// PreemptionKey is the field of a PriorityClass that says whether work of
 	// that class may put lower work off its machine to make room.
@@ -26,6 +29,13 @@ const (
 	PreemptsLower  = "PreemptLowerPriority"
 	DryRunOnServer = "--dry-run=server"
 )
+
+// CanWait says whether a pod, by the spec it is made from, is work that can
+// wait: stopped to give room back, and never a reason there is none.
+func CanWait(spec Object) bool {
+	class, _ := spec[PriorityClassKey].(string)
+	return class == waits
+}
 
 // Bytes is an amount of memory as Kubernetes writes one: a number, with a
 // power of two (Ki, Mi, Gi, Ti) or of ten (k, M, G, T) after it, or an

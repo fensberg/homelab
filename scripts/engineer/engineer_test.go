@@ -977,7 +977,7 @@ func TestWorkThatCanWaitLeftWaitingIsNotHeldAgainstAChange(t *testing.T) {
 			"containers": []any{capacity.Object{"name": "runner", "image": "x",
 				"resources": capacity.Object{"requests": capacity.Object{"memory": "512Mi"}}}}}}
 	}
-	now := asks{Pods: []pod{runner("nightly", capacity.CanWait), runner("converge", "critical")}}
+	now := asks{Pods: []pod{runner("nightly", "batch"), runner("converge", "critical")}}
 	trials := 0
 	// The site before the change places everything; with it, every runner
 	// is put off its machine.
@@ -1004,5 +1004,91 @@ func TestWorkThatCanWaitLeftWaitingIsNotHeldAgainstAChange(t *testing.T) {
 	}
 	if !strings.Contains(said, "HelmRelease/converge") {
 		t.Errorf("work that cannot wait, left waiting, was not held against the change:\n%s", said)
+	}
+}
+
+// Whether a pod can wait is one question, asked on every path that puts
+// pods in a trial, so a refusal says only what cannot wait (#946). Each
+// path is tried with a scheduler that leaves every pod of the change's
+// trial waiting: work that can wait is not named, and the same work made
+// to run is.
+func TestWorkThatCanWaitIsNotNamedOnAnyPathThatAddsPods(t *testing.T) {
+	everyMachine := func(class string) asks {
+		a := onEvery(512)
+		a.Core["DaemonSet/net/agent"] = workload{Pods: 2, PodBytes: 512 << 20, CanWait: capacity.CanWait(capacity.Object{capacity.PriorityClassKey: class})}
+		a.Each["DaemonSet/net/agent"][capacity.PriorityClassKey] = class
+		return a
+	}
+	raised := func(waits bool) asks {
+		return asks{Core: map[string]workload{"HelmRelease/x/worker": {Pods: 1, PodBytes: gib, CanWait: waits}}}
+	}
+	application := func(class string) asks {
+		return asks{Pods: []pod{{Namespace: "things", Workload: "Deployment/sweeper", Spec: capacity.Object{
+			capacity.PriorityClassKey: class,
+			"containers": []any{capacity.Object{"name": "c", "image": "x",
+				"resources": capacity.Object{"requests": capacity.Object{"memory": "1Gi"}}}}}}}}
+	}
+	for _, c := range []struct {
+		path               string
+		before, waits, run asks
+		named              string
+	}{
+		{"what a setting was raised by", asks{}, raised(true), raised(false), "HelmRelease/x/worker"},
+		{"a workload on every machine", onEvery(64), everyMachine("batch"), everyMachine("system-node-critical"), "DaemonSet/net/agent"},
+		{"an application's pods", asks{}, application("batch"), application("interactive"), "Deployment/sweeper"},
+	} {
+		t.Run(c.path, func(t *testing.T) {
+			said := func(now asks) string {
+				trials := 0
+				place := func(tr trial) (map[string]string, error) {
+					trials++
+					waiting := map[string]string{}
+					if trials%2 == 1 {
+						return waiting, nil
+					}
+					for _, o := range tr.Objects {
+						if o["kind"] == capacity.KindPod {
+							waiting[fmt.Sprint(dig(o, "metadata", "namespace"), "/", dig(o, "metadata", "name"))] = evicted
+						}
+					}
+					return waiting, nil
+				}
+				held, err := held(north(t), c.before, now, place)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return strings.Join(held, "\n")
+			}
+			if got := said(c.waits); strings.Contains(got, c.named) {
+				t.Errorf("work that can wait was named:\n%s", got)
+			}
+			if got := said(c.run); !strings.Contains(got, c.named) {
+				t.Errorf("the same work made to run was not named, so this proves nothing:\n%s", got)
+			}
+		})
+	}
+	// The site's own pods: the record holds a sweeper of the class that can
+	// wait, made by a Job, beside pods that cannot.
+	trials := 0
+	place := func(tr trial) (map[string]string, error) {
+		trials++
+		waiting := map[string]string{}
+		for _, o := range tr.Objects {
+			if trials%2 == 0 && o["kind"] == capacity.KindPod {
+				waiting[fmt.Sprint(dig(o, "metadata", "namespace"), "/", dig(o, "metadata", "name"))] = evicted
+			}
+		}
+		return waiting, nil
+	}
+	held, err := held(north(t), asks{}, asks{}, place)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(held, "\n")
+	if strings.Contains(got, "made by a Job") {
+		t.Errorf("the site's work that can wait was named:\n%s", got)
+	}
+	if !strings.Contains(got, "a pod the site runs today") {
+		t.Errorf("the site's work that cannot wait was not named, so this proves nothing:\n%s", got)
 	}
 }

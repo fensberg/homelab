@@ -75,8 +75,8 @@ func TestAConvergeInFlightIsNotEvicted(t *testing.T) {
 	for name, c := range classes {
 		if v, _ := c["value"].(int); v < value {
 			below++
-			if name != capacity.CanWait {
-				t.Errorf("%q is below %q, so a converge may put it off to start; only work that can wait (%s) may be below it", name, class, capacity.CanWait)
+			if !capacity.CanWait(capacity.Object{capacity.PriorityClassKey: name}) {
+				t.Errorf("%q is below %q, so a converge may put it off to start; only work that can wait may be below it", name, class)
 			}
 		}
 	}

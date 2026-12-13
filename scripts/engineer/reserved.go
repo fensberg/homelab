@@ -421,7 +421,7 @@ func podOf(spec map[string]any) (workload, error) {
 	template, _ := spec["template"].(map[string]any)
 	pod, _ := template["spec"].(map[string]any)
 	var w workload
-	w.CanWait = pod[capacity.PriorityClassKey] == capacity.CanWait
+	w.CanWait = capacity.CanWait(pod)
 	containers, _ := pod["containers"].([]any)
 	for _, c := range containers {
 		container, _ := c.(map[string]any)
@@ -467,7 +467,7 @@ func count(written any) int {
 // the settings do not mention, and it is not asked to: what a site really
 // runs is read from the site, and this is only for what a change adds.
 func inValues(at string, values map[string]any, waits bool, out map[string]workload) error {
-	if values[capacity.PriorityClassKey] == capacity.CanWait {
+	if capacity.CanWait(values) {
 		waits = true
 	}
 	if n, err := requested(values["resources"]); err != nil {
