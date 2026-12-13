@@ -188,7 +188,9 @@ jobs:
     needs: already-tested
     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
     name: "lint / shell"
-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
+    # GitHub's runner: the check runs with no network, in the image the
+    # pull-request pools run (offline, below; epoch 16, decision 16).
+    runs-on: ubuntu-24.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 10
@@ -197,14 +199,15 @@ jobs:
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
-        with:
-          deliveries: shellcheck
 
-      - name: Read pinned versions
-        uses: $/.github/actions/versions
-
+      # With no network, in the image the pull-request pools run, which holds
+      # shellcheck at the version the lock orders.
       - name: Run ShellCheck
-        run: task lint:shell
+        uses: $/.github/workflows/offline
+        with:
+          run: task lint:shell
+          working-directory: .
+          tools: shellcheck
 
   # -----------------------------------------------------------------
   # LANE 3: Does it actually work?
@@ -786,21 +789,24 @@ jobs:
     needs: already-tested
     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
     name: "scan / containers"
-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
+    # GitHub's runner: the check runs with no network, in the image the
+    # pull-request pools run (offline, below; epoch 16, decision 16).
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
-        with:
-          deliveries: hadolint
 
-      - name: Read pinned versions
-        uses: $/.github/actions/versions
-
+      # With no network, in the image the pull-request pools run, which holds
+      # hadolint at the version the lock orders.
       - name: Run hadolint
-        run: task scan:containers
+        uses: $/.github/workflows/offline
+        with:
+          run: task scan:containers
+          working-directory: .
+          tools: hadolint
 
   workflowscan:
     # Skipped, which the queue reads as passed, when the queue would land
@@ -832,21 +838,24 @@ jobs:
     needs: already-tested
     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
     name: "lint / spelling"
-    runs-on: pr-packages-${{ vars.pull_request_runners_site }}
+    # GitHub's runner: the check runs with no network, in the image the
+    # pull-request pools run (offline, below; epoch 16, decision 16).
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
-        with:
-          deliveries: codespell
 
-      - name: Read pinned versions
-        uses: $/.github/actions/versions
-
+      # With no network, in the image the pull-request pools run, which holds
+      # codespell at the version the lock orders.
       - name: Run codespell
-        run: task lint:spelling
+        uses: $/.github/workflows/offline
+        with:
+          run: task lint:spelling
+          working-directory: .
+          tools: codespell
 
   semgrep:
     # Skipped, which the queue reads as passed, when the queue would land

@@ -773,14 +773,43 @@ layer, unverified and with no network.
    GitHub's twenty jobs at once with the mutation lane, which #1061 is to
    answer, measured on the first run after this.
 
+   **Shell, spelling and containers move, 2026-12-13.** lint / shell, lint /
+   spelling and scan / containers run offline on GitHub's runners. ShellCheck,
+   codespell and hadolint read the checkout and nothing else, and main's
+   image holds each at the version the lock orders. In #1062's run they
+   waited 5, 177 and 20 s for a pool runner and ran 8 to 11 s; offline they
+   pay the image pull and the module fetch (45 to 80 s in #1062), wait for
+   nothing, and are on no critical path. The fetch of every module, which
+   none of them reads, is accepted rather than the action changed.
+
+   - _scan / workflows stays on the packages pool._ zizmor is handed a token
+     and runs its online audits: whether a pinned commit is the action's
+     own, whether the action is known vulnerable, and whether a ref is
+     ambiguous or stale. With no network they stop, which lowers posture.
+     It moves when its online audits have a home of their own: main's
+     zizmor reading the pull request's workflows as data, with a read
+     token, is the candidate.
+   - _What holds "offline" is the rule, not a run (#1064)._
+     `offline_jobs` holds an offline job to the action and to no step of
+     its own, with proofs. Nothing holds the action's own `--network none`
+     but review behind the workflows permission, no run shows a reach
+     refused (piece 1's proof was never built), and an offline job's hosts
+     are a declaration nothing measures.
+   - _#1062, 2026-12-13: 821 s_ (run 49131812225), with unit in two
+     offline shards: 206 and 157 s, done at 5.3 minutes, where on the
+     builds pool its one shard ended at 6.3. The engineer's tests are 92 s
+     of the first shard, as modules are dealt by count. The path was the
+     mutation lane, 539 s, then 154 s of the gate waiting for a source
+     runner, 19% of the run.
+
    **Next: each job left on the pools, one at a time, each its own design.**
    What stays is lint / format (pre-commit installs the hooks a pull
    request names, and installing one runs its code), the scans (trivy's
    database is fetched daily and hash-locked by no one), test / frontend,
-   lint / shell, lint / spelling, scan / containers and scan / workflows,
-   the gates (which run the pull request's own `task gate:*` with a token),
-   tally and the tripwire, and the plan (#1055, criterion 19). The pools
-   are turned off only once all of them have moved.
+   scan / workflows (above), the gates (which run the pull request's own
+   `task gate:*` with a token), tally and the tripwire, and the plan
+   (#1055, criterion 19). The pools are turned off only once all of them
+   have moved.
 
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
