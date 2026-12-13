@@ -838,15 +838,23 @@ layer, unverified and with no network.
    breaks. The queue's test now tells the queue's tree from the pull
    request's, and two mutants hold it to an expired artifact and to the
    wrong tree. Names: main-gate is the layer where main checks;
-   `offline` stays the layer where the pull request checks itself.
+   `offline` stays the layer where the pull request checks itself. The
+   first run of it went red on one TLS handshake to the Go proxy that timed
+   out in test / shards' fetch, so the fetch now asks a supplier up to three
+   times before failing; what it takes is still held to the lockfiles'
+   hashes.
 
    **Next: each job left on the pools, one at a time, each its own design.**
    What stays is lint / format (pre-commit installs the hooks a pull
    request names, and installing one runs its code), test / frontend,
    scan / workflows (above), tally and the tripwire, and the plan
    (#1055, criterion 19). The tripwire is a gate as well as a poster: its
-   attestation reads who acknowledged the sensitive part of the diff. The
-   pools are turned off only once all of them have moved.
+   attestation reads who acknowledged the sensitive part of the diff. It
+   fired on 22 of the last 40 merges and is ignored, so it moves only once
+   it is remade (#1067, agreed 2026-12-13): it stops a merge only when a
+   sensitive path loses something, with no lesser notice, and its list is
+   audited for drift first. The pools are turned off only once all of them
+   have moved.
 
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.

@@ -157,7 +157,7 @@ runs:
               fi
             done
             mkdir -p "$OFFLINE/schemas/$name/$dir"
-            curl --proto '=https' --tlsv1.2 -fsSL -o "$OFFLINE/schemas/$name/$dir/$file" "$url"
+            curl --proto '=https' --tlsv1.2 -fsSL --retry 2 --retry-all-errors -o "$OFFLINE/schemas/$name/$dir/$file" "$url"
             if ! echo "${hash#--hash=sha256:}  $OFFLINE/schemas/$name/$dir/$file" | sha256sum -c --quiet -; then
               echo "::error::${url} is not the file scripts/deliveries.lock was ordered with"
               exit 1
@@ -189,7 +189,24 @@ runs:
           fi
           echo "providers: ${n} lock(s)"
         fi
-        docker run --rm \
+        # A supplier that does not answer once is not a broken change: the
+        # fetch is asked again, up to three times in all, and what it takes
+        # is still held to the lockfiles' hashes. A pull request's lane went
+        # red on one TLS handshake to the Go proxy that timed out (#1066).
+        retry() {
+          local attempt
+          for attempt in 1 2 3; do
+            if "$@"; then
+              return 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "::warning::the fetch failed on attempt ${attempt} of 3; asking again in $((attempt * 15))s"
+              sleep $((attempt * 15))
+            fi
+          done
+          return 1
+        }
+        retry docker run --rm \
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" \
           -w "$GITHUB_WORKSPACE" \
           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \
