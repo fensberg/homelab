@@ -1,0 +1,533 @@
+diff --git a/.github/workflows/main-gate/action.yml b/.github/workflows/main-gate/action.yml
+new file mode 100644
+index 00000000..d8a0e76c
+--- /dev/null
++++ b/.github/workflows/main-gate/action.yml
+@@ -0,0 +1,74 @@
++# How a gate runs: main's script, never the pull request's (epoch 16,
++# decision 16).
++#
++#   - uses: $/.github/workflows/main-gate
++#     env:
++#       GITHUB_TOKEN: ${{ github.token }}
++#     with:
++#       run: task gate:main-failing
++#
++# A gate decides what runs and what may merge, and it reads GitHub's API to
++# do it, so it has a network and a token. A pull request's code has neither
++# (decision 16): its checks run through $/.github/workflows/offline. So a
++# gate runs the gate as main has it - main's taskfile and main's gate
++# scripts, over the pull request's checkout - with the job's read-only
++# token. The two layers:
++#
++#   - MAIN CHECKS THE PULL REQUEST, with privilege: this action.
++#   - THE PULL REQUEST CHECKS ITSELF, with none: its offline checks, among
++#     them the tests of the gate scripts (tests/go/repo/main_failing_test.go)
++#     and the rule that a gate job runs through here
++#     (policy/conftest/rules/main_gate). A pull request that breaks a gate
++#     fails its own checks; it is never judged by the gate it breaks.
++#
++# The checkout stays what the job checked out. HEAD, and the tree the gates
++# compare, are the pull request's; only the files a gate runs are main's.
++#
++# It runs a gate and nothing else: `task gate:<name>`.
++#
++# WHY IT LIVES UNDER .github/workflows. It decides whose code a gate runs,
++# so it sits behind the same `workflows` permission Mobilize does, and the
++# agent does not hold.
++name: "Main gate"
++description: >-
++  Run a gate as main has it - main's taskfile and gate scripts - over the
++  pull request's checkout, with the job's token.
++
++inputs:
++  run:
++    description: >-
++      The gate, as `task gate:<name>`. What it writes to GITHUB_OUTPUT
++      becomes this action's outputs.
++    required: true
++
++outputs:
++  removal:
++    description: Whether main is failing the removal check, said as removal=.
++    value: ${{ steps.gate.outputs.removal }}
++  identical:
++    description: Whether the queue would land what already passed, said as identical=.
++    value: ${{ steps.gate.outputs.identical }}
++  tree:
++    description: The tree this run tested, said as tree=.
++    value: ${{ steps.gate.outputs.tree }}
++
++runs:
++  using: composite
++  steps:
++    - name: Run the gate as main has it
++      id: gate
++      shell: bash
++      env:
++        COMMAND: ${{ inputs.run }}
++        MAIN: ${{ github.event.repository.default_branch }}
++      run: |
++        set -euo pipefail
++        if [[ ! "$COMMAND" =~ ^task\ gate:[a-z][a-z-]*$ ]]; then
++          echo "::error::main-gate runs a gate, as task gate:<name>, and '$COMMAND' is not one"
++          exit 1
++        fi
++        git fetch --no-tags --depth=1 origin "refs/heads/$MAIN"
++        git checkout FETCH_HEAD -- taskfile.yml scripts/tasks/gate
++        echo "::notice::the gate runs as main has it, at $(git rev-parse FETCH_HEAD)"
++        read -ra command <<<"$COMMAND"
++        "${command[@]}"
+diff --git a/.github/workflows/pr-validation.yml b/.github/workflows/pr-validation.yml
+index 9a50a81a..9bb6cb8a 100644
+--- a/.github/workflows/pr-validation.yml
++++ b/.github/workflows/pr-validation.yml
+@@ -81,7 +81,7 @@ jobs:
+   # What main is failing, and so what this run owes beyond its own lanes.
+   main-failing:
+     name: "check what main is failing"
+-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
++    runs-on: ubuntu-24.04
+     timeout-minutes: 5
+     permissions:
+       contents: read
+@@ -98,7 +98,9 @@ jobs:
+           GITHUB_TOKEN: ${{ github.token }}
+           REPO: ${{ github.repository }}
+           EVENT: ${{ github.event_name }}
+-        run: task gate:main-failing
++        uses: $/.github/workflows/main-gate
++        with:
++          run: task gate:main-failing
+ 
+   # Whether the merge queue is being asked to test something that has already
+   # been tested.
+@@ -121,7 +123,7 @@ jobs:
+     name: "skip if already tested"
+     needs: main-failing
+     if: github.event_name == 'merge_group'
+-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
++    runs-on: ubuntu-24.04
+     timeout-minutes: 5
+     permissions:
+       contents: read
+@@ -139,7 +141,9 @@ jobs:
+           REPO: ${{ github.repository }}
+           QUEUED: ${{ github.event.merge_group.head_ref }}
+           MAIN_REMOVAL: ${{ needs.main-failing.outputs.removal }}
+-        run: task gate:already-tested
++        uses: $/.github/workflows/main-gate
++        with:
++          run: task gate:already-tested
+ 
+   # -----------------------------------------------------------------
+   # LANE 1: Formatting - fast, and the only lane that also runs locally
+@@ -583,7 +587,7 @@ jobs:
+     # always(), or a failed lane would SKIP this job - and a skipped required
+     # check counts as passing. The result is read explicitly instead.
+     if: always()
+-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
++    runs-on: ubuntu-24.04
+     timeout-minutes: 5
+     permissions:
+       contents: read
+@@ -603,7 +607,9 @@ jobs:
+           REMOVAL: ${{ needs.main-failing.outputs.removal }}
+           GITHUB_TOKEN: ${{ github.token }}
+           REPO: ${{ github.repository }}
+-        run: task gate:all-passed
++        uses: $/.github/workflows/main-gate
++        with:
++          run: task gate:all-passed
+ 
+       # What this run tested, for the queue: it reruns nothing unless main
+       # has moved (already-tested).
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 9f911624..2d51d5f4 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -593,7 +593,11 @@ lives beside its reader (#962).
+   shard count, policy, unit, vet, validate, shell, spelling, containers,
+   misconfiguration and vulnerabilities run this way;
+   `policy/conftest/rules/offline_jobs` refuses a step of such a job's own,
+-  which would run on the runner with a network.
++  which would run on the runner with a network. The gates, which read
++  GitHub's API to decide what runs and what merges, run main's script and
++  not the pull request's, through `$/.github/workflows/main-gate`, with a
++  read-only token; `policy/conftest/rules/main_gate` refuses a gate run any
++  other way.
+ 
+   **Which job may reach what is declared once**, in
+   `scripts/approved-suppliers.yml` under `egress:`: one entry per job, carrying
+diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
+index 5d29586e..63dfd997 100644
+--- a/docs/epochs/16-fast-feedback.md
++++ b/docs/epochs/16-fast-feedback.md
+@@ -816,15 +816,37 @@ layer, unverified and with no network.
+    fetch takes it too, by scanning an empty directory. The terraform
+    modules Trivy fails to load fail online as well (404). The packages pool
+    no longer reaches `ghcr.io`, `mirror.gcr.io` or
+-   `pkg-containers.githubusercontent.com`.
++   `pkg-containers.githubusercontent.com`. Its first run failed: the image
++   the pools pinned was built on 2026-12-09, before Trivy and task were in
++   its Dockerfile, and on the pool Trivy had arrived through mobilize. The
++   pin moves to the image `main` built at 06723964, which carries both.
++   Nothing holds the pin to the image the tree builds (#884), and the
++   rehearsal ran Trivy from the workstation, not from the image.
++
++   **The gates move, 2026-12-13.** The three gates of `pr-validation.yml`
++   (what main is failing, whether the queue is asked again, whether every
++   lane passed) run on GitHub's runners, each through
++   `$/.github/workflows/main-gate`: it fetches main and runs main's
++   taskfile and gate scripts over the pull request's checkout, with the
++   job's read-only token. HEAD, and the trees the gates compare, stay the
++   pull request's. Two layers hold them. Main checks the pull request, with
++   privilege: main-gate. The pull request checks itself, with none: its
++   offline tests of the gate scripts, and `policy/conftest/rules/main_gate`,
++   which refuses a gate run any other way, main-gate handed anything but
++   one gate, and a step of a gate job's own beside it. A pull request that
++   breaks a gate fails its own checks and is never judged by the gate it
++   breaks. The queue's test now tells the queue's tree from the pull
++   request's, and two mutants hold it to an expired artifact and to the
++   wrong tree. Names: main-gate is the layer where main checks;
++   `offline` stays the layer where the pull request checks itself.
+ 
+    **Next: each job left on the pools, one at a time, each its own design.**
+    What stays is lint / format (pre-commit installs the hooks a pull
+    request names, and installing one runs its code), test / frontend,
+-   scan / workflows (above), the gates (which run the pull request's own
+-   `task gate:*` with a token), tally and the tripwire, and the plan
+-   (#1055, criterion 19). The pools are turned off only once all of them
+-   have moved.
++   scan / workflows (above), tally and the tripwire, and the plan
++   (#1055, criterion 19). The tripwire is a gate as well as a poster: its
++   attestation reads who acknowledged the sensitive part of the diff. The
++   pools are turned off only once all of them have moved.
+ 
+ 4. Push protection and secret scanning on, in code. TruffleHog without a
+    network.
+diff --git a/infrastructure/configs/pull-requests-builds.yaml b/infrastructure/configs/pull-requests-builds.yaml
+index b2c6ee16..c8f2f65d 100644
+--- a/infrastructure/configs/pull-requests-builds.yaml
++++ b/infrastructure/configs/pull-requests-builds.yaml
+@@ -103,7 +103,7 @@ spec:
+             type: RuntimeDefault
+         containers:
+           - name: runner
+-            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:e246986235cfbbfc97b249aa1f4876b474c97e8bb98fa0d18044e65557fd2a46
++            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:5a8f43486861e06a4ff9f94f541bfe982aa9914de3cea92ede4b6ed4dc3088ea
+             command: ["/home/runner/run.sh"]
+             securityContext:
+               allowPrivilegeEscalation: false
+diff --git a/infrastructure/configs/pull-requests-packages.yaml b/infrastructure/configs/pull-requests-packages.yaml
+index e0a0f0b5..42ae5ebe 100644
+--- a/infrastructure/configs/pull-requests-packages.yaml
++++ b/infrastructure/configs/pull-requests-packages.yaml
+@@ -101,7 +101,7 @@ spec:
+             type: RuntimeDefault
+         containers:
+           - name: runner
+-            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:e246986235cfbbfc97b249aa1f4876b474c97e8bb98fa0d18044e65557fd2a46
++            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:5a8f43486861e06a4ff9f94f541bfe982aa9914de3cea92ede4b6ed4dc3088ea
+             command: ["/home/runner/run.sh"]
+             securityContext:
+               allowPrivilegeEscalation: false
+diff --git a/infrastructure/configs/pull-requests-source.yaml b/infrastructure/configs/pull-requests-source.yaml
+index e6f4057e..f317fab5 100644
+--- a/infrastructure/configs/pull-requests-source.yaml
++++ b/infrastructure/configs/pull-requests-source.yaml
+@@ -101,7 +101,7 @@ spec:
+             type: RuntimeDefault
+         containers:
+           - name: runner
+-            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:e246986235cfbbfc97b249aa1f4876b474c97e8bb98fa0d18044e65557fd2a46
++            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:5a8f43486861e06a4ff9f94f541bfe982aa9914de3cea92ede4b6ed4dc3088ea
+             command: ["/home/runner/run.sh"]
+             securityContext:
+               allowPrivilegeEscalation: false
+diff --git a/policy/conftest/rules/main_gate/main_gate.rego b/policy/conftest/rules/main_gate/main_gate.rego
+new file mode 100644
+index 00000000..0901c470
+--- /dev/null
++++ b/policy/conftest/rules/main_gate/main_gate.rego
+@@ -0,0 +1,72 @@
++# A gate runs main's script, never the pull request's (epoch 16, decision 16).
++#
++# A gate decides what runs and what may merge, and it reads GitHub's API to
++# do it: it has a network and a token, which a pull request's code never
++# has. So a gate, `task gate:<name>`, runs through
++# .github/workflows/main-gate, which runs it as main has it, and main-gate
++# runs nothing but a gate. A job that runs one has no step of its own: a
++# step of its own is the pull request's code, on a runner with a network,
++# beside the job's token.
++#
++# This is the half of the gates a pull request cannot pass by changing them.
++# The other half is that a pull request checks its own gate scripts, with no
++# network (tests/go/repo/main_failing_test.go), so one that breaks a gate
++# fails before it merges.
++package rules.main_gate
++
++import data.lib
++import rego.v1
++
++the_action := ".github/workflows/main-gate"
++
++# A gate, wherever a command names it: by its task, or by its script.
++is_gate(command) if regex.match(`(^|[^a-z:-])task\s+gate:`, command)
++
++is_gate(command) if contains(command, "scripts/tasks/gate/")
++
++runs_main_gate(step) if lib.same_repo_action(object.get(step, "uses", "")) == the_action
++
++gate_steps contains [file, name, i] if {
++	some [file, name, job] in lib.jobs
++	some i, step in object.get(job, "steps", [])
++	runs_main_gate(step)
++}
++
++label(file, name, i, step) := $"{file} job {name} step {i + 1} ({object.get(step, "name", "unnamed")})"
++
++deny contains msg if {
++	count(lib.jobs) == 0
++	msg := "no job of any workflow was read, so no gate was found to run as main has it"
++}
++
++deny contains msg if {
++	count(lib.jobs) > 0
++	count(gate_steps) == 0
++	msg := $"no job runs {the_action}, so no gate runs as main has it"
++}
++
++deny contains msg if {
++	some [file, name, job] in lib.jobs
++	some i, step in object.get(job, "steps", [])
++	not runs_main_gate(step)
++	is_gate(lib.command(step))
++	msg := $"{label(file, name, i, step)} runs a gate as the pull request has it. Run it through $/{the_action}, which runs main's."
++}
++
++deny contains msg if {
++	some [file, name, job] in lib.jobs
++	some i, step in object.get(job, "steps", [])
++	runs_main_gate(step)
++	not regex.match(`^task gate:[a-z][a-z-]*$`, object.get(object.get(step, "with", {}), "run", ""))
++	msg := $"{label(file, name, i, step)} hands $/{the_action} something other than one gate, task gate:<name>"
++}
++
++deny contains msg if {
++	some [file, name, i] in gate_steps
++	some [f, n, job] in lib.jobs
++	f == file
++	n == name
++	some j, step in job.steps
++	step.run
++	msg := $"{label(file, name, j, step)} runs on the runner beside a gate, with its network and token. A gate's job runs main's gate and setup alone."
++}
+diff --git a/policy/conftest/rules/main_gate/main_gate_test.rego b/policy/conftest/rules/main_gate/main_gate_test.rego
+new file mode 100644
+index 00000000..36e77d6c
+--- /dev/null
++++ b/policy/conftest/rules/main_gate/main_gate_test.rego
+@@ -0,0 +1,51 @@
++package rules.main_gate_test
++
++import data.rules.main_gate
++import rego.v1
++
++workflow(steps) := {"path": ".github/workflows/w.yml", "contents": {"jobs": {
++	"gate": {"steps": steps},
++	"other": {"steps": [{"run": "task lint"}]},
++}}}
++
++mobilize := {"uses": "$/.github/workflows/mobilize"}
++
++gate := {"name": "The gate", "uses": "$/.github/workflows/main-gate", "with": {"run": "task gate:main-failing"}}
++
++says(msgs, words) if {
++	some msg in msgs
++	contains(msg, words)
++}
++
++test_a_gate_through_main_gate_passes if {
++	count(main_gate.deny) == 0 with input as [workflow([mobilize, gate])]
++}
++
++test_a_gate_run_on_the_runner_is_refused if {
++	says(main_gate.deny, "job gate step 2 (Read) runs a gate as the pull request has it") with input as [workflow([mobilize, {"name": "Read", "run": "task gate:main-failing"}]), {"path": ".github/workflows/g.yml", "contents": {"jobs": {"g": {"steps": [gate]}}}}]
++}
++
++test_a_gate_script_run_on_the_runner_is_refused if {
++	says(main_gate.deny, "runs a gate as the pull request has it") with input as [workflow([mobilize, gate, {"uses": "$/.github/workflows/offline", "with": {"run": "bash scripts/tasks/gate/all-passed.sh"}}])]
++}
++
++test_a_task_named_like_a_gate_is_not_one if {
++	count(main_gate.deny) == 0 with input as [workflow([mobilize, gate]), {"path": ".github/workflows/x.yml", "contents": {"jobs": {"j": {"steps": [{"run": "task render:gate:x"}]}}}}]
++}
++
++test_main_gate_handed_anything_but_a_gate_is_refused if {
++	says(main_gate.deny, "hands $/.github/workflows/main-gate something other than one gate") with input as [workflow([mobilize, {"uses": "$/.github/workflows/main-gate", "with": {"run": "task gate:main-failing && curl x"}}])]
++}
++
++test_a_step_of_its_own_beside_a_gate_is_refused if {
++	says(main_gate.deny, "job gate step 3 (Setup) runs on the runner beside a gate") with input as [workflow([mobilize, gate, {"name": "Setup", "run": "make"}])]
++}
++
++test_no_gate_through_main_gate_is_refused if {
++	says(main_gate.deny, "no job runs .github/workflows/main-gate") with input as [workflow([mobilize])]
++}
++
++test_reading_nothing_through_jobs_is_refused if {
++	some msg in main_gate.deny with input as []
++	msg == "no job of any workflow was read, so no gate was found to run as main has it"
++}
+diff --git a/policy/conftest/rules/one_task_per_job/one_task_per_job.rego b/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
+index 289d7630..415bf42f 100644
+--- a/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
++++ b/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
+@@ -6,9 +6,9 @@
+ #
+ # A job is its setup - the steps that bring the repository and the tools to
+ # the runner - and then exactly one `task <name>`, run directly or handed to
+-# one of the command wrappers (masked, offline). Its inputs come in through
+-# the step's env, never on the command line, so the command a person types
+-# is the same word for word.
++# one of the command wrappers (masked, offline, main-gate). Its inputs come
++# in through the step's env, never on the command line, so the command a
++# person types is the same word for word.
+ #
+ # Three kinds of job are not held to it, each for a reason of its kind:
+ #
+@@ -41,7 +41,7 @@ setup := {
+ setup_from_publishers := {"pnpm/action-setup", "actions/setup-node"}
+ 
+ # Ours, that run the command they are handed.
+-wrappers := {".github/workflows/masked", ".github/workflows/offline"}
++wrappers := {".github/workflows/masked", ".github/workflows/offline", ".github/workflows/main-gate"}
+ 
+ githubs_own := {"github/codeql-action", "ossf/scorecard-action", "actions/dependency-review-action"}
+ 
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index 4de116df..ace9f3d3 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -1139,7 +1139,6 @@ egress:
+       - release-assets.githubusercontent.com:443
+ 
+   - job: pr-validation.yml/main-failing
+-    pool: source
+     policy: block
+     hosts:
+       - api.github.com:443
+@@ -1148,7 +1147,6 @@ egress:
+       - release-assets.githubusercontent.com:443
+ 
+   - job: pr-validation.yml/already-tested
+-    pool: source
+     policy: block
+     hosts:
+       - api.github.com:443
+@@ -1295,7 +1293,6 @@ egress:
+       - release-assets.githubusercontent.com:443
+ 
+   - job: pr-validation.yml/tests-passed
+-    pool: source
+     policy: block
+     hosts:
+       - api.github.com:443
+@@ -2126,18 +2123,6 @@ work:
+     kind: cannot-wait
+     takes: 1m
+ 
+-  - job: pr-validation.yml/main-failing
+-    kind: cannot-wait
+-    takes: 1m
+-
+-  - job: pr-validation.yml/already-tested
+-    kind: cannot-wait
+-    takes: 1m
+-
+-  - job: pr-validation.yml/tests-passed
+-    kind: cannot-wait
+-    takes: 1m
+-
+   - job: sensitive-paths.yml/tripwire
+     kind: cannot-wait
+     takes: 1m
+diff --git a/tests/go/repo/main_failing_test.go b/tests/go/repo/main_failing_test.go
+index 8b3ecac3..c329f60e 100644
+--- a/tests/go/repo/main_failing_test.go
++++ b/tests/go/repo/main_failing_test.go
+@@ -186,21 +186,29 @@ func TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed(t *testing.T) {
+ 	head := rev("rev-parse", "HEAD")
+ 	rev("update-ref", "refs/pull/7/head", head)
+ 	rev("remote", "add", "origin", ".")
++	// The queue's commit is the pull request on top of main, so its tree is
++	// not the tree at the pull request's head: the tree that counts is the
++	// one the queue would land, which the pull request's run kept by name.
++	root.Write(t, "main-moved", "main, merged under the pull request\n")
++	root.Commit(t, "the queue")
++	queued, alone := rev("rev-parse", "HEAD^{tree}"), rev("rev-parse", head+"^{tree}")
+ 	path := fakeTools(t, map[string]string{"curl": `case "$*" in
+-*name=tested-tree-*) printf '%s' "$KEPT" ;;
++*"name=tested-tree-$TREE&"*) printf '%s' "$KEPT" ;;
++*name=tested-tree-*) printf '{"artifacts":[]}' ;;
+ *) exit 22 ;;
+ esac
+ `})
+ 	kept := func(sha string) string {
+-		return `{"artifacts":[{"expired":false,"workflow_run":{"head_sha":"` + sha + `"}},{"expired":true,"workflow_run":{"head_sha":"` + head + `"}}]}`
++		return `{"artifacts":[{"expired":false,"workflow_run":{"head_sha":"` + sha + `"}}]}`
+ 	}
+ 	const none = `{"artifacts":[]}`
++	expired := `{"artifacts":[{"expired":true,"workflow_run":{"head_sha":"` + head + `"}}]}`
+ 	run := func(env ...string) string {
+ 		t.Helper()
+ 		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{
+ 			"PATH=" + path, "HOME=" + t.TempDir(), "GITHUB_OUTPUT=/dev/stdout", "GIT_CONFIG_GLOBAL=/dev/null",
+ 			"GITHUB_TOKEN=t", "REPO=o/r", "QUEUED=refs/heads/gh-readonly-queue/main/pr-7-0123abcd",
+-			"MAIN_REMOVAL=false", "KEPT=" + kept(head),
++			"MAIN_REMOVAL=false", "KEPT=" + kept(head), "TREE=" + queued,
+ 		}, env...)}, "bash", "scripts/tasks/gate/already-tested.sh")
+ 		if err != nil {
+ 			t.Fatalf("the step failed with %v: %v\n%s%s", env, err, out, errs)
+@@ -213,7 +221,9 @@ esac
+ 	}{
+ 		{"what passed at the pull request's head", "identical=true", nil},
+ 		{"a tree passed at another head", "identical=false", []string{"KEPT=" + kept(strings.Repeat("0", 40))}},
+-		{"a tree kept only in an expired artifact", "identical=false", []string{"KEPT=" + none}},
++		{"no tree kept", "identical=false", []string{"KEPT=" + none}},
++		{"the tree kept only in an expired artifact", "identical=false", []string{"KEPT=" + expired}},
++		{"only the pull request's own tree kept, main having moved", "identical=false", []string{"TREE=" + alone}},
+ 		{"main failing the removal check", "identical=false", []string{"MAIN_REMOVAL=true"}},
+ 		{"a queue branch of no one pull request", "identical=false", []string{"QUEUED=refs/heads/gh-readonly-queue/main/something-else"}},
+ 	} {
+diff --git a/tests/mutations/TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed.an-expired-tree.yml b/tests/mutations/TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed.an-expired-tree.yml
+new file mode 100644
+index 00000000..6132fde5
+--- /dev/null
++++ b/tests/mutations/TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed.an-expired-tree.yml
+@@ -0,0 +1,9 @@
++guard: TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed
++file: scripts/tasks/gate/already-tested.sh
++find: "| select(.expired | not)"
++replace: "| select(true)"
++mentions: "the tree kept only in an expired artifact"
++why: >
++  An expired artifact is GitHub's to delete, and what it said is no longer
++  kept: the run that made it may be older than what main now fails. Counted,
++  the queue skips every lane on a pass nobody can show any more.
+diff --git a/tests/mutations/TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed.the-pull-requests-own-tree.yml b/tests/mutations/TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed.the-pull-requests-own-tree.yml
+new file mode 100644
+index 00000000..4b63301c
+--- /dev/null
++++ b/tests/mutations/TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed.the-pull-requests-own-tree.yml
+@@ -0,0 +1,9 @@
++guard: TestTheQueueSkipsOnlyWhatThePullRequestAlreadyPassed
++file: scripts/tasks/gate/already-tested.sh
++find: 'tree="$(git rev-parse ''HEAD^{tree}'')"'
++replace: 'tree="$(git rev-parse ''FETCH_HEAD^{tree}'')"'
++mentions: "only the pull request's own tree kept, main having moved"
++why: >
++  The tree that counts is the one the queue would land. The pull request's
++  own head is that tree only while main has not moved; asked for instead,
++  the queue skips every lane for a merge that nothing tested.
