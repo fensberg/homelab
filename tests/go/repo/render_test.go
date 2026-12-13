@@ -44,13 +44,17 @@ func TestEveryManifestIsWrittenAsFluxAppliesIt(t *testing.T) {
 		"bash", "scripts/tasks/validate/manifests.sh", "out"); err != nil {
 		t.Fatalf("writing the manifests failed: %v\n%s%s", err, out, errs)
 	}
-	for rel, want := range map[string]string{
-		"out/001.yaml": "# " + fluxCore + "core/\nbuilt: " + fluxCore + "core/\nsubst: from-flux from-the-applications\n",
-		"out/002.yaml": "# " + fluxTree + "/site0/sync.yaml (Flux entrypoint)\nkind: Sync\nsubst: from-flux from-the-applications\n",
-		"out/003.yaml": "# modules/applications/app/staging/\nbuilt: modules/applications/app/staging/\nsubst: from-flux from-the-applications\n",
+	// In order, and a file missing is reported rather than stopping: which
+	// files are there, and what the first holds, is the finding.
+	for _, file := range []struct{ rel, want string }{
+		{"out/001.yaml", "# " + fluxCore + "core/\nbuilt: " + fluxCore + "core/\nsubst: from-flux from-the-applications\n"},
+		{"out/002.yaml", "# " + fluxTree + "/site0/sync.yaml (Flux entrypoint)\nkind: Sync\nsubst: from-flux from-the-applications\n"},
+		{"out/003.yaml", "# modules/applications/app/staging/\nbuilt: modules/applications/app/staging/\nsubst: from-flux from-the-applications\n"},
 	} {
-		if got := root.OwnText(t, rel); got != want {
-			t.Errorf("%s is\n%s\nwant\n%s", rel, got, want)
+		if !root.Exists(file.rel) {
+			t.Errorf("%s was not written", file.rel)
+		} else if got := root.OwnText(t, file.rel); got != file.want {
+			t.Errorf("%s is\n%s\nwant\n%s", file.rel, got, file.want)
 		}
 	}
 	if root.Exists("out/004.yaml") || strings.Contains(read("kustomize"), "/base/") {
