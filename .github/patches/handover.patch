@@ -1,0 +1,326 @@
+diff --git a/.github/workflows/pr-validation.yml b/.github/workflows/pr-validation.yml
+index dacc2e6d..8e903bbe 100644
+--- a/.github/workflows/pr-validation.yml
++++ b/.github/workflows/pr-validation.yml
+@@ -285,42 +285,38 @@ jobs:
+       fail-fast: false
+       matrix:
+         include: ${{ fromJSON(needs.shards.outputs.unit) }}
+-    runs-on: pr-builds-${{ vars.pull_request_runners_site }}
++    # GitHub's runner: the check runs with no network, in the image the
++    # pull-request pools run (offline, below; epoch 16, decision 16).
++    runs-on: ubuntu-24.04
+     # Bounded so a stuck job cannot bill a metered vendor for six hours,
+-    # which is what GitHub's default timeout allows.
+-    # Thirty on the builds pool, where it took past fifteen at a quarter of a
+-    # processor (the nightly runs before 2026-10-22). Set again from what it
+-    # takes there now.
++    # which is what GitHub's default timeout allows. Thirty, as it was on
++    # the builds pool, where it took five minutes (#1039). Set again from
++    # what it takes here.
+     timeout-minutes: 30
+     permissions:
+       contents: read
+-    env:
+-      # The engineer's test of the real scheduler skips on a machine that has
+-      # none of its programs. Here they are delivered, so a missing one is a
+-      # failure and not a quiet pass.
+-      ENGINEER_NEEDS_SCHEDULER: "1"
+     steps:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+-        with:
+-          deliveries: opentofu kustomize kwokctl etcd kube-apiserver kube-scheduler kubectl
+-
+-      - name: Read pinned versions
+-        uses: $/.github/actions/versions
+-
+-      - name: Setup Go
+-        uses: $/.github/workflows/setup-go
+-        with:
+-          # tests/go is the only module here with dependencies to cache.
+-          cache-dependency-path: tests/go/go.sum
+ 
++      # With no network, in the image the pull-request pools run, which holds
++      # every program the tests run: tofu for the contractor's address plan
++      # and the roots' own tests, and a real scheduler for the engineer's.
+       - name: Unit and contract tests
++        uses: $/.github/workflows/offline
++        with:
++          run: task test:unit
++          working-directory: .
++          tools: opentofu kustomize kwokctl etcd kube-apiserver kube-scheduler kubectl
++          env: SHARD ENGINEER_NEEDS_SCHEDULER
+         env:
+-          GO_COVERAGE_PROFILES: ${{ runner.temp }}/go-coverage
+           # Which shard this is: its modules, and in the first the guards'
+           # helpers and the OpenTofu roots.
+           SHARD: ${{ matrix.i }}/${{ matrix.n }}
+-        run: task test:unit
++          # The engineer's test of the real scheduler skips on a machine
++          # that has none of its programs. The image holds them, so a
++          # missing one is a failure and not a quiet pass.
++          ENGINEER_NEEDS_SCHEDULER: "1"
+ 
+   vet:
+     # Skipped, which the queue reads as passed, when the queue would land
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 4efe8716..0e5056b4 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -550,9 +550,9 @@ lives beside its reader (#962).
+   could alter on a pull request and in the queue: every one it touches or
+   reaches, in the shards **test / shards** counts, each sized to fit ten
+   minutes. The same job counts the shards of **test / policy**, dealt by guard,
+-  and **test / unit**, dealt by whole Go module and never past its pool's
+-  runners. `mutation-tests.yml` kills every mutant at night, and a night a
+-  mutant survives keeps one issue open until a night kills it; it holds no merge
++  and **test / unit**, dealt by whole Go module. `mutation-tests.yml` kills
++  every mutant at night, and a night a mutant survives keeps one issue open
++  until a night kills it; it holds no merge
+   (epoch 16, decision 20). **test / app
+   removal** runs only on `main` after the merge. A lane failing on `main` is
+   owed by every pull request until one clears it
+@@ -590,7 +590,7 @@ lives beside its reader (#962).
+   declares `offline` fetches what its lockfiles name, then runs its check
+   through `$/.github/workflows/offline`, in the image the pull-request pools
+   run, with `docker run --network none`. The ledger, the removal check, the
+-  shard count, policy, vet and validate run this way;
++  shard count, policy, unit, vet and validate run this way;
+   `policy/conftest/rules/offline_jobs` refuses a step of such a job's own,
+   which would run on the runner with a network.
+ 
+diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
+index 3ecdca46..d670bb90 100644
+--- a/docs/epochs/16-fast-feedback.md
++++ b/docs/epochs/16-fast-feedback.md
+@@ -763,6 +763,25 @@ layer, unverified and with no network.
+      `plan-as-built` is a task script on standard tools, out of the
+      contractor; criterion 19.
+ 
++   **Unit moves, 2026-12-13.** test / unit runs offline on GitHub's
++   runners, in main's image, which already held every program it runs:
++   tofu for the contractor's address plan and the roots' own tests, and
++   kwokctl, etcd, kube-apiserver, kube-scheduler and kubectl for the
++   engineer's real scheduler. `ENGINEER_NEEDS_SCHEDULER` and `SHARD` are
++   handed in by name. The builds pool keeps the plan alone, and unit's
++   shards are no longer held to that pool's one runner; they now share
++   GitHub's twenty jobs at once with the mutation lane, which #1061 is to
++   answer, measured on the first run after this.
++
++   **Next: each job left on the pools, one at a time, each its own design.**
++   What stays is lint / format (pre-commit installs the hooks a pull
++   request names, and installing one runs its code), the scans (trivy's
++   database is fetched daily and hash-locked by no one), test / frontend,
++   lint / shell, lint / spelling, scan / containers and scan / workflows,
++   the gates (which run the pull request's own `task gate:*` with a token),
++   tally and the tripwire, and the plan (#1055, criterion 19). The pools
++   are turned off only once all of them have moved.
++
+ 4. Push protection and secret scanning on, in code. TruffleHog without a
+    network.
+ 5. Octo STS replaces the stored App keys, and those jobs leave
+@@ -1124,7 +1143,8 @@ decision 19.
+       never takes more shards than its pool has runners: past them a shard
+       waits for another and pays its start twice. Measured, policy's 317
+       guards take two shards and unit's 15 modules would take two and are
+-      held to the builds pool's one.
++      held to the builds pool's one. Since unit moved to GitHub's runners
++      (2026-12-13) it takes the shards it counts, two.
+     - _The count runs beside the gate, not after it_, and says all three
+       lanes' shards. It still runs the pull request's code in the image:
+       counting from main's code, reading the pull request's tree as data,
+@@ -1132,7 +1152,14 @@ decision 19.
+       not hold that code until this merges. So it is the next pull request,
+       with the caches main writes for it and for the shards' fetch and
+       compile, and the count no longer hands a pull request's code
+-      `$GITHUB_OUTPUT`.
++      `$GITHUB_OUTPUT`. _Set aside, 2026-12-13._ Designed, it grew
++      past its worth: Mobilize checks out only the run's own commit
++      (#409), so main's code would have to run from actions, behind the
++      workflows permission; a cache of test results could pass a shard
++      that never ran, and an artifact's provenance needed the same checks
++      the plan's lookup of the as-built record makes; and it saves about
++      85 s of a run whose shards then wait on GitHub's twenty jobs at once
++      for most of it.
+     - _The pull-request pools grow as a piece of their own._ The untrusted
+       worker they share is sized in the cluster module, so more runners
+       is a module change, a release and a converge, sized from the load.
+@@ -1168,6 +1195,22 @@ decision 19.
+       s; the count 119 s beside the gate. Pool jobs waited 40 to 272 s to
+       run for 6 to 33 s. A one-line pin change still runs all of policy and
+       unit (#1052).
++    - _#1056, 2026-12-13: 891 s_ (run 49119598303), 720 mutants in 22
++      shards of at most 33, policy in two, unit in one. The count ended
++      at 3.1 minutes; mutation shards 5, 12, 16 and 21 then waited 232 to
++      246 s for one of GitHub's twenty slots, and shard 5 ended last, at
++      13.5 minutes; the gate waited 68 s for a source runner and ended at
++      14.8. Summed over the 26 offline jobs, pulling the image took
++      1,285 s, the fetch 722 s and the checks 5,477 s. Dealing is by count,
++      not time: mutation shard 6 checked for 436 s against a median near
++      210 s. Vet's check took 116 s and its job three minutes (#1058).
++      Pool jobs waited up to 197 s, none of them on the path but the gate.
++    - _#1056 in the queue: 222 s._ The tree matched the pull request's, so
++      every lane skipped, and the count ran 100 s for an answer the skip
++      threw away. The plan is last in every queue run measured, 35 to 51 s
++      after the gate (#1039, #1054, #1056): its pool jobs waited 71 to
++      137 s for a cold runner, and the plan itself takes 60 s (#1059,
++      #1060).
+ 
+   - **The night stays one job** of every mutant, with its two hours.
+   - **What cuts a shard's cost further is filed**, not built here: the image
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index 614b5452..817f44c2 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -1200,20 +1200,17 @@ egress:
+       - storage.googleapis.com:443
+ 
+   - job: pr-validation.yml/test-go
+-    pool: builds
+-    policy: block
++    policy: offline
+     hosts:
+       - api.github.com:443
+-      - dl.k8s.io:443
+-      - get.opentofu.org:443
++      - ghcr.io:443
+       - github.com:443
+-      - go.dev:443
+       - objects.githubusercontent.com:443
++      - pkg-containers.githubusercontent.com:443
+       - proxy.golang.org:443
+       - registry.opentofu.org:443
+       - release-assets.githubusercontent.com:443
+       - storage.googleapis.com:443
+-      - sum.golang.org:443
+ 
+   - job: pr-validation.yml/vet
+     policy: offline
+@@ -2136,10 +2133,6 @@ work:
+   # GitHub's runners on 2026-10-15, rounded up, until tests/go/api reads what
+   # it takes on the pools and says where the two have parted.
+ 
+-  - job: pr-validation.yml/test-go
+-    kind: cannot-wait
+-    takes: 5m
+-
+   - job: pr-validation.yml/test-js
+     kind: cannot-wait
+     takes: 1m
+diff --git a/tests/go/repo/lane_shards_test.go b/tests/go/repo/lane_shards_test.go
+index 5d29560a..950fd1b6 100644
+--- a/tests/go/repo/lane_shards_test.go
++++ b/tests/go/repo/lane_shards_test.go
+@@ -44,12 +44,11 @@ func policyShards(n int) int {
+ }
+ 
+ // unitShards is how many shards test / unit runs n modules in: one at
+-// least, and never more than the runners its pool has, past which a shard
+-// waits for another to finish and pays its start again for nothing.
+-func unitShards(n, runners int) int {
++// least, and never more than GitHub makes of a matrix.
++func unitShards(n int) int {
+ 	fits := (commitStage - counting - unitSetup) / (moduleTime * slowRunner)
+ 	size := int(fits)
+-	return min(max((n+size-1)/size, 1), runners, mostShards)
++	return min(max((n+size-1)/size, 1), mostShards)
+ }
+ 
+ // laneSelected is every guard a lane of its own selects, by the taskfile
+@@ -156,63 +155,15 @@ func dealtModules(dirs []string, i, n int) []string {
+ 	return out
+ }
+ 
+-// runnersFor is how many jobs at once the runners of the job that runs a
+-// task can take: its pool's maxRunners, read from the release that makes
+-// the set it asks for, or as many as a matrix makes on GitHub's own.
+-func runnersFor(t *testing.T, workflow, task string) int {
+-	t.Helper()
+-	var wf struct {
+-		Jobs map[string]struct {
+-			RunsOn string `yaml:"runs-on"`
+-		} `yaml:"jobs"`
+-	}
+-	repository(t).YAMLInto(t, workflowPath(workflow), &wf)
+-	var jobs []string
+-	for job, commands := range jobCommands(t, workflow) {
+-		if slices.ContainsFunc(commands, func(c parsed.Command) bool { named, ok := taskRun(c); return ok && named == task }) {
+-			jobs = append(jobs, job)
+-		}
+-	}
+-	if len(jobs) != 1 {
+-		t.Fatalf("%s runs task %s in %d jobs, %v, where its shards are one job's matrix", workflow, task, len(jobs), jobs)
+-	}
+-	runsOn := wf.Jobs[jobs[0]].RunsOn
+-	for _, release := range runnerSets(t) {
+-		_, manifest := fluxObject(t, kindHelmRelease, release)
+-		prefix, templated := strings.CutSuffix(yamlScalar(t, manifest, "runnerScaleSetName"), "${SITE}")
+-		if !templated || prefix == "" || !strings.HasPrefix(runsOn, prefix) {
+-			continue
+-		}
+-		for _, d := range manifest {
+-			var doc struct {
+-				Kind string `yaml:"kind"`
+-				Spec struct {
+-					Values struct {
+-						MaxRunners int `yaml:"maxRunners"`
+-					} `yaml:"values"`
+-				} `yaml:"spec"`
+-			}
+-			if as(d, &doc) == nil && doc.Kind == kindHelmRelease {
+-				if doc.Spec.Values.MaxRunners < 1 {
+-					t.Fatalf("the runners %s asks for (%s) take %d jobs at once, which is no runner", jobs[0], release, doc.Spec.Values.MaxRunners)
+-				}
+-				return doc.Spec.Values.MaxRunners
+-			}
+-		}
+-		t.Fatalf("the runners %s asks for (%s) are made by no release found in their manifest", jobs[0], release)
+-	}
+-	return mostShards
+-}
+-
+ // laneShards is the shards of test / policy and test / unit, as the
+ // counting job says them to their matrices.
+ func laneShards(t *testing.T) (policy, unit int) {
+ 	t.Helper()
+-	return policyShards(len(policyGuards(t))), unitShards(len(unitModuleDirs(t)), runnersFor(t, "pr-validation.yml", "test:unit"))
++	return policyShards(len(policyGuards(t))), unitShards(len(unitModuleDirs(t)))
+ }
+ 
+ // Each lane's shard is sized to fit the commit stage on a slow runner, after
+-// the count; one shard at least; unit no more than its pool's runners.
++// the count; one shard at least.
+ func TestThePolicyAndUnitLanesAreDealtToShardsThatFitTenMinutes(t *testing.T) {
+ 	light(t)
+ 	guardsFit := (commitStage - counting - policySetup) / (guardTime * slowRunner)
+@@ -229,11 +180,11 @@ func TestThePolicyAndUnitLanesAreDealtToShardsThatFitTenMinutes(t *testing.T) {
+ 	}
+ 	modulesFit := (commitStage - counting - unitSetup) / (moduleTime * slowRunner)
+ 	modules := int(modulesFit)
+-	for _, c := range []struct{ modules, runners, shards int }{
+-		{0, 4, 1}, {modules, 4, 1}, {modules + 1, 4, 2}, {modules + 1, 1, 1}, {10 * modules, 4, 4}, {10 * modules, mostShards, 10},
++	for _, c := range []struct{ modules, shards int }{
++		{0, 1}, {modules, 1}, {modules + 1, 2}, {10 * modules, 10}, {1000 * modules, mostShards},
+ 	} {
+-		if got := unitShards(c.modules, c.runners); got != c.shards {
+-			t.Errorf("%d modules on %d runners take %d unit shards, want %d", c.modules, c.runners, got, c.shards)
++		if got := unitShards(c.modules); got != c.shards {
++			t.Errorf("%d modules take %d unit shards, want %d", c.modules, got, c.shards)
+ 		}
+ 	}
+ 
+diff --git a/tests/mutations/TestEveryJobOnTheEstatesRunnersIsOnTheRunnersItsKindAllows.near-its-limit.yml b/tests/mutations/TestEveryJobOnTheEstatesRunnersIsOnTheRunnersItsKindAllows.near-its-limit.yml
+index 12274906..d63e8d19 100644
+--- a/tests/mutations/TestEveryJobOnTheEstatesRunnersIsOnTheRunnersItsKindAllows.near-its-limit.yml
++++ b/tests/mutations/TestEveryJobOnTheEstatesRunnersIsOnTheRunnersItsKindAllows.near-its-limit.yml
+@@ -1,7 +1,7 @@
+ guard: TestEveryJobOnTheEstatesRunnersIsOnTheRunnersItsKindAllows
+ file: scripts/approved-suppliers.yml
+-find: "  - job: pr-validation.yml/test-go\n    kind: cannot-wait\n    takes: 5m\n"
+-replace: "  - job: pr-validation.yml/test-go\n    kind: cannot-wait\n    takes: 27m\n"
++find: "  - job: pr-validation.yml/test-js\n    kind: cannot-wait\n    takes: 1m\n"
++replace: "  - job: pr-validation.yml/test-js\n    kind: cannot-wait\n    takes: 13m\n"
+ mentions: "within a fifth of its limit"
+ why: >
+   A job that ordinarily lands near its limit passes or fails by seconds. The
