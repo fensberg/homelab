@@ -729,16 +729,16 @@ Criterion 9.
 **Chose:** Kubernetes' Vertical Pod Autoscaler, from its upstream chart.
 The other free tools (Goldilocks, KRR) recommend sizes and apply none.
 
-- **The floor is measured.** A request follows VPA's own recommendation,
-  from four weeks of history: the Prometheus the site already runs, then
-  VPA's own record. It moves a request only when the request is outside
+- **The floor is measured, and VPA measures it.** A request follows VPA's
+  recommendation, on VPA's own settings: the operator, "It's VPA and
+  whatever VPA says." It moves a request only when the request is outside
   its confidence band, which is wide while history is short, so what was
   declared stands until load has been seen. Each container also has an
   absolute minimum, the publisher's where there is one.
-- **No workload is sized to a quiet stretch.** A load rarer than the window
-  would shrink in it. The operator: "Ideally we don't have a workload that
-  fits that description." None is given a fixed floor. One that turns up is
-  a question then, not a mechanism now.
+- **No workload is sized to a quiet stretch.** A load rarer than VPA's
+  window would shrink in it. The operator: "Ideally we don't have a
+  workload that fits that description." None is given a fixed floor. One
+  that turns up is a question then, not a mechanism now.
 - **No measurement lives in code.** A manifest declares a first guess,
   a minimum and a ceiling. What a workload uses is read from the logs, by
   VPA at runtime and by the engineer from the as-built record. The
@@ -750,10 +750,16 @@ The other free tools (Goldilocks, KRR) recommend sizes and apply none.
   way to standard tools"). A smaller floor therefore lets no merge through
   that would not fit at its ceiling. What it frees is room at runtime, for
   work that can wait.
+- **A memory limit is the container's ceiling**, declared as what one
+  container may take and held by the engineer. VPA sets requests only:
+  moving the limit with the request would carry the batch runner's eight
+  to one far past any worker, and no limit at all lets a runaway take its
+  neighbours' room before anything stops it. So #958's limit is what a
+  worker can give one pod, not a peak plus a margin.
 
 **Rejected:** the floor fixed at today's declared size. It guards against
 sizing down from an idle reading, which VPA's confidence band and the
-four-week window already do. Must-run quotas scoped by priority class were
+window already do. Must-run quotas scoped by priority class were
 also rejected: they catch an over-full change only once it is deployed,
 and they would be a second owner of the engineer's check.
 
