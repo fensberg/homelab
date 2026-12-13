@@ -722,6 +722,41 @@ obsolete"). The alarm is in epoch 15. Until then the roll acts only when
 one of GitHub's runs happens to fall in the window. #940 stays open
 against it.
 
+### Reservations follow measured use, by VPA (agreed 2026-12-13)
+
+Criterion 9.
+
+**Chose:** Kubernetes' Vertical Pod Autoscaler, from its upstream chart.
+The other free tools (Goldilocks, KRR) recommend sizes and apply none.
+
+- **The floor is measured.** A request follows VPA's own recommendation,
+  from four weeks of history: the Prometheus the site already runs, then
+  VPA's own record. It moves a request only when the request is outside
+  its confidence band, which is wide while history is short, so what was
+  declared stands until load has been seen. Each container also has an
+  absolute minimum, the publisher's where there is one.
+- **No workload is sized to a quiet stretch.** A load rarer than the window
+  would shrink in it. The operator: "Ideally we don't have a workload that
+  fits that description." None is given a fixed floor. One that turns up is
+  a question then, not a mechanism now.
+- **No measurement lives in code.** A manifest declares a first guess,
+  a minimum and a ceiling. What a workload uses is read from the logs, by
+  VPA at runtime and by the engineer from the as-built record. The
+  operator: "I would love to remove any measurement out of code so it's
+  all just reviewed by cached logs."
+- **The engineer stays, and holds each ceiling** to the site's room with
+  each worker gone in turn. Catching an over-full change at its pull
+  request is where a program of ours makes sense (06, "Custom programs give
+  way to standard tools"). A smaller floor therefore lets no merge through
+  that would not fit at its ceiling. What it frees is room at runtime, for
+  work that can wait.
+
+**Rejected:** the floor fixed at today's declared size. It guards against
+sizing down from an idle reading, which VPA's confidence band and the
+four-week window already do. Must-run quotas scoped by priority class were
+also rejected: they catch an over-full change only once it is deployed,
+and they would be a second owner of the engineer's check.
+
 ### Cluster API evaluated, and not adopted yet (2026-12-02)
 
 **Asked:** the operator, for a resize of the workers: "This shouldn't be a
