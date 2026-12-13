@@ -33,34 +33,44 @@ import (
 // fetchFunc returns the SHA256 of the file served at a URL.
 type fetchFunc func(url string) (string, error)
 
-// fetchSections orders each fetched delivery.
+// fetchSections orders each fetched delivery: a fetch: is one file, a
+// schema: every file its source's entry lists, a line each.
 func fetchSections(deliveries []declaredDelivery, fetch fetchFunc) ([]lockSection, error) {
 	var out []lockSection
 	for _, d := range deliveries {
-		u, err := fetchURL(d)
-		if err != nil {
-			return nil, err
+		specs := []string{d.Spec}
+		if d.Kind == "schema" {
+			specs = strings.Fields(d.Spec)
 		}
-		sum, err := fetch(u)
-		if err != nil {
-			return nil, fmt.Errorf("fetching %s for %s: %w", u, d.Name, err)
+		var lines []string
+		for _, spec := range specs {
+			u, err := fetchURL(d.Source, spec, d.Version)
+			if err != nil {
+				return nil, err
+			}
+			sum, err := fetch(u)
+			if err != nil {
+				return nil, fmt.Errorf("fetching %s for %s: %w", u, d.Name, err)
+			}
+			lines = append(lines, u+" --hash=sha256:"+sum)
 		}
 		out = append(out, lockSection{
 			Kind: d.Kind, Name: d.Name, VersionKey: d.VersionKey, Version: d.Version,
-			Lines: []string{u + " --hash=sha256:" + sum},
+			Lines: lines,
 		})
 	}
 	return out, nil
 }
 
-// fetchURL puts the version into a fetch: template and refuses anything that
-// is not a plain HTTPS address, because take-delivery.sh hands this line to
-// curl and a lock is not the place to discover a scheme nobody meant.
-func fetchURL(d declaredDelivery) (string, error) {
-	u := strings.ReplaceAll(d.Spec, "{version}", d.Version)
+// fetchURL puts the version into a fetch: or schema: template and refuses
+// anything that is not a plain HTTPS address, because take-delivery.sh hands
+// this line to curl and a lock is not the place to discover a scheme nobody
+// meant.
+func fetchURL(source, spec, version string) (string, error) {
+	u := strings.ReplaceAll(spec, "{version}", version)
 	parsed, err := url.Parse(u)
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || strings.ContainsAny(u, " \t{}") {
-		return "", fmt.Errorf("the tools: entry for %s fetches %q, which is not an https URL once {version} is filled in", d.Source, d.Spec)
+		return "", fmt.Errorf("the tools: entry for %s fetches %q, which is not an https URL once {version} is filled in", source, spec)
 	}
 	return u, nil
 }

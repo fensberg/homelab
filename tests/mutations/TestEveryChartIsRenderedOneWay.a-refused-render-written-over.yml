@@ -1,0 +1,8 @@
+guard: TestEveryChartIsRenderedOneWay
+file: scripts/tasks/render/chart.sh
+find: '} >"$tmp"'
+replace: '} >"$out"'
+mentions: a refused render changed the file it renders into
+why: >-
+  A render helm refused, written straight into the committed file, leaves
+  half a manifest where the last good one was.

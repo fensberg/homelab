@@ -1,0 +1,8 @@
+guard: TestEveryCustomResourceSchemaIsMadeFromWhatTheEstateInstalls
+file: scripts/tasks/render/crds.sh
+find: '[ "$(field crds)" != Skip ] || crds=()'
+replace: "true"
+mentions: a release was not rendered as Flux installs it
+why: >-
+  A chart whose crds/ Flux is told to skip, rendered with them, gives a
+  kind the schema of a definition the estate does not install.

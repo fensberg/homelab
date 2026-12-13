@@ -23,12 +23,17 @@ tools:
     pypi: pre-commit
   - source: example/undelivered
     version: UNDELIVERED_VERSION
+  - source: example/Schema-Catalog
+    version: SCHEMAS_VERSION
+    schema: >-
+      https://example.com/{version}/a/one.json
+      https://example.com/{version}/b/two.json
 
 hooks:
   - repo: https://example.com/hook
 `
 
-const lockVersions = "CHECKOV_VERSION=3.3.17\nPRE_COMMIT_VERSION=4.6.2\nHADOLINT_VERSION=2.15.1\n"
+const lockVersions = "CHECKOV_VERSION=3.3.17\nPRE_COMMIT_VERSION=4.6.2\nHADOLINT_VERSION=2.15.1\nSCHEMAS_VERSION=abc\n"
 
 var (
 	hashA = strings.Repeat("a", 64)
@@ -47,6 +52,10 @@ pyyaml==6.0.3 --hash=sha256:` + hashB + `
 # [end]
 # [pypi: pre-commit PRE_COMMIT_VERSION=4.6.2]
 pre-commit==4.6.2 --hash=sha256:` + hashC + `
+# [end]
+# [schema: schema-catalog SCHEMAS_VERSION=abc]
+https://example.com/abc/a/one.json --hash=sha256:` + hashA + `
+https://example.com/abc/b/two.json --hash=sha256:` + hashB + `
 # [end]
 `
 
@@ -80,7 +89,7 @@ func TestEveryWayALockDriftsIsRefused(t *testing.T) {
 		"a version bumped without ordering again": {
 			lockSuppliers, strings.Replace(lockVersions, "3.3.17", "3.3.18", 1), goodLock, "the lock was made for CHECKOV_VERSION=3.3.17"},
 		"a binary bumped without ordering again": {
-			lockSuppliers, strings.Replace(lockVersions, "2.15.1", "2.16.0", 1), goodLock, "must be exactly one line fetching https://github.com/hadolint/hadolint/releases/download/v2.16.0/"},
+			lockSuppliers, strings.Replace(lockVersions, "2.15.1", "2.16.0", 1), goodLock, "must be a line for each of [\"https://github.com/hadolint/hadolint/releases/download/v2.16.0/"},
 		"a declared tool with no section": {
 			lockSuppliers, lockVersions, strings.Replace(goodLock, "# [pypi: pre-commit PRE_COMMIT_VERSION=4.6.2]\npre-commit==4.6.2 --hash=sha256:"+hashC+"\n# [end]\n", "", 1), "pre-commit is declared as a pypi delivery and has no section"},
 		"a line with no hash": {
@@ -90,9 +99,15 @@ func TestEveryWayALockDriftsIsRefused(t *testing.T) {
 		"a section missing the tool itself": {
 			lockSuppliers, lockVersions, strings.Replace(goodLock, "checkov==3.3.17 --hash=sha256:"+hashA+"\n", "", 1), "does not pin checkov itself"},
 		"a fetch from a different address": {
-			lockSuppliers, lockVersions, strings.Replace(goodLock, hadolintLine, strings.Replace(hadolintLine, "github.com/hadolint", "example.com/hadolint", 1), 1), "must be exactly one line fetching"},
+			lockSuppliers, lockVersions, strings.Replace(goodLock, hadolintLine, strings.Replace(hadolintLine, "github.com/hadolint", "example.com/hadolint", 1), 1), "must be a line for each of"},
 		"a fetch with a second file": {
-			lockSuppliers, lockVersions, strings.Replace(goodLock, hadolintLine, hadolintLine+"\n"+hadolintLine, 1), "must be exactly one line fetching"},
+			lockSuppliers, lockVersions, strings.Replace(goodLock, hadolintLine, hadolintLine+"\n"+hadolintLine, 1), "must be a line for each of"},
+		"a schema the lock does not hold": {
+			lockSuppliers, lockVersions, strings.Replace(goodLock, "https://example.com/abc/b/two.json --hash=sha256:"+hashB+"\n", "", 1), "schema-catalog's section must be a line for each of"},
+		"schemas locked in another order": {
+			lockSuppliers, lockVersions, strings.Replace(strings.Replace(goodLock, "/a/one.json", "/x", 1), "/b/two.json", "/a/one.json", 1), "schema-catalog's section must be a line for each of"},
+		"a schema bumped without ordering again": {
+			lockSuppliers, strings.Replace(lockVersions, "SCHEMAS_VERSION=abc", "SCHEMAS_VERSION=def", 1), goodLock, "the lock was made for SCHEMAS_VERSION=abc"},
 		"a fetch that is not https": {
 			strings.Replace(lockSuppliers, "fetch: https://", "fetch: http://", 1), lockVersions, strings.Replace(goodLock, "https://github.com/hadolint", "http://github.com/hadolint", 1), "which is not an https URL"},
 		"a section for an undeclared tool": {

@@ -1,6 +1,6 @@
 guard: TestValidationResolvesEveryRootEveryLayerAndEveryApplication
-file: scripts/tasks/validate/infrastructure.sh
-find: "\tif [ \"$(basename \"$dir\")\" = base ]; then\n\t\tcontinue\n\tfi\n"
+file: scripts/tasks/validate/manifests.sh
+find: "\t[ \"$(basename \"$dir\")\" = base ] && continue\n"
 replace: "\t# A base is checked like any environment.\n"
 mentions: "an application's base was checked on its own"
 why: >

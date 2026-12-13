@@ -198,32 +198,16 @@ else
 fi
 
 step "helm (pinned)"
-if has helm; then
-	skip "helm already present ($(helm version --short 2>/dev/null))"
-else
-	# Only ever used to render the committed Cilium manifest - `task render-cni`
-	# - never to install anything into the cluster. Nothing here holds a release
-	# or talks to the API server, so helm is a build tool rather than a deploy
-	# path. See docs/epochs/03-workload.md for why the chart is rendered and
-	# committed instead of applied by a provider at run time.
-	#
-	# The checksum is per-architecture, so it lives here beside the download
-	# rather than in versions.env, for the same reason node's does.
-	case "$GOARCH" in
-	amd64) HELM_SHA256=86584a54def73570558f66f5111cc53dfed56689637ae32c1201205d494f54fb ;;
-	arm64) HELM_SHA256=31c5794dd55c66a51e6b7d2e2ac7a114ae8b1de41ff1d9ba51748ac973b06a08 ;;
-	*)
-		echo "no pinned helm checksum for ${GOARCH}" >&2
-		exit 1
-		;;
-	esac
-	info "installing helm ${HELM_VERSION}"
-	curl -fsSL "https://get.helm.sh/helm-v${HELM_VERSION}-linux-${GOARCH}.tar.gz" -o "$TMP/helm.tar.gz"
-	echo "${HELM_SHA256}  $TMP/helm.tar.gz" | sha256sum -c -
-	tar -C "$TMP" -xzf "$TMP/helm.tar.gz" "linux-${GOARCH}/helm"
-	sudo mv "$TMP/linux-${GOARCH}/helm" /usr/local/bin/helm
-	ok "helm ${HELM_VERSION} installed"
-fi
+# Only ever used to render a chart this repository commits -
+# scripts/tasks/render/chart.sh, behind task render-cni, render-gateway-api
+# and render-crds - never to install anything into a cluster. From the lock,
+# and not skipped when a helm is already here: this step used to skip any
+# helm it found, whatever its version, so a machine rendered with whichever
+# it once had. A /usr/local/bin/helm an earlier run left is behind
+# ~/.local/bin for the render, which puts that first.
+info "taking delivery of helm ${HELM_VERSION}"
+"$(dirname "$0")/take-delivery.sh" helm
+ok "helm ${HELM_VERSION} installed into ~/.local/bin"
 
 step "age"
 if has age; then
@@ -460,6 +444,13 @@ ok "hadolint and shellcheck installed into ~/.local/bin"
 info "taking delivery of kustomize ${KUSTOMIZE_VERSION}"
 "$(dirname "$0")/take-delivery.sh" kustomize
 ok "kustomize installed into ~/.local/bin"
+
+# kubeconform and the Kubernetes schemas it checks against, so that task
+# validate:infrastructure checks here what it checks on a pull request,
+# with nothing fetched while it runs.
+info "taking delivery of kubeconform ${KUBECONFORM_VERSION} and the schemas of Kubernetes ${KUBERNETES_VERSION}"
+"$(dirname "$0")/take-delivery.sh" kubeconform kubernetes-json-schema
+ok "kubeconform and its schemas installed under ~/.local"
 
 # Conftest, which runs the configuration rules in policy/conftest. The guards
 # that run at push are among them (TestTheConfigurationRulesHold), so a

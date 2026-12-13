@@ -40,6 +40,14 @@
 # `task render-gateway-api` regenerates it. Removed when: the rendered output
 # stops being committed.
 #
+# scripts/tasks/validate/crds/ is what `task render-crds` writes: the
+# schemas of the definitions the estate installs, with their prose taken out,
+# so what is left is field names and enumerated values spelt as their
+# publishers spell them. codespell objects to the same label-selector
+# operator again, here a value a selector may take. Nothing edits them by
+# hand, and each names the source it is held to. Removed when: the schemas
+# stop being committed.
+#
 # pnpm-lock.yaml and go.sum are generated integrity databases: long runs of
 # base64 and hex, inside which codespell reliably finds "misspellings". Nothing
 # edits either by hand and no linter here has anything useful to say about
@@ -64,4 +72,4 @@
 # proved by TestAWordCodespellAcceptsIsOnlyEverWrittenAsCode
 ignore-words-list = iif
 # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
-skip = ./.git,./.unreleased,./coverage,./node_modules,./infrastructure/flux-system/gotk-components.yaml,./modules/infrastructure/cluster/cni/cilium.yaml,./infrastructure/controllers/gateway-api.yaml,./pnpm-lock.yaml,*/go.sum,*/node_modules
+skip = ./.git,./.unreleased,./coverage,./node_modules,./infrastructure/flux-system/gotk-components.yaml,./modules/infrastructure/cluster/cni/cilium.yaml,./infrastructure/controllers/gateway-api.yaml,./scripts/tasks/validate/crds,./pnpm-lock.yaml,*/go.sum,*/node_modules

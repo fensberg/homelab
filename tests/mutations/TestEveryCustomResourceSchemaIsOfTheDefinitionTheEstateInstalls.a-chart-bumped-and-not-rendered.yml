@@ -1,0 +1,8 @@
+guard: TestEveryCustomResourceSchemaIsOfTheDefinitionTheEstateInstalls
+file: infrastructure/controllers/cert-manager.yaml
+find: 'version: "v1.21.2"'
+replace: 'version: "v1.21.3"'
+mentions: which no HelmRelease installs
+why: >-
+  A chart bumped without task render-crds leaves validate checking its
+  custom resources against the definitions of the release before.

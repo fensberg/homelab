@@ -1186,14 +1186,14 @@ egress:
       - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/validate
-    pool: builds
-    policy: block
+    policy: offline
     hosts:
       - api.github.com:443
-      - get.opentofu.org:443
+      - ghcr.io:443
       - github.com:443
-      - go.dev:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
       - raw.githubusercontent.com:443
       - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
@@ -1216,17 +1216,16 @@ egress:
       - sum.golang.org:443
 
   - job: pr-validation.yml/vet
-    pool: builds
-    policy: block
+    policy: offline
     hosts:
       - api.github.com:443
+      - ghcr.io:443
       - github.com:443
-      - go.dev:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
-      - sum.golang.org:443
 
   - job: pr-validation.yml/invariants
     policy: offline
@@ -1524,6 +1523,13 @@ egress:
 #                     imports - the Kubernetes client, and Ansible's
 #                     collections. Resolved and locked with the pypi: tools,
 #                     and installed beside them; nothing is put on PATH.
+#   schema: <urls>    what a validator's schemas are: the schemas
+#                     themselves, or the definitions task render-crds makes
+#                     them from. One address each, with {version} where the
+#                     publisher puts it; one delivery per source, named for
+#                     its repository in lower case. Ordering downloads each
+#                     and locks its SHA256, and take-delivery.sh files it
+#                     under the last directory of its address.
 #
 # scripts/take-delivery.sh installs from the lock and nowhere else, refusing a
 # file whose hash the lock does not list, and `security guard-deliveries`
@@ -1764,6 +1770,60 @@ tools:
       drafter (scripts/drafter) and so for the plan's capacity check. It is
       the renderer kubectl carries, taken on its own: the pull-request runners
       carry no client for a cluster, and this cannot reach one.
+  - source: yannh/kubernetes-json-schema
+    version: KUBERNETES_VERSION
+    schema: >-
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/clusterrole-rbac-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/clusterrolebinding-rbac-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/configmap-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/deployment-apps-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/mutatingadmissionpolicy-admissionregistration-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/mutatingadmissionpolicybinding-admissionregistration-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/namespace-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/networkpolicy-networking-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/poddisruptionbudget-policy-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/priorityclass-scheduling-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/resourcequota-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/role-rbac-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/rolebinding-rbac-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/service-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/serviceaccount-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/validatingadmissionpolicy-admissionregistration-v1.json
+      https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v{version}-standalone-strict/validatingadmissionpolicybinding-admissionregistration-v1.json
+    reason: >-
+      The schema of each Kubernetes kind the Validate lane checks, at the
+      version a site runs, so that the lane runs with no network (epoch 16,
+      decision 16). One per kind a manifest uses and no more: a kind with no
+      schema here is refused by the lane, never skipped. The publisher keeps
+      every version under one branch, so the hash is the pin, and a schema
+      it rewrites is refused until it is ordered again.
+  - source: helm/helm
+    version: HELM_VERSION
+    fetch: https://get.helm.sh/helm-v{version}-linux-amd64.tar.gz
+    reason: >-
+      Renders a pinned chart into a file this repository commits, through
+      scripts/tasks/render/chart.sh, and never installs anything into a
+      cluster. Taken from the lock so every machine renders with one helm:
+      it was installed apart from the lock, and a machine that had any helm
+      kept it, whatever its version.
+  - source: yannh/kubeconform
+    version: KUBECONFORM_VERSION
+    binary: openapi2jsonschema
+    fetch: https://raw.githubusercontent.com/yannh/kubeconform/v{version}/scripts/openapi2jsonschema.py
+    reason: >-
+      kubeconform's own converter from a custom resource's definition to the
+      schema kubeconform reads, from the same release. task render-crds runs
+      it, with the Python the lock delivers, over the definitions the estate
+      installs.
+  - source: cilium/cilium
+    version: CILIUM_VERSION
+    schema: >-
+      https://raw.githubusercontent.com/cilium/cilium/v{version}/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumnetworkpolicies.yaml
+    reason: >-
+      The definition of a CiliumNetworkPolicy at the Cilium a site runs.
+      Cilium's operator installs its definitions itself, so no chart or
+      manifest here carries it, and task render-crds makes its schema from
+      the publisher's own file at that version.
   - source: yannh/kubeconform
     version: KUBECONFORM_VERSION
     fetch: https://github.com/yannh/kubeconform/releases/download/v{version}/kubeconform-linux-amd64.tar.gz
@@ -2076,17 +2136,9 @@ work:
   # GitHub's runners on 2026-10-15, rounded up, until tests/go/api reads what
   # it takes on the pools and says where the two have parted.
 
-  - job: pr-validation.yml/validate
-    kind: cannot-wait
-    takes: 1m
-
   - job: pr-validation.yml/test-go
     kind: cannot-wait
     takes: 5m
-
-  - job: pr-validation.yml/vet
-    kind: cannot-wait
-    takes: 1m
 
   - job: pr-validation.yml/test-js
     kind: cannot-wait

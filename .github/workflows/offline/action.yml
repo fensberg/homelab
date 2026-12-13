@@ -7,20 +7,23 @@
 #
 # Two halves, and only the first has a network.
 #
-# FETCH. What the lockfiles name and nothing else: the Go modules
-# tests/go's go.sum names, the OpenTofu providers each tracked
-# .terraform.lock.hcl names, at the versions and hashes it holds, and what
-# each action pinned here runs, at the commit it is pinned to
-# (pinnedactions, a Go program beside this file; #881). The modules and providers are
-# fetched by the tools themselves - `go mod download`, `tofu providers
-# mirror` - and none of the three runs a line of the pull request's code: a
-# module is downloaded and checked against go.sum, not built; a provider is
-# downloaded and checked against its lock, not run; and an action's metadata
-# is read, not run. Each job fetches only what the tools it names read: the
-# modules always, the providers when it takes opentofu, and what the pinned
-# actions run when it takes conftest, whose rules judge them. A job that
-# takes no tool, like the mutation lane's count, fetches the modules alone,
-# and is handed no setting for what it did not fetch. The configuration the
+# FETCH. What the lockfiles name and nothing else: the Go modules every
+# tracked go.sum names, the OpenTofu providers each tracked
+# .terraform.lock.hcl names, at the versions and hashes it holds, the
+# schemas scripts/deliveries.lock orders, by their hashes, and what each
+# action pinned here runs, at the commit it is pinned to (pinnedactions, a
+# Go program beside this file; #881). The modules and providers are fetched
+# by the tools themselves - `go mod download`, `tofu providers mirror` - and
+# none of the four runs a line of the pull request's code: a module is
+# downloaded and checked against go.sum, not built; a provider is downloaded
+# and checked against its lock, not run; a schema is downloaded and checked
+# against its hash, and is only ever read; and an action's metadata is read,
+# not run. Each job fetches only what the tools it names read: the modules
+# always, the providers when it takes opentofu, the schemas when it takes
+# kubeconform, and what the pinned actions run when it takes conftest, whose
+# rules judge them. A job that takes no tool, like the mutation lane's
+# count, fetches the modules alone, and is handed no setting for what it did
+# not fetch. The configuration the
 # providers are mirrored from is written here, out of each lock, rather than
 # read from the roots: a root names its modules by a value worked out when it
 # is planned, which a mirror cannot.
@@ -128,7 +131,35 @@ runs:
         PINNED=""
         if takes opentofu; then PROVIDERS=1; fi
         if takes conftest; then PINNED=1; fi
-        export PROVIDERS PINNED
+        # Every module, so a check that builds them all - task lint:vet -
+        # finds each one's dependencies.
+        MODULES="$(git ls-files -- '*go.mod' | xargs -r -n1 dirname | tr '\n' ' ')"
+        export PROVIDERS PINNED MODULES
+        # Each schema the lock orders, checked against its hash as it lands,
+        # filed as scripts/take-delivery.sh files it: under the delivery's
+        # name and the last directory of its address. Read here, on the
+        # runner, from the lock as data; no script of the pull request's runs.
+        if takes kubeconform; then
+          awk '/^# \[schema: / { name = $3; next } /^# \[end\]/ { name = ""; next } name != "" { print name, $1, $2 }' \
+            scripts/deliveries.lock | while read -r name url hash; do
+            dir="${url%/*}"
+            dir="${dir##*/}"
+            file="${url##*/}"
+            for part in "$name" "$dir" "$file"; do
+              if [[ ! "$part" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] || [[ "$url" != https://* ]]; then
+                echo "::error::offline will not file ${url} for ${name}: it does not end in a directory and file it can file it under"
+                exit 1
+              fi
+            done
+            mkdir -p "$OFFLINE/schemas/$name/$dir"
+            curl --proto '=https' --tlsv1.2 -fsSL -o "$OFFLINE/schemas/$name/$dir/$file" "$url"
+            if ! echo "${hash#--hash=sha256:}  $OFFLINE/schemas/$name/$dir/$file" | sha256sum -c --quiet -; then
+              echo "::error::${url} is not the file scripts/deliveries.lock was ordered with"
+              exit 1
+            fi
+          done
+          echo "schemas: $(find "$OFFLINE/schemas" -type f | wc -l)"
+        fi
         # A configuration per lock, requiring exactly what the lock holds: two
         # roots may lock one provider at two versions, which one configuration
         # cannot ask for.
@@ -155,11 +186,13 @@ runs:
         fi
         docker run --rm \
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" \
-          -w "$GITHUB_WORKSPACE/tests/go" \
+          -w "$GITHUB_WORKSPACE" \
           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \
-          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED \
+          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e MODULES \
           "$IMAGE" bash -euo pipefail -c '
-            go mod download
+            for module in $MODULES; do
+              go -C "$GITHUB_WORKSPACE/$module" mod download
+            done
             if [ -n "$PROVIDERS" ]; then
               for dir in "$OFFLINE"/locks/*/; do
                 tofu -chdir="$dir" providers mirror -platform=linux_amd64 "$OFFLINE/providers" >/dev/null
@@ -209,6 +242,9 @@ runs:
         fi
         if [ -f "$OFFLINE/pinned-actions.json" ]; then
           fetched+=(-e PINNED_ACTIONS="$OFFLINE/pinned-actions.json")
+        fi
+        if [ -d "$OFFLINE/schemas" ]; then
+          fetched+=(-e DELIVERED_SCHEMAS="$OFFLINE/schemas")
         fi
         said=()
         if [ -n "${GITHUB_OUTPUT:-}" ]; then

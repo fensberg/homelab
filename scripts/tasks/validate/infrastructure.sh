@@ -39,69 +39,34 @@ TF_VAR_unreleased=../.. TF_VAR_config_path=../../config/management.placeholder.j
 tofu -chdir=management/estate init -backend=false -input=false
 TF_VAR_config_path=./tests/fixtures/valid.json tofu -chdir=management/estate validate
 
-# Build the kustomization and substitute the placeholders before validating,
-# so what is checked is what Flux will apply. Shape is exactly what was going
-# unchecked - a nodePort has to be an integer, and on disk it is the string
-# "${STATE_DB_NODEPORT}". The stand-in values are in
-# tests/flux-substitutions.env, which a guard holds to the manifests in both
-# directions.
-set -a
-# shellcheck source=tests/flux-substitutions.env
-. tests/flux-substitutions.env
-set +a
-
-# And the ones the file does not list: what the platform hands a
-# site's applications - where releases are published, and the
-# address of each route an application declares - derived so that
-# the list of stand-ins names no application and holds nothing
-# only an application uses.
-.github/scripts/application-standins.sh >"$scratch/application-standins.env"
-set -a
-# shellcheck source=/dev/null
-. "$scratch/application-standins.env"
-set +a
-
-schema='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-for dir in infrastructure/*/; do
-	echo "==> ${dir}"
-	kustomize build "${dir}" | envsubst | kubeconform \
-		-strict -summary -ignore-missing-schemas \
-		-schema-location default -schema-location "${schema}" -
-done
-
-# Every site's entry - the directory its Flux is pointed at - found
-# by the kustomization.yaml that makes it one rather than listed: a list
-# only validates what somebody remembered to add to it, and the next
-# site's directory is not one anybody will remember. The
-# kustomization.yaml itself is kustomize's own and has no schema to
-# hold it to. Substituted like the directories above, because Flux
-# substitutes these too.
-for dir in clusters/*/; do
-	[ -f "${dir}kustomization.yaml" ] || continue
-	echo "==> ${dir} (Flux entrypoints)"
-	for file in "${dir}"*.yaml; do
-		[ "$(basename "$file")" = kustomization.yaml ] && continue
-		envsubst <"$file" | kubeconform -strict -summary -ignore-missing-schemas \
-			-schema-location default -schema-location "${schema}" -
-	done
-	# And the directory builds: a site reaches its Flux install through it.
-	kustomize build "${dir}" >/dev/null
-done
-
-# Every application's settings for every environment it has them
-# for: each directory of an application's own, but its base, that
-# holds a kustomization. Globbed rather than listed, so the next
-# application and the next environment are validated by existing
-# rather than by somebody remembering this line.
-for dir in modules/applications/*/*/; do
-	[ -f "${dir}kustomization.yaml" ] || continue
-	if [ "$(basename "$dir")" = base ]; then
-		continue
-	fi
-	echo "==> ${dir}"
-	kustomize build "${dir}" | envsubst | kubeconform \
-		-strict -summary -ignore-missing-schemas \
-		-schema-location default -schema-location "${schema}" -
+# Checked against schemas, and nothing fetched: the lane runs with no
+# network (epoch 16, decision 16). A Kubernetes kind against the schema
+# delivered for the Kubernetes a site runs; a custom resource against the
+# one task render-crds made from the definition the estate installs. A kind
+# with no schema is refused rather than passed unread, which is what
+# -ignore-missing-schemas did for every kind its address did not answer.
+# The one kind named instead is a CustomResourceDefinition, which is the
+# schema of the kinds it defines rather than one held to a schema.
+schemas="${DELIVERED_SCHEMAS:-${HOME}/.local/share/deliveries/schemas}"
+kubernetes="$(sed -n 's/^KUBERNETES_VERSION=//p' scripts/versions.env)"
+# Delivered to a workstation by install-dependencies, and to the lane by the
+# offline action. Without them every kind would be refused as having no
+# schema, and the cause would be named nowhere.
+[ -d "${schemas}/kubernetes-json-schema/v${kubernetes}-standalone-strict" ] || {
+	echo "::error::No schemas for Kubernetes ${kubernetes} in ${schemas}: run bash scripts/take-delivery.sh kubernetes-json-schema."
+	exit 1
+}
+bash scripts/tasks/validate/manifests.sh "$scratch/manifests"
+for manifest in "$scratch"/manifests/*.yaml; do
+	echo "==> $(head -1 "$manifest" | cut -c3-)"
+	kubeconform -strict -summary -kubernetes-version "${kubernetes}" \
+		-skip CustomResourceDefinition \
+		-schema-location "${schemas}/kubernetes-json-schema/{{ .NormalizedKubernetesVersion }}-standalone{{ .StrictSuffix }}/{{ .ResourceKind }}{{ .KindSuffix }}.json" \
+		-schema-location "scripts/tasks/validate/crds/{{ .Group }}-{{ .ResourceKind }}-{{ .ResourceAPIVersion }}.json" \
+		"$manifest" || {
+		echo "::error::$(head -1 "$manifest" | cut -c3-) does not hold to its schemas. A kind with no schema: run task render-crds."
+		exit 1
+	}
 done
 
 # Formatting, with the pinned toolchain: task lint:format skips go-fmt and

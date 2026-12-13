@@ -22,6 +22,10 @@
 #   fetch  ~/.local/bin/<name>; an archive gives up the one file named <name>
 #   library the same environment as pypi, for the tools in it to import; it
 #          puts no command on PATH, because it has none
+#   schema ~/.local/share/deliveries/schemas/<name>/, each file under the last
+#          directory of its address - v1.36.3-standalone-strict/ or
+#          cert-manager.io/ - which is the layout a validator's schema
+#          template names; read, never run, so nothing is put on PATH
 #
 # WHY AN ISOLATED ENVIRONMENT (#423). The first version installed into the
 # user site with --break-system-packages, and the first real workstation run
@@ -85,6 +89,7 @@ taken="${HOME}/.local/share/deliveries/taken"
 
 pypi=""
 fetches=()
+schemas=()
 took=()
 for name in "$@"; do
 	# The name is matched literally against a header, but checking its shape
@@ -95,7 +100,7 @@ for name in "$@"; do
 	fi
 	h="$(header "$name")"
 	if [ -z "$h" ]; then
-		echo "$name is not in scripts/deliveries.lock. Declare how it is delivered (pypi:, library: or fetch:) on its tools: entry in scripts/approved-suppliers.yml, pin its version in scripts/versions.env, and run: task order-deliveries" >&2
+		echo "$name is not in scripts/deliveries.lock. Declare how it is delivered (pypi:, library:, fetch: or schema:) on its tools: entry in scripts/approved-suppliers.yml, pin its version in scripts/versions.env, and run: task order-deliveries" >&2
 		exit 1
 	fi
 	if [ "$(printf '%s\n' "$h" | wc -l)" -ne 1 ]; then
@@ -119,6 +124,7 @@ for name in "$@"; do
 	case "$h" in
 	"# [pypi: "* | "# [library: "*) pypi="${pypi}${lines}"$'\n' ;;
 	"# [fetch: "*) fetches+=("$name") ;;
+	"# [schema: "*) schemas+=("$name") ;;
 	*)
 		echo "$name is a kind of delivery this script does not know how to take: $h" >&2
 		exit 1
@@ -223,6 +229,40 @@ for name in "${fetches[@]}"; do
 		install -m 0755 "$file" "$bin/$name"
 		;;
 	esac
+	echo "took delivery of $name $version"
+done
+
+for name in "${schemas[@]}"; do
+	h="$(header "$name")"
+	version="${h##*=}"
+	version="${version%]}"
+	into="${HOME}/.local/share/deliveries/schemas/$name"
+	# Taken whole, into a fresh directory, so a schema a new order dropped
+	# is gone rather than left for a validator to find.
+	mkdir "$work/$name.d"
+	while read -r url hash; do
+		sha="${hash#--hash=sha256:}"
+		file="${url##*/}"
+		dir="${url%/*}"
+		dir="${dir##*/}"
+		# Both become a path on this machine, so each is one plain name.
+		for part in "$dir" "$file"; do
+			if ! [[ $part =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then
+				echo "refusing $name: ${url} does not end in a directory and file this can file it under" >&2
+				exit 1
+			fi
+		done
+		mkdir -p "$work/$name.d/$dir"
+		curl --proto '=https' --tlsv1.2 -fsSL -o "$work/$name.d/$dir/$file" "$url"
+		if ! echo "${sha}  $work/$name.d/$dir/$file" | sha256sum -c --quiet -; then
+			echo "refusing $name: ${url} is not the file scripts/deliveries.lock was ordered with. If the publisher changed it on purpose, order again: task order-deliveries" >&2
+			exit 1
+		fi
+	done <<<"$(section "$h")"
+	chmod -R a+rX,go-w "$work/$name.d"
+	rm -rf "$into"
+	mkdir -p "${into%/*}"
+	mv "$work/$name.d" "$into"
 	echo "took delivery of $name $version"
 done
 

@@ -20,7 +20,7 @@ import (
 //
 // Excluding a path is the widest way to silence a tool: every finding under
 // it, present and future, for every rule. Each exclusion here gives a reason,
-// and the reasons come down to five things that can be read off the
+// and the reasons come down to six things that can be read off the
 // repository, so this reads them. Every file an exclusion covers is one of:
 //
 //   - not tracked. Ignored by git, so absent from every clone and every scan
@@ -33,6 +33,11 @@ import (
 //   - a kustomization that only assembles other files, each still read as the
 //     file it is.
 //   - test material: under a tests, fixtures or testdata directory.
+//   - a schema task render-crds wrote: a definition's structure with its
+//     prose taken out, opening with the stamp
+//     TestEveryCustomResourceSchemaIsOfTheDefinitionTheEstateInstalls holds
+//     to its source. What is left is names a machine reads, spelt as their
+//     publisher spells them.
 //
 // A file that is none of these is the repository's own, and the exclusion is
 // wider than its reason. That is not hypothetical: the first run of this found
@@ -205,6 +210,15 @@ func whyOurs(t *testing.T, path string, vendored map[string]bool) string {
 			return "is a pnpm lockfile with something pnpm did not write"
 		}
 		return ""
+	case filepath.Dir(path) == renderedSchemas && filepath.Ext(path) == ".json":
+		var schema struct {
+			Comment string `json:"$comment"`
+		}
+		repository(t).JSONInto(t, path, &schema)
+		if !renderedSchemaStamp.MatchString(schema.Comment) {
+			return "is under task render-crds's output without the stamp it writes, so nothing holds it to a source"
+		}
+		return ""
 	case filepath.Base(path) == applications.Kustomization:
 		docs, isYAML := repository(t).MaybeYAML(t, path)
 		if !isYAML {
@@ -220,7 +234,7 @@ func whyOurs(t *testing.T, path string, vendored map[string]bool) string {
 		}
 		return ""
 	}
-	return "is this repository's own, and is not a lockfile, vendored, a kustomization or test material"
+	return "is this repository's own, and is not a lockfile, vendored, a kustomization, test material or a rendered schema"
 }
 
 func TestAnExcludedPathHoldsNothingTheToolWasMeantToRead(t *testing.T) {
