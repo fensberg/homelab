@@ -20,8 +20,11 @@
 # against its hash, and is only ever read; and an action's metadata is read,
 # not run. Each job fetches only what the tools it names read: the modules
 # always, the providers when it takes opentofu, the schemas when it takes
-# kubeconform, and what the pinned actions run when it takes conftest, whose
-# rules judge them. A job that takes no tool, like the mutation lane's
+# kubeconform, what the pinned actions run when it takes conftest, whose
+# rules judge them, and Trivy's vulnerability database and checks bundle
+# when it takes trivy: the newest published, as an online scan would read,
+# with the database's date logged, since no lock orders them by hash. They
+# are data Trivy reads, and Trivy runs nothing of the pull request's. A job that takes no tool, like the mutation lane's
 # count, fetches the modules alone, and is handed no setting for what it did
 # not fetch. The configuration the
 # providers are mirrored from is written here, out of each lock, rather than
@@ -129,12 +132,14 @@ runs:
         takes() { [[ " $TOOLS " == *" $1 "* ]]; }
         PROVIDERS=""
         PINNED=""
+        TRIVY=""
         if takes opentofu; then PROVIDERS=1; fi
         if takes conftest; then PINNED=1; fi
+        if takes trivy; then TRIVY=1; fi
         # Every module, so a check that builds them all - task lint:vet -
         # finds each one's dependencies.
         MODULES="$(git ls-files -- '*go.mod' | xargs -r -n1 dirname | tr '\n' ' ')"
-        export PROVIDERS PINNED MODULES
+        export PROVIDERS PINNED TRIVY MODULES
         # Each schema the lock orders, checked against its hash as it lands,
         # filed as scripts/take-delivery.sh files it: under the delivery's
         # name and the last directory of its address. Read here, on the
@@ -188,7 +193,7 @@ runs:
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" \
           -w "$GITHUB_WORKSPACE" \
           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \
-          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e MODULES \
+          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e TRIVY -e MODULES \
           "$IMAGE" bash -euo pipefail -c '
             for module in $MODULES; do
               go -C "$GITHUB_WORKSPACE/$module" mod download
@@ -206,7 +211,19 @@ runs:
               go -C "$GITHUB_WORKSPACE/.github/workflows/offline/pinnedactions" build -o "$OFFLINE/pinnedactions" .
               cd "$GITHUB_WORKSPACE"
               "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json"
+            fi
+            # The database, and the checks bundle a scan of an empty
+            # directory downloads: without it, a scan with no network falls
+            # back to the checks built into the binary, older than an online
+            # scan reads.
+            if [ -n "$TRIVY" ]; then
+              trivy image --quiet --download-db-only --cache-dir "$OFFLINE/trivy"
+              mkdir -p "$OFFLINE/trivy-empty"
+              trivy fs --quiet --scanners misconfig --cache-dir "$OFFLINE/trivy" "$OFFLINE/trivy-empty" >/dev/null
             fi'
+        if [ -n "$TRIVY" ]; then
+          jq -r '"trivy database: updated \(.UpdatedAt), schema \(.Version)"' "$OFFLINE/trivy/db/metadata.json"
+        fi
         if [ -n "$PROVIDERS" ]; then
           printf 'provider_installation {\n  filesystem_mirror {\n    path = "%s"\n  }\n}\n' "$OFFLINE/providers" > "$OFFLINE/tofurc"
         fi
@@ -242,6 +259,10 @@ runs:
         fi
         if [ -f "$OFFLINE/pinned-actions.json" ]; then
           fetched+=(-e PINNED_ACTIONS="$OFFLINE/pinned-actions.json")
+        fi
+        if [ -d "$OFFLINE/trivy/db" ]; then
+          fetched+=(-e TRIVY_CACHE_DIR="$OFFLINE/trivy" -e TRIVY_SKIP_DB_UPDATE=true -e TRIVY_SKIP_JAVA_DB_UPDATE=true
+            -e TRIVY_SKIP_CHECK_UPDATE=true -e TRIVY_OFFLINE_SCAN=true)
         fi
         if [ -d "$OFFLINE/schemas" ]; then
           fetched+=(-e DELIVERED_SCHEMAS="$OFFLINE/schemas")

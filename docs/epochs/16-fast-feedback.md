@@ -802,10 +802,25 @@ layer, unverified and with no network.
      mutation lane, 539 s, then 154 s of the gate waiting for a source
      runner, 19% of the run.
 
+   **Misconfiguration moves, 2026-12-13.** scan / misconfiguration runs
+   Checkov offline on GitHub's runners, the same shape as the three above:
+   its task already passes `--skip-download`, so it reads the checkout and
+   nothing else, and main's image holds it at the version the lock orders.
+
+   **Vulnerabilities moves, 2026-12-13.** scan / vulnerabilities runs Trivy
+   offline. The fetch takes its vulnerability database and its checks
+   bundle, the newest published, as the online scan read them, and logs
+   the database's date; nothing pins them by hash (agreed: newest,
+   recorded). Without the bundle a scan with no network falls back to the
+   checks built into the binary, older than an online scan reads, so the
+   fetch takes it too, by scanning an empty directory. The terraform
+   modules Trivy fails to load fail online as well (404). The packages pool
+   no longer reaches `ghcr.io`, `mirror.gcr.io` or
+   `pkg-containers.githubusercontent.com`.
+
    **Next: each job left on the pools, one at a time, each its own design.**
    What stays is lint / format (pre-commit installs the hooks a pull
-   request names, and installing one runs its code), the scans (trivy's
-   database is fetched daily and hash-locked by no one), test / frontend,
+   request names, and installing one runs its code), test / frontend,
    scan / workflows (above), the gates (which run the pull request's own
    `task gate:*` with a token), tally and the tripwire, and the plan
    (#1055, criterion 19). The pools are turned off only once all of them

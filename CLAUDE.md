@@ -590,8 +590,8 @@ lives beside its reader (#962).
   declares `offline` fetches what its lockfiles name, then runs its check
   through `$/.github/workflows/offline`, in the image the pull-request pools
   run, with `docker run --network none`. The ledger, the removal check, the
-  shard count, policy, unit, vet, validate, shell, spelling and containers
-  run this way;
+  shard count, policy, unit, vet, validate, shell, spelling, containers,
+  misconfiguration and vulnerabilities run this way;
   `policy/conftest/rules/offline_jobs` refuses a step of such a job's own,
   which would run on the runner with a network.
 
