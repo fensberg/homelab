@@ -1,0 +1,112 @@
+diff --git a/.github/workflows/pr-validation.yml b/.github/workflows/pr-validation.yml
+index 8cbca1de..97aef2d9 100644
+--- a/.github/workflows/pr-validation.yml
++++ b/.github/workflows/pr-validation.yml
+@@ -765,7 +765,9 @@ jobs:
+     needs: already-tested
+     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
+     name: "scan / misconfiguration"
+-    runs-on: pr-packages-${{ vars.pull_request_runners_site }}
++    # GitHub's runner: the check runs with no network, in the image the
++    # pull-request pools run (offline, below; epoch 16, decision 16).
++    runs-on: ubuntu-24.04
+     # Bounded so a stuck job cannot bill a metered vendor for six hours, which
+     # is what GitHub's default timeout allows.
+     timeout-minutes: 10
+@@ -774,14 +776,16 @@ jobs:
+     steps:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+-        with:
+-          deliveries: checkov
+-
+-      - name: Read pinned versions
+-        uses: $/.github/actions/versions
+ 
++      # With no network, in the image the pull-request pools run, which holds
++      # checkov at the version the lock orders. It downloads nothing itself
++      # (--skip-download in its task).
+       - name: Run Checkov
+-        run: task scan:misconfiguration
++        uses: $/.github/workflows/offline
++        with:
++          run: task scan:misconfiguration
++          working-directory: .
++          tools: checkov
+ 
+   dockerfiles:
+     # Skipped, which the queue reads as passed, when the queue would land
+diff --git a/CLAUDE.md b/CLAUDE.md
+index e366fdf4..5a384310 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -590,8 +590,8 @@ lives beside its reader (#962).
+   declares `offline` fetches what its lockfiles name, then runs its check
+   through `$/.github/workflows/offline`, in the image the pull-request pools
+   run, with `docker run --network none`. The ledger, the removal check, the
+-  shard count, policy, unit, vet, validate, shell, spelling and containers
+-  run this way;
++  shard count, policy, unit, vet, validate, shell, spelling, containers
++  and misconfiguration run this way;
+   `policy/conftest/rules/offline_jobs` refuses a step of such a job's own,
+   which would run on the runner with a network.
+ 
+diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
+index 286439de..c9d801d9 100644
+--- a/docs/epochs/16-fast-feedback.md
++++ b/docs/epochs/16-fast-feedback.md
+@@ -802,10 +802,16 @@ layer, unverified and with no network.
+      mutation lane, 539 s, then 154 s of the gate waiting for a source
+      runner, 19% of the run.
+ 
++   **Misconfiguration moves, 2026-12-13.** scan / misconfiguration runs
++   Checkov offline on GitHub's runners, the same shape as the three above:
++   its task already passes `--skip-download`, so it reads the checkout and
++   nothing else, and main's image holds it at the version the lock orders.
++
+    **Next: each job left on the pools, one at a time, each its own design.**
+    What stays is lint / format (pre-commit installs the hooks a pull
+-   request names, and installing one runs its code), the scans (trivy's
+-   database is fetched daily and hash-locked by no one), test / frontend,
++   request names, and installing one runs its code), scan /
++   vulnerabilities (trivy's database is fetched daily and hash-locked by no
++   one), test / frontend,
+    scan / workflows (above), the gates (which run the pull request's own
+    `task gate:*` with a token), tally and the tripwire, and the plan
+    (#1055, criterion 19). The pools are turned off only once all of them
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index ba1db68b..836e8a04 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -1351,15 +1351,16 @@ egress:
+       - storage.googleapis.com:443
+ 
+   - job: pr-validation.yml/policy
+-    pool: packages
+-    policy: block
++    policy: offline
+     hosts:
+       - api.github.com:443
+-      - files.pythonhosted.org:443
++      - ghcr.io:443
+       - github.com:443
+       - objects.githubusercontent.com:443
+-      - pypi.org:443
++      - pkg-containers.githubusercontent.com:443
++      - proxy.golang.org:443
+       - release-assets.githubusercontent.com:443
++      - storage.googleapis.com:443
+ 
+   - job: pr-validation.yml/spelling
+     policy: offline
+@@ -2112,10 +2113,6 @@ work:
+     kind: cannot-wait
+     takes: 2m
+ 
+-  - job: pr-validation.yml/policy
+-    kind: cannot-wait
+-    takes: 1m
+-
+   - job: pr-validation.yml/workflowscan
+     kind: cannot-wait
+     takes: 1m
