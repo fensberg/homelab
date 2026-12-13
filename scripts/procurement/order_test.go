@@ -32,12 +32,17 @@ tools:
   - source: pre-commit/pre-commit
     version: PRE_COMMIT_VERSION
     pypi: pre-commit
+  - source: example/Schema-Catalog
+    version: SCHEMAS_VERSION
+    schema: >-
+      https://example.com/{version}/a/one.json
+      https://example.com/{version}/b/two.json
 
 hooks:
   - repo: https://example.com/hook
 `
 
-const fixtureVersions = "CHECKOV_VERSION=3.3.17\nPRE_COMMIT_VERSION=4.6.2\nHADOLINT_VERSION=2.15.1\n"
+const fixtureVersions = "CHECKOV_VERSION=3.3.17\nPRE_COMMIT_VERSION=4.6.2\nHADOLINT_VERSION=2.15.1\nSCHEMAS_VERSION=abc\n"
 
 func TestDeliveriesAreReadFromTheToolsSectionOnly(t *testing.T) {
 	got, err := deliveriesIn(suppliersFixture, envfile.Parse(fixtureVersions))
@@ -48,9 +53,10 @@ func TestDeliveriesAreReadFromTheToolsSectionOnly(t *testing.T) {
 		{"fetch", "hadolint", "hadolint/hadolint", "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-linux-x86_64", "", "HADOLINT_VERSION", "2.15.1"},
 		{"pypi", "checkov", "bridgecrewio/checkov", "checkov", "", "CHECKOV_VERSION", "3.3.17"},
 		{"pypi", "pre-commit", "pre-commit/pre-commit", "pre-commit", "", "PRE_COMMIT_VERSION", "4.6.2"},
+		{"schema", "schema-catalog", "example/Schema-Catalog", "https://example.com/{version}/a/one.json https://example.com/{version}/b/two.json", "", "SCHEMAS_VERSION", "abc"},
 	}
 	if len(got) != len(want) {
-		t.Fatalf("want the three entries declaring a kind, got %+v", got)
+		t.Fatalf("want the four entries declaring a kind, got %+v", got)
 	}
 	for i := range want {
 		if got[i] != want[i] {
@@ -60,7 +66,7 @@ func TestDeliveriesAreReadFromTheToolsSectionOnly(t *testing.T) {
 }
 
 func TestADeliveryThatCannotBeOrderedIsRefused(t *testing.T) {
-	_, err := deliveriesIn(suppliersFixture, map[string]string{"CHECKOV_VERSION": "3.3.17", "HADOLINT_VERSION": "1"})
+	_, err := deliveriesIn(suppliersFixture, map[string]string{"CHECKOV_VERSION": "3.3.17", "HADOLINT_VERSION": "1", "SCHEMAS_VERSION": "abc"})
 	if err == nil || !strings.Contains(err.Error(), "PRE_COMMIT_VERSION") {
 		t.Fatalf("want a refusal naming the missing key, got %v", err)
 	}
@@ -75,19 +81,16 @@ func TestADeliveryThatCannotBeOrderedIsRefused(t *testing.T) {
 }
 
 func TestAFetchURLIsHTTPSOnceTheVersionIsIn(t *testing.T) {
-	d := declaredDelivery{Kind: "fetch", Source: "a/b", Version: "1.2"}
 	for spec, want := range map[string]string{
 		"https://example.com/v{version}/b-{version}.tar.gz": "https://example.com/v1.2/b-1.2.tar.gz",
 		"https://example.com/install.sh":                    "https://example.com/install.sh",
 	} {
-		d.Spec = spec
-		if got, err := fetchURL(d); err != nil || got != want {
+		if got, err := fetchURL("a/b", spec, "1.2"); err != nil || got != want {
 			t.Errorf("fetchURL(%q) = %q, %v; want %q", spec, got, err, want)
 		}
 	}
 	for _, spec := range []string{"http://example.com/b", "file:///etc/passwd", "https://example.com/{VERSION}", "b-{version}", "https:///nohost"} {
-		d.Spec = spec
-		if _, err := fetchURL(d); err == nil {
+		if _, err := fetchURL("a/b", spec, "1.2"); err == nil {
 			t.Errorf("fetchURL(%q) must be refused", spec)
 		}
 	}
@@ -246,6 +249,7 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 		"# [pypi: checkov CHECKOV_VERSION=3.3.17]\ncheckov==3.3.17 --hash=sha256:h-checkov\npyyaml==6.0.3 --hash=sha256:h-pyyaml\n# [end]\n",
 		"# [pypi: pre-commit PRE_COMMIT_VERSION=4.6.2]\ncfgv==3.4.0 --hash=sha256:h-cfgv\npre-commit==4.6.2 --hash=sha256:h-pre-commit\npyyaml==6.0.3 --hash=sha256:h-pyyaml\n# [end]\n",
 		"# [fetch: hadolint HADOLINT_VERSION=2.15.1]\nhttps://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64 --hash=sha256:f-hash\n# [end]\n",
+		"# [schema: schema-catalog SCHEMAS_VERSION=abc]\nhttps://example.com/abc/a/one.json --hash=sha256:f-hash\nhttps://example.com/abc/b/two.json --hash=sha256:f-hash\n# [end]\n",
 		"GENERATED - do not edit",
 	} {
 		if !strings.Contains(got, want) {
@@ -253,8 +257,8 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 		}
 	}
 
-	if len(fetched) != 1 {
-		t.Fatalf("want one fetch, got %v", fetched)
+	if len(fetched) != 3 {
+		t.Fatalf("want one fetch for hadolint and one per schema, got %v", fetched)
 	}
 
 	// Every way the inputs can make a lock untrustworthy is a refusal.

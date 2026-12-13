@@ -16,6 +16,8 @@ package parsed
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -159,6 +161,15 @@ func (r *Tree) read(t testing.TB, rel string) []byte {
 		t.Fatalf("reading %s: %v", rel, err)
 	}
 	return b
+}
+
+// Digest is a file's SHA256, in hex: how a generated file names the file it
+// was made from, so a guard can tell that file has changed since without
+// reading either as text.
+func (r *Tree) Digest(t testing.TB, rel string) string {
+	t.Helper()
+	sum := sha256.Sum256(r.read(t, rel))
+	return hex.EncodeToString(sum[:])
 }
 
 // YAMLInto decodes the one document of a YAML file into v.

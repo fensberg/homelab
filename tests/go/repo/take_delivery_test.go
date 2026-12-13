@@ -390,3 +390,55 @@ func TestTakeDeliveryPutsALibraryBesideTheToolsThatImportIt(t *testing.T) {
 		t.Error("the tool beside the library lost its command")
 	}
 }
+
+// A schema delivery is every file its section lists, each under the last
+// directory of its address, which is the layout a validator's schema
+// template names. A schema dropped by a new order is gone afterwards rather
+// than left for a validator to find, and one file that is not as ordered
+// refuses the whole delivery.
+func TestTakeDeliveryFilesEverySchemaWhereAValidatorLooks(t *testing.T) {
+	light(t)
+	one, two := []byte(`{"one":1}`), []byte(`{"two":2}`)
+	lock := func(lines ...string) string {
+		return "# [schema: catalog CATALOG_VERSION=abc]\n" + strings.Join(lines, "\n") + "\n# [end]\n"
+	}
+	oneLine := "https://example.com/abc/v1.36.3-standalone-strict/deployment-apps-v1.json --hash=sha256:" + sha256Hex(one)
+	twoLine := "https://example.com/abc/cert-manager.io/certificate_v1.json --hash=sha256:" + sha256Hex(two)
+	schema := func(f *deliveryFixture, rel string) []byte {
+		body, err := os.ReadFile(filepath.Join(f.home, ".local", "share", "deliveries", "schemas", "catalog", rel))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+		return body
+	}
+
+	f := newDeliveryFixture(t, lock(oneLine, twoLine))
+	f.serveFile(t, "deployment-apps-v1.json", one)
+	f.serveFile(t, "certificate_v1.json", two)
+	if out, err := f.run(t, "catalog"); err != nil {
+		t.Fatalf("take-delivery.sh refused the schemas it was ordered with: %v\n%s", err, out)
+	}
+	if string(schema(f, "v1.36.3-standalone-strict/deployment-apps-v1.json")) != string(one) ||
+		string(schema(f, "cert-manager.io/certificate_v1.json")) != string(two) {
+		t.Fatal("the schemas are not filed under the last directory of their addresses")
+	}
+
+	f.root.Write(t, "scripts/deliveries.lock", lock(twoLine))
+	if out, err := f.run(t, "catalog"); err != nil {
+		t.Fatalf("a smaller order was refused: %v\n%s", err, out)
+	}
+	if schema(f, "v1.36.3-standalone-strict/deployment-apps-v1.json") != nil {
+		t.Error("a schema the new order dropped is still there for a validator to find")
+	}
+
+	g := newDeliveryFixture(t, lock(oneLine, twoLine))
+	g.serveFile(t, "deployment-apps-v1.json", one)
+	g.serveFile(t, "certificate_v1.json", []byte(`{"two":"tampered"}`))
+	out, err := g.run(t, "catalog")
+	if err == nil || !strings.Contains(out, "is not the file scripts/deliveries.lock was ordered with") {
+		t.Fatalf("a schema that is not as ordered was not refused: %v\n%s", err, out)
+	}
+	if schema(g, "v1.36.3-standalone-strict/deployment-apps-v1.json") != nil {
+		t.Error("a refused delivery left some of its schemas in place")
+	}
+}

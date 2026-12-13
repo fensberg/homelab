@@ -1,0 +1,8 @@
+guard: TestTakeDeliveryFilesEverySchemaWhereAValidatorLooks
+file: scripts/take-delivery.sh
+find: 'rm -rf "$into"'
+replace: "true"
+mentions: a schema the new order dropped
+why: >-
+  A schema a new order dropped, left where a validator looks, is checked
+  against as if the lock still ordered it.

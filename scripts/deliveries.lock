@@ -29,6 +29,10 @@ https://github.com/fluxcd/flux2/releases/download/v2.9.4/flux_2.9.4_linux_amd64.
 https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64 --hash=sha256:c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507
 # [end]
 
+# [fetch: helm HELM_VERSION=4.3.0]
+https://get.helm.sh/helm-v4.3.0-linux-amd64.tar.gz --hash=sha256:86584a54def73570558f66f5111cc53dfed56689637ae32c1201205d494f54fb
+# [end]
+
 # [fetch: kube-apiserver KUBERNETES_VERSION=1.36.3]
 https://dl.k8s.io/release/v1.36.3/bin/linux/amd64/kube-apiserver --hash=sha256:1f217d397234a6d065da663c6e086fdb02c0f0de97a0758ff3e6f3956f4ef8ab
 # [end]
@@ -55,6 +59,10 @@ https://github.com/kubernetes-sigs/kwok/releases/download/v0.8.0/kwokctl-linux-a
 
 # [fetch: opa OPA_VERSION=1.20.2]
 https://github.com/open-policy-agent/opa/releases/download/v1.20.2/opa_linux_amd64_static --hash=sha256:69da5179ee403d10fa11bab6cfb4ffb0d23dba5f9b682fa977db772a1da5670f
+# [end]
+
+# [fetch: openapi2jsonschema KUBECONFORM_VERSION=0.7.0]
+https://raw.githubusercontent.com/yannh/kubeconform/v0.7.0/scripts/openapi2jsonschema.py --hash=sha256:d145babfbb765004030764e1b4e518bfb7a4bd7f111691a08fa57983b81881f3
 # [end]
 
 # [fetch: opentofu TOFU_VERSION=1.12.6]
@@ -332,4 +340,28 @@ zipp==4.1.2 --hash=sha256:b30cb6cd253122169c47de245ca24a86bac2a5d3802ba15bf7ba64
 
 # [pypi: zizmor ZIZMOR_VERSION=1.30.1]
 zizmor==1.30.1 --hash=sha256:06e039fae8e185e2a1a8b002f2d95a6f5c3b548048bdd79e004dcb501fcd0868 --hash=sha256:15679642e8c4f825ba3f22537c698b1bbbad19ead23640f62ec45ebbe7abc803 --hash=sha256:17fda74e15fe41a6aa354ea4cf71fc7ff3cd025cda6584bb6d7466b3f1d00fe6 --hash=sha256:42512bb4a1bce4c787d221d1572ff6b691fa52a3d129b2910be8afaf860c5871 --hash=sha256:4a5ef2fa4fbd2984f794cfc2f95790bd03fa0bae801487ed550e044675874e60 --hash=sha256:5e8a3d54c3d9d51307371f4d1d49f8f9e56de00205c6cc660c6846a95ad4e135 --hash=sha256:92906f448365672ebb657fb50d36f997290a3aaba8cac723214741ea9054845d --hash=sha256:bf63099a27ef3bf1329dbab44bb9d1027124855c71bd0eca864d5c8e1c5c0db1 --hash=sha256:cbb7e5cb2fec471066d5c326bcaa69ed3eefdcf6a76d7ad38335b924acf86c07 --hash=sha256:eee12266b793cb87ad4a7e3af2e72404f8a63e3de5eb099b80bf7b1cfd232a8e --hash=sha256:f9eb092f089e35fa9fb3b70aeec0a19eca7dacf2ab161f1d50b18351895f085c
+# [end]
+
+# [schema: cilium CILIUM_VERSION=1.20.1]
+https://raw.githubusercontent.com/cilium/cilium/v1.20.1/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumnetworkpolicies.yaml --hash=sha256:62c6de8f358da125b94468d39187edb1cea157d79503fdc50ccec8a6aaa79a76
+# [end]
+
+# [schema: kubernetes-json-schema KUBERNETES_VERSION=1.36.3]
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/clusterrole-rbac-v1.json --hash=sha256:0777f91c4fa08bd3989b6db8c59dad0429a63dec8f59e883ff55c947a14d0d5f
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/clusterrolebinding-rbac-v1.json --hash=sha256:e44498f0ead69333bf1d066dec35470f8bf54898ec2647c9e60f8396aa26f04a
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/configmap-v1.json --hash=sha256:e0eaddebd677c08aa092b2da2264d86ac4fc34eed112b9fac2945b3f00c1e9b1
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/deployment-apps-v1.json --hash=sha256:3725782fb01e3f27d8be2da565e2d653d7b78bf6debe5440804cea993c87b8f9
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/mutatingadmissionpolicy-admissionregistration-v1.json --hash=sha256:7ec61f343b201fc4591b5fa99713f5b5f8b7bfa21558737e986dd7321a97c247
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/mutatingadmissionpolicybinding-admissionregistration-v1.json --hash=sha256:992f1d2e30981bf62ba8fde272848eebddf7d6f3bdd57b4a1eb7ffce4d1b14f8
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/namespace-v1.json --hash=sha256:324fae677b98d1a6d54340db0c334d053e8ffbafceb3f73326e41de2610d5843
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/networkpolicy-networking-v1.json --hash=sha256:f6324cc464f62228b0418f438d167208e4f86c7e3677ba30f608e79a8b26ba79
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/poddisruptionbudget-policy-v1.json --hash=sha256:92b2b2cf7c193b9d10943e7785ebe6eefce439d9e1e34e5fd9e820155a657137
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/priorityclass-scheduling-v1.json --hash=sha256:614e8878ac82099cccc0c55e90f487c09ced6057954cb1c5189f6cccc5799451
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/resourcequota-v1.json --hash=sha256:9546ed313e622ea84a0ab1ec7ef7e683f05acfbfe97beb746f0b5be6407691df
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/role-rbac-v1.json --hash=sha256:dfe8fb03b1642f985b57b12edd1727b6867c13ed4b6761ef81bdd51b1d236711
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/rolebinding-rbac-v1.json --hash=sha256:b12ea4163fc37df2e02192b4291b1b7c28836e3e7665d989dd538bfcffa10076
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/service-v1.json --hash=sha256:8bf019854daed511e7c174896a898173fa65d88ec5937c687a37303d4cc9351b
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/serviceaccount-v1.json --hash=sha256:8193d6c3561475c6d3d5c44e1faedb1df53905373d904bc17015694326d659cf
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/validatingadmissionpolicy-admissionregistration-v1.json --hash=sha256:6f694e5637b097f781139af4fc466afa63b992d3dc55d28808028c99746be35e
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.36.3-standalone-strict/validatingadmissionpolicybinding-admissionregistration-v1.json --hash=sha256:829b6a2fabcad663ba303c13e493a9b8c18a5737b0ca91c45dc0cf49a24c3927
 # [end]

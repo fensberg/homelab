@@ -292,10 +292,11 @@ func TestSiteRootProblemsHoldsTheRootsToTheContractors(t *testing.T) {
 func TestValidationResolvesEveryRootEveryLayerAndEveryApplication(t *testing.T) {
 	light(t)
 	logs, read := toolLog(t)
-	root := repository(t).CopyOf(t, "scripts/tasks/validate/infrastructure.sh")
+	root := repository(t).CopyOf(t, "scripts/tasks/validate/infrastructure.sh", "scripts/tasks/validate/manifests.sh")
 	root.WriteExecutable(t, ".github/scripts/placeholder-config.sh", "mkdir -p config && echo '{}' > config/management.placeholder.json\n")
 	root.WriteExecutable(t, ".github/scripts/application-standins.sh", "echo STANDIN=from-the-applications\n")
 	root.Write(t, "tests/flux-substitutions.env", "SUBSTITUTED=from-flux\n")
+	root.Write(t, "scripts/versions.env", "KUBERNETES_VERSION=1.2.3\n")
 	for _, rel := range []string{fluxCore + "controllers/kustomization.yaml", fluxTree + "/site0/kustomization.yaml",
 		"modules/applications/app/base/kustomization.yaml", "modules/applications/app/staging/kustomization.yaml"} {
 		root.Write(t, rel, "resources: []\n")
@@ -308,7 +309,7 @@ func TestValidationResolvesEveryRootEveryLayerAndEveryApplication(t *testing.T) 
 		"tofu":        `echo "$*" >> "` + logs + `/tofu"`,
 		"kustomize":   `echo "$*" >> "` + logs + `/kustomize"; echo "built: $2"`,
 		"envsubst":    `cat; echo "subst: $SUBSTITUTED $STANDIN"`,
-		"kubeconform": `cat >> "` + logs + `/checked"; [ -z "${REFUSE:-}" ]`,
+		"kubeconform": `echo "$*" >> "` + logs + `/conform"; cat "${@: -1}" >> "` + logs + `/checked"; [ -z "${REFUSE:-}" ]`,
 	})
 	run := func(env ...string) (string, error) {
 		t.Helper()
@@ -334,6 +335,14 @@ func TestValidationResolvesEveryRootEveryLayerAndEveryApplication(t *testing.T) 
 		if !strings.Contains(checked, want) {
 			t.Errorf("the schema check was not handed %q:\n%s", want, checked)
 		}
+	}
+	// Against the schemas delivered for the Kubernetes a site runs, and a
+	// kind with none refused rather than passed unread.
+	conform := read("conform")
+	if !strings.Contains(conform, "-kubernetes-version 1.2.3") || !strings.Contains(conform, "/.local/share/deliveries/schemas/") ||
+		!strings.Contains(conform, "scripts/tasks/validate/crds/") ||
+		strings.Contains(conform, "-ignore-missing-schemas") || strings.Contains(conform, "https://") {
+		t.Errorf("the schema check was not held to the delivered schemas at the version a site runs:\n%s", conform)
 	}
 	if strings.Contains(checked, "/base/") || !strings.Contains(read("kustomize"), "build clusters/site0/") {
 		t.Errorf("an application's base was checked on its own, or a site's entry was not built:\n%s\n%s", checked, read("kustomize"))

@@ -1,0 +1,8 @@
+guard: TestEveryManifestIsWrittenAsFluxAppliesIt
+file: scripts/tasks/validate/manifests.sh
+find: "next() { n=$((n + 1)); }"
+replace: "next() { :; }"
+mentions: out/001.yaml
+why: >-
+  Counted where it is lost, every manifest is written over one file, and
+  validate checks a single directory while saying it checked them all.

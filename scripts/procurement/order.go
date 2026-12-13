@@ -61,7 +61,7 @@ const (
 
 // declaredDelivery is one tools: entry that says how it is delivered.
 type declaredDelivery struct {
-	Kind   string // "pypi", "library" or "fetch"
+	Kind   string // "pypi", "library", "fetch" or "schema"
 	Name   string // the section's name, and what take-delivery.sh is asked for
 	Source string // the tools: entry's source, owner/repository
 	Spec   string
@@ -93,6 +93,9 @@ var deliveryKinds = map[string]func(source, spec string) string{
 	"fetch": func(source, _ string) string { return source[strings.LastIndex(source, "/")+1:] },
 	// A library is a PyPI package, named as pip names it.
 	"library": func(_, spec string) string { return normalizeName(spec) },
+	// The schemas one source publishes, as one delivery named for it in
+	// lower case: datreeio/CRDs-catalog is crds-catalog.
+	"schema": func(source, _ string) string { return strings.ToLower(source[strings.LastIndex(source, "/")+1:]) },
 }
 
 func order(args []string) int {
@@ -153,7 +156,7 @@ func renderDeliveriesLock(root string, resolve resolveFunc, hashes hashFunc, fet
 	if err != nil {
 		return "", err
 	}
-	fetched, err := fetchSections(byKind["fetch"], fetch)
+	fetched, err := fetchSections(append(byKind["fetch"], byKind["schema"]...), fetch)
 	if err != nil {
 		return "", err
 	}

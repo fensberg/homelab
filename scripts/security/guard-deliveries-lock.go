@@ -60,6 +60,7 @@ var deliveryKinds = map[string]func(source, spec string) string{
 	"pypi":    func(_, spec string) string { return strings.ToLower(pep503.ReplaceAllString(spec, "-")) },
 	"fetch":   func(source, _ string) string { return source[strings.LastIndex(source, "/")+1:] },
 	"library": func(_, spec string) string { return strings.ToLower(pep503.ReplaceAllString(spec, "-")) },
+	"schema":  func(source, _ string) string { return strings.ToLower(source[strings.LastIndex(source, "/")+1:]) },
 }
 
 var (
@@ -204,13 +205,25 @@ func checkDeliveriesLock(root string) ([]string, error) {
 			if !found {
 				findings = append(findings, fmt.Sprintf("%s's section does not pin %s itself at %s", d.Name, d.Name, d.Version))
 			}
-		case "fetch":
-			want := strings.ReplaceAll(d.Spec, "{version}", d.Version)
-			if u, err := url.Parse(want); err != nil || u.Scheme != "https" || u.Host == "" {
-				findings = append(findings, fmt.Sprintf("%s fetches %q, which is not an https URL", d.Name, want))
+		case "fetch", "schema":
+			specs := []string{d.Spec}
+			if d.Kind == "schema" {
+				specs = strings.Fields(d.Spec)
 			}
-			if len(s.Lines) != 1 || !strings.HasPrefix(s.Lines[0], want+" --hash=sha256:") {
-				findings = append(findings, fmt.Sprintf("%s's section must be exactly one line fetching %s, and is %q", d.Name, want, s.Lines))
+			var want []string
+			for _, spec := range specs {
+				u := strings.ReplaceAll(spec, "{version}", d.Version)
+				if parsed, err := url.Parse(u); err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+					findings = append(findings, fmt.Sprintf("%s fetches %q, which is not an https URL", d.Name, u))
+				}
+				want = append(want, u)
+			}
+			agrees := len(s.Lines) == len(want)
+			for i := 0; agrees && i < len(want); i++ {
+				agrees = strings.HasPrefix(s.Lines[i], want[i]+" --hash=sha256:")
+			}
+			if !agrees {
+				findings = append(findings, fmt.Sprintf("%s's section must be a line for each of %q, in that order, and is %q", d.Name, want, s.Lines))
 			}
 		}
 	}
@@ -240,7 +253,7 @@ func checkDeliveriesLock(root string) ([]string, error) {
 func disagreements(sections map[string]thelock.Section) []string {
 	lines := map[string]map[string][]string{}
 	for _, s := range sections {
-		if s.Kind == "fetch" {
+		if s.Kind == "fetch" || s.Kind == "schema" {
 			continue
 		}
 		for _, l := range s.Lines {

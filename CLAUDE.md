@@ -543,14 +543,16 @@ lives beside its reader (#962).
   one-owner-per-check reason as Go and Trivy below. **validate /
   infrastructure** proves the code resolves: `tofu validate` against a
   placeholder config, and `kustomize build` piped through `kubeconform` with
-  the Flux substitutions applied. **lint / vet** vets and builds every Go
-  module. **test / mutation** kills the mutants a change could alter on a
-  pull request and in the queue: every one it touches or reaches, in the
-  shards **test / shards** counts, each sized to fit ten minutes. The same
-  job counts the shards of **test / policy**, dealt by guard, and **test /
-  unit**, dealt by whole Go module and never past its pool's runners.
-  `mutation-tests.yml` kills every mutant at night, and a night a mutant
-  survives keeps one issue open until a night kills it; it holds no merge
+  the Flux substitutions applied, against the schemas of the Kubernetes a
+  site runs and of the definitions the estate installs
+  (`task render-crds`), refusing a kind with none. **lint / vet** vets and
+  builds every Go module. **test / mutation** kills the mutants a change
+  could alter on a pull request and in the queue: every one it touches or
+  reaches, in the shards **test / shards** counts, each sized to fit ten
+  minutes. The same job counts the shards of **test / policy**, dealt by guard,
+  and **test / unit**, dealt by whole Go module and never past its pool's
+  runners. `mutation-tests.yml` kills every mutant at night, and a night a
+  mutant survives keeps one issue open until a night kills it; it holds no merge
   (epoch 16, decision 20). **test / app
   removal** runs only on `main` after the merge. A lane failing on `main` is
   owed by every pull request until one clears it
@@ -587,9 +589,10 @@ lives beside its reader (#962).
   code with no network at all. That has begun: a job the suppliers list
   declares `offline` fetches what its lockfiles name, then runs its check
   through `$/.github/workflows/offline`, in the image the pull-request pools
-  run, with `docker run --network none`. The ledger and the removal check are
-  the first; `policy/conftest/rules/offline_jobs` refuses a step of such a
-  job's own, which would run on the runner with a network.
+  run, with `docker run --network none`. The ledger, the removal check, the
+  shard count, policy, vet and validate run this way;
+  `policy/conftest/rules/offline_jobs` refuses a step of such a job's own,
+  which would run on the runner with a network.
 
   **Which job may reach what is declared once**, in
   `scripts/approved-suppliers.yml` under `egress:`: one entry per job, carrying

@@ -712,6 +712,46 @@ layer, unverified and with no network.
    #411. Measured for it: over 33 runs to 2026-12-12 a pool's job ran for
    a median of 9 to 34 s and waited 24 to 145 s for a runner.
 
+   **Vet and validate move, 2026-12-13.** Both run offline on GitHub's
+   runners, and the builds pool no longer reaches
+   `raw.githubusercontent.com`, which only validate's schema lookups used.
+
+   - _Vet_ needed nothing new: the fetch takes every module's dependencies,
+     as each `go.sum` names them, rather than the test module's alone.
+   - _Validate checks each kind against a schema it was given, and refuses
+     a kind with none._ It read schemas from the network as it went and
+     passed any kind it found none for (`-ignore-missing-schemas`). A
+     Kubernetes kind now has the schema published for the Kubernetes a
+     site runs, ordered by hash in `scripts/deliveries.lock` (a `schema:`
+     delivery) and fetched by the offline action when a check takes
+     kubeconform. A custom resource has the schema of the definition the
+     estate installs, at the version it installs it: `task render-crds`
+     renders each HelmRelease's chart at its pinned version with its
+     values, takes the definitions this repository applies itself as they
+     are, and Cilium's from its publisher at `CILIUM_VERSION`, keeps those
+     of the kinds a manifest uses, and commits their schemas. The catalog
+     read before was a third party's collection, kept to no version the
+     estate runs, and is dropped.
+   - _Committed, not baked into the image or fetched by the check._ A check
+     runs in main's image (#877), so anything a pull request changes cannot
+     come from it, and rendering a chart needs helm and its values. The
+     estate already renders charts on the workstation and commits the
+     result (`render-cni`, `render-gateway-api`); the definitions take that
+     path, and a chart bump's diff shows how the definitions it uses moved.
+     Each schema names its source, and
+     `TestEveryCustomResourceSchemaIsOfTheDefinitionTheEstateInstalls`
+     refuses one whose chart, file or pin has moved since.
+   - _One way to render a chart._ The three render tasks share
+     `scripts/tasks/render/chart.sh`, and helm is a locked delivery: it was
+     installed apart from the lock, and a machine that had any helm kept
+     it. Validate and `render-crds` share `scripts/tasks/validate/manifests.sh`
+     for what Flux applies, so the two cannot disagree about it.
+   - _The pull request's plan stays on the builds pool, as recorded debt
+     (#1055)._ It runs `plan-as-built`, which lives in the contractor and
+     fetches the release and credentials as it plans. It moves when
+     `plan-as-built` is a task script on standard tools, out of the
+     contractor; criterion 19.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave
@@ -1107,6 +1147,16 @@ decision 19.
       534 s. The gate then waited 66 s for a source runner. Both failures
       were one comment naming two guards that do not exist, found by
       `TestNoReferenceNamesAGuardThatIsGone`.
+    - _#1054, a one-line pin bump, 2026-12-12: the gate at 514 s, the
+      plan's report last at 608 s._ The builds pool's one runner ran vet
+      (101 to 273 s), unit (281 to 497 s, after waiting 159 s) and the plan
+      (503 to 595 s, after waiting 429 s) one after another. Policy's two
+      shards ran 354 and 355 s each: about 105 s to start (the image 44 to
+      64 s, the fetch 29 to 31 s) and 250 s of tests, the longest the roll's
+      kwok tests at 134, 97 and 83 s (#1050). Mutation took one shard, 168
+      s; the count 119 s beside the gate. Pool jobs waited 40 to 272 s to
+      run for 6 to 33 s. A one-line pin change still runs all of policy and
+      unit (#1052).
 
   - **The night stays one job** of every mutant, with its two hours.
   - **What cuts a shard's cost further is filed**, not built here: the image
@@ -1254,6 +1304,10 @@ repository's own.
 17. Security posture has not gone backwards at any piece, stated in each.
 18. A release that changes the core reaches no site until it has been taken,
     as an upgrade, by a smallest-shape site built from nothing (Decision 17).
+19. The pull request's plan runs with no network, like every other check:
+    `plan-as-built` is a task script on standard tools, out of the
+    contractor, and the plan job has left the builds pool. Until then it is
+    tech debt (#1055).
 
 ## What stays ours
 

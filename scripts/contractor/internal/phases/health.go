@@ -780,7 +780,7 @@ func notReadyAmong(items []fluxItem) []string {
 		// condition at all. Waiting for one held site0's build at Health until
 		// its timeout while everything it served was installed. Whether the
 		// chart could be pulled is its HelmRelease's condition, which is read.
-		if item.Kind == "HelmRepository" && item.Spec.Type == "oci" {
+		if item.Kind == flux.HelmRepository && item.Spec.Type == "oci" {
 			continue
 		}
 		name := item.Metadata.Name

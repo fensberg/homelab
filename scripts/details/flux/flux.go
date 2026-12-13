@@ -12,6 +12,9 @@ const (
 	Kustomization = "Kustomization"
 	// HelmRelease reconciles a chart.
 	HelmRelease = "HelmRelease"
+	// HelmRepository is a source a HelmRelease names its chart's repository
+	// by.
+	HelmRepository = "HelmRepository"
 	// OCIRepository is a source pinned to an artifact in a registry: how a
 	// site names the release of an application it runs.
 	OCIRepository = "OCIRepository"
