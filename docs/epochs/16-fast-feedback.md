@@ -840,9 +840,13 @@ layer, unverified and with no network.
    wrong tree. Names: main-gate is the layer where main checks;
    `offline` stays the layer where the pull request checks itself. The
    first run of it went red on one TLS handshake to the Go proxy that timed
-   out in test / shards' fetch, so the fetch now asks a supplier up to three
-   times before failing; what it takes is still held to the lockfiles'
-   hashes.
+   out in test / shards' fetch, so each download of the fetch now goes
+   through `scripts/retry.sh`, three attempts, and what it takes is still
+   held to the lockfiles' hashes. Its first form was a loop of its own, and
+   then an exemption from the guard that allows one retry helper; both
+   were wrong, and the helper's list of fetches gained the two it lacked.
+   Trivy's checks bundle comes only by a scan, a verdict, so it is not
+   retried.
 
    **Next: each job left on the pools, one at a time, each its own design.**
    What stays is lint / format (pre-commit installs the hooks a pull

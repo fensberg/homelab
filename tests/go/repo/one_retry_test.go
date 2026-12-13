@@ -54,10 +54,6 @@ var declaredRetries = map[string]string{
 	"scripts/retry.sh":                "the shell helper: wraps a command, sees its exit status",
 	"tests/go/repo/one_retry_test.go": "this file, which carries the shapes in order to refuse them",
 	"tests/go/repo/retry_test.go":     "the helper's own tests",
-	// The fetch runs on the runner with a network, so it runs no script the
-	// pull request can change: scripts/retry.sh is the pull request's, and
-	// this action is behind the workflows permission the agent does not hold.
-	".github/workflows/offline/action.yml": "the offline fetch, which may run nothing of the pull request's own",
 }
 
 func TestThereIsOnlyOneRetryAndANewOneIsRefused(t *testing.T) {
