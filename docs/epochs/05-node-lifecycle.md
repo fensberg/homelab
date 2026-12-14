@@ -847,7 +847,13 @@ stuff as many things that require a rebuild in while we can." It carries:
 
 - **The cloud controllers** (#1073): Proxmox's for the machines, Talos's
   for approving kubelet serving certificates. The kubelets' certificates
-  are signed, and the API server and Prometheus check them.
+  are signed, and the API server and Prometheus check them. The Proxmox
+  controller's read-only token is made by the hypervisor play like the
+  storage driver's, and its Secret is applied with the controllers in the
+  cluster root, the CNI's way, so it never enters OpenTofu's state and is
+  there before any node needs initialising (agreed 2026-12-14; the other
+  way was the platform module, in state and after the cluster's health
+  gate).
 - **The shared control-plane address** (#316), as designed on 2026-12-02.
 - **Talos 1.14:** built at v1.14.7, then rolled to v1.14.8 as this epoch's
   first real roll, with the three proofs above. The untrusted zone's taint
@@ -898,8 +904,10 @@ added an ML-KEM-768 handshake in v1.106 (2026-12), between v1.106 peers
 only, and `tailscale status --json` reports the protocol a peer last used.
 The hypervisors install Tailscale with `state: present`, which never
 upgrades, so a hypervisor prepared before v1.106 stays classical however
-long it runs. Holding it to a version needs a way to give the hypervisor
-play a pin, which it has none of: an open question for the operator.
+long it runs. So Tailscale is pinned like any other tool, by
+`TAILSCALE_VERSION` in `scripts/versions.env`, and the hypervisor play
+installs that version (agreed 2026-12-14; the other way was `state: latest`
+on every run, unpinned).
 
 ### Cluster API evaluated, and not adopted yet (2026-12-02)
 
