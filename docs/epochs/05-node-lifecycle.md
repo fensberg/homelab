@@ -839,6 +839,28 @@ certificates (#1073) and the shared control-plane address (#316). Every
 other empty part can arrive through Flux on the rebuilt site. Node problem
 detection and an image cache are filed to decide, not decided here.
 
+### site0 is rebuilt, with everything a rebuild alone can change (agreed 2026-12-14)
+
+**Chose:** demolish site0 and build it again. It runs no application, so
+this is the cheapest moment there will be. The operator: "Ideally we can
+stuff as many things that require a rebuild in while we can." It carries:
+
+- **The cloud controllers** (#1073): Proxmox's for the machines, Talos's
+  for approving kubelet serving certificates. The kubelets' certificates
+  are signed, and the API server and Prometheus check them.
+- **The shared control-plane address** (#316), as designed on 2026-12-02.
+- **Talos 1.14:** built at v1.14.7, then rolled to v1.14.8 as this epoch's
+  first real roll, with the three proofs above. The untrusted zone's taint
+  moves to the setting 1.14 brings for it.
+- **Each machine's system disk encrypted.** The key sits with the
+  hypervisor, so this makes a copied VM disk, a backup of one, worthless,
+  and does nothing against a compromised hypervisor.
+- **#584:** the database operator waits for the monitoring definitions.
+
+**Left as they are:** the control planes' sizes (the operator: "We don't
+need to do anything with C"). **Could not go in:** Cluster API (#974),
+blocked by ionos-cloud/cluster-api-provider-proxmox#972.
+
 ### Cluster API evaluated, and not adopted yet (2026-12-02)
 
 **Asked:** the operator, for a resize of the workers: "This shouldn't be a
