@@ -857,6 +857,19 @@ stuff as many things that require a rebuild in while we can." It carries:
   and does nothing against a compromised hypervisor.
 - **#584:** the database operator waits for the monitoring definitions.
 
+- **Post-quantum, where it matters now** (the operator: "wrap all of them
+  together in the larger change"). The break-glass key becomes a
+  post-quantum one (age's hybrid ML-KEM recipients, age pinned by the
+  delivery lock and no longer Debian's), generated once by the operator, so
+  the rebuilt site's first state dump is post-quantum from its first day;
+  the old key is kept only to read older backups. The contractor refuses a
+  recipient that is not post-quantum, and a Semgrep rule refuses Go that
+  narrows TLS curve preferences, which would switch the hybrid key exchange
+  off. Traffic between machines is encrypted by Cilium (WireGuard), which
+  it was not at all. Whether Tailscale agrees keys post-quantum is checked.
+  The estate's cryptographic inventory is kept in this record, the first
+  step CISA, NSA and NIST prescribe.
+
 **Left as they are:** the control planes' sizes (the operator: "We don't
 need to do anything with C"). **Could not go in:** Cluster API (#974),
 blocked by ionos-cloud/cluster-api-provider-proxmox#972.
