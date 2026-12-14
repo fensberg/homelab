@@ -149,16 +149,6 @@ locals {
         machine = {
           kubelet = {
             extraConfig = {
-              # The kubelet asks the cluster for a serving certificate,
-              # signed by the cluster's own authority, in place of the one
-              # it makes and signs itself. metrics-server reads each kubelet
-              # over TLS and checks it against that authority, so without
-              # this it can only be told not to check, which is refused
-              # here. Each request is approved by the approver in
-              # infrastructure/controllers, which Flux runs before a site's
-              # machines take this: until one is approved, the kubelet
-              # serves no logs and runs no exec.
-              serverTLSBootstrap      = true
               systemReserved          = { memory = local.held_back[local.kind_of_machine[k]].system }
               evictionHard            = { "memory.available" = local.held_back[local.kind_of_machine[k]].hard }
               evictionSoft            = { "memory.available" = local.held_back[local.kind_of_machine[k]].soft }

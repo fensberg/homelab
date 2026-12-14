@@ -776,12 +776,23 @@ database's layer. Merged first, it would leave the converge that fixes it
 waiting on it. So:
 
 1. Every kubelet asks the cluster for its serving certificate
-   (`serverTLSBootstrap`), and an approver of those requests runs.
+   (`serverTLSBootstrap`), and an approver of those requests runs. Which
+   approver turned into a larger question (below).
 2. The site moves to the release with the setting; its converge applies it.
 3. metrics-server, its certificate issued by cert-manager, so the API
    server checks it and does not skip the check as upstream's manifest
    does.
 4. VPA, the batch runner's ceiling, and the engineer counting ceilings.
+
+**Who approves a kubelet's certificate is who holds the truth about the
+machines (2026-12-14).** Kubernetes approves a kubelet's client certificate
+itself and never its serving certificate: the kubelet writes its own
+addresses into the request, and only the infrastructure knows which machine
+has which address. On a cloud the provider's cloud controller manager holds
+that truth. The estate runs none, so it does that controller's work by hand,
+and every approver on offer was a stand-in for the missing seat. The
+operator asked what adopting one would take out of the estate, custom code
+or a supplier. The design is #1073, and step 1 waits on it.
 
 **Rejected:** the floor fixed at today's declared size. It guards against
 sizing down from an idle reading, which VPA's confidence band and the
