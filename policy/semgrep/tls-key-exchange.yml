@@ -4,28 +4,28 @@
 # this estate's programs make is already safe against traffic recorded now and
 # read once a quantum computer can (epoch 05, the rebuild). Nothing has to be
 # set to have it; it is lost by setting something. A tls.Config that lists its
-# own CurvePreferences keeps only what it lists, and one capped at TLS 1.2
-# negotiates no ML-KEM at all, whatever it lists. Either reads as hardening in
-# review. Held everywhere, test files included: a test's client is a pattern
-# copied into a program.
+# own CurvePreferences keeps only what it lists, and one with a MaxVersion
+# keeps only the versions up to it: capped at TLS 1.2 today it negotiates no
+# ML-KEM at all, and capped at 1.3 it would refuse whatever comes next. So
+# neither is set, and no version is written here: what the estate speaks moves
+# with GO_VERSION, whose defaults are where new key exchanges arrive. Either
+# reads as hardening in review. Held everywhere, test files included: a test's
+# client is a pattern copied into a program.
 rules:
   - id: a-tls-connection-keeps-the-post-quantum-key-exchange
     languages: [go]
     severity: ERROR
     message: >-
       narrows the TLS key exchange. Go's default offers the post-quantum
-      X25519MLKEM768 first; a CurvePreferences list keeps only the curves it
-      names, and a cap at TLS 1.2 rules ML-KEM out. Leave both unset.
+      X25519MLKEM768 first, and takes up what comes after it with each Go
+      release; a CurvePreferences list keeps only the curves it names, and a
+      MaxVersion keeps only the versions up to it. Leave both unset.
     pattern-either:
       - pattern: |
           tls.Config{..., CurvePreferences: $C, ...}
       - pattern: |
           $CFG.CurvePreferences = $C
       - pattern: |
-          tls.Config{..., MaxVersion: tls.VersionTLS12, ...}
+          tls.Config{..., MaxVersion: $V, ...}
       - pattern: |
-          tls.Config{..., MaxVersion: tls.VersionTLS11, ...}
-      - pattern: |
-          tls.Config{..., MaxVersion: tls.VersionTLS10, ...}
-      - pattern: |
-          $CFG.MaxVersion = tls.VersionTLS12
+          $CFG.MaxVersion = $V

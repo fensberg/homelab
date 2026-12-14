@@ -16,8 +16,14 @@ func configs() []*tls.Config {
 	// ok: a-tls-connection-keeps-the-post-quantum-key-exchange
 	defaults := &tls.Config{MinVersion: tls.VersionTLS13, ServerName: "example.invalid"}
 
-	// ok: a-tls-connection-keeps-the-post-quantum-key-exchange
+	// ruleid: a-tls-connection-keeps-the-post-quantum-key-exchange
 	newest := &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS13}
 
-	return []*tls.Config{narrowed, later, capped, defaults, newest}
+	floor := &tls.Config{}
+	// ruleid: a-tls-connection-keeps-the-post-quantum-key-exchange
+	floor.MaxVersion = tls.VersionTLS13
+	// ok: a-tls-connection-keeps-the-post-quantum-key-exchange
+	floor.MinVersion = tls.VersionTLS13
+
+	return []*tls.Config{narrowed, later, capped, defaults, newest, floor}
 }
