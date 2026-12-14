@@ -19,6 +19,14 @@
   gather_facts: true
 
   vars:
+    # The Tailscale this host runs, from scripts/versions.env like every other
+    # pin, so a hypervisor is moved by changing one line rather than never:
+    # `state: present` kept whatever was installed first, and the overlay's
+    # key exchange is post-quantum only between two peers both at v1.106 or
+    # later (epoch 05).
+    tailscale_version: >-
+      {{ lookup('ansible.builtin.ini', 'TAILSCALE_VERSION', type='properties',
+      file=playbook_dir ~ '/../../scripts/versions.env') }}
     # Which site this run provisions secrets for. It is also the site's own
     # 1Password vault: one vault per scope, named for the scope, so the
     # credentials below land in op://site0/hypervisor/..., which is where
@@ -360,10 +368,13 @@
       when: configure_overlay | bool
       tags: [tailscale]
 
-    - name: Install Tailscale
+    - name: Install Tailscale at the pinned version
       ansible.builtin.apt:
-        name: tailscale
+        name: "tailscale={{ tailscale_version }}"
         state: present
+        # Exact, both ways: a host ahead of the pin is moved back to it, so
+        # every hypervisor in a site speaks the same overlay.
+        allow_downgrade: true
       when: configure_overlay | bool
       tags: [tailscale]
 
