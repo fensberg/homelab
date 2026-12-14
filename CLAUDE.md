@@ -755,6 +755,16 @@ floor a pull request may not drop below and is free to leave alone.
   its own install and for the build to start it once, was already in the
   repository.
 
+- **Name the standard part a job belongs to, before the tool.** A cluster,
+  like any system, has parts every one of its kind is expected to have; a job
+  usually belongs to one of them. A proposal says which part owns the job and
+  whether the estate has it, before it asks which tool does the job. The cloud
+  controller was missed from October 2026 this way: its jobs were done by hand
+  one at a time - labels for the storage driver, three places deleting Nodes,
+  an approver for kubelet certificates - and each was answered as its own
+  problem (#1073). The parts and who fills each are in
+  `docs/epochs/05-node-lifecycle.md`.
+
 - **Check what is already built before building anything of our own.** A
   proposal for something this estate would write and own starts by naming
   the existing tools that already do it - including ones tried here and

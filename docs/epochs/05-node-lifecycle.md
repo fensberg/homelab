@@ -800,6 +800,45 @@ window already do. Must-run quotas scoped by priority class were
 also rejected: they catch an over-full change only once it is deployed,
 and they would be a second owner of the engineer's check.
 
+### The parts of a standard cluster, and who fills each (audited 2026-12-14)
+
+Two parts every Kubernetes cluster is expected to have were found empty by
+accident, each while building something else: the metrics API, for
+criterion 9, and a cloud controller manager (#1073). Their jobs had been
+done by hand, one at a time, as each need came up. So the estate was read against
+the parts a cluster ordinarily has, on purpose. The rebuild of site0
+(#1073, agreed) is the one moment a part that belongs at build time costs
+nothing, so the column that matters is the last.
+
+| Part                         | Filled by                                      | State                                                                                     | Best added at build?                                                                 |
+| ---------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Control plane                | Talos                                          | Filled                                                                                    | -                                                                                    |
+| Cloud controller             | None                                           | **Empty.** Proxmox's and Talos's, agreed (#1073)                                          | **Yes:** every kubelet waits for it from its first start                             |
+| Kubelet serving certificates | Self-signed                                    | **Unchecked** by everything that connects. Signed, with #1073                             | Yes, with the cloud controller                                                       |
+| Shared control-plane address | None; the endpoint names one machine           | **Agreed, unbuilt:** Talos's shared virtual IP (#316)                                     | **Yes:** the endpoint is in every certificate and kubeconfig                         |
+| Network                      | Cilium, replacing kube-proxy                   | Filled                                                                                    | -                                                                                    |
+| Storage                      | The Proxmox storage driver; OpenEBS hostpath   | Filled                                                                                    | -                                                                                    |
+| DNS                          | CoreDNS, from Talos                            | Filled. Its replicas share a machine (#274)                                               | No                                                                                   |
+| Metrics API                  | None                                           | **Empty.** metrics-server, chosen in 04, never installed                                  | No: Flux, after the rebuild                                                          |
+| Pod autoscaling              | None                                           | VPA agreed (criterion 9); the horizontal autoscaler is built in and needs the metrics API | No                                                                                   |
+| Machine autoscaling          | None                                           | Rejected for now (decision above); Cluster API first (#974)                               | No                                                                                   |
+| Descheduler                  | None                                           | Criterion 14                                                                              | No                                                                                   |
+| Monitoring and alerting      | kube-prometheus-stack                          | Filled                                                                                    | -                                                                                    |
+| Logs                         | None                                           | Deferred in 04, with its trigger                                                          | No                                                                                   |
+| Certificates                 | cert-manager                                   | Filled                                                                                    | -                                                                                    |
+| Gateway                      | Traefik, Gateway API                           | Filled. Who owns routing is #1072                                                         | No                                                                                   |
+| Admission policy             | ValidatingAdmissionPolicy, Pod Security labels | Filled                                                                                    | -                                                                                    |
+| Secrets in the cluster       | Made by OpenTofu from the vault                | OpenBao is 15's                                                                           | No                                                                                   |
+| Backup of volumes            | Each workload's own; CloudNativePG's           | Velero deferred to the second stateful workload (03)                                      | No                                                                                   |
+| GitOps                       | Flux                                           | Filled                                                                                    | -                                                                                    |
+| Node problem detection       | None                                           | **Not decided** (#1074). Nothing reports a machine's kernel or disk faults to Kubernetes  | No                                                                                   |
+| Image cache                  | None                                           | **Not decided** (#1075). Every machine pulls from the registries itself                   | Talos's registry mirrors are machine configuration, but change on a running site too |
+
+**What goes into the rebuild:** the cloud controllers with signed kubelet
+certificates (#1073) and the shared control-plane address (#316). Every
+other empty part can arrive through Flux on the rebuilt site. Node problem
+detection and an image cache are filed to decide, not decided here.
+
 ### Cluster API evaluated, and not adopted yet (2026-12-02)
 
 **Asked:** the operator, for a resize of the workers: "This shouldn't be a
