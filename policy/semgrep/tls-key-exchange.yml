@@ -1,0 +1,31 @@
+# A TLS connection keeps Go's post-quantum key exchange.
+#
+# Go has offered the hybrid X25519MLKEM768 first since 1.24, so a connection
+# this estate's programs make is already safe against traffic recorded now and
+# read once a quantum computer can (epoch 05, the rebuild). Nothing has to be
+# set to have it; it is lost by setting something. A tls.Config that lists its
+# own CurvePreferences keeps only what it lists, and one capped at TLS 1.2
+# negotiates no ML-KEM at all, whatever it lists. Either reads as hardening in
+# review. Held everywhere, test files included: a test's client is a pattern
+# copied into a program.
+rules:
+  - id: a-tls-connection-keeps-the-post-quantum-key-exchange
+    languages: [go]
+    severity: ERROR
+    message: >-
+      narrows the TLS key exchange. Go's default offers the post-quantum
+      X25519MLKEM768 first; a CurvePreferences list keeps only the curves it
+      names, and a cap at TLS 1.2 rules ML-KEM out. Leave both unset.
+    pattern-either:
+      - pattern: |
+          tls.Config{..., CurvePreferences: $C, ...}
+      - pattern: |
+          $CFG.CurvePreferences = $C
+      - pattern: |
+          tls.Config{..., MaxVersion: tls.VersionTLS12, ...}
+      - pattern: |
+          tls.Config{..., MaxVersion: tls.VersionTLS11, ...}
+      - pattern: |
+          tls.Config{..., MaxVersion: tls.VersionTLS10, ...}
+      - pattern: |
+          $CFG.MaxVersion = tls.VersionTLS12
