@@ -757,6 +757,32 @@ The other free tools (Goldilocks, KRR) recommend sizes and apply none.
   neighbours' room before anything stops it. So #958's limit is what a
   worker can give one pod, not a peak plus a margin.
 
+**What it needs first, found while building (2026-12-14).** VPA reads
+each pod's use from the cluster's metrics API, and nothing on the site
+serves it. Epoch 04 chose metrics-server for that on 2026-09-17 and never
+installed it: it waits on each kubelet's serving certificate being signed
+by the cluster, a change to every machine (#435, #471). That was 04's
+unfinished work underneath 05's, and it was found by building and not by
+reading. The operator: "Ideally we would have known that was a pre-req
+already or we finished 4 prior to moving on." Before a piece of this
+epoch starts, what it stands on in 04 is read for whether it is done.
+
+The order this forces. metrics-server needs cert-manager's kinds, so it
+sits in `infra-configs`, the layer that holds the state database, and that
+layer waits for everything in it to be ready. metrics-server is not ready
+until the kubelets serve the new certificates, which they do only once the
+site runs the release with the setting, and a converge waits for the
+database's layer. Merged first, it would leave the converge that fixes it
+waiting on it. So:
+
+1. Every kubelet asks the cluster for its serving certificate
+   (`serverTLSBootstrap`), and an approver of those requests runs.
+2. The site moves to the release with the setting; its converge applies it.
+3. metrics-server, its certificate issued by cert-manager, so the API
+   server checks it and does not skip the check as upstream's manifest
+   does.
+4. VPA, the batch runner's ceiling, and the engineer counting ceilings.
+
 **Rejected:** the floor fixed at today's declared size. It guards against
 sizing down from an idle reading, which VPA's confidence band and the
 window already do. Must-run quotas scoped by priority class were
