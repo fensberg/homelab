@@ -250,7 +250,7 @@ func assertBackupKeypair(*run.Context) error {
 		return err
 	}
 	if v, err := onepassword.Read(recipientRef.String()); err == nil && strings.TrimSpace(v) != "" {
-		return postQuantumRecipient(v)
+		return nil
 	}
 	return fmt.Errorf(`the estate has no state-backup recipient at %s, and ignite will not create one.
 
@@ -260,8 +260,8 @@ one once for the estate and store the two halves in their two vaults - the
 public recipient where every site reads it, the private identity where no site
 can:
 
-    age-keygen -pq -o backup.key        # prints the age1pq1... recipient
-    op item edit %s --vault %s %s[text]=<the age1pq1 line>
+    age-keygen -o backup.key            # prints the age1... recipient
+    op item edit %s --vault %s %s[text]=<the age1 line>
     op item edit %s --vault %s %s[password]=<the AGE-SECRET-KEY line>
     shred -u backup.key
 
