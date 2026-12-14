@@ -866,13 +866,40 @@ stuff as many things that require a rebuild in while we can." It carries:
   recipient that is not post-quantum, and a Semgrep rule refuses Go that
   narrows TLS curve preferences, which would switch the hybrid key exchange
   off. Traffic between machines is encrypted by Cilium (WireGuard), which
-  it was not at all. Whether Tailscale agrees keys post-quantum is checked.
-  The estate's cryptographic inventory is kept in this record, the first
-  step CISA, NSA and NIST prescribe.
+  it was not at all. Whether Tailscale agrees keys post-quantum was
+  checked: it does from v1.106, and only between two peers both on it,
+  which the hypervisors are not held to (below). The estate's cryptographic
+  inventory is kept in this record, the first step CISA, NSA and NIST
+  prescribe.
 
 **Left as they are:** the control planes' sizes (the operator: "We don't
 need to do anything with C"). **Could not go in:** Cluster API (#974),
 blocked by ionos-cloud/cluster-api-provider-proxmox#972.
+
+### The estate's cryptography, by what it protects (inventoried 2026-12-14)
+
+What an attacker recording traffic or copying files today could read once a
+quantum computer can, which is the risk that is real now; signatures only
+matter once one exists, and none of ours outlives a rotation.
+
+| What                                    | Protected by                                     | Post-quantum                                                         |
+| --------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------- |
+| State backups (kept for years)          | age, to the break-glass recipient                | Yes, from the rebuild: hybrid ML-KEM, refused otherwise              |
+| State at rest, volumes                  | AES (OpenTofu state encryption, disk encryption) | Yes: a symmetric key of 256 bits is not broken by Grover in practice |
+| Our Go programs' TLS                    | Go's default key exchange                        | Yes: X25519MLKEM768, and a code rule refuses narrowing it            |
+| Our SSH                                 | OpenSSH 10's default key exchange                | Yes: mlkem768x25519                                                  |
+| Pod traffic between machines            | Cilium, WireGuard (from the rebuild)             | No: a classical handshake, against today's reader only               |
+| The overlay network                     | Tailscale, WireGuard                             | From v1.106, between two peers both on it                            |
+| Proxmox API, object storage, the tunnel | the vendor's TLS                                 | Theirs to offer; Cloudflare's is hybrid                              |
+| Certificates, signatures                | Ed25519, ECDSA, RSA                              | No, and nothing to adopt yet: none is standard in our tools          |
+
+**Tailscale is post-quantum only where both ends are new enough.** It
+added an ML-KEM-768 handshake in v1.106 (2026-12), between v1.106 peers
+only, and `tailscale status --json` reports the protocol a peer last used.
+The hypervisors install Tailscale with `state: present`, which never
+upgrades, so a hypervisor prepared before v1.106 stays classical however
+long it runs. Holding it to a version needs a way to give the hypervisor
+play a pin, which it has none of: an open question for the operator.
 
 ### Cluster API evaluated, and not adopted yet (2026-12-02)
 
