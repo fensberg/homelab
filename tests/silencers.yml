@@ -168,6 +168,7 @@ tools:
 # Builds, fetches, formats or runs what it is given, and has no finding of
 # its own to silence.
 judges_nothing:
+  AGE_VERSION: encrypts and decrypts the state backups, and makes the break-glass key
   CILIUM_VERSION: the CNI's own manifests are rendered from it
   GATEWAY_API_VERSION: the version the rendered Gateway API definitions say they are
   TRAEFIK_CRDS_VERSION: the Gateway API's definitions are rendered from it
