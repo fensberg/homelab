@@ -111,6 +111,21 @@ operator:
     requests:
       memory: 128Mi
 
+# Pod traffic between machines is encrypted, by WireGuard. It was not
+# encrypted at all: anything that could see the hypervisor's network could
+# read what one pod sent another. Cilium makes and rotates the keys itself, and
+# the kernel Talos ships carries WireGuard. Its handshake is classical X25519,
+# not post-quantum: this closes the reading of today's traffic today, and the
+# estate's inventory in docs/epochs/05-node-lifecycle.md says what is left.
+#
+# THE COST, STATED. WireGuard's 80 bytes come off every pod's MTU, after
+# VXLAN's 50: pods land at 1320, which is still above the 1280-byte packet
+# quic-go needs. policy/conftest/rules/cni_encryption refuses a render that
+# does not run it.
+encryption:
+  enabled: true
+  type: wireguard
+
 # The MTU is pinned rather than detected, because detection reads the wrong
 # interface here.
 #

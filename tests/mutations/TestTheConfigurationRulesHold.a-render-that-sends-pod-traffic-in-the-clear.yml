@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: cni_encryption
+file: modules/infrastructure/cluster/cni/cilium.yaml
+find: "  enable-wireguard: \"true\"\n"
+replace: "  enable-wireguard: \"false\"\n"
+mentions: "does not encrypt pod traffic between machines"
+why: >
+  Pod traffic between machines would cross the hypervisor's network in the
+  clear, and nothing at runtime says so. The cluster runs the render, so the
+  render is what has to carry it.
