@@ -28,9 +28,9 @@ func Backup(ctx *run.Context) error {
 State is never uploaded in plaintext. Generate a key pair once for the whole
 estate - not one per site:
 
-    age-keygen -o state-backup.key
+    age-keygen -pq -o state-backup.key
 
-Put the PUBLIC recipient (the 'age1...' line) in 1Password at
+Put the PUBLIC recipient (the 'age1pq1...' line) in 1Password at
 %s, and the private half beside it at %s. The
 automation only ever needs the public half - it can write backups but cannot
 read them back.`, BackupRecipientRef, BackupIdentityRef)
@@ -111,6 +111,9 @@ read them back.`, BackupRecipientRef, BackupIdentityRef)
 // backupRoot encrypts the state of the root ctx runs in and uploads it to
 // that root's folder.
 func backupRoot(ctx *run.Context, backups config.StateBackups, recipient, stamp string) error {
+	if err := postQuantumRecipient(recipient); err != nil {
+		return err
+	}
 	// Only the ciphertext ever becomes a file. The plaintext is held in
 	// memory and piped straight into age.
 	//
@@ -226,4 +229,26 @@ func attachIfDetached(ctx *run.Context) error {
 func needsAttach(clusterDir string) bool {
 	entries, err := os.ReadDir(filepath.Join(clusterDir, ".terraform", "providers"))
 	return err != nil || len(entries) == 0
+}
+
+// postQuantumRecipient refuses a recipient that is not age's hybrid ML-KEM
+// one. A backup is kept for years, and ciphertext recorded now is read by
+// whatever can read it later, so the key it is encrypted to has to outlast a
+// quantum computer as well as a leak (epoch 05, the rebuild). age writes the
+// post-quantum kind as age1pq1..., from v1.3.0.
+func postQuantumRecipient(recipient string) error {
+	if strings.HasPrefix(strings.TrimSpace(recipient), "age1pq1") {
+		return nil
+	}
+	return fmt.Errorf(`the state-backup recipient is not post-quantum, and a backup is not encrypted to it.
+
+A backup outlives the key it is encrypted to by years, so it is encrypted to
+age's hybrid ML-KEM recipient, which begins 'age1pq1'. Make one, with age
+v1.3.0 or later, the way the first was made, and keep the old identity: it
+still reads every backup made before.
+
+    age-keygen -pq -o state-backup.key
+
+Put the PUBLIC recipient in 1Password at %s, and the private half beside it
+at %s.`, BackupRecipientRef, BackupIdentityRef)
 }
