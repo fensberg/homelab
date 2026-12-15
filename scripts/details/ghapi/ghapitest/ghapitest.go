@@ -17,9 +17,11 @@ import (
 )
 
 // Key makes a key and returns it with its PEM as GitHub issues an App's.
+// GitHub's are 2048 bits; this one is 3072, the least the code scan accepts,
+// and nothing that reads it depends on its size.
 func Key(t testing.TB) (*rsa.PrivateKey, []byte) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
 	if err != nil {
 		t.Fatal(err)
 	}
