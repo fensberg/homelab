@@ -284,7 +284,7 @@ spec:
             # The digest pin was doing its job; nothing connected it to the
             # Dockerfile changing underneath it. tests/go/repo asserts that
             # link now, so a stale pin fails the build instead of a converge.
-            image: ghcr.io/fensberg/homelab-runner@sha256:b25724097014631f13e8ff11b752c2943984ac6a3d3c58900c61da9cc3f0ba13
+            image: ghcr.io/fensberg/homelab-runner@sha256:b35f8424f1134fa2d47215d45d97b9f9cc8b28aceab8f834b9b56015873cb172
             # Required whenever the template is overridden: the chart supplies
             # this only for its own default runner container.
             command: ["/home/runner/run.sh"]
