@@ -70,13 +70,13 @@ func TestARootsStateIsBackedUpToItsOwnFolder(t *testing.T) {
 	platform := run.Root{Name: config.PlatformRoot, Dir: dir}
 	ctx := (&run.Context{Site: "site0"}).In(platform)
 	loc := backupsOf(t, config.PlatformRoot)
-	if err := backupRoot(ctx, loc, "age1recipient", "20261001-120000"); err != nil {
+	if err := backupRoot(ctx, loc, "age1pq1recipient", "20261001-120000"); err != nil {
 		t.Fatal(err)
 	}
 	got := calls()
 	for _, want := range []string{
 		"tofu state pull",
-		"age --recipient age1recipient --output",
+		"age --recipient age1pq1recipient --output",
 		"R2:bucket/management-platform/20261001-120000.tfstate.age",
 		"R2:bucket/management-platform/latest.tfstate.age",
 	} {
@@ -94,7 +94,7 @@ func TestARootsStateIsBackedUpToItsOwnFolder(t *testing.T) {
 func TestAStateTooSmallToBeOneIsNotUploaded(t *testing.T) {
 	dir, calls := fakeTools(t, map[string]string{"state": `{}`, "listing": `[]`})
 	ctx := (&run.Context{Site: "site0"}).In(run.Root{Name: config.ClusterRoot, Dir: dir})
-	err := backupRoot(ctx, backupsOf(t, config.ClusterRoot), "age1recipient", "20261001-120000")
+	err := backupRoot(ctx, backupsOf(t, config.ClusterRoot), "age1pq1recipient", "20261001-120000")
 	if err == nil || !strings.Contains(err.Error(), "refusing to upload") {
 		t.Fatalf("got %v", err)
 	}

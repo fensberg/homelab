@@ -250,7 +250,7 @@ func assertBackupKeypair(*run.Context) error {
 		return err
 	}
 	if v, err := onepassword.Read(recipientRef.String()); err == nil && strings.TrimSpace(v) != "" {
-		return nil
+		return postQuantumRecipient(v)
 	}
 	return fmt.Errorf(`the estate has no state-backup recipient at %s, and ignite will not create one.
 
@@ -260,9 +260,11 @@ one once for the estate and store the two halves in their two vaults - the
 public recipient where every site reads it, the private identity where no site
 can:
 
-    age-keygen -o backup.key            # prints the age1... recipient
-    op item edit %s --vault %s %s[text]=<the age1 line>
-    op item edit %s --vault %s %s[password]=<the AGE-SECRET-KEY line>
+    age-keygen -pq -o backup.key        # prints only the age1pq1... recipient
+    op item edit %s --vault %s %s[text]=<the age1pq1 line>
+    # The private identity is only in backup.key: its AGE-SECRET-KEY-PQ-1
+    # line. Put it in item %s, vault %s, field %s, with the 1Password app,
+    # never on a command line other accounts can read. Check the pair, then:
     shred -u backup.key
 
 The same keypair serves every site - one break-glass key, not one per site`,

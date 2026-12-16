@@ -126,8 +126,9 @@ belongs in an epoch record.
   survive this automation being compromised, so a key this program generated
   and stored somewhere this program can read would foreclose the property in
   the same breath as creating it. Generated once for the estate with
-  `age-keygen` — one break-glass key, not one per site — and never referenced
-  by OpenTofu, which `policy/semgrep/breakglass-opentofu.yml` enforces.
+  `age-keygen -pq` — one post-quantum break-glass key, not one per site — and
+  never referenced by OpenTofu, which `policy/semgrep/breakglass-opentofu.yml`
+  enforces.
 
   Everything below that floor is generated: the state database password is
   created by build-site and written to 1Password, because the rule that decides
