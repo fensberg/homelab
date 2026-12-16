@@ -260,9 +260,11 @@ one once for the estate and store the two halves in their two vaults - the
 public recipient where every site reads it, the private identity where no site
 can:
 
-    age-keygen -pq -o backup.key        # prints the age1pq1... recipient
+    age-keygen -pq -o backup.key        # prints only the age1pq1... recipient
     op item edit %s --vault %s %s[text]=<the age1pq1 line>
-    op item edit %s --vault %s %s[password]=<the AGE-SECRET-KEY line>
+    # The private identity is only in backup.key: its AGE-SECRET-KEY-PQ-1
+    # line. Put it in item %s, vault %s, field %s, with the 1Password app,
+    # never on a command line other accounts can read. Check the pair, then:
     shred -u backup.key
 
 The same keypair serves every site - one break-glass key, not one per site`,

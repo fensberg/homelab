@@ -30,8 +30,10 @@ estate - not one per site:
 
     age-keygen -pq -o state-backup.key
 
-Put the PUBLIC recipient (the 'age1pq1...' line) in 1Password at
-%s, and the private half beside it at %s. The
+It prints the PUBLIC recipient (the 'age1pq1...' line): put it in 1Password at
+%s. The private identity is written only into the file
+(the 'AGE-SECRET-KEY-PQ-1...' line): put it at %s with
+the 1Password app, check the pair, and only then shred the file. The
 automation only ever needs the public half - it can write backups but cannot
 read them back.`, BackupRecipientRef, BackupIdentityRef)
 	}
@@ -244,11 +246,14 @@ func postQuantumRecipient(recipient string) error {
 
 A backup outlives the key it is encrypted to by years, so it is encrypted to
 age's hybrid ML-KEM recipient, which begins 'age1pq1'. Make one, with age
-v1.3.0 or later, the way the first was made, and keep the old identity: it
-still reads every backup made before.
+v1.3.0 or later:
 
     age-keygen -pq -o state-backup.key
 
-Put the PUBLIC recipient in 1Password at %s, and the private half beside it
-at %s.`, BackupRecipientRef, BackupIdentityRef)
+It prints the PUBLIC recipient: put it in 1Password at %s.
+The private identity is written only into the file (the
+'AGE-SECRET-KEY-PQ-1...' line). Move the old identity at %s
+to a field of its own, where it still reads every backup made before, put
+the new one in its place with the 1Password app, check the pair, and only
+then shred the file.`, BackupRecipientRef, BackupIdentityRef)
 }
