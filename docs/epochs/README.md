@@ -84,13 +84,16 @@ holds up everything else:
    (2026-12-07). Then the shared address for the control planes (#316) and
    replacing a control plane by surge, then the rest of 05: retiring
    machines and the acceptance test, the Kubernetes stage, the descheduler.
-3. **The rest of [06](06-consolidation.md), the contractor giving way to
+3. **The rest of [06](06-consolidation.md), custom programs giving way to
    standard tools** (criteria 6 to 15), starting with 10 and 12.
 4. **[04](04-observability.md),** from a fresh audit of its criteria.
    [17](17-assurance.md)'s pieces 2 and 3, `restore` under test and the
    estate's teardown gate, go wherever there is room.
 5. **The rest of 17, then [16](16-fast-feedback.md)'s remaining pieces, then
    [15](15-expiring-keys.md).** 08 stays on hold.
+
+On 2026-12-13, 16's offline moves had run ahead of this order. Their tail is
+deferred (decision 16), and the work returned to 05's criterion 9.
 
 A second site moves 16's signed releases, and Flux following them, ahead of 06.
 

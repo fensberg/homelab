@@ -1,0 +1,11 @@
+guard: TestTheCodeRulesHold
+rule: a-tls-connection-keeps-the-post-quantum-key-exchange
+file: scripts/details/hypervisorapi/client.go
+reads_source: true
+find: "			MinVersion: tls.VersionTLS13,\n		}},"
+replace: "			MinVersion:       tls.VersionTLS13,\n			CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256},\n		}},"
+mentions: "narrows the TLS key exchange"
+why: >
+  The client that holds the hypervisor's API token would agree a key with
+  X25519 alone, so traffic recorded today is read once a quantum computer
+  can. It reads as hardening, which is why a review would let it through.

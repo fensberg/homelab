@@ -289,7 +289,14 @@ Explicitly out of scope (and which epoch owns it instead):
    whose row is not full fails, and so does one that adds a Go guard
    without covering the other watched languages.
 
-### The contractor gives way to standard tools
+### Custom programs give way to standard tools
+
+Agreed 2026-10-15, about the contractor; widened on 2026-12-13 to every
+program of ours. The operator: "We only build custom when it makes sense
+to." A program of ours stays only where no standard tool does its job. The
+engineer is one: catching a change that would overfill a site at its pull
+request, before anything is deployed, has no standard equivalent. The
+standard stack catches it only when the change is deployed.
 
 Agreed 2026-10-15. Reading the contractor against what Epoch 05's roll
 needed showed much of it doing, in Go, jobs standard tools already do: it

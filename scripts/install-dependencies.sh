@@ -209,14 +209,15 @@ info "taking delivery of helm ${HELM_VERSION}"
 "$(dirname "$0")/take-delivery.sh" helm
 ok "helm ${HELM_VERSION} installed into ~/.local/bin"
 
-step "age"
-if has age; then
-	skip "age already present"
-else
-	info "installing age via apt"
-	sudo apt-get install -y age
-	ok "age installed"
-fi
+step "age (pinned)"
+# From the lock, and not skipped when an age is already here: Debian's package
+# was installed and kept whatever its version, and the one it ships is older
+# than v1.3.0, which cannot encrypt to the post-quantum recipient a backup is
+# held to, nor make one with age-keygen -pq. ~/.local/bin is ahead of the
+# package's /usr/bin on PATH.
+info "taking delivery of age ${AGE_VERSION}"
+"$(dirname "$0")/take-delivery.sh" age age-keygen
+ok "age ${AGE_VERSION} installed into ~/.local/bin"
 
 step "rclone (pinned)"
 # Presence is not the same question as version, and this step is the one place

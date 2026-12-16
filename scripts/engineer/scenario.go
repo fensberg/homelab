@@ -31,10 +31,13 @@ var offControlPlanes = capacity.Object{capacity.NodeAffinityKey: capacity.Object
 }}
 
 // trial is a site set up for the scheduler to judge: everything to load, in
-// the order to load it, and what to call each pod when saying it waits.
+// the order to load it, what to call each pod when saying it waits, and
+// which pods are work that can wait. That is taken as each pod is loaded, so
+// what is said of a trial is only ever said of work that cannot wait.
 type trial struct {
 	Objects []capacity.Object
 	Called  map[string]string
+	Waits   map[string]bool
 }
 
 // scenario is the site as a snapshot holds it, with one worker gone and
@@ -66,8 +69,13 @@ func scenarioWithout(s capacity.Snapshot, goneList []string, before, now asks) t
 	for _, g := range goneList {
 		isGone[g] = true
 	}
-	t := trial{Called: map[string]string{}}
-	add := func(o capacity.Object) { t.Objects = append(t.Objects, o) }
+	t := trial{Called: map[string]string{}, Waits: map[string]bool{}}
+	add := func(o capacity.Object) {
+		if o["kind"] == capacity.KindPod && capacity.CanWait(dict(o["spec"])) {
+			t.Waits[fmt.Sprint(dig(o, "metadata", "namespace"), "/", dig(o, "metadata", "name"))] = true
+		}
+		t.Objects = append(t.Objects, o)
+	}
 	drawnAgain := map[string]bool{}
 	was := map[string]string{}
 	for _, tree := range []asks{before, now} {
@@ -142,7 +150,7 @@ func scenarioWithout(s capacity.Snapshot, goneList []string, before, now asks) t
 			today[namespace+"/"+workload] = append(today[namespace+"/"+workload], machine)
 			continue
 		}
-		if spec[capacity.PriorityClassKey] == capacity.CanWait {
+		if capacity.CanWait(spec) {
 			continue
 		}
 		owner, _ := notes[capacity.OwnerNote].(string)

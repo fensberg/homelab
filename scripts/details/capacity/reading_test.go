@@ -18,3 +18,21 @@ func TestASizeThatCannotBeReadIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// Only work in the class that can wait is work that can wait: no class, an
+// ordinary one, and a class that is not text are all work that must run.
+func TestOnlyTheClassThatCanWaitCanWait(t *testing.T) {
+	if !CanWait(Object{PriorityClassKey: waits}) {
+		t.Errorf("a pod in the %q class was not work that can wait", waits)
+	}
+	for name, spec := range map[string]Object{
+		"no class":        {},
+		"an ordinary one": {PriorityClassKey: "system-cluster-critical"},
+		"one not as text": {PriorityClassKey: 7},
+		"the name nearby": {PriorityClassKey: waits + "-later"},
+	} {
+		if CanWait(spec) {
+			t.Errorf("a pod with %s was counted as work that can wait", name)
+		}
+	}
+}

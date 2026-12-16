@@ -80,8 +80,7 @@ USER 0
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # ca-certificates and curl to fetch the rest; gnupg for 1Password's repository
-# key; jq because the workflows use it. age comes from Debian, like the
-# workstation script installs it. python3 and python3-venv for the machine
+# key; jq because the workflows use it. python3 and python3-venv for the machine
 # roll: it is an Ansible play, and ansible-core and the Kubernetes client its
 # modules import are taken from the lock at the start of the job, into an
 # environment of their own (scripts/take-delivery.sh), rather than baked here
@@ -98,7 +97,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates curl gnupg jq unzip age python3 python3-venv \
+        ca-certificates curl gnupg jq unzip python3 python3-venv \
     && rm -rf /var/lib/apt/lists/*
 
 # 1Password CLI, from 1Password's own repository - the same source
@@ -135,6 +134,16 @@ RUN curl -fsSL -o /tmp/rclone.deb \
     && apt-get install -y --no-install-recommends /tmp/rclone.deb \
     && rm -rf /tmp/rclone.deb /var/lib/apt/lists/* \
     && rclone version | head -1
+
+# age, from its author's release at the version the workstation takes from
+# the lock. Debian's package is older than v1.3.0 and cannot encrypt to the
+# post-quantum recipient a state backup is held to (epoch 05, the rebuild).
+ARG AGE_VERSION
+RUN curl -fsSL -o /tmp/age.tar.gz \
+        "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-v${AGE_VERSION}-linux-${TARGETARCH}.tar.gz" \
+    && tar -xzf /tmp/age.tar.gz -C /usr/local/bin --strip-components=1 age/age age/age-keygen \
+    && rm /tmp/age.tar.gz \
+    && age --version
 
 # kubectl, for the Health phase. Pinned to the Talos-supported minor rather
 # than "stable", so an upstream release cannot change what CI runs overnight.

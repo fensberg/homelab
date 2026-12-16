@@ -722,6 +722,193 @@ obsolete"). The alarm is in epoch 15. Until then the roll acts only when
 one of GitHub's runs happens to fall in the window. #940 stays open
 against it.
 
+### Reservations follow measured use, by VPA (agreed 2026-12-13)
+
+Criterion 9.
+
+**Chose:** Kubernetes' Vertical Pod Autoscaler, from its upstream chart.
+The other free tools (Goldilocks, KRR) recommend sizes and apply none.
+
+- **The floor is measured, and VPA measures it.** A request follows VPA's
+  recommendation, on VPA's own settings: the operator, "It's VPA and
+  whatever VPA says." It moves a request only when the request is outside
+  its confidence band, which is wide while history is short, so what was
+  declared stands until load has been seen. Each container also has an
+  absolute minimum, the publisher's where there is one.
+- **No workload is sized to a quiet stretch.** A load rarer than VPA's
+  window would shrink in it. The operator: "Ideally we don't have a
+  workload that fits that description." None is given a fixed floor. One
+  that turns up is a question then, not a mechanism now.
+- **No measurement lives in code.** A manifest declares a first guess,
+  a minimum and a ceiling. What a workload uses is read from the logs, by
+  VPA at runtime and by the engineer from the as-built record. The
+  operator: "I would love to remove any measurement out of code so it's
+  all just reviewed by cached logs."
+- **The engineer stays, and holds each ceiling** to the site's room with
+  each worker gone in turn. Catching an over-full change at its pull
+  request is where a program of ours makes sense (06, "Custom programs give
+  way to standard tools"). A smaller floor therefore lets no merge through
+  that would not fit at its ceiling. What it frees is room at runtime, for
+  work that can wait.
+- **A memory limit is the container's ceiling**, declared as what one
+  container may take and held by the engineer. VPA sets requests only:
+  moving the limit with the request would carry the batch runner's eight
+  to one far past any worker, and no limit at all lets a runaway take its
+  neighbours' room before anything stops it. So #958's limit is what a
+  worker can give one pod, not a peak plus a margin.
+
+**What it needs first, found while building (2026-12-14).** VPA reads
+each pod's use from the cluster's metrics API, and nothing on the site
+serves it. Epoch 04 chose metrics-server for that on 2026-09-17 and never
+installed it: it waits on each kubelet's serving certificate being signed
+by the cluster, a change to every machine (#435, #471). That was 04's
+unfinished work underneath 05's, and it was found by building and not by
+reading. The operator: "Ideally we would have known that was a pre-req
+already or we finished 4 prior to moving on." Before a piece of this
+epoch starts, what it stands on in 04 is read for whether it is done.
+
+The order this forces. metrics-server needs cert-manager's kinds, so it
+sits in `infra-configs`, the layer that holds the state database, and that
+layer waits for everything in it to be ready. metrics-server is not ready
+until the kubelets serve the new certificates, which they do only once the
+site runs the release with the setting, and a converge waits for the
+database's layer. Merged first, it would leave the converge that fixes it
+waiting on it. So:
+
+1. Every kubelet asks the cluster for its serving certificate
+   (`serverTLSBootstrap`), and an approver of those requests runs. Which
+   approver turned into a larger question (below).
+2. The site moves to the release with the setting; its converge applies it.
+3. metrics-server, its certificate issued by cert-manager, so the API
+   server checks it and does not skip the check as upstream's manifest
+   does.
+4. VPA, the batch runner's ceiling, and the engineer counting ceilings.
+
+**Who approves a kubelet's certificate is who holds the truth about the
+machines (2026-12-14).** Kubernetes approves a kubelet's client certificate
+itself and never its serving certificate: the kubelet writes its own
+addresses into the request, and only the infrastructure knows which machine
+has which address. On a cloud the provider's cloud controller manager holds
+that truth. The estate runs none, so it does that controller's work by hand,
+and every approver on offer was a stand-in for the missing seat. The
+operator asked what adopting one would take out of the estate, custom code
+or a supplier. The design is #1073, and step 1 waits on it.
+
+**Rejected:** the floor fixed at today's declared size. It guards against
+sizing down from an idle reading, which VPA's confidence band and the
+window already do. Must-run quotas scoped by priority class were
+also rejected: they catch an over-full change only once it is deployed,
+and they would be a second owner of the engineer's check.
+
+### The parts of a standard cluster, and who fills each (audited 2026-12-14)
+
+Two parts every Kubernetes cluster is expected to have were found empty by
+accident, each while building something else: the metrics API, for
+criterion 9, and a cloud controller manager (#1073). Their jobs had been
+done by hand, one at a time, as each need came up. So the estate was read against
+the parts a cluster ordinarily has, on purpose. The rebuild of site0
+(#1073, agreed) is the one moment a part that belongs at build time costs
+nothing, so the column that matters is the last.
+
+| Part                         | Filled by                                      | State                                                                                     | Best added at build?                                                                 |
+| ---------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Control plane                | Talos                                          | Filled                                                                                    | -                                                                                    |
+| Cloud controller             | None                                           | **Empty.** Proxmox's and Talos's, agreed (#1073)                                          | **Yes:** every kubelet waits for it from its first start                             |
+| Kubelet serving certificates | Self-signed                                    | **Unchecked** by everything that connects. Signed, with #1073                             | Yes, with the cloud controller                                                       |
+| Shared control-plane address | None; the endpoint names one machine           | **Agreed, unbuilt:** Talos's shared virtual IP (#316)                                     | **Yes:** the endpoint is in every certificate and kubeconfig                         |
+| Network                      | Cilium, replacing kube-proxy                   | Filled                                                                                    | -                                                                                    |
+| Storage                      | The Proxmox storage driver; OpenEBS hostpath   | Filled                                                                                    | -                                                                                    |
+| DNS                          | CoreDNS, from Talos                            | Filled. Its replicas share a machine (#274)                                               | No                                                                                   |
+| Metrics API                  | None                                           | **Empty.** metrics-server, chosen in 04, never installed                                  | No: Flux, after the rebuild                                                          |
+| Pod autoscaling              | None                                           | VPA agreed (criterion 9); the horizontal autoscaler is built in and needs the metrics API | No                                                                                   |
+| Machine autoscaling          | None                                           | Rejected for now (decision above); Cluster API first (#974)                               | No                                                                                   |
+| Descheduler                  | None                                           | Criterion 14                                                                              | No                                                                                   |
+| Monitoring and alerting      | kube-prometheus-stack                          | Filled                                                                                    | -                                                                                    |
+| Logs                         | None                                           | Deferred in 04, with its trigger                                                          | No                                                                                   |
+| Certificates                 | cert-manager                                   | Filled                                                                                    | -                                                                                    |
+| Gateway                      | Traefik, Gateway API                           | Filled. Who owns routing is #1072                                                         | No                                                                                   |
+| Admission policy             | ValidatingAdmissionPolicy, Pod Security labels | Filled                                                                                    | -                                                                                    |
+| Secrets in the cluster       | Made by OpenTofu from the vault                | OpenBao is 15's                                                                           | No                                                                                   |
+| Backup of volumes            | Each workload's own; CloudNativePG's           | Velero deferred to the second stateful workload (03)                                      | No                                                                                   |
+| GitOps                       | Flux                                           | Filled                                                                                    | -                                                                                    |
+| Node problem detection       | None                                           | **Not decided** (#1074). Nothing reports a machine's kernel or disk faults to Kubernetes  | No                                                                                   |
+| Image cache                  | None                                           | **Not decided** (#1075). Every machine pulls from the registries itself                   | Talos's registry mirrors are machine configuration, but change on a running site too |
+
+**What goes into the rebuild:** the cloud controllers with signed kubelet
+certificates (#1073) and the shared control-plane address (#316). Every
+other empty part can arrive through Flux on the rebuilt site. Node problem
+detection and an image cache are filed to decide, not decided here.
+
+### site0 is rebuilt, with everything a rebuild alone can change (agreed 2026-12-14)
+
+**Chose:** demolish site0 and build it again. It runs no application, so
+this is the cheapest moment there will be. The operator: "Ideally we can
+stuff as many things that require a rebuild in while we can." It carries:
+
+- **The cloud controllers** (#1073): Proxmox's for the machines, Talos's
+  for approving kubelet serving certificates. The kubelets' certificates
+  are signed, and the API server and Prometheus check them. The Proxmox
+  controller's read-only token is made by the hypervisor play like the
+  storage driver's, and its Secret is applied with the controllers in the
+  cluster root, the CNI's way, so it never enters OpenTofu's state and is
+  there before any node needs initialising (agreed 2026-12-14; the other
+  way was the platform module, in state and after the cluster's health
+  gate).
+- **The shared control-plane address** (#316), as designed on 2026-12-02.
+- **Talos 1.14:** built at v1.14.7, then rolled to v1.14.8 as this epoch's
+  first real roll, with the three proofs above. The untrusted zone's taint
+  moves to the setting 1.14 brings for it.
+- **Each machine's system disk encrypted.** The key sits with the
+  hypervisor, so this makes a copied VM disk, a backup of one, worthless,
+  and does nothing against a compromised hypervisor.
+- **#584:** the database operator waits for the monitoring definitions.
+
+- **Post-quantum, where it matters now** (the operator: "wrap all of them
+  together in the larger change"). The break-glass key becomes a
+  post-quantum one (age's hybrid ML-KEM recipients, age pinned by the
+  delivery lock and no longer Debian's), generated once by the operator, so
+  the rebuilt site's first state dump is post-quantum from its first day;
+  the old key is kept only to read older backups. The contractor refuses a
+  recipient that is not post-quantum, and a Semgrep rule refuses Go that
+  narrows TLS curve preferences, which would switch the hybrid key exchange
+  off. Traffic between machines is encrypted by Cilium (WireGuard), which
+  it was not at all. Whether Tailscale agrees keys post-quantum was
+  checked: it does from v1.106, and only between two peers both on it,
+  which the hypervisors are not held to (below). The estate's cryptographic
+  inventory is kept in this record, the first step CISA, NSA and NIST
+  prescribe.
+
+**Left as they are:** the control planes' sizes (the operator: "We don't
+need to do anything with C"). **Could not go in:** Cluster API (#974),
+blocked by ionos-cloud/cluster-api-provider-proxmox#972.
+
+### The estate's cryptography, by what it protects (inventoried 2026-12-14)
+
+What an attacker recording traffic or copying files today could read once a
+quantum computer can, which is the risk that is real now; signatures only
+matter once one exists, and none of ours outlives a rotation.
+
+| What                                    | Protected by                                     | Post-quantum                                                         |
+| --------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------- |
+| State backups (kept for years)          | age, to the break-glass recipient                | Yes, from the rebuild: hybrid ML-KEM, refused otherwise              |
+| State at rest, volumes                  | AES (OpenTofu state encryption, disk encryption) | Yes: a symmetric key of 256 bits is not broken by Grover in practice |
+| Our Go programs' TLS                    | Go's default key exchange                        | Yes: X25519MLKEM768, and a code rule refuses narrowing it            |
+| Our SSH                                 | OpenSSH 10's default key exchange                | Yes: mlkem768x25519                                                  |
+| Pod traffic between machines            | Cilium, WireGuard (from the rebuild)             | No: a classical handshake, against today's reader only               |
+| The overlay network                     | Tailscale, WireGuard                             | From v1.106, between two peers both on it                            |
+| Proxmox API, object storage, the tunnel | the vendor's TLS                                 | Theirs to offer; Cloudflare's is hybrid                              |
+| Certificates, signatures                | Ed25519, ECDSA, RSA                              | No, and nothing to adopt yet: none is standard in our tools          |
+
+**Tailscale is post-quantum only where both ends are new enough.** It
+added an ML-KEM-768 handshake in v1.106 (2026-12), between v1.106 peers
+only, and `tailscale status --json` reports the protocol a peer last used.
+The hypervisors install Tailscale with `state: present`, which never
+upgrades, so a hypervisor prepared before v1.106 stays classical however
+long it runs. So Tailscale is pinned like any other tool, by
+`TAILSCALE_VERSION` in `scripts/versions.env`, and the hypervisor play
+installs that version (agreed 2026-12-14; the other way was `state: latest`
+on every run, unpinned).
+
 ### Cluster API evaluated, and not adopted yet (2026-12-02)
 
 **Asked:** the operator, for a resize of the workers: "This shouldn't be a

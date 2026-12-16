@@ -1809,6 +1809,22 @@ tools:
       cluster. Taken from the lock so every machine renders with one helm:
       it was installed apart from the lock, and a machine that had any helm
       kept it, whatever its version.
+  - source: FiloSottile/age
+    version: AGE_VERSION
+    fetch: https://github.com/FiloSottile/age/releases/download/v{version}/age-v{version}-linux-amd64.tar.gz
+    reason: >-
+      Encrypts each state backup to the estate's break-glass recipient, and
+      decrypts one in a restore. From its author's release rather than
+      Debian's package, which is older than v1.3.0 and cannot encrypt to the
+      post-quantum recipient a backup is held to (epoch 05, the rebuild).
+  - source: FiloSottile/age
+    version: AGE_VERSION
+    binary: age-keygen
+    fetch: https://github.com/FiloSottile/age/releases/download/v{version}/age-v{version}-linux-amd64.tar.gz
+    reason: >-
+      Makes the break-glass keypair, by hand and once for the estate, with
+      -pq. From the same release as age, so the key it makes is one that age
+      can encrypt to.
   - source: yannh/kubeconform
     version: KUBECONFORM_VERSION
     binary: openapi2jsonschema
