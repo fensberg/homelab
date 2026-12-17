@@ -22,12 +22,12 @@ configurations contains r if {
 	r.type == "talos_machine_configuration"
 }
 
-kubelet(r) := [d.config |
+kubelet(r) := [k |
 	some patch in object.get(r.values, "config_patches", [])
 	is_string(patch)
-	d := yaml.unmarshal(patch)
-	d.kind == "KubeletConfig"
-	d.config.systemReserved
+	k := object.get(yaml.unmarshal(patch), ["machine", "kubelet", "extraConfig"], null)
+	k != null
+	object.get(k, "systemReserved", null) != null
 ]
 
 deny contains msg if {

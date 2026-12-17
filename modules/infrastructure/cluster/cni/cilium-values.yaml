@@ -11,8 +11,8 @@
 ipam:
   mode: kubernetes
 
-# Cilium replaces kube-proxy entirely; talos.tf sets KubeProxyConfig's
-# enabled to false to match. Both halves have to move together - one without the other leaves two
+# Cilium replaces kube-proxy entirely; talos.tf sets cluster.proxy.disabled to
+# match. Both halves have to move together - one without the other leaves two
 # things programming service routing on every node.
 kubeProxyReplacement: true
 

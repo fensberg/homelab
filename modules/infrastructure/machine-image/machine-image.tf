@@ -21,12 +21,6 @@ locals {
   # hypervisor included (#100). v1.13.9 resolves it to 1.102.2. The schematic id
   # is unchanged by this - it did not need re-minting, which the issue assumed.
   #
-  # v1.14.7 arrived with the site0 rebuild (epoch 05), and not by the roll:
-  # the same change moves every machine to the cloud controllers and to the
-  # documents Talos v1.14 keeps its configuration in, which a running
-  # machine is not converted to in place. Kubernetes moved with it, to the
-  # 1.37.1 that v1.14.7 ships.
-  #
   # A bump reaches running machines by the roll (management/roll), one machine
   # at a time in the night's window, and new machines by their template. Until
   # 2026-10-15 a rebuild was the only way a version reached a running estate
@@ -44,12 +38,7 @@ locals {
   # otherwise it is talos_version's own minor, and the roll refuses any
   # machine on another (management/roll, which refuses a value that is
   # neither).
-  #
-  # v1.14 and not v1.13, although the bump crossed a minor: it arrived by a
-  # rebuild, so no machine is rolled up from v1.13, and the roll refusing a
-  # machine still on it is what keeps this release from being delivered to
-  # a running v1.13 site by a converge (#1096).
-  talos_upgrades_from = "v1.14"
+  talos_upgrades_from = "v1.13"
 
   # Was inline in talos.tf as a bare "1.31.1" with no comment, no annotation
   # and no entry in versions.env - so nothing watched it and nothing could

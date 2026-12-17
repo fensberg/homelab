@@ -30,7 +30,7 @@ run "every_control_plane_creates_flux_and_the_sites_own_sync" {
   assert {
     condition = alltrue([
       for cp in data.talos_machine_configuration.controlplane : join(",", sort(flatten([
-        for p in cp.config_patches : try(yamldecode(p).kind, "") == "KubeInlineManifestConfig" ? [yamldecode(p).name] : []
+        for p in cp.config_patches : [for m in try(yamldecode(p).cluster.inlineManifests, []) : m.name]
       ]))) == "flux-components,flux-sync"
     ])
     error_message = "a control plane does not carry exactly Flux's install and the site's sync as inline manifests, so a site built from nothing starts without Flux"
@@ -40,8 +40,8 @@ run "every_control_plane_creates_flux_and_the_sites_own_sync" {
     condition = alltrue([
       for cp in data.talos_machine_configuration.controlplane : alltrue(flatten([
         for p in cp.config_patches : [
-          for m in(try(yamldecode(p).kind, "") == "KubeInlineManifestConfig" ? [yamldecode(p)] : []) :
-          strcontains(m.manifest, "kind: Kustomization") && strcontains(m.manifest, "path: ./clusters/${var.site}\n")
+          for m in try(yamldecode(p).cluster.inlineManifests, []) :
+          strcontains(m.contents, "kind: Kustomization") && strcontains(m.contents, "path: ./clusters/${var.site}\n")
           if m.name == "flux-sync"
         ]
       ]))
@@ -53,8 +53,8 @@ run "every_control_plane_creates_flux_and_the_sites_own_sync" {
     condition = alltrue([
       for cp in data.talos_machine_configuration.controlplane : alltrue(flatten([
         for p in cp.config_patches : [
-          for m in(try(yamldecode(p).kind, "") == "KubeInlineManifestConfig" ? [yamldecode(p)] : []) :
-          strcontains(m.manifest, "name: kustomize-controller") && strcontains(m.manifest, "kind: CustomResourceDefinition")
+          for m in try(yamldecode(p).cluster.inlineManifests, []) :
+          strcontains(m.contents, "name: kustomize-controller") && strcontains(m.contents, "kind: CustomResourceDefinition")
           if m.name == "flux-components"
         ]
       ]))
