@@ -1,0 +1,10 @@
+# pnpm's own settings file, and what makes this directory a workspace of
+# one package.
+#
+# Dependabot fixes a package nobody here names directly with
+# `pnpm update <name> --lockfile-only -r`. Without this file, pnpm 11 takes
+# `-r` to mean every package in a workspace there isn't, exits 0 and changes
+# nothing, so every security update for a nested package ended in "No update
+# possible" (fast-uri, 2026-12-17).
+packages:
+  - .

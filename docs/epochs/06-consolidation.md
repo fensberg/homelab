@@ -118,6 +118,26 @@ In scope:
   run the same hooks a human does, which means that class of exception stops
   being needed.
 
+  **Found 2026-12-17: what kept Dependabot from fixing a critical advisory.**
+  Thirteen advisories in the test toolchain, one critical (vite), sat open
+  while Dependabot ran every day and reported "No update possible", for
+  three reasons:
+  1. It updates a nested package with `pnpm update <name> -r`, which pnpm 11
+     does nothing with outside a workspace. A `pnpm-workspace.yaml` naming
+     the root fixed it.
+  2. Vite is a peer of vitest that pnpm installed without anything naming
+     it, and pnpm will not update such a peer by name. Vite is named in
+     `package.json` now.
+  3. Vitest's packages name each other at exact versions, so none can move
+     alone. Dependabot aims at the newest version, a major the group leaves
+     out, so it proposed nothing, not even the 4.1 patch. #399's rule that
+     majors stay out of every group was changed for this (the operator,
+     2026-12-17): a named family of packages released together takes its
+     majors in a group of its own, left out of the group taking everything.
+
+  Renovate groups packages released together on its own (its monorepo
+  presets), which is one more reason in this entry.
+
 - **One set of pull-request pools for the estate, not one per site.** The
   pools (`clusters/core/infrastructure/configs/pull-requests-*.yaml`) are in
   the core every site applies, so each site would run and register three
