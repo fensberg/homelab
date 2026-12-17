@@ -9,7 +9,7 @@ values(port) := {"path": "modules/infrastructure/cluster/cni/cilium-values.yaml"
 
 machine(address, patches) := {"address": address, "type": "talos_machine_configuration", "mode": "data", "values": {"config_patches": patches}}
 
-prism(port) := $"apiVersion: v1alpha1\nkind: KubePrismConfig\nport: {port}\n"
+prism(port) := $"machine:\n  features:\n    kubePrism:\n      enabled: true\n      port: {port}\n"
 
 denies(msgs, words) if {
 	some msg in msgs
@@ -25,11 +25,7 @@ test_a_machine_without_it_is_refused if {
 }
 
 test_kubeprism_switched_off_is_refused if {
-	denies(plan_kubeprism.deny, "deletes KubePrism's document") with input as [values(7445), plan([machine("m[\"100\"]", [prism(7445), "apiVersion: v1alpha1\nkind: KubePrismConfig\n$patch: delete\n"])])]
-}
-
-test_the_setting_talos_v1_14_moved_is_not_read_as_a_declaration if {
-	denies(plan_kubeprism.deny, "never declares KubePrism") with input as [values(7445), plan([machine("m[\"100\"]", ["machine:\n  features:\n    kubePrism:\n      enabled: true\n      port: 7445\n"])])]
+	denies(plan_kubeprism.deny, "does not enable it") with input as [values(7445), plan([machine("m[\"100\"]", ["machine:\n  features:\n    kubePrism:\n      enabled: false\n      port: 7445\n"])])]
 }
 
 test_a_port_the_cni_does_not_use_is_refused if {

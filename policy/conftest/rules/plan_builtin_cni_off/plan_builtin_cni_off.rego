@@ -1,5 +1,5 @@
-# Every control plane's configuration turns the built-in CNI and kube-proxy
-# off, both of them.
+# Every machine's configuration turns the built-in CNI and kube-proxy off,
+# both of them.
 #
 # These are two settings and one decision. Talos ships Flannel and
 # kube-proxy; Cilium replaces both. Disabling one without the other leaves
@@ -13,11 +13,6 @@
 # however its patches are put together, is judged on what it is sent. A
 # patch the plan cannot know yet is not read: a setting moved into one is
 # refused here as missing, never passed.
-#
-# From Talos v1.14 each is a document of a control plane's: Flannel's is
-# deleted to turn it off, and kube-proxy's says `enabled: false`. A worker's
-# configuration carries neither, because both are deployed from the control
-# planes.
 package rules.plan_builtin_cni_off
 
 import data.lib
@@ -28,34 +23,20 @@ configurations contains r if {
 	r.type == "talos_machine_configuration"
 }
 
-control_planes contains r if {
-	some r in configurations
-	r.values.machine_type == "controlplane"
-}
-
-# documents is every document of one kind a machine's patches give it, in order.
-documents(r, kind) := [d |
+# set is every value a machine's patches give a setting, by its path.
+set(r, path) := [v |
 	some patch in object.get(r.values, "config_patches", [])
 	is_string(patch)
-	d := yaml.unmarshal(patch)
-	d.kind == kind
+	doc := yaml.unmarshal(patch)
+	v := object.get(doc, path, null)
+	v != null
 ]
 
-deleted(d) if d["$patch"] == "delete"
-
-# Flannel is off when its document is deleted and nothing after the delete
-# writes it again: the patches apply in order.
-flannel_off(r) if {
-	docs := documents(r, "KubeFlannelCNIConfig")
-	count(docs) > 0
-	deleted(docs[count(docs) - 1])
-}
-
-proxy_off(r) if {
-	docs := documents(r, "KubeProxyConfig")
-	count(docs) > 0
-	every d in docs {
-		d.enabled == false
+holds(r, path, want) if {
+	values := set(r, path)
+	count(values) > 0
+	every v in values {
+		v == want
 	}
 }
 
@@ -65,26 +46,13 @@ deny contains msg if {
 }
 
 deny contains msg if {
-	count(control_planes) == 0
-	msg := "no control plane's configuration is in any plan, and a control plane's is where Talos deploys Flannel and kube-proxy from, so this checked nothing"
-}
-
-deny contains msg if {
-	some r in control_planes
-	not flannel_off(r)
-	msg := $"{r.address}: the control plane's configuration does not delete the KubeFlannelCNIConfig document, or writes it again after. Talos would then install Flannel, which enforces no NetworkPolicy - the whole reason this estate moved to Cilium. Two CNIs would also both claim pod networking."
-}
-
-deny contains msg if {
-	some r in control_planes
-	not proxy_off(r)
-	msg := $"{r.address}: the control plane's configuration does not set KubeProxyConfig enabled: false. Cilium is configured with kubeProxyReplacement, so leaving kube-proxy running means two things programming service routing on every node."
+	some r in configurations
+	not holds(r, ["cluster", "network", "cni", "name"], "none")
+	msg := $"{r.address}: the machine's configuration does not set cluster.network.cni.name = \"none\". Talos would then install Flannel, which enforces no NetworkPolicy - the whole reason this estate moved to Cilium. Two CNIs would also both claim pod networking."
 }
 
 deny contains msg if {
 	some r in configurations
-	some d in documents(r, "KubeFlannelCNIConfig")
-	not deleted(d)
-	r.values.machine_type != "controlplane"
-	msg := $"{r.address}: a machine that is not a control plane writes a KubeFlannelCNIConfig document, which nothing here runs."
+	not holds(r, ["cluster", "proxy", "disabled"], true)
+	msg := $"{r.address}: the machine's configuration does not set cluster.proxy.disabled = true. Cilium is configured with kubeProxyReplacement, so leaving kube-proxy running means two things programming service routing on every node."
 }

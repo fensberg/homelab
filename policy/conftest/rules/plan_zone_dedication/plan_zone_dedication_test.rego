@@ -5,9 +5,9 @@ import rego.v1
 
 fact := {"path": "config/facts/untrusted-zone.json", "contents": {"key": "kept", "not_yet_clean": "kept/unclean"}}
 
-kubelet(taints) := yaml.marshal({"apiVersion": "v1alpha1", "kind": "KubeletConfig", "extraArgs": {"register-with-taints": taints}})
+kubelet(taints) := yaml.marshal({"machine": {"kubelet": {"extraArgs": {"register-with-taints": taints}}}})
 
-labelled(labels) := yaml.marshal({"apiVersion": "v1alpha1", "kind": "KubeNodeConfig", "labels": labels})
+labelled(labels) := yaml.marshal({"machine": {"nodeLabels": labels}})
 
 machine(address, patches) := {"address": address, "mode": "data", "type": "talos_machine_configuration", "values": {"config_patches": patches}}
 
@@ -60,12 +60,4 @@ test_a_clean_taint_under_the_zones_own_key_is_refused if {
 	same := {"path": "config/facts/untrusted-zone.json", "contents": {"key": "kept", "not_yet_clean": "kept"}}
 	machines := plan([machine("data.talos_machine_configuration.zone[\"z\"]", [kubelet("kept=z0:NoSchedule,kept=true:NoSchedule"), labelled({"kept": "z0"})])])
 	denies(plan_zone_dedication.deny, "would lift what keeps other work off the machine too") with input as [same, machines]
-}
-
-test_the_settings_talos_v1_14_moved_are_not_read if {
-	old := [
-		yaml.marshal({"machine": {"kubelet": {"extraArgs": {"register-with-taints": "kept=z0:NoSchedule,kept/unclean=true:NoSchedule"}}}}),
-		yaml.marshal({"machine": {"nodeLabels": {"kept": "z0"}}}),
-	]
-	denies(plan_zone_dedication.deny, "no machine in a site's plan is kept for an untrusted zone") with input as zones(old)
 }

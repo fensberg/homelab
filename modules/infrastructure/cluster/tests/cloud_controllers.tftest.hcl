@@ -40,7 +40,7 @@ run "every_machine_waits_for_a_cloud_controller_and_asks_for_a_signed_certificat
   assert {
     condition = alltrue([
       for k, patches in local.machine_patches : anytrue([
-        for p in patches : try(yamldecode(p).kind, "") == "KubeletConfig" && try(yamldecode(p).config.serverTLSBootstrap, false)
+        for p in patches : try(yamldecode(p).machine.kubelet.extraConfig.serverTLSBootstrap, false)
       ])
     ])
     error_message = "a machine's kubelet signs its own serving certificate, which the API server, checking kubelets, refuses"
@@ -51,7 +51,7 @@ run "every_machine_waits_for_a_cloud_controller_and_asks_for_a_signed_certificat
     condition = alltrue(flatten([
       for k, patches in local.machine_patches : [
         for p in patches : [
-          for l in keys(try(yamldecode(p).kind, "") == "KubeNodeConfig" ? try(yamldecode(p).labels, {}) : {}) : !startswith(l, "topology.kubernetes.io/")
+          for l in keys(try(yamldecode(p).machine.nodeLabels, {})) : !startswith(l, "topology.kubernetes.io/")
         ]
       ]
     ]))
@@ -66,8 +66,7 @@ run "the_api_server_checks_kubelets_and_the_approver_can_read_talos" {
     condition = alltrue([
       for cp in data.talos_machine_configuration.controlplane : anytrue([
         for p in cp.config_patches :
-        try(yamldecode(p).kind, "") == "KubeAPIServerConfig" &&
-        try(yamldecode(p).extraArgs["kubelet-certificate-authority"], "") == "/system/secrets/kubernetes/kube-apiserver/ca.crt"
+        try(yamldecode(p).cluster.apiServer.extraArgs["kubelet-certificate-authority"], "") == "/system/secrets/kubernetes/kube-apiserver/ca.crt"
       ])
     ])
     error_message = "a control plane's API server does not check a kubelet's certificate against the cluster's authority"
@@ -77,9 +76,8 @@ run "the_api_server_checks_kubelets_and_the_approver_can_read_talos" {
     condition = alltrue([
       for cp in data.talos_machine_configuration.controlplane : anytrue([
         for p in cp.config_patches :
-        try(yamldecode(p).kind, "") == "KubeTalosAPIAccessConfig" &&
-        try(yamldecode(p).allowedRoles, []) == ["os:reader"] &&
-        try(yamldecode(p).allowedKubernetesNamespaces, []) == ["kube-system"]
+        try(yamldecode(p).machine.features.kubernetesTalosAPIAccess.allowedRoles, []) == ["os:reader"] &&
+        try(yamldecode(p).machine.features.kubernetesTalosAPIAccess.allowedKubernetesNamespaces, []) == ["kube-system"]
       ])
     ])
     error_message = "a control plane does not let the kubelet certificate approver read the Talos API, or lets it do more than read, or from more than its own namespace"
