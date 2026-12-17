@@ -25,8 +25,8 @@ configurations contains r if {
 prisms(r) := [p |
 	some patch in object.get(r.values, "config_patches", [])
 	is_string(patch)
-	p := object.get(yaml.unmarshal(patch), ["machine", "features", "kubePrism"], null)
-	p != null
+	p := yaml.unmarshal(patch)
+	p.kind == "KubePrismConfig"
 ]
 
 ports contains f.contents.k8sServicePort if {
@@ -53,13 +53,14 @@ deny contains msg if {
 deny contains msg if {
 	some r in configurations
 	some p in prisms(r)
-	object.get(p, "enabled", false) != true
-	msg := $"{r.address} declares KubePrism and does not enable it, so its agent has no local way to the API."
+	p["$patch"] == "delete"
+	msg := $"{r.address} deletes KubePrism's document, which is how Talos turns it off, so its agent has no local way to the API."
 }
 
 deny contains msg if {
 	some r in configurations
 	some p in prisms(r)
+	not p["$patch"] == "delete"
 	some port in ports
 	object.get(p, "port", null) != port
 	msg := $"{r.address} declares KubePrism on port {object.get(p, "port", null)}, and the CNI's values point k8sServicePort at {port}. The two are one fact: if the port moves, every half has to move with it."

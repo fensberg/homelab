@@ -864,6 +864,15 @@ CNI's: what it still finds is what a controller is (an API token, no
 traffic to be ready for, approving certificate requests). Trivy reads them
 and holds them to a read-only root, which their values set.
 
+**What merging them did to the running site (#1096, accepted 2026-12-17).**
+Flux applies `main` at once, and the Prometheus half arrived with it,
+checking kubelet certificates that the running site's kubelets still sign
+themselves: kubelet scrapes fail on an unknown authority until the rebuild.
+The module half reaches a site only with its release, and that release is
+the rebuild's: merging its versions pull request as a converge would move
+running kubelets to an external cloud provider in place. Nothing marks such
+a release yet; #1096 is filed for both.
+
 ### site0 is rebuilt, with everything a rebuild alone can change (agreed 2026-12-14)
 
 **Chose:** demolish site0 and build it again. It runs no application, so
@@ -901,6 +910,31 @@ stuff as many things that require a rebuild in while we can." It carries:
 - **Talos 1.14:** built at v1.14.7, then rolled to v1.14.8 as this epoch's
   first real roll, with the three proofs above. The untrusted zone's taint
   moves to the setting 1.14 brings for it.
+
+  **Built 2026-12-17, and the taint did not move.** Talos v1.14 keeps each
+  concern in a document of its own, and its generator writes them: the
+  kubelet's settings in `KubeletConfig`, a node's labels and taints in
+  `KubeNodeConfig`, the network, kube-proxy, Flannel, KubePrism, the API
+  server, the scheduler and the controller-manager each in theirs. A
+  v1alpha1 field beside the document that replaced it is refused when the
+  machine validates its configuration (`talosctl validate`, v1.14.7: "kubelet
+  config is already set in v1alpha1 config (.machine.kubelet)"), and the
+  provider passes it without a word. So every patch moved, not only the
+  kubelet's, and the configurations generated with provider v0.12.0 for
+  each kind of machine were validated with talosctl v1.14.7 before anything
+  was committed. `etcd` and `externalCloudProvider` stay in the v1alpha1
+  document, which still holds them. The zone's taint stays a kubelet
+  argument: `KubeNodeConfig`'s own documentation says a worker may not
+  modify its taints under NodeRestriction, the refusal that made it a
+  kubelet argument in the first place. Kubernetes moved to the 1.37.1
+  v1.14.7 ships; the cluster root's provider to v0.12.0, the first built on
+  Talos 1.14. A new 1.14 cluster's defaults are taken as they come: the
+  container plane isolated from the operating system's own processes
+  (`SecurityProfileConfig`), a weekly trim of the filesystems, and the
+  ephemeral volume mounted with `secure`. `talos_upgrades_from` is v1.14,
+  so the roll refuses a machine still on v1.13: the release carrying this
+  is the rebuild's, never a converge's (#1096).
+
 - **Each machine's system disk encrypted.** The key sits with the
   hypervisor, so this makes a copied VM disk, a backup of one, worthless,
   and does nothing against a compromised hypervisor.
