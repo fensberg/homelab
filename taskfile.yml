@@ -553,6 +553,39 @@ tasks:
         \`task render-cni\` after changing the values or the pinned version.
         NOTE
 
+  render-cloud-controllers:
+    desc: "Re-render the committed cloud controllers from the pinned chart versions"
+    cmds:
+      # Applied by the cluster module before Flux exists, for the CNI's
+      # reason: no machine takes work until a cloud controller has seen it.
+      # Committed, so the images are reviewable and the supplier rules can
+      # read them. tests/go/repo holds each file to its pinned version.
+      - |
+        set -euo pipefail
+        # shellcheck source=scripts/versions.env
+        . ./scripts/versions.env
+        dir=modules/infrastructure/cluster/cloud-controllers
+        bash scripts/tasks/render/chart.sh render-cloud-controllers "${dir}/machines.yaml" \
+          cloud-controller proxmox-cloud-controller-manager "${PROXMOX_CLOUD_CONTROLLER_CHART_VERSION}" \
+          oci://ghcr.io/sergelogvinov/charts \
+          --namespace kube-system --values "${dir}/machines-values.yaml" <<NOTE
+        values: ${dir}/machines-values.yaml
+
+        Committed rather than fetched at apply time so its image is reviewable
+        here. Re-render with \`task render-cloud-controllers\` after changing the
+        values or the pinned version.
+        NOTE
+        bash scripts/tasks/render/chart.sh render-cloud-controllers "${dir}/certificates.yaml" \
+          kubelet-certificate-approver talos-cloud-controller-manager "${TALOS_CLOUD_CONTROLLER_CHART_VERSION}" \
+          oci://ghcr.io/siderolabs/charts \
+          --namespace kube-system --values "${dir}/certificates-values.yaml" <<NOTE
+        values: ${dir}/certificates-values.yaml
+
+        Committed rather than fetched at apply time so its image is reviewable
+        here. Re-render with \`task render-cloud-controllers\` after changing the
+        values or the pinned version.
+        NOTE
+
   render-gateway-api:
     desc: "Re-render the committed Gateway API definitions from the pinned chart version"
     cmds:

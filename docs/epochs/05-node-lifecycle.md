@@ -813,8 +813,8 @@ nothing, so the column that matters is the last.
 | Part                         | Filled by                                      | State                                                                                     | Best added at build?                                                                 |
 | ---------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Control plane                | Talos                                          | Filled                                                                                    | -                                                                                    |
-| Cloud controller             | None                                           | **Empty.** Proxmox's and Talos's, agreed (#1073)                                          | **Yes:** every kubelet waits for it from its first start                             |
-| Kubelet serving certificates | Self-signed                                    | **Unchecked** by everything that connects. Signed, with #1073                             | Yes, with the cloud controller                                                       |
+| Cloud controller             | None                                           | **Built 2026-12-17:** Proxmox's and Talos's (#1073)                                       | **Yes:** every kubelet waits for it from its first start                             |
+| Kubelet serving certificates | Self-signed                                    | **Built 2026-12-17:** signed, and checked (#1073)                                         | Yes, with the cloud controller                                                       |
 | Shared control-plane address | None; the endpoint names one machine           | **Agreed, unbuilt:** Talos's shared virtual IP (#316)                                     | **Yes:** the endpoint is in every certificate and kubeconfig                         |
 | Network                      | Cilium, replacing kube-proxy                   | Filled                                                                                    | -                                                                                    |
 | Storage                      | The Proxmox storage driver; OpenEBS hostpath   | Filled                                                                                    | -                                                                                    |
@@ -838,6 +838,20 @@ nothing, so the column that matters is the last.
 certificates (#1073) and the shared control-plane address (#316). Every
 other empty part can arrive through Flux on the rebuilt site. Node problem
 detection and an image cache are filed to decide, not decided here.
+
+**Built 2026-12-17: the cloud controllers and signed kubelet
+certificates.** Both controllers are rendered from their charts at the
+versions `scripts/versions.env` pins, and the cluster root applies them the
+way it applies the CNI: by `kubectl` after Cilium, with the token in a
+Secret it makes from the vault and never puts in state. Proxmox's runs only
+`cloud-node` and `cloud-node-lifecycle`; Talos's runs only the approval of
+kubelet certificates, reading the machine through Talos's API with
+`os:reader`. Every machine starts with `--cloud-provider=external` and asks
+for a serving certificate. The topology labels the config used to set by
+hand are gone, because the controller sets them. The API server checks a
+kubelet against the cluster's authority, and so does Prometheus, which
+skipped the check before. The health gate now waits on the controllers,
+because CoreDNS does not run on a Node that no controller has initialised.
 
 ### site0 is rebuilt, with everything a rebuild alone can change (agreed 2026-12-14)
 

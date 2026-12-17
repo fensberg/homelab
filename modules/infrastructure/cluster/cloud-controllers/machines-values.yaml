@@ -1,0 +1,68 @@
+# The machines' cloud controller: Proxmox's (#1073).
+#
+# `task render-cloud-controllers` turns this plus
+# PROXMOX_CLOUD_CONTROLLER_CHART_VERSION in scripts/versions.env into
+# machines.yaml beside it, which the cluster module applies once Cilium is
+# up and before the health gate (cloud-controllers.tf).
+#
+# It initialises every machine: each kubelet starts with an external cloud
+# provider and its Node waits, tainted, until this has set the Node's
+# provider ID, its region (the site) and its zone (the hypervisor the
+# machine is on, read from the hypervisor itself). It removes the Node of a
+# machine that no longer exists. Nothing else: no routes, no load balancers.
+
+# Named for what it does, not for the vendor.
+fullnameOverride: cloud-controller
+
+image:
+  # By digest. The chart joins repository and tag, so the digest rides on
+  # the tag.
+  repository: ghcr.io/sergelogvinov/proxmox-cloud-controller-manager
+  tag: v0.16.1@sha256:474dbfd3be5c2e0866e520bc6ddb60b7accef554ca7401488eee35252cdf8734
+
+enabledControllers:
+  - cloud-node
+  - cloud-node-lifecycle
+
+# Written by the cluster module's apply from the vault, not by this chart
+# from values in git: it carries the token. Its key is the chart's default,
+# config.yaml.
+existingConfigSecret: cloud-controller
+
+# The controller is sent to the hypervisor by name, because the
+# certificate names the host and verification is on. The two values are the
+# site's and are filled in when the render is applied, as Flux fills the
+# storage driver's.
+hostAliases:
+  - ip: ${HYPERVISOR_ADDRESS}
+    hostnames:
+      - ${HYPERVISOR_HOSTNAME}
+
+# The hypervisor signs its own certificate with an authority no public list
+# knows. It is added to the ones the controller trusts, as a file among the
+# system's own, so it verifies rather than being told to skip verification.
+extraVolumes:
+  - name: hypervisor-authority
+    secret:
+      secretName: cloud-controller
+      items:
+        - key: authority.crt
+          path: hypervisor.pem
+extraVolumeMounts:
+  - name: hypervisor-authority
+    mountPath: /etc/ssl/certs/hypervisor.pem
+    subPath: hypervisor.pem
+    readOnly: true
+
+# The chart's own defaults, written out: a default nobody wrote down is one
+# a chart upgrade can change without a line of this file moving. A new
+# machine takes no work until this runs, so it is not the first to make
+# room.
+priorityClassName: system-cluster-critical
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    effect: NoSchedule
+    operator: Exists
+  - key: node.cloudprovider.kubernetes.io/uninitialized
+    effect: NoSchedule
+    operator: Exists

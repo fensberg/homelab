@@ -1,0 +1,97 @@
+# Every machine waits for a cloud controller, and the controller verifies the
+# hypervisor it reads (#1073).
+#
+# A kubelet with an external cloud provider is what makes a Node wait for the
+# machines' controller; one without it is never initialised, and its labels
+# for the storage driver are never set. A kubelet that signs its own serving
+# certificate leaves the API server, which now checks kubelets, unable to
+# reach it. And the controller holds a token for the hypervisor, so it must
+# know which hypervisor it is talking to and never be told to skip checking.
+
+mock_provider "proxmox" {
+  mock_resource "proxmox_download_file" {
+    defaults = { id = "local:iso/talos.img" }
+  }
+}
+mock_provider "talos" {}
+mock_provider "tailscale" {}
+
+variables {
+  config_path = "./tests/fixtures/a-zone.json"
+}
+
+run "every_machine_waits_for_a_cloud_controller_and_asks_for_a_signed_certificate" {
+  command = plan
+
+  assert {
+    condition     = length(local.machine_patches) > 0 && length(local.dmz) > 0
+    error_message = "the fixture plans no machine, or no untrusted one, so this asserts nothing"
+  }
+
+  assert {
+    condition = alltrue([
+      for k, patches in local.machine_patches : anytrue([
+        for p in patches : try(yamldecode(p).cluster.externalCloudProvider.enabled, false)
+      ])
+    ])
+    error_message = "a machine's kubelet starts without an external cloud provider, so no cloud controller initialises its Node and the storage driver never learns where it is"
+  }
+
+  assert {
+    condition = alltrue([
+      for k, patches in local.machine_patches : anytrue([
+        for p in patches : try(yamldecode(p).machine.kubelet.extraConfig.serverTLSBootstrap, false)
+      ])
+    ])
+    error_message = "a machine's kubelet signs its own serving certificate, which the API server, checking kubelets, refuses"
+  }
+
+  # Where a machine is comes from the hypervisor now, and only from there.
+  assert {
+    condition = alltrue(flatten([
+      for k, patches in local.machine_patches : [
+        for p in patches : [
+          for l in keys(try(yamldecode(p).machine.nodeLabels, {})) : !startswith(l, "topology.kubernetes.io/")
+        ]
+      ]
+    ]))
+    error_message = "a machine still labels its own region or zone, which the machines' cloud controller sets from the hypervisor"
+  }
+}
+
+run "the_api_server_checks_kubelets_and_the_approver_can_read_talos" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for cp in data.talos_machine_configuration.controlplane : anytrue([
+        for p in cp.config_patches :
+        try(yamldecode(p).cluster.apiServer.extraArgs["kubelet-certificate-authority"], "") == "/system/secrets/kubernetes/kube-apiserver/ca.crt"
+      ])
+    ])
+    error_message = "a control plane's API server does not check a kubelet's certificate against the cluster's authority"
+  }
+
+  assert {
+    condition = alltrue([
+      for cp in data.talos_machine_configuration.controlplane : anytrue([
+        for p in cp.config_patches :
+        try(yamldecode(p).machine.features.kubernetesTalosAPIAccess.allowedRoles, []) == ["os:reader"] &&
+        try(yamldecode(p).machine.features.kubernetesTalosAPIAccess.allowedKubernetesNamespaces, []) == ["kube-system"]
+      ])
+    ])
+    error_message = "a control plane does not let the kubelet certificate approver read the Talos API, or lets it do more than read, or from more than its own namespace"
+  }
+}
+
+run "the_machines_controller_verifies_the_hypervisor_and_names_the_site" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for c in yamldecode(local.cloud_controller_config).clusters :
+      c.insecure == false && c.region == var.site && startswith(c.url, "https://") && c.token_id == "fixture-cloud-controller@pve!fixture"
+    ])
+    error_message = "the machines' controller is told to skip verifying the hypervisor, names a region other than the site, which the storage driver reads, or is not given the site's own token"
+  }
+}

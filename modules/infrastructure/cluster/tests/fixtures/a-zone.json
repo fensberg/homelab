@@ -51,6 +51,11 @@
           "token_secret": "00000000-0000-0000-0000-000000000001",
           "authority": "fixture+authority+++"
         },
+        "cloud_controller": {
+          "token_id": "fixture-cloud-controller@pve!fixture",
+          "token_secret": "00000000-0000-0000-0000-000000000002",
+          "authority": "fixture+authority+++"
+        },
         "sweeper": {
           "token_id": "fixture-sweeper@pve!fixture",
           "token_secret": "00000000-0000-0000-0000-000000000002"

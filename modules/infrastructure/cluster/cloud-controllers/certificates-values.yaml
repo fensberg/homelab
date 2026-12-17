@@ -1,0 +1,37 @@
+# The kubelet certificate approver: Talos's cloud controller, with one of its
+# controllers on (#1073).
+#
+# `task render-cloud-controllers` turns this plus
+# TALOS_CLOUD_CONTROLLER_CHART_VERSION in scripts/versions.env into
+# certificates.yaml beside it, applied with the machines' controller.
+#
+# Each kubelet asks the cluster to sign its serving certificate, and
+# Kubernetes never approves such a request itself: the kubelet writes its
+# own addresses into it. This approves one only when every address and name
+# in it is among those the cluster records for that machine, so the API
+# server and Prometheus can check who answers on a kubelet's port.
+
+# Named for what it does, not for the vendor.
+fullnameOverride: kubelet-certificate-approver
+
+image:
+  repository: ghcr.io/siderolabs/talos-cloud-controller-manager
+  tag: v1.14.1@sha256:08e1422bd275695111c994655989be33c876bd2d327f1a21543ac8ea04933461
+
+# Only the approval. The machines' controller initialises Nodes; two
+# controllers doing that would contend for them.
+enabledControllers:
+  - node-csr-approval
+
+# The chart's own defaults, written out. It runs on a control plane, where
+# the Talos API it reads with os:reader is served.
+priorityClassName: system-cluster-critical
+nodeSelector:
+  node-role.kubernetes.io/control-plane: ""
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    effect: NoSchedule
+    operator: Exists
+  - key: node.cloudprovider.kubernetes.io/uninitialized
+    effect: NoSchedule
+    operator: Exists
