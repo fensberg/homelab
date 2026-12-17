@@ -938,16 +938,23 @@ stuff as many things that require a rebuild in while we can." It carries:
      generated for. Its plan (#1105): no change at the merge, and the
      release half line for line the cloud controllers' (#1094), so it adds
      nothing a release would do.
-  2. The v1.14 documents, Kubernetes 1.37.1 and `talos_upgrades_from` v1.14,
-     with no root change: merging changes nothing a site runs.
-  3. The cluster root's provider v0.12.0 and the site's pin move together,
-     as the rebuild. #1105's plan showed this could not be a step of its
-     own: the pin cannot move before the rebuild, because every release
-     since #1094 carries the cloud controllers (#1096), so a provider merged
-     alone would meet the old modules, which name no version - #1101 again.
-     So its pull request is made green while the site runs; the site is
-     demolished and built from that branch at the workstation; and only
-     then is it merged, when its converge finds the estate already matches.
+  2. The v1.14 documents, Kubernetes 1.37.1, `talos_upgrades_from` v1.14
+     and the cluster root's provider v0.12.0, together (#1108). They cannot
+     be apart: provider v0.11 does not know the documents ("KubeletConfig
+     v1alpha1: not registered"), so a pull request's plan of the release
+     fails without the provider beside them. And they cannot meet the
+     running site: every release since #1094 carries the cloud controllers
+     (#1096), so the pin cannot move before the rebuild, and the provider
+     against the old modules is #1101 again.
+  3. So the operator pauses the converge by hand across the change: the
+     deploy workflow is disabled, #1108 merges and is published, the pin to
+     that release merges, site0 is demolished, the workflow is enabled again
+     and the site is built from `main`. Everything merges while the site is
+     up, because the merge queue needs the zone's machine (#1104); and `main`
+     never asks a running site to apply this release. `build-site` builds
+     only from a published release, which is why the merge comes first. A
+     planned hand step, recorded here as one: what would have made it
+     unnecessary is #1103.
 
 - **Each machine's system disk encrypted.** The key sits with the
   hypervisor, so this makes a copied VM disk, a backup of one, worthless,
