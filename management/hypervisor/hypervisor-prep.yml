@@ -178,6 +178,10 @@
     # else. Both are the site's own, written by the Render phase.
     worker_pool: "UNSET"
     volume_storage: "UNSET"
+    # The pool of the site's control planes. With the workers' and the
+    # untrusted machines', it is every machine of the site, which the cloud
+    # controller reads. Written by the Render phase.
+    control_plane_pool: "UNSET"
     # The datastore each node keeps machines' disks in is machine_disks, and
     # it is the inventory's, one per host. It has no default here on purpose:
     # a play's own vars outrank the inventory's, so a placeholder in this
@@ -196,6 +200,18 @@
     # the converge's to say, and a holder of this token that could replace
     # the snapshot could make its own state the clean one.
     sweeper_privs: "VM.Audit,VM.PowerMgmt,VM.Snapshot.Rollback,VM.Allocate"
+    # The cloud controller's corner: every machine of the site, to read and
+    # nothing else. It asks which hypervisor a machine runs on and whether
+    # the machine still exists, and changes nothing here.
+    cloud_controller_user: "cloud-controller"
+    cloud_controller_token_id: "machines"
+    cloud_controller_role: "CloudController"
+    # To see a machine, its configuration and which hypervisor holds it.
+    # Its documentation also grants Sys.Audit and VM.GuestAgent.Audit, at /;
+    # the first is for features left off here (HA groups), the second for
+    # reading addresses through the guest agent, which this estate does not
+    # use: the kubelet reports a machine's address, as it does today.
+    cloud_controller_privs: "VM.Audit"
     driver_user: "storage-driver"
     driver_token_id: "volumes"
     # Two roles and not one, because the two rights are over different
@@ -2606,6 +2622,215 @@
       when: dmz_zones | length > 0
       run_once: true
       tags: [sweeper]
+
+    # --- the cloud controller's token ---------------------------------------
+    # The cluster's cloud controller (docs/epochs/05-node-lifecycle.md, #1073)
+    # asks this host which hypervisor each machine runs on, to label its
+    # Node, and whether a machine still exists, to remove the Node of one
+    # that does not. It runs all the time, inside the cluster, so it gets a
+    # token of its own that can read the site's machines and do nothing to
+    # them: one role of one privilege, on the site's three pools of
+    # machines and nowhere else. The same shape as the sweeper's above.
+    #
+    # Its documentation grants its role at /, which would let it read every
+    # machine on this host, another site's among them. A machine it cannot
+    # see is a Node it cannot initialise, so a pool missing here shows at
+    # once, as a machine that never takes work.
+    - name: Refuse to set up the cloud controller without the site's own pools
+      ansible.builtin.assert:
+        that:
+          - control_plane_pool != "UNSET"
+          - worker_pool != "UNSET"
+          - untrusted_pool != "UNSET"
+        fail_msg: >-
+          A pool of the site's machines was not supplied. They come from the
+          Render phase; run this through the contractor (task
+          configure-hypervisor) and not by hand.
+        quiet: true
+      run_once: true
+      tags: [cloud-controller]
+
+    - name: List the roles this host knows, for the cloud controller
+      ansible.builtin.command: pveum role list --output-format json
+      register: roles_before_cloud_controller
+      changed_when: false
+      check_mode: false
+      run_once: true
+      tags: [cloud-controller]
+
+    # Added when absent and set when present, so a privilege added by hand is
+    # taken away again by the next run.
+    - name: Give the cloud controller's role exactly its privileges
+      ansible.builtin.command: >-
+        pveum role {{ 'modify' if cloud_controller_role in
+        (roles_before_cloud_controller.stdout | from_json | map(attribute='roleid') | list)
+        else 'add' }} {{ cloud_controller_role }} --privs {{ cloud_controller_privs }}
+      changed_when: false
+      run_once: true
+      tags: [cloud-controller]
+
+    - name: List the users this host knows, for the cloud controller
+      ansible.builtin.command: pveum user list --output-format json
+      register: users_before_cloud_controller
+      changed_when: false
+      check_mode: false
+      run_once: true
+      tags: [cloud-controller]
+
+    - name: Create the cloud controller's user
+      ansible.builtin.command: >-
+        pveum user add {{ cloud_controller_user }}@{{ pve_realm }}
+        --comment "Kubernetes cloud controller: reads the site's machines, see hypervisor-prep.yml"
+      when: >-
+        (cloud_controller_user + '@' + pve_realm) not in
+        (users_before_cloud_controller.stdout | from_json | map(attribute='userid') | list)
+      run_once: true
+      tags: [cloud-controller]
+
+    - name: List the cloud controller's tokens
+      ansible.builtin.command: >-
+        pveum user token list {{ cloud_controller_user }}@{{ pve_realm }} --output-format json
+      register: cloud_controller_tokens
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      run_once: true
+      tags: [cloud-controller]
+
+    - name: Check whether the cloud controller's token secret is in 1Password
+      ansible.builtin.command: >-
+        op read op://{{ site_name }}/{{ op_item }}/cloud_controller_token_secret
+      register: stored_cloud_controller_secret
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      run_once: true
+      tags: [cloud-controller]
+
+    # A token that exists here with its secret stored nowhere cannot be read
+    # back, so it is removed and made again.
+    - name: Delete a cloud controller token whose secret is stored nowhere
+      ansible.builtin.command: >-
+        pveum user token remove {{ cloud_controller_user }}@{{ pve_realm }} {{ cloud_controller_token_id }}
+      when: >-
+        stored_cloud_controller_secret.rc != 0 and
+        cloud_controller_token_id in
+        (cloud_controller_tokens.stdout | default('[]') | from_json | map(attribute='tokenid') | list)
+      run_once: true
+      tags: [cloud-controller]
+
+    - name: Generate the cloud controller's token, with privileges of its own
+      ansible.builtin.command: >-
+        pveum user token add {{ cloud_controller_user }}@{{ pve_realm }} {{ cloud_controller_token_id }}
+        --privsep 1 --output-format json
+      register: generated_cloud_controller_token
+      when: >-
+        cloud_controller_tokens.rc != 0 or
+        cloud_controller_token_id not in
+        (cloud_controller_tokens.stdout | default('[]') | from_json | map(attribute='tokenid') | list) or
+        stored_cloud_controller_secret.rc != 0
+      run_once: true
+      tags: [cloud-controller]
+
+    # The token is privilege-separated, which makes what it may do the
+    # intersection of its own grants and its user's, so both are granted the
+    # same three pools.
+    - name: Grant the cloud controller and its token the site's three pools, and its role on them
+      ansible.builtin.command: >-
+        pveum acl modify /pool/{{ item }} --roles {{ cloud_controller_role }}
+        --users {{ cloud_controller_user }}@{{ pve_realm }}
+        --tokens {{ cloud_controller_user }}@{{ pve_realm }}!{{ cloud_controller_token_id }}
+      loop:
+        - "{{ control_plane_pool }}"
+        - "{{ worker_pool }}"
+        - "{{ untrusted_pool }}"
+      # The pools' names are the site's, which is a vault value.
+      no_log: true
+      changed_when: false
+      run_once: true
+      tags: [cloud-controller]
+
+    - name: Store the cloud controller's token in 1Password
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          set -o pipefail
+          op item get {{ op_item }} --vault {{ site_name }} --format=json | jq --arg tid "{{ cloud_controller_user }}@{{ pve_realm }}!{{ cloud_controller_token_id }}" '
+            .fields |= (
+                map(select(.label != "cloud_controller_token_id" and .label != "cloud_controller_token_secret"))
+                + [
+                    {id: "cloud_controller_token_id", type: "STRING", label: "cloud_controller_token_id", value: $tid},
+                    {id: "cloud_controller_token_secret", type: "CONCEALED", label: "cloud_controller_token_secret", value: env.TOKEN_SECRET}
+                  ]
+              )
+          ' | op item edit {{ op_item }} --vault {{ site_name }}
+      environment:
+        TOKEN_SECRET: "{{ (generated_cloud_controller_token.stdout | from_json).value }}"
+      delegate_to: localhost
+      become: false
+      when: generated_cloud_controller_token.changed | default(false)
+      run_once: true
+      tags: [cloud-controller]
+
+    - name: Read the cloud controller's token secret back
+      ansible.builtin.command: >-
+        op read op://{{ site_name }}/{{ op_item }}/cloud_controller_token_secret
+      register: cloud_controller_secret_read_back
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+      no_log: true
+      when: generated_cloud_controller_token.changed | default(false)
+      run_once: true
+      tags: [cloud-controller]
+
+    - name: Verify the vault holds the cloud controller's secret this host generated
+      ansible.builtin.assert:
+        that:
+          - cloud_controller_secret_read_back.stdout == (generated_cloud_controller_token.stdout | from_json).value
+        fail_msg: >-
+          The cloud controller's token secret in 1Password is not the one
+          Proxmox generated. Do not go on with a mismatched credential.
+        quiet: true
+      when: generated_cloud_controller_token.changed | default(false)
+      run_once: true
+      tags: [cloud-controller]
+
+    # Held by the host itself, as the driver's and the sweeper's are:
+    # whatever granted it, the cloud controller's user and token are on the
+    # site's three pools of machines and nowhere else.
+    - name: List every grant on this host, for the cloud controller
+      ansible.builtin.command: pveum acl list --output-format json
+      register: every_grant_for_cloud_controller
+      changed_when: false
+      check_mode: false
+      no_log: true
+      run_once: true
+      tags: [cloud-controller]
+
+    - name: Refuse a cloud controller that reaches beyond the site's machines
+      ansible.builtin.assert:
+        that:
+          - >-
+            every_grant_for_cloud_controller.stdout | from_json
+            | selectattr('ugid', 'match', '^' ~ (cloud_controller_user | regex_escape) ~ '@' ~ (pve_realm | regex_escape) ~ '(!.*)?$')
+            | rejectattr('path', 'in', ['/pool/' ~ control_plane_pool, '/pool/' ~ worker_pool, '/pool/' ~ untrusted_pool])
+            | list | length == 0
+          - >-
+            every_grant_for_cloud_controller.stdout | from_json
+            | selectattr('ugid', 'equalto', cloud_controller_user ~ '@' ~ pve_realm ~ '!' ~ cloud_controller_token_id)
+            | list | length == 3
+        fail_msg: >-
+          The cloud controller's user or token is granted something outside
+          the site's three pools of machines, or is missing one of its three
+          grants there. Run `pveum acl list` on the host and remove what does
+          not belong; this playbook grants those paths and no others.
+        quiet: true
+      run_once: true
+      tags: [cloud-controller]
 
     # ========================================================================
     # 11. The filesystem's cache, held to what the budget counts

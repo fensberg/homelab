@@ -79,7 +79,7 @@ locals {
 }
 
 resource "proxmox_virtual_environment_pool" "control_plane" {
-  pool_id = "${local.site_name}-control-plane"
+  pool_id = "${local.site_name}${local.storage_names.control_plane_pool_suffix}"
   comment = "Talos control planes. etcd quorum lives here, so draining one is a quorum decision."
 }
 

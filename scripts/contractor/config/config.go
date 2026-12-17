@@ -505,6 +505,13 @@ func memoryOf(role MachineRole, m machine) int64 {
 	return MemoryOf[role]
 }
 
+// ControlPlanePool is the hypervisor's pool of a site's control planes, as
+// the cluster module names it. The cloud controller's token reads the
+// machines in it, with the workers' and the untrusted machines'.
+func (n *SiteNetwork) ControlPlanePool() string {
+	return n.Name + facts.StorageNamesControlPlanePoolSuffix
+}
+
 // WorkerPool is the hypervisor's pool of a site's workers, as the cluster
 // module names it. The storage driver's token is confined to it, so the
 // hypervisor's playbook and the test of that confinement both need the name.

@@ -854,6 +854,24 @@ stuff as many things that require a rebuild in while we can." It carries:
   there before any node needs initialising (agreed 2026-12-14; the other
   way was the platform module, in state and after the cluster's health
   gate).
+
+  **Built 2026-12-17: the token reads the site's machines and nothing
+  else.** Read in the controller's source (v0.16.1), it asks the hypervisor
+  three things: its version, the machines it may see, and a machine's
+  configuration. So its role is `VM.Audit` alone, on the site's three pools
+  of machines (control planes, workers, untrusted), and the play refuses a
+  grant anywhere else. Its documentation grants `VM.Audit`,
+  `VM.GuestAgent.Audit` and `Sys.Audit` at `/`, which would read every
+  machine on the host, another site's too; the other two serve features
+  left off (addresses from the guest agent, HA groups). It finds a
+  machine's VM by the SMBIOS UUID the kubelet reports, and requires the
+  VM's name to start with the Node's.
+
+  It arrives in two pull requests, because the template is rendered from
+  the vault before the play runs. The play's comes first, and the operator
+  runs `task configure-hypervisor` once so the vault holds the token; then
+  the controllers, which read it.
+
 - **The shared control-plane address** (#316), as designed on 2026-12-02.
 - **Talos 1.14:** built at v1.14.7, then rolled to v1.14.8 as this epoch's
   first real roll, with the three proofs above. The untrusted zone's taint
