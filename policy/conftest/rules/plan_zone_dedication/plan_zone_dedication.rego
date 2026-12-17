@@ -38,10 +38,15 @@ taint(written) := {"key": key, "value": value, "effect": effect} if {
 
 taints(docs) := {taint(t) |
 	some d in docs
-	some t in split(d.machine.kubelet.extraArgs["register-with-taints"], ",")
+	d.kind == "KubeletConfig"
+	some t in split(d.extraArgs["register-with-taints"], ",")
 }
 
-labels(docs) := object.union_n([d.machine.nodeLabels | some d in docs; is_object(d.machine.nodeLabels)])
+labels(docs) := object.union_n([d.labels |
+	some d in docs
+	d.kind == "KubeNodeConfig"
+	is_object(d.labels)
+])
 
 # A machine is a zone's when it carries either half of the zone's key.
 dedicated contains [address, docs] if {
