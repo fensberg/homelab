@@ -34,6 +34,23 @@ In scope:
 - **Signed enrolment** and the checks Security runs on the key.
 - **Machine classes (#566)**, because a second host with different hardware
   is what makes the size literals wrong.
+- **Whether storage should survive losing a node.** A volume the storage
+  driver makes lives on the ZFS of one hypervisor, so with two nodes a
+  workload's data is still gone with its node until a restore. Have the
+  discussion before the second node takes work, raised 2026-12-17. It is
+  needed only if a workload keeps one copy of its data and cannot wait for
+  a restore. A database that replicates itself, as CNPG does, is not that
+  workload. The two candidates:
+  - **Longhorn**, at the cluster layer. It replicates a volume across
+    workers on different nodes and works with two. Epoch 01 rejected it
+    because it replicated a second time under CNPG, which was the wrong
+    layer for that workload. That says nothing against it for a workload
+    that does not replicate itself.
+  - **Proxmox Ceph**, at the hypervisor layer. It protects every VM disk,
+    not only volumes, and needs at least three nodes.
+
+  This is a question for a node, not for a site or an estate: a second
+  site or estate has its own hardware and its own restores.
 
 Explicitly out of scope (and which epoch owns it instead):
 
