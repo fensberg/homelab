@@ -931,16 +931,23 @@ stuff as many things that require a rebuild in while we can." It carries:
   the ephemeral volume mounted with `secure`.
 
   Its merge broke the running site (below, #1101), so it lands again in
-  three steps (agreed 2026-12-17), each proved by its own plan:
+  three steps (agreed 2026-12-17):
 
   1. The modules say the Talos version the machines run (`talos_version` on
      every machine's configuration), which is what provider v0.11 already
-     generated for, so nothing changes.
-  2. The cluster root's provider moves to v0.12.0 alone. Its pull request's
-     plan must show no machine changed; one that does is not handed over.
-  3. The v1.14 documents, Kubernetes 1.37.1 and `talos_upgrades_from` v1.14,
-     with no root change: merging changes nothing a site runs, and the
-     release carrying it is the rebuild's, never a converge's (#1096).
+     generated for. Its plan (#1105): no change at the merge, and the
+     release half line for line the cloud controllers' (#1094), so it adds
+     nothing a release would do.
+  2. The v1.14 documents, Kubernetes 1.37.1 and `talos_upgrades_from` v1.14,
+     with no root change: merging changes nothing a site runs.
+  3. The cluster root's provider v0.12.0 and the site's pin move together,
+     as the rebuild. #1105's plan showed this could not be a step of its
+     own: the pin cannot move before the rebuild, because every release
+     since #1094 carries the cloud controllers (#1096), so a provider merged
+     alone would meet the old modules, which name no version - #1101 again.
+     So its pull request is made green while the site runs; the site is
+     demolished and built from that branch at the workstation; and only
+     then is it merged, when its converge finds the estate already matches.
 
 - **Each machine's system disk encrypted.** The key sits with the
   hypervisor, so this makes a copied VM disk, a backup of one, worthless,

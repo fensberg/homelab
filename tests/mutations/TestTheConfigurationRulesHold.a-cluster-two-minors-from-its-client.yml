@@ -1,7 +1,7 @@
 guard: TestTheConfigurationRulesHold
 rule: client_skew
 file: scripts/versions.env
-find: "TALOS_VERSION=v1.13.9\n"
+find: "TALOS_VERSION=v1.14.7\n"
 replace: "TALOS_VERSION=v1.10.0\n"
 mentions: "and the cluster runs Talos v1.10.0"
 why: >

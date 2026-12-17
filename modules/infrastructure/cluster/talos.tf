@@ -82,18 +82,16 @@ locals {
       # object, which NodeRestriction permits - the restriction is on updating
       # one afterwards.
       #
-      # Talos v1.14 introduced KubeNodeConfig, which Talos reconciles onto the
-      # Node itself and which is the tidier answer. This estate is pinned to
-      # v1.13.9, where it does not exist. Adopt it when the OS is bumped for
-      # its own reasons, rather than moving every machine in the estate onto a
-      # week-old release for one field.
+      # Talos v1.14 moved the node's taints to KubeNodeConfig, and that does
+      # not change this: its own documentation says a worker may not modify
+      # its taints under NodeRestriction, the same refusal as before. So it
+      # stays a kubelet argument, in KubeletConfig, where 1.14 moved the
+      # kubelet's settings; v1.14 refuses `machine.kubelet` beside it.
       yamlencode({
-        machine = {
-          kubelet = {
-            extraArgs = {
-              "register-with-taints" = local.dmz_dedication[k].taint
-            }
-          }
+        apiVersion = "v1alpha1"
+        kind       = "KubeletConfig"
+        extraArgs = {
+          "register-with-taints" = local.dmz_dedication[k].taint
         }
       }),
 
@@ -108,9 +106,9 @@ locals {
       # direction. A machine that lied and claimed the zone would attract
       # only work that was already meant for an untrusted machine.
       yamlencode({
-        machine = {
-          nodeLabels = local.dmz_dedication[k].labels
-        }
+        apiVersion = "v1alpha1"
+        kind       = "KubeNodeConfig"
+        labels     = local.dmz_dedication[k].labels
       }),
     ]
   }
@@ -145,21 +143,23 @@ locals {
 
   machine_patches = {
     for k, v in local.every_machine : k => concat([
+      # The kubelet's settings, in the document Talos v1.14 keeps them in.
+      # v1.14 refuses a configuration that also sets `machine.kubelet`, and
+      # its generator already writes this document, so this is merged into
+      # it.
       yamlencode({
-        machine = {
-          kubelet = {
-            extraConfig = {
-              systemReserved          = { memory = local.held_back[local.kind_of_machine[k]].system }
-              evictionHard            = { "memory.available" = local.held_back[local.kind_of_machine[k]].hard }
-              evictionSoft            = { "memory.available" = local.held_back[local.kind_of_machine[k]].soft }
-              evictionSoftGracePeriod = { "memory.available" = local.held_back[local.kind_of_machine[k]].grace }
-              # The kubelet asks the cluster to sign its serving certificate
-              # rather than signing its own, so whatever connects to it can
-              # check who answers. The kubelet certificate approver
-              # (cloud-controllers.tf) approves each request.
-              serverTLSBootstrap = true
-            }
-          }
+        apiVersion = "v1alpha1"
+        kind       = "KubeletConfig"
+        config = {
+          systemReserved          = { memory = local.held_back[local.kind_of_machine[k]].system }
+          evictionHard            = { "memory.available" = local.held_back[local.kind_of_machine[k]].hard }
+          evictionSoft            = { "memory.available" = local.held_back[local.kind_of_machine[k]].soft }
+          evictionSoftGracePeriod = { "memory.available" = local.held_back[local.kind_of_machine[k]].grace }
+          # The kubelet asks the cluster to sign its serving certificate
+          # rather than signing its own, so whatever connects to it can
+          # check who answers. The kubelet certificate approver
+          # (cloud-controllers.tf) approves each request.
+          serverTLSBootstrap = true
         }
       }),
       # A cloud controller says where the machine is (cloud-controllers.tf).
@@ -207,15 +207,13 @@ locals {
       #
       # The port is repeated in modules/infrastructure/cluster/cni/cilium-values.yaml as k8sServicePort.
       # Both halves have to move together.
+      #
+      # In Talos v1.14 the document is the switch: KubePrism runs while a
+      # KubePrismConfig is present, and is turned off by deleting it.
       yamlencode({
-        machine = {
-          features = {
-            kubePrism = {
-              enabled = true
-              port    = 7445
-            }
-          }
-        }
+        apiVersion = "v1alpha1"
+        kind       = "KubePrismConfig"
+        port       = 7445
       }),
       # Join the node to the overlay.
       #
@@ -321,13 +319,27 @@ data "talos_machine_configuration" "controlplane" {
   # anywhere in the pipeline, generation or apply, but the address never
   # actually took effect on the node.
   #
-  # No `machine.install` section, on purpose. compute.tf builds these VMs
+  # No install settings of ours, on purpose. compute.tf builds these VMs
   # from a pre-installed Talos disk image rather than an installer ISO -
   # Talos's own install process reliably corrupted the node's network config
   # the moment it ran (full diagnosis in the epoch record's "Blocked"
   # section). There is nothing left for install to do here, so there is
-  # nothing to configure it with.
-  config_patches = concat([
+  # nothing to configure it with. The generator's own default stays, as
+  # `machine.install` did before Talos v1.14 and UnattendedInstallConfig does
+  # from it: a machine that is installed already does not install again,
+  # and the roll names its image to `talosctl upgrade` (management/roll).
+  #
+  # The configuration is the one Talos v1.14 writes, named by
+  # talos_version: each concern in a document of its own, and a v1alpha1
+  # field beside the document that replaced it is refused when the machine
+  # validates it. So every patch here is in the documents' form.
+  config_patches = concat(local.control_plane_patches, local.machine_patches[each.key])
+}
+
+locals {
+  # What a control plane is given on top of what every machine is
+  # (machine_patches).
+  control_plane_patches = concat([
     # Kept true deliberately, even now that workers exist.
     #
     # Tainting the control planes in the same change that adds workers would
@@ -338,9 +350,24 @@ data "talos_machine_configuration" "controlplane" {
     # change that adds workers". CI is pointed at the workers with a
     # nodeSelector instead, which moves the work without moving anything that
     # has state underneath it.
+    #
+    # In Talos v1.14 a control plane's taint and labels are its
+    # KubeNodeConfig, which the generator writes with the control-plane
+    # taint in it. A patch merges into a map and cannot take a key out, so
+    # the generated document is deleted and written again with the same
+    # labels and no taint: what `allowSchedulingOnControlPlanes` did before.
     yamlencode({
-      cluster = {
-        allowSchedulingOnControlPlanes = true
+      apiVersion = "v1alpha1"
+      kind       = "KubeNodeConfig"
+      "$patch"   = "delete"
+    }),
+    yamlencode({
+      apiVersion = "v1alpha1"
+      kind       = "KubeNodeConfig"
+      nodeIP     = {}
+      labels = {
+        "node-role.kubernetes.io/control-plane"                   = ""
+        "node.kubernetes.io/exclude-from-external-load-balancers" = ""
       }
     }),
 
@@ -357,7 +384,20 @@ data "talos_machine_configuration" "controlplane" {
     # docs/epochs/03-workload.md for why it cannot arrive through Flux.
     #
     # Cluster-level, so it is set once on the control plane's config. A worker
-    # repeating it would be a second declaration of one fact.
+    # repeating it would be a second declaration of one fact. In Talos v1.14
+    # Flannel is its own document, which the generator writes and which is
+    # deleted to turn it off, and kube-proxy's document says whether it runs.
+    yamlencode({
+      apiVersion = "v1alpha1"
+      kind       = "KubeFlannelCNIConfig"
+      "$patch"   = "delete"
+    }),
+    yamlencode({
+      apiVersion = "v1alpha1"
+      kind       = "KubeProxyConfig"
+      enabled    = false
+    }),
+
     # The control plane's own components, made scrapeable.
     #
     # Talos binds the scheduler and the controller-manager to 127.0.0.1, and
@@ -388,13 +428,17 @@ data "talos_machine_configuration" "controlplane" {
     # dials from too. etcd's is the advertised metrics listener: Talos
     # defaults it to http://127.0.0.1:2381, which nothing off the node can
     # reach.
-    yamlencode({
-      cluster = {
-        for l in local.control_plane_listeners : l.component => {
-          extraArgs = { (l.argument) = l.value }
-        }
-      }
-    }),
+    #
+    # etcd's arguments are still in the v1alpha1 document; the scheduler's
+    # and the controller-manager's moved to documents of their own in Talos
+    # v1.14, named for each component here.
+    ], [for l in local.control_plane_listeners : l.component == "etcd" ? yamlencode({
+      cluster = { etcd = { extraArgs = { (l.argument) = l.value } } }
+      }) : yamlencode({
+      apiVersion = "v1alpha1"
+      kind       = local.control_plane_component_kind[l.component]
+      extraArgs  = { (l.argument) = l.value }
+    })], [
 
     local.cluster_network_patch,
 
@@ -405,28 +449,23 @@ data "talos_machine_configuration" "controlplane" {
     # The path is where Talos keeps that authority for the API server
     # (pkg/machinery/constants, KubernetesAPIServerSecretsDir, v1.13.9).
     yamlencode({
-      cluster = {
-        apiServer = {
-          extraArgs = {
-            "kubelet-certificate-authority" = "/system/secrets/kubernetes/kube-apiserver/ca.crt"
-          }
-        }
+      apiVersion = "v1alpha1"
+      kind       = "KubeAPIServerConfig"
+      extraArgs = {
+        "kubelet-certificate-authority" = "/system/secrets/kubernetes/kube-apiserver/ca.crt"
       }
     }),
 
     # The kubelet certificate approver reads the Talos API, with the least
     # role there is, from the one namespace it runs in. Served by the control
     # planes, so set on theirs.
+    # The document is the switch in Talos v1.14: access is on while it is
+    # present.
     yamlencode({
-      machine = {
-        features = {
-          kubernetesTalosAPIAccess = {
-            enabled                     = true
-            allowedRoles                = ["os:reader"]
-            allowedKubernetesNamespaces = ["kube-system"]
-          }
-        }
-      }
+      apiVersion                  = "v1alpha1"
+      kind                        = "KubeTalosAPIAccessConfig"
+      allowedRoles                = ["os:reader"]
+      allowedKubernetesNamespaces = ["kube-system"]
     }),
 
     # Flux, created once (#963). Talos applies a cluster's inline manifests
@@ -438,18 +477,25 @@ data "talos_machine_configuration" "controlplane" {
     #
     # On this data source, whose output the provider marks sensitive, so a
     # Flux upgrade shows in a plan as one changed configuration per control
-    # plane rather than as the manifest. A change to `.cluster` applies with
-    # no reboot (Talos v1.13.9, CanApplyImmediate). Read in Talos v1.13.9's
-    # manifest_apply.go; epoch 06 records the design.
+    # plane rather than as the manifest. Read in Talos v1.13.9's
+    # manifest_apply.go, and unchanged in v1.14.7's; epoch 06 records the
+    # design. In v1.13.9 a change to `.cluster` applied with no reboot
+    # (CanApplyImmediate). The manifests are their own document from v1.14,
+    # and whether a change to it does the same is not yet read: it matters
+    # to a Flux upgrade on a running site, not to a build.
     yamlencode({
-      cluster = {
-        inlineManifests = [
-          { name = "flux-components", contents = file(local.flux_components) },
-          { name = "flux-sync", contents = file(replace(local.flux_site_syncs, "*", var.site)) },
-        ]
-      }
+      apiVersion = "v1alpha1"
+      kind       = "KubeInlineManifestConfig"
+      name       = "flux-components"
+      manifest   = file(local.flux_components)
     }),
-  ], local.machine_patches[each.key])
+    yamlencode({
+      apiVersion = "v1alpha1"
+      kind       = "KubeInlineManifestConfig"
+      name       = "flux-sync"
+      manifest   = file(replace(local.flux_site_syncs, "*", var.site))
+    }),
+  ])
 }
 
 locals {
@@ -478,22 +524,21 @@ locals {
 # own (#578). Flux on a worker could resolve nothing, and the build stopped.
 locals {
   cluster_network_patch = yamlencode({
-    cluster = {
-      network = {
-        cni = {
-          name = "none"
-        }
-
-        # The site's own ranges, from the address plan - see variables.tf for
-        # why they are the estate's largest address commitment (#240).
-        podSubnets     = [local.pod_cidr]
-        serviceSubnets = [local.service_cidr]
-      }
-      proxy = {
-        disabled = true
-      }
-    }
+    apiVersion = "v1alpha1"
+    kind       = "KubeNetworkConfig"
+    # The site's own ranges, from the address plan - see variables.tf for
+    # why they are the estate's largest address commitment (#240).
+    podSubnets     = [local.pod_cidr]
+    serviceSubnets = [local.service_cidr]
   })
+
+  # The document each control-plane component other than etcd takes its
+  # arguments in, from Talos v1.14, by the component's name in
+  # config/facts/control-plane-listeners.json.
+  control_plane_component_kind = {
+    scheduler         = "KubeSchedulerConfig"
+    controllerManager = "KubeControllerManagerConfig"
+  }
 }
 
 resource "talos_machine_configuration_apply" "control_plane" {
@@ -515,7 +560,7 @@ data "talos_machine_configuration" "worker" {
   talos_version      = local.talos_version
 
   # The cluster's network, as every machine's kubelet needs it (#578), and
-  # not `allowSchedulingOnControlPlanes`, which only a control plane reads.
+  # none of the control planes' own patches, which only a control plane reads.
   config_patches = concat([local.cluster_network_patch], local.machine_patches[each.key])
 }
 

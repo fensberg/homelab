@@ -24,9 +24,9 @@ import data.lib
 import rego.v1
 
 components := {
-	"kubeScheduler": [["cluster", "scheduler", "extraArgs", "bind-address"], "the scheduler binds to 127.0.0.1 until bind-address says otherwise"],
-	"kubeControllerManager": [["cluster", "controllerManager", "extraArgs", "bind-address"], "the controller-manager binds to 127.0.0.1 until bind-address says otherwise"],
-	"kubeEtcd": [["cluster", "etcd", "extraArgs", "listen-metrics-urls"], "etcd serves no metrics until listen-metrics-urls asks for them"],
+	"kubeScheduler": ["KubeSchedulerConfig", ["extraArgs", "bind-address"], "the scheduler binds to 127.0.0.1 until bind-address says otherwise"],
+	"kubeControllerManager": ["KubeControllerManagerConfig", ["extraArgs", "bind-address"], "the controller-manager binds to 127.0.0.1 until bind-address says otherwise"],
+	"kubeEtcd": ["", ["cluster", "etcd", "extraArgs", "listen-metrics-urls"], "etcd serves no metrics until listen-metrics-urls asks for them"],
 }
 
 stack := [f | some f in lib.objects; f.contents.kind == "HelmRelease"; f.contents.metadata.name == "kube-prometheus-stack"]
@@ -38,25 +38,33 @@ control_planes contains r if {
 }
 
 # told is whether a machine's patches set a setting.
-told(r, path) if {
+# kind_of is a document's kind, and "" for the v1alpha1 document, which
+# names none.
+kind_of(d) := object.get(d, "kind", "")
+
+told(r, kind, path) if {
 	some patch in object.get(r.values, "config_patches", [])
 	is_string(patch)
-	object.get(yaml.unmarshal(patch), path, null) != null
+	d := yaml.unmarshal(patch)
+	kind_of(d) == kind
+	object.get(d, path, null) != null
 }
 
-exposed(path) if {
+exposed(kind, path) if {
 	count(control_planes) > 0
 	every r in control_planes {
-		told(r, path)
+		told(r, kind, path)
 	}
 }
 
-opened(path) if {
+opened(kind, path) if {
 	some r in control_planes
-	told(r, path)
+	told(r, kind, path)
 }
 
-setting(path) := concat(".", path)
+setting("", path) := concat(".", path)
+
+setting(kind, path) := $"{kind} {concat(".", path)}" if kind != ""
 
 enabled(component) if stack[0].contents.spec.values[component].enabled == true
 
@@ -78,16 +86,16 @@ deny contains msg if {
 }
 
 deny contains msg if {
-	some component, [path, what] in components
+	some component, [kind, path, what] in components
 	enabled(component)
-	not exposed(path)
-	msg := $"the chart scrapes {component}, and not every control plane's configuration sets {setting(path)}. {what}, so the target would sit red from the moment this deploys - and a red target nobody can fix is how people learn to ignore red targets."
+	not exposed(kind, path)
+	msg := $"the chart scrapes {component}, and not every control plane's configuration sets {setting(kind, path)}. {what}, so the target would sit red from the moment this deploys - and a red target nobody can fix is how people learn to ignore red targets."
 }
 
 deny contains msg if {
-	some component, [path, _] in components
+	some component, [kind, path, _] in components
 	stack[0].contents.spec.values[component]
 	not enabled(component)
-	opened(path)
-	msg := $"a control plane's configuration sets {setting(path)} and the chart does not scrape {component}. That leaves a port open on every control-plane node with nothing reading it. If the scrape is being removed deliberately, remove the machine configuration with it."
+	opened(kind, path)
+	msg := $"a control plane's configuration sets {setting(kind, path)} and the chart does not scrape {component}. That leaves a port open on every control-plane node with nothing reading it. If the scrape is being removed deliberately, remove the machine configuration with it."
 }

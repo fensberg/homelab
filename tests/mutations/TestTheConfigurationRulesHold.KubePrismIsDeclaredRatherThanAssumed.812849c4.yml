@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: plan_kubeprism
 file: modules/infrastructure/cluster/talos.tf
-find: "              port    = 7445\n"
-replace: "              port    = 7446\n"
+find: "        port       = 7445\n"
+replace: "        port       = 7446\n"
 mentions: "7445"
 why: >
   The port is declared in the one list every machine is configured from,
