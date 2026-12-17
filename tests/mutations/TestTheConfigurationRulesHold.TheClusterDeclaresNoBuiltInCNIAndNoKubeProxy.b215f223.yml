@@ -1,13 +1,14 @@
 guard: TestTheConfigurationRulesHold
 rule: plan_builtin_cni_off
 file: modules/infrastructure/cluster/talos.tf
-find: '          name = "none"'
-replace: '          name = "flannel"'
-mentions: "cluster.network.cni.name"
+find: "      kind       = \"KubeFlannelCNIConfig\"\n      \"$patch\"   = \"delete\"\n"
+replace: "      kind       = \"KubeFlannelCNIConfig\"\n      backendType = \"vxlan\"\n"
+mentions: "does not delete the KubeFlannelCNIConfig document"
 why: >
-  Naming Flannel explicitly is the mutation that matters, because it is the
-  thing this estate is moving away from and the thing Talos installs if the
-  setting is lost. Flannel implements no NetworkPolicy controller, so the
-  policies isolating the untrusted workload would be accepted, stored, and
+  Writing Flannel's document where it is deleted is the mutation that
+  matters, because Flannel is the thing this estate moved away from and
+  what Talos v1.14 installs while its document stands. Flannel implements
+  no NetworkPolicy controller, so the policies isolating the untrusted
+  workload would be accepted, stored, and
   never evaluated. The failure is silent by construction: everything comes
   up healthy and the isolation simply is not there.
