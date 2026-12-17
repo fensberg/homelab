@@ -37,6 +37,11 @@ var plainWorkloadsElsewhere = []struct {
 		"rendered with this estate's patches in it and held to these rules by TestEveryFluxControllerIsPlacedAndGivenAPriority", false},
 	{cniKind, cniName, "the CNI, rendered from its chart for the cluster module to apply before any node is Ready; " +
 		"it runs on every node including the control planes by design, and nothing here edits its output", true},
+	{"Deployment", "cloud-controller", "the machines' cloud controller, rendered from its chart and applied by the cluster " +
+		"module after the CNI and before Flux: a control-plane part on the control planes by design (agreed 2026-12-17), " +
+		"with Kubernetes' own priority class because the estate's arrive with Flux", true},
+	{"Deployment", "kubelet-certificate-approver", "Talos's cloud controller, rendered and applied with the machines' one: " +
+		"it reads the Talos API, served only on the control planes, with Kubernetes' own priority class for the same reason", true},
 }
 
 // plainWorkloadsOwnedElsewhere is those files, by path.

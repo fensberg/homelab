@@ -35,3 +35,12 @@ tolerations:
   - key: node.cloudprovider.kubernetes.io/uninitialized
     effect: NoSchedule
     operator: Exists
+
+# The publisher's request, and the memory limit its values file suggests,
+# so a leak is bounded on a machine it shares. CPU is left unlimited.
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 128Mi

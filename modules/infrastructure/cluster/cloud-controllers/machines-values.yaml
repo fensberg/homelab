@@ -57,8 +57,15 @@ extraVolumeMounts:
 # The chart's own defaults, written out: a default nobody wrote down is one
 # a chart upgrade can change without a line of this file moving. A new
 # machine takes no work until this runs, so it is not the first to make
-# room.
+# room. The class is Kubernetes' own, because the estate's arrive with Flux,
+# after this is applied.
+#
+# On a control plane, the standard place for a cloud controller (agreed
+# 2026-12-17): it rides with the API server rather than on a worker it may
+# be about to remove.
 priorityClassName: system-cluster-critical
+nodeSelector:
+  node-role.kubernetes.io/control-plane: ""
 tolerations:
   - key: node-role.kubernetes.io/control-plane
     effect: NoSchedule
@@ -66,3 +73,12 @@ tolerations:
   - key: node.cloudprovider.kubernetes.io/uninitialized
     effect: NoSchedule
     operator: Exists
+
+# The publisher's request, and the memory limit its values file suggests,
+# so a leak is bounded on a machine it shares. CPU is left unlimited.
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi

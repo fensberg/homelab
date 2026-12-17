@@ -1,0 +1,9 @@
+guard: TestTheRenderedCloudControllersMatchThePinnedChartVersions
+file: scripts/versions.env
+find: "PROXMOX_CLOUD_CONTROLLER_CHART_VERSION=0.2.32"
+replace: "PROXMOX_CLOUD_CONTROLLER_CHART_VERSION=0.2.31"
+mentions: "render-cloud-controllers"
+why: >
+  Bumping a chart's pin and forgetting to re-render is the failure this
+  guard exists for, so the mutation is exactly that: the cluster would go
+  on applying a controller no pin names.

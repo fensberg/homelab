@@ -193,6 +193,8 @@ spec:
             periodSeconds: 30
             timeoutSeconds: 5
           resources:
+            limits:
+              memory: 128Mi
             requests:
               cpu: 10m
               memory: 32Mi
@@ -204,6 +206,8 @@ spec:
               name: hypervisor-authority
               readOnly: true
               subPath: hypervisor.pem
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: ""
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:

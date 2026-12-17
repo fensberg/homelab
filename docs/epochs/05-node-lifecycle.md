@@ -853,6 +853,14 @@ kubelet against the cluster's authority, and so does Prometheus, which
 skipped the check before. The health gate now waits on the controllers,
 because CoreDNS does not run on a Node that no controller has initialised.
 
+**Both controllers run on the control planes (agreed 2026-12-17).** It is
+the standard place for a cloud controller and each chart's default, and
+the approver has no choice: the Talos API it reads is served only there.
+They name Kubernetes' own `system-cluster-critical`, because the estate's
+priority classes arrive with Flux, after the cluster root applies them.
+The guard that keeps workloads off the control planes declares both, as
+it declares the CNI.
+
 ### site0 is rebuilt, with everything a rebuild alone can change (agreed 2026-12-14)
 
 **Chose:** demolish site0 and build it again. It runs no application, so
