@@ -302,6 +302,9 @@ func TestTheStorageDriversPoolAndStorageAreTheSitesOwn(t *testing.T) {
 	if got := net.UntrustedPool(); got != "north-street-untrusted" || got == net.WorkerPool() {
 		t.Errorf("the untrusted pool is %q, which is not the pool the cluster module puts a site's untrusted machines in, and in no case the workers'", got)
 	}
+	if got := net.ControlPlanePool(); got != "north-street-control-plane" || got == net.WorkerPool() || got == net.UntrustedPool() {
+		t.Errorf("the control-plane pool is %q, which is not the pool the cluster module puts a site's control planes in, and in no case another's", got)
+	}
 	if a, b := VolumeStorage("site0"), VolumeStorage("site1"); a == b || !strings.HasPrefix(a, "site0") {
 		t.Errorf("two sites' volume storages are %q and %q; each site's driver must be able to delete only its own", a, b)
 	}

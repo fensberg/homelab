@@ -3,7 +3,8 @@
 package facts
 
 const (
-	StorageNamesUntrustedPoolSuffix = "-untrusted"
-	StorageNamesVolumeStorageSuffix = "-volumes"
-	StorageNamesWorkerPoolSuffix    = "-workers"
+	StorageNamesControlPlanePoolSuffix = "-control-plane"
+	StorageNamesUntrustedPoolSuffix    = "-untrusted"
+	StorageNamesVolumeStorageSuffix    = "-volumes"
+	StorageNamesWorkerPoolSuffix       = "-workers"
 )
