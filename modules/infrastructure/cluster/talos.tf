@@ -304,6 +304,11 @@ data "talos_machine_configuration" "controlplane" {
   cluster_endpoint   = "https://${local.node_ips[0]}:6443"
   machine_secrets    = talos_machine_secrets.this.machine_secrets
   kubernetes_version = local.kubernetes_version
+  # The version the machines run, said rather than left to the provider. Left
+  # out, the provider generates for the Talos it was built on, so the root's
+  # provider moving ahead of a site's release changed every machine's
+  # configuration and replaced the zone's machine (#1101).
+  talos_version = local.talos_version
 
   # Every network-related concern here uses the modern multi-document config
   # types (HostnameConfig / LinkConfig / ResolverConfig), not the monolithic
@@ -507,6 +512,7 @@ data "talos_machine_configuration" "worker" {
   cluster_endpoint   = "https://${local.node_ips[0]}:6443"
   machine_secrets    = talos_machine_secrets.this.machine_secrets
   kubernetes_version = local.kubernetes_version
+  talos_version      = local.talos_version
 
   # The cluster's network, as every machine's kubelet needs it (#578), and
   # not `allowSchedulingOnControlPlanes`, which only a control plane reads.
@@ -538,6 +544,7 @@ data "talos_machine_configuration" "dmz" {
   cluster_endpoint   = "https://${local.node_ips[0]}:6443"
   machine_secrets    = talos_machine_secrets.this.machine_secrets
   kubernetes_version = local.kubernetes_version
+  talos_version      = local.talos_version
 
   # The one list every machine is configured from, which for a zone's
   # machine leaves the overlay out and adds its taint and its label. The

@@ -864,6 +864,15 @@ CNI's: what it still finds is what a controller is (an API token, no
 traffic to be ready for, approving certificate requests). Trivy reads them
 and holds them to a read-only root, which their values set.
 
+**What merging them did to the running site (#1096, accepted 2026-12-17).**
+Flux applies `main` at once, and the Prometheus half arrived with it,
+checking kubelet certificates that the running site's kubelets still sign
+themselves: kubelet scrapes fail on an unknown authority until the rebuild.
+The module half reaches a site only with its release, and that release is
+the rebuild's: merging its versions pull request as a converge would move
+running kubelets to an external cloud provider in place. Nothing marks such
+a release yet; #1096 is filed for both.
+
 ### site0 is rebuilt, with everything a rebuild alone can change (agreed 2026-12-14)
 
 **Chose:** demolish site0 and build it again. It runs no application, so
@@ -901,6 +910,38 @@ stuff as many things that require a rebuild in while we can." It carries:
 - **Talos 1.14:** built at v1.14.7, then rolled to v1.14.8 as this epoch's
   first real roll, with the three proofs above. The untrusted zone's taint
   moves to the setting 1.14 brings for it.
+
+  **Built 2026-12-17 (#1099), reverted the same evening (#1102), and the
+  taint did not move.** Talos v1.14 keeps each concern in a document of its
+  own, and its generator writes them: the kubelet's settings in
+  `KubeletConfig`, a node's labels and taints in `KubeNodeConfig`, the
+  network, kube-proxy, Flannel, KubePrism, the API server, the scheduler and
+  the controller-manager each in theirs. A v1alpha1 field beside the
+  document that replaced it is refused when the machine validates its
+  configuration (`talosctl validate`, v1.14.7: "kubelet config is already
+  set in v1alpha1 config (.machine.kubelet)"), and the provider passes it
+  without a word. So every patch moved, not only the kubelet's, and the
+  configurations generated with provider v0.12.0 for each kind of machine
+  were validated with talosctl v1.14.7. `etcd` and `externalCloudProvider`
+  stay in the v1alpha1 document. The zone's taint stays a kubelet argument:
+  `KubeNodeConfig`'s own documentation says a worker may not modify its
+  taints under NodeRestriction. A new 1.14 cluster's defaults are taken as
+  they come: the container plane isolated from the operating system's own
+  processes (`SecurityProfileConfig`), a weekly trim of the filesystems, and
+  the ephemeral volume mounted with `secure`.
+
+  Its merge broke the running site (below, #1101), so it lands again in
+  three steps (agreed 2026-12-17), each proved by its own plan:
+
+  1. The modules say the Talos version the machines run (`talos_version` on
+     every machine's configuration), which is what provider v0.11 already
+     generated for, so nothing changes.
+  2. The cluster root's provider moves to v0.12.0 alone. Its pull request's
+     plan must show no machine changed; one that does is not handed over.
+  3. The v1.14 documents, Kubernetes 1.37.1 and `talos_upgrades_from` v1.14,
+     with no root change: merging changes nothing a site runs, and the
+     release carrying it is the rebuild's, never a converge's (#1096).
+
 - **Each machine's system disk encrypted.** The key sits with the
   hypervisor, so this makes a copied VM disk, a backup of one, worthless,
   and does nothing against a compromised hypervisor.
@@ -924,6 +965,49 @@ stuff as many things that require a rebuild in while we can." It carries:
 **Left as they are:** the control planes' sizes (the operator: "We don't
 need to do anything with C"). **Could not go in:** Cluster API (#974),
 blocked by ionos-cloud/cluster-api-provider-proxmox#972.
+
+### A converge replaced the zone's machine and left it unconfigured (#1101, 2026-12-17)
+
+**What happened.** #1099 moved the cluster root's provider to v0.12.0. A
+root is read from `main` at the merge; the modules come from the release a
+site's line names, and that was still the old one. Those modules named no
+Talos version, so the new provider generated for its own, v1.14. The zone's
+machine is rebuilt whenever its configuration changes, so the converge
+destroyed it and built another; then all three control planes refused the
+configuration, and the converge stopped before the new machine was given
+one. Prometheus reported a node gone.
+
+**The plan said so.** #1099's plan listed, under "merging this does only
+the above", the zone's machine replaced and every control plane's
+configuration changed, and ended "THIS PLAN DESTROYS OR REPLACES RESOURCES.
+Read every line above before merging." The pull request was described as
+reaching a site only by the rebuild, without that comment being read. A
+warning that ends in somebody reading it is the gap.
+
+**The repair could not pass its own checks.** The pull-request lanes run on
+the zone's machine, so #1102's lanes queued with nowhere to run. The
+operator converged #1102's branch by hand from the workstation, whose
+converge is not held to `main`, and the estate matched its configuration
+again. That is a recovery run by hand, so it is a defect: #1104.
+
+**Why the roll did not help.** The zone's machine is outside #799's rule by
+design (decision 5: "rebuilt with nothing to drain"), so it is replaced
+destroy-first; and its eight gibibytes are a hard allocation the host has
+no room to double, under the lean decision of 2026-12-02. The exemption
+assumed losing it costs only the jobs on it; it is also where the fix's own
+checks run (#1104).
+
+**Designed and parked (#1103).** Only a release changes a machine, with no
+bypass: the config validated offline on the pull request, the dry run of
+every machine's new configuration before any is touched, a converge that
+holds machine changes until a release, and the root's provider lock and the
+config template carried by the release. `tofu-controller` was re-evaluated
+as the converge's eventual form, once epoch 15's OpenBao removes the
+credentials it would otherwise keep in the cluster. Nothing of it is
+scheduled; the issue holds the design, its costs and four open decisions.
+Dependabot's own switch to its `opentofu` ecosystem is parked with it
+(#1098): it would open standalone bumps of the cluster root's provider,
+which is this path again.
 
 ### The estate's cryptography, by what it protects (inventoried 2026-12-14)
 

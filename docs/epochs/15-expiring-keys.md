@@ -311,6 +311,17 @@ that is a declaration gets a guard and a proof in the ledger.
 | Omni                   | Rejected in 05                              | Holds every machine's credential; unchanged |
 | Pull-based tofu        | `tofu-controller`                           | Only if the snapshot goes ahead             |
 
+**`tofu-controller`, looked at again on 2026-12-17 (#1103).** After a root
+ran ahead of its release (#1101), it was weighed as the converge itself: a
+`Terraform` object whose source is the release, pinned by digest, changes
+machines only when a pin moves, and its drift detection reports what it
+would change without applying it. What held it back is this epoch's to
+remove: its runs would otherwise keep the hypervisor's token, the Talos
+client configuration and the state key in the cluster, and with OpenBao the
+state key stays behind the `openbao` key provider and a run's credentials
+are leases. It is maintained (v0.17.0, 2026-11-16). Parked: nothing is
+scheduled until this epoch delivers OpenBao.
+
 ## What could get worse
 
 - **A new root.** OpenBao and its seal become the valuable thing. Named here,
