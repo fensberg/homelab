@@ -27,6 +27,9 @@ enabledControllers:
 # Written by the cluster module's apply from the vault, not by this chart
 # from values in git: it carries the token. Its key is the chart's default,
 # config.yaml.
+# The value is the Secret's name, which only looks random to an entropy
+# check; no Secret is written in the tree.
+# checkov:skip=CKV_SECRET_6:names a Secret and holds none, proved by TestNoSecretIsWrittenInTheTree
 existingConfigSecret: cloud-controller
 
 # The controller is sent to the hypervisor by name, because the
@@ -82,3 +85,15 @@ resources:
     memory: 32Mi
   limits:
     memory: 128Mi
+
+# The chart's own container settings, written out, and a read-only root
+# filesystem: the controller writes nothing to disk, and holds the serving
+# certificate it makes for itself in memory.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault

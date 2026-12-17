@@ -44,3 +44,15 @@ resources:
     memory: 64Mi
   limits:
     memory: 128Mi
+
+# The chart's own container settings, written out, and a read-only root
+# filesystem: the controller writes nothing to disk, and holds the serving
+# certificate it makes for itself in memory.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault

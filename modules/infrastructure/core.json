@@ -171,18 +171,6 @@
         "kind": "estimate",
         "basis": "A guess, and a low one on purpose: the zone's machine has about 3 GiB for work, and at what the estate's other runners ask it would hold one runner. For jobs that reach the package registries; nothing has run in this pool yet, and what its jobs use is to be read off the machine once the first of them does."
       }
-    },
-    "Deployment/cloud-controller": {
-      "proxmox-cloud-controller-manager": {
-        "kind": "estimate",
-        "basis": "The publisher's request, from the chart's values; the memory limit is the one its values file suggests. Not yet seen running."
-      }
-    },
-    "Deployment/kubelet-certificate-approver": {
-      "talos-cloud-controller-manager": {
-        "kind": "estimate",
-        "basis": "The publisher's request, from the chart's values; the memory limit is the one its values file suggests. Not yet seen running."
-      }
     }
   }
 }

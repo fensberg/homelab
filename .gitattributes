@@ -8,6 +8,8 @@
 # in a pull request, which is the opposite of why they are committed.
 infrastructure/flux-system/gotk-components.yaml linguist-vendored
 modules/infrastructure/cluster/cni/cilium.yaml linguist-vendored
+modules/infrastructure/cluster/cloud-controllers/machines.yaml linguist-vendored
+modules/infrastructure/cluster/cloud-controllers/certificates.yaml linguist-vendored
 infrastructure/controllers/gateway-api.yaml linguist-vendored
 
 # Our own output, written by a program from something else in this

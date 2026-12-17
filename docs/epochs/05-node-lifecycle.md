@@ -859,7 +859,10 @@ the approver has no choice: the Talos API it reads is served only there.
 They name Kubernetes' own `system-cluster-critical`, because the estate's
 priority classes arrive with Flux, after the cluster root applies them.
 The guard that keeps workloads off the control planes declares both, as
-it declares the CNI.
+it declares the CNI. Checkov is told not to read their renders, also as the
+CNI's: what it still finds is what a controller is (an API token, no
+traffic to be ready for, approving certificate requests). Trivy reads them
+and holds them to a read-only root, which their values set.
 
 ### site0 is rebuilt, with everything a rebuild alone can change (agreed 2026-12-14)
 
