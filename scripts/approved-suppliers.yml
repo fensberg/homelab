@@ -296,6 +296,22 @@ charts:
       What it is trusted with is bounded on the hypervisor, not here: its
       token reaches the site's worker pool and a storage of its own, which
       tests/go/api proves against the real thing.
+
+      Also the Proxmox cloud controller manager, from the same maintainer,
+      who maintains Talos's too: it reads from the hypervisor where each
+      machine runs, labels its Node with that, and removes the Node of a
+      machine that is gone (#1073). Its token can read and change nothing
+      else.
+  - url: oci://ghcr.io/siderolabs/charts
+    reason: >-
+      Talos's own cloud controller manager, from Sidero Labs, who publish the
+      operating system every machine here runs. It is taken for one job
+      only: approving a kubelet's request for a serving certificate when
+      every address in it is one the cluster already records for that
+      machine, so whatever connects to a kubelet can check who answers
+      (#1073). Kubernetes approves no such request itself, and the
+      alternatives were approvers from parties the estate takes nothing
+      else from.
   - url: https://kubernetes-sigs.github.io/descheduler
     reason: >-
       Rebalances pods that were scheduled correctly and are now in the wrong
