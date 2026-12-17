@@ -568,6 +568,21 @@ spec:
         https: true
         insecureSkipVerify: true
 
+    # Each kubelet is checked against the cluster's authority, which signs
+    # its serving certificate since the site0 rebuild (#1073): every machine
+    # asks for one (serverTLSBootstrap, modules/infrastructure/cluster/talos.tf)
+    # and the kubelet certificate approver signs it only for that machine's
+    # own addresses. The chart already names the authority; it skips the
+    # check only because a kubelet's certificate is usually self-signed.
+    kubelet:
+      serviceMonitor:
+        tlsConfig:
+          insecureSkipVerify: false
+          ca:
+            configMap:
+              name: kube-root-ca.crt
+              key: ca.crt
+
     # etcd is a machine service rather than a pod, so there is nothing to
     # select and the addresses have to be given. They are node addresses, kept
     # out of git: OpenTofu writes them into the monitoring-vars secret and

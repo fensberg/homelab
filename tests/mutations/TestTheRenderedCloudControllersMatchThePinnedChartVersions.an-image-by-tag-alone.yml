@@ -1,0 +1,9 @@
+guard: TestTheRenderedCloudControllersMatchThePinnedChartVersions
+file: modules/infrastructure/cluster/cloud-controllers/certificates.yaml
+find: "v1.14.1@sha256:08e1422bd275695111c994655989be33c876bd2d327f1a21543ac8ea04933461"
+replace: "v1.14.1"
+mentions: "not pinned by digest"
+why: >
+  A tag can be moved to other code by whoever publishes it; the digest
+  cannot. An image left on its tag alone is the other thing this guard
+  refuses.

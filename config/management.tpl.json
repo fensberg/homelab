@@ -84,6 +84,11 @@
           "token_id": "{{ op://site0/hypervisor/sweeper_token_id }}",
           "token_secret": "{{ op://site0/hypervisor/sweeper_token_secret }}"
         },
+        "cloud_controller": {
+          "token_id": "{{ op://site0/hypervisor/cloud_controller_token_id }}",
+          "token_secret": "{{ op://site0/hypervisor/cloud_controller_token_secret }}",
+          "authority": "{{ op://site0/hypervisor/authority }}"
+        },
         "nodes": {
           "node0": {
             "hostname": "{{ op://site0/node0/hostname }}",

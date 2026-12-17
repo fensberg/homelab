@@ -101,6 +101,17 @@ skip-path:
   # which is the whole reason it is committed rather than fetched at apply time.
   # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead and TestTheRenderedCNIManifestMatchesThePinnedChartVersion
   - modules/infrastructure/cluster/cni/cilium\.yaml
+  # The two cloud controllers are their publishers' chart output, committed
+  # verbatim for the same reason as the CNI's. What checkov still finds in
+  # them is what a controller is: it talks to the API server, so it mounts
+  # its token; it serves nothing, so there is no readiness to probe beyond
+  # the liveness it has; and the approver's one job is approving kubelet
+  # certificate requests. What could be fixed was, in their values: Trivy
+  # reads these files and holds them to a read-only root.
+  # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead and TestTheRenderedCloudControllersMatchThePinnedChartVersions
+  - modules/infrastructure/cluster/cloud-controllers/machines\.yaml
+  # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead and TestTheRenderedCloudControllersMatchThePinnedChartVersions
+  - modules/infrastructure/cluster/cloud-controllers/certificates\.yaml
   # The core's kustomization.yaml lists flux-system as a resource, and each
   # site's builds on the core, so Checkov's kustomize build starting from any
   # of them pulls in the same vendored Deployment/ClusterRole objects and

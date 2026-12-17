@@ -153,20 +153,26 @@ locals {
               evictionHard            = { "memory.available" = local.held_back[local.kind_of_machine[k]].hard }
               evictionSoft            = { "memory.available" = local.held_back[local.kind_of_machine[k]].soft }
               evictionSoftGracePeriod = { "memory.available" = local.held_back[local.kind_of_machine[k]].grace }
+              # The kubelet asks the cluster to sign its serving certificate
+              # rather than signing its own, so whatever connects to it can
+              # check who answers. The kubelet certificate approver
+              # (cloud-controllers.tf) approves each request.
+              serverTLSBootstrap = true
             }
           }
         }
       }),
-      # Where the machine is, said the way Kubernetes says it: the site as
-      # its region and the hypervisor it runs on as its zone. The storage
-      # driver reads both to know which hypervisor to ask for a volume and
-      # which machines a volume kept there can be attached to. A label, so
-      # it is applied to a running machine without restarting it.
+      # A cloud controller says where the machine is (cloud-controllers.tf).
+      # Every kubelet starts with an external cloud provider, so its Node
+      # waits, tainted, until the machines' controller has set its provider
+      # ID, its region (the site) and its zone (the hypervisor it is on, as
+      # the hypervisor itself says). The storage driver reads both labels.
+      # They were written here by hand, from the machine's place in the
+      # config, until the site0 rebuild (#1073).
       yamlencode({
-        machine = {
-          nodeLabels = {
-            "topology.kubernetes.io/region" = var.site
-            "topology.kubernetes.io/zone"   = local.hostnames[v.hypervisor]
+        cluster = {
+          externalCloudProvider = {
+            enabled = true
           }
         }
       }),
@@ -386,6 +392,37 @@ data "talos_machine_configuration" "controlplane" {
     }),
 
     local.cluster_network_patch,
+
+    # The API server checks a kubelet's certificate against the cluster's own
+    # authority, which signs it (serverTLSBootstrap, above). Kubernetes
+    # checks nothing by default, so `kubectl logs`, `exec` and
+    # `port-forward` would talk to whatever answered on a machine's address.
+    # The path is where Talos keeps that authority for the API server
+    # (pkg/machinery/constants, KubernetesAPIServerSecretsDir, v1.13.9).
+    yamlencode({
+      cluster = {
+        apiServer = {
+          extraArgs = {
+            "kubelet-certificate-authority" = "/system/secrets/kubernetes/kube-apiserver/ca.crt"
+          }
+        }
+      }
+    }),
+
+    # The kubelet certificate approver reads the Talos API, with the least
+    # role there is, from the one namespace it runs in. Served by the control
+    # planes, so set on theirs.
+    yamlencode({
+      machine = {
+        features = {
+          kubernetesTalosAPIAccess = {
+            enabled                     = true
+            allowedRoles                = ["os:reader"]
+            allowedKubernetesNamespaces = ["kube-system"]
+          }
+        }
+      }
+    }),
 
     # Flux, created once (#963). Talos applies a cluster's inline manifests
     # after bootstrap: namespaces, then custom resource definitions, then the
@@ -622,6 +659,10 @@ data "talos_cluster_health" "this" {
     # was simply missing. This edge is the whole ordering: bootstrap, install
     # the CNI, nodes go Ready, gate passes.
     terraform_data.cilium,
+    # And the cloud controllers: until one has initialised a machine, its
+    # Node keeps a taint CoreDNS does not tolerate, and the gate waits for
+    # CoreDNS.
+    terraform_data.cloud_controllers,
   ]
   client_configuration = talos_machine_secrets.this.client_configuration
   control_plane_nodes  = local.node_ips
