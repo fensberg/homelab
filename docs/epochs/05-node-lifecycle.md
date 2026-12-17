@@ -941,8 +941,10 @@ stuff as many things that require a rebuild in while we can." It carries:
   2. The v1.14 documents, Kubernetes 1.37.1, `talos_upgrades_from` v1.14
      and the cluster root's provider v0.12.0, together (#1108). They cannot
      be apart: provider v0.11 does not know the documents ("KubeletConfig
-     v1alpha1: not registered"), so a pull request's plan of the release
-     fails without the provider beside them. And they cannot meet the
+     v1alpha1: not registered"), so a build with them needs v0.12.0. A pull
+     request's plan does not show it - it reads the machines' configurations
+     only at apply - which is why the step can look separable when it is
+     not. And they cannot meet the
      running site: every release since #1094 carries the cloud controllers
      (#1096), so the pin cannot move before the rebuild, and the provider
      against the old modules is #1101 again.
