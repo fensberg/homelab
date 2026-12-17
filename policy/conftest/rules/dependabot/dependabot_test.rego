@@ -37,7 +37,41 @@ test_a_missing_applies_to_is_refused if {
 
 test_a_narrow_pattern_is_refused if {
 	some msg in dependabot.deny with input as config({"go": object.union(group, {"patterns": ["golang.org/*"]})})
-	contains(msg, `want ["*"]`)
+	contains(msg, `has 0 groups with patterns ["*"], want one`)
+}
+
+test_two_groups_taking_everything_are_refused if {
+	some msg in dependabot.deny with input as config({"go": group, "more": group})
+	contains(msg, `has 2 groups with patterns ["*"], want one`)
+}
+
+# Packages released together, named, majors included, and left out of the
+# group taking everything.
+family := {"applies-to": "version-updates", "patterns": ["vitest", "@vitest/*"]}
+
+everything_but_the_family := object.union(group, {"exclude-patterns": ["vitest", "@vitest/*"]})
+
+test_a_family_beside_the_group_passes if {
+	count(dependabot.deny) == 0 with input as config({"go": everything_but_the_family, "vitest": family})
+}
+
+test_a_family_may_take_majors if {
+	count(dependabot.deny) == 0 with input as config({"go": everything_but_the_family, "vitest": object.union(family, {"update-types": ["major", "minor", "patch"]})})
+}
+
+test_a_family_the_group_does_not_exclude_is_refused if {
+	some msg in dependabot.deny with input as config({"go": object.union(group, {"exclude-patterns": ["vitest"]}), "vitest": family})
+	contains(msg, `group "vitest" takes @vitest/*, which the group with patterns ["*"] does not exclude`)
+}
+
+test_a_family_that_also_takes_everything_is_refused if {
+	some msg in dependabot.deny with input as config({"go": everything_but_the_family, "vitest": object.union(family, {"patterns": ["vitest", "*"]})})
+	contains(msg, `group "vitest" mixes "*" with other patterns`)
+}
+
+test_a_family_is_held_to_version_updates if {
+	some msg in dependabot.deny with input as config({"go": everything_but_the_family, "vitest": object.remove(family, ["applies-to"])})
+	contains(msg, `group "vitest" has applies-to ""`)
 }
 
 test_no_update_types_is_refused if {

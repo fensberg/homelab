@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: release_age
+file: pnpm-workspace.yaml
+find: "minimumReleaseAge: 1440\n"
+replace: "minimumReleaseAge: 60\n"
+mentions: "want at least 1440: pnpm would take a version published within the day"
+why: >
+  pnpm would install a version published an hour ago, before a malicious
+  release is usually pulled, and Semgrep's rule is silenced on the strength
+  of this one.
