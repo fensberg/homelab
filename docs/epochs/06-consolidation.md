@@ -135,6 +135,13 @@ In scope:
      2026-12-17): a named family of packages released together takes its
      majors in a group of its own, left out of the group taking everything.
 
+  The workspace file brought Semgrep's pnpm rules with it, which ask pnpm
+  to refuse a version under seven days old. pnpm waits one day instead (the
+  operator, 2026-12-17): at seven, pnpm refused the vite release
+  Dependabot's security update aimed at, so a package releasing weekly could
+  never be fixed. Dependabot's cooldown still holds routine updates seven
+  days, and `policy/conftest/rules/release_age` holds both waits.
+
   Renovate groups packages released together on its own (its monorepo
   presets), which is one more reason in this entry.
 
