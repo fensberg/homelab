@@ -1,0 +1,1672 @@
+diff --git a/.github/scripts/sensitive-paths.sh b/.github/scripts/sensitive-paths.sh
+deleted file mode 100755
+index 512d1d41..00000000
+--- a/.github/scripts/sensitive-paths.sh
++++ /dev/null
+@@ -1,219 +0,0 @@
+-#!/usr/bin/env bash
+-# Report which sensitive paths a change touches, and why they matter.
+-#
+-# Reads a list of changed files on stdin, matches them against
+-# .github/sensitive-paths, and writes GITHUB_OUTPUT-shaped lines to stdout so
+-# the caller can append them directly:
+-#
+-#     git diff --name-only "$BASE" "$HEAD" \
+-#       | .github/scripts/sensitive-paths.sh >>"$GITHUB_OUTPUT"
+-#
+-# This lives here rather than inline in the workflow for the reason everything
+-# else in this repository does: a script is reviewable, shellcheck lints it in
+-# the lint / shell lane, and tests/go/repo/sensitivepaths_test.go runs it against
+-# known input. YAML embedded in a doc is none of those things - it is a copy
+-# that drifts from whatever is actually running.
+-#
+-# No third-party action, and no yq. The obvious dependency for this job is
+-# tj-actions/changed-files, which was backdoored in 2025 to scrape secrets out
+-# of runner memory into public logs. grep and parameter expansion have no
+-# supply chain.
+-set -euo pipefail
+-
+-LIST="${SENSITIVE_PATHS_FILE:-.github/sensitive-paths}"
+-
+-if [ ! -r "$LIST" ]; then
+-	echo "cannot read $LIST" >&2
+-	exit 1
+-fi
+-
+-changed=$(cat)
+-
+-# What the change itself altered, and not what main altered since.
+-#
+-# The caller hands over the files that differ between the base and the head.
+-# For a branch level with main those are the change. For a branch main has
+-# moved on from, they are also everything main gained that the branch does
+-# not have yet, read backwards as the branch having taken it away: a guard
+-# main added looks removed, a sensitive file main touched looks touched, and
+-# a review conversation is opened on a file the pull request does not hold,
+-# which GitHub refuses (HTTP 422, #692). So where the two commits are known,
+-# the list is taken again from where the branch left main. The three dots are
+-# the whole of it.
+-if [ -n "${BASE:-}" ] && [ -n "${HEAD:-}" ]; then
+-	changed=$(git diff --name-only "${BASE}...${HEAD}")
+-fi
+-
+-# A proof that was removed has to be said to have been.
+-#
+-# Each proof that a guard fails when it should is a file of its own, so that
+-# adding one conflicts with nobody. What a count of them used to give - that
+-# one is not lost without somebody meaning it - is this: a changed file under
+-# the proofs' directory that is no longer there was removed, and a removal
+-# that no commit of the change names, with a reason, stops here. It is
+-# refused and not reported, because a report is a thing a reviewer has to
+-# notice and this is a thing nobody has to.
+-#
+-# Named by a trailer on the commit that removes it:
+-#
+-#   Removes-proof: <the file's name>: <why the guard no longer needs it>
+-#
+-# Read from the change's own commits, from where it left main, so the record
+-# travels in git history and nothing is kept to clear (#814). Without the two
+-# commits there are no commits to read, and a removal is refused.
+-PROOFS="${MUTATION_PROOFS_DIR:-tests/mutations}"
+-said=""
+-if [ -n "${BASE:-}" ] && [ -n "${HEAD:-}" ]; then
+-	said=$(git log --format='%(trailers:key=Removes-proof,valueonly,separator=%x0A)' "${BASE}..${HEAD}")
+-fi
+-unsaid=""
+-reasons=""
+-while IFS= read -r file; do
+-	case "$file" in
+-	"$PROOFS"/*.yml) ;;
+-	*) continue ;;
+-	esac
+-	if [ -e "$file" ]; then
+-		continue
+-	fi
+-	name="${file##*/}"
+-	# A trailer naming it, and a reason after it.
+-	reason=""
+-	while IFS= read -r trailer; do
+-		case "$trailer" in
+-		"${name}:"*)
+-			why="${trailer#"${name}:"}"
+-			why="${why#"${why%%[![:space:]]*}"}"
+-			if [ -n "$why" ]; then
+-				reason="$why"
+-			fi
+-			;;
+-		esac
+-	done <<TRAILERS_EOF
+-$said
+-TRAILERS_EOF
+-	if [ -z "$reason" ]; then
+-		unsaid="${unsaid}  ${file}
+-"
+-	else
+-		reasons="${reasons}- \`${name}\`: ${reason}
+-"
+-	fi
+-done <<PROOFS_EOF
+-$changed
+-PROOFS_EOF
+-if [ -n "$unsaid" ]; then
+-	cat >&2 <<PROOFS_EOF
+-This change removes proof(s) from the mutation ledger and does not say so:
+-
+-${unsaid}
+-Each is the committed proof that a guard fails when it should. If it was
+-removed by mistake, put it back. If the guard no longer needs it, say so on
+-the commit that removes it, with the reason:
+-
+-  Removes-proof: <the file's name>: <why the guard no longer needs this proof>
+-PROOFS_EOF
+-	exit 1
+-fi
+-hits=""
+-matched=""
+-rules=0
+-
+-while IFS= read -r line || [ -n "$line" ]; do
+-	path="${line%%#*}"
+-	path="$(printf '%s' "$path" | tr -d '[:space:]')"
+-
+-	# Not `[ -z "$path" ] && continue`: that returns non-zero on the common
+-	# branch, which trips `set -e` and kills the run on the first real line.
+-	if [ -z "$path" ]; then
+-		continue
+-	fi
+-
+-	why="${line#*#}"
+-	why="$(printf '%s' "$why" | sed 's/^[[:space:]]*//')"
+-	if [ "$why" = "$line" ]; then
+-		why="(no reason given)"
+-	fi
+-
+-	# Anchored. An unanchored match means `vendor/tests/go/repo/x` trips the
+-	# alarm for `tests/go/repo/`. A trailing slash means the directory and
+-	# everything below it; no slash means that exact file.
+-	case "$path" in
+-	*/) match=$(printf '%s\n' "$changed" | grep -E "^${path}" || true) ;;
+-	*) match=$(printf '%s\n' "$changed" | grep -Fx "$path" || true) ;;
+-	esac
+-
+-	if [ -n "$match" ]; then
+-		rules=$((rules + 1))
+-		# Rule and reason on one line, then the files under it. Leading with
+-		# the reason rather than the pattern is what makes the comment
+-		# actionable: the reviewer is told what breaks before being told
+-		# which glob matched.
+-		listed=""
+-		while IFS= read -r file; do
+-			if [ -n "$file" ]; then
+-				listed="${listed}- \`${file}\`
+-"
+-			fi
+-		done <<EOF
+-$match
+-EOF
+-
+-		hits="${hits}**\`${path}\`** — ${why}
+-
+-${listed}
+-"
+-		# The matched files, one per line, for the caller. The attestation is a
+-		# review thread and a review thread has to hang off a file that is
+-		# actually in the diff - and the same list is what gets digested, so
+-		# the acknowledgement is bound to this content rather than to a moment.
+-		matched="${matched}${match}
+-"
+-	fi
+-done <"$LIST"
+-
+-if [ -z "$hits" ]; then
+-	echo "tripped=false"
+-	exit 0
+-fi
+-
+-# The whole comment body, not a fragment. Keeping the copy here rather than in
+-# the workflow means it can be edited by whoever maintains this file - the
+-# workflow is off-limits to the agent, and copy that needs a human to change is
+-# copy that stays wrong.
+-if [ "$rules" -eq 1 ]; then
+-	summary="**1 rule triggered.**"
+-else
+-	summary="**${rules} rules triggered.**"
+-fi
+-
+-echo "tripped=true"
+-
+-# Deduplicated: one file can match two rules, and anchoring twice to the same
+-# file would open two threads asking for the same acknowledgement.
+-echo "files<<SENSITIVE_FILES_EOF"
+-printf '%s\n' "$matched" | grep -v '^$' | sort -u
+-echo "SENSITIVE_FILES_EOF"
+-
+-echo "report<<SENSITIVE_PATHS_EOF"
+-cat <<EOF
+-<!-- sensitive-paths -->
+-## Sensitive paths changed — read before approving
+-
+-${summary} Each line below says what breaks if this change is wrong.
+-
+-${hits}${reasons:+**Proofs removed, and why:**
+-
+-${reasons}
+-}---
+-
+-**To merge:** resolve the review conversation opened on the file below. It is
+-anchored to the change itself, so resolving it means somebody was looking at the
+-diff rather than at a checkbox on the side of the page.
+-
+-Whoever opened this pull request cannot resolve it. Approving and acknowledging
+-have to be two separate acts, by two different people - and a new conversation
+-opens whenever the sensitive part of this diff changes, so an acknowledgement
+-never outlives what it acknowledged.
+-EOF
+-echo "SENSITIVE_PATHS_EOF"
+diff --git a/.github/sensitive-paths b/.github/sensitive-paths
+deleted file mode 100644
+index 2b55eea0..00000000
+--- a/.github/sensitive-paths
++++ /dev/null
+@@ -1,50 +0,0 @@
+-# Paths whose modification demands deliberate review, not a reflexive approval.
+-#
+-# One path per line, like an allowlist. The text after "#" is the reason shown
+-# to the reviewer when the tripwire fires, so write it as the thing to look
+-# for, not a label - "this is sensitive" tells nobody anything they had not
+-# already assumed. Blank lines and whole-line comments are ignored.
+-#
+-# Deliberately not YAML. This is read by a shell script in CI and by a Go test,
+-# and a format that needs a parser is a format that needs a dependency; the one
+-# obvious choice for that job, tj-actions/changed-files, is the action that got
+-# backdoored in 2025 to scrape secrets out of runner logs. grep and cut do not
+-# have supply chains.
+-#
+-# What belongs here is narrower than "important". The test is whether a change
+-# could remove a safety property WHILE LOOKING ROUTINE IN A DIFF. A deleted
+-# assertion is three green lines and a smaller file. Things that break loudly -
+-# a bad provider, a malformed manifest - already fail CI and need no shouting.
+-#
+-# tests/go/repo/sensitivepaths_test.go checks this file: every path must exist,
+-# every path must carry a reason, and every building code must be covered.
+-
+-tests/go/repo/                              # The building code. Deleting one assertion is a smaller file and a green build.
+-tests/go/parsed/                            # The one reader the building code reads through, and what keeps it the only way. Loosen it and every guard reads less.
+-tests/mutations.yml                         # What the mutation ledger admits it cannot prove. Adding a guard here excuses it from ever being shown to fail.
+-tests/mutations/                            # The proof each guard catches anything, one to a file. Deleting one makes a red check vanish and takes the proof with it.
+-tests/coverage-blocklist.yml                # Declared debt. Adding a line and bumping the ceiling is two characters and turns a red build green.
+-tests/languages.yml                         # Which kinds of file anything reads. Moving one to ungoverned: turns off every check for that kind at once.
+-.github/sensitive-paths                     # This list. Removing a line turns the alarm off for that path, silently.
+-.github/workflows/                          # Runs with a token. The agent cannot write here, so a human meant this.
+-taskfile.yml                                # What every CI job runs: a job's work is one task, so a change here changes the job, under whatever token it holds.
+-scripts/tasks/                              # The body of every CI job, moved out of .github/workflows/, which the agent cannot write. This it can, so a person reads it.
+-.pre-commit-config.yaml                     # Owns formatting and the commit-msg hook, pinned exactly. Unpinning resolves to whatever is latest.
+-
+-config/management.tpl.json                  # The vault contract. An unwrapped op:// reference reaches a provider as literal text.
+-modules/infrastructure/cluster/registry.tf            # The invariants that refuse a bad config. Removing one does not fail - it stops refusing.
+-
+-scripts/details/onepassword/                # Every secret passes here. probe.go returns a Status, never the value it read.
+-scripts/contractor/internal/phases/health.go    # Gates Migrate, the point of no return. Weakening it reports success over a cluster that never converged.
+-scripts/contractor/internal/phases/backup.go    # Pipes state into age without plaintext touching disk. Buffering to a file breaks that.
+-scripts/contractor/internal/phases/restore.go   # The only place that reads the break-glass private key.
+-scripts/contractor/internal/phases/encryption.go# Sets TF_ENCRYPTION. Wrong here writes plaintext state to a database that ships off-site.
+-scripts/contractor/internal/phases/sterilize.go # Wipes every secret on exit. Skipping a file leaves secrets on disk and still reports success.
+-scripts/contractor/internal/phases/teardown.go  # Destroys real infrastructure. The ordering stops state being wiped before the VMs it describes.
+-scripts/security/                          # Refuses unapproved deliveries and unsigned pushes. Weakening either looks like an ordinary edit.
+-scripts/details/deliveries/                # Reads the lock guard-deliveries trusts. A parser that skips a section passes every delivery in it unchecked.
+-scripts/deliveries.lock                     # Every tool installed by hash. One changed hash installs a different file on every lane and workstation, and reads as a regenerated lock.
+-scripts/take-delivery.sh                    # The only installer the lock reaches. Dropping one hash check installs whatever a supplier serves.
+-scripts/procurement/                        # Orders the lock, and holds the expedite duty's standing order. Its verbs decide what the estate installs.
+-scripts/superintendent/                     # Refuses an unsigned push, an unreplayable merge, and a delivery beyond the standing order.
+-scripts/signedpush/                         # Reads the GitHub App private key. Reaching this mints tokens for this repository.
+diff --git a/.github/workflows/sensitive-paths.yml b/.github/workflows/sensitive-paths.yml
+index 75c0be78..c9fd76c4 100644
+--- a/.github/workflows/sensitive-paths.yml
++++ b/.github/workflows/sensitive-paths.yml
+@@ -12,8 +12,8 @@ name: Sensitive Paths
+ # A conversation fixes that by construction rather than by a rule bolted on
+ # top. It is anchored to the file in the diff, so resolving it means somebody
+ # was in the change rather than clicking a checkbox on the side of the page. It
+-# is keyed to a digest of the sensitive part of the diff, so changing that part
+-# opens a new one and leaves the old acknowledgement behind. And GitHub's own
++# is keyed to a digest of what it asks about, so changing that opens a new
++# one and leaves the old acknowledgement behind. And GitHub's own
+ # "require conversation resolution before merging" enforces it, which is one
+ # fewer thing for this workflow to be the only guarantee of.
+ #
+@@ -83,8 +83,10 @@ jobs:
+       - name: Setup Go
+         uses: $/.github/workflows/setup-go
+ 
+-      # The standing order, the sensitive paths and the keys handed out, each
+-      # judged by a program of the estate's own; see the task's script.
++      # The standing order and the keys handed out, each judged by a program
++      # of the estate's own; see the task's script. The sensitive paths the
++      # job is named for went with the tripwire (#1067); the name stays
++      # until the job leaves this pool (#1104), as main requires it by name.
+       # Every expansion is bound to an environment variable rather than
+       # interpolated into the script (zizmor's template-injection audit).
+       - name: Review the sensitive paths
+diff --git a/CLAUDE.md b/CLAUDE.md
+index e850bd95..eefbbc35 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -784,8 +784,8 @@ floor a pull request may not drop below and is free to leave alone.
+   table for a day on the strength of the word "rejected" alone.
+ 
+ - **One role, one program.** The inspector is the party that checks work before
+-  it may be covered up, and it owns everything that does that: the
+-  sensitive-path gate, `tally`'s reading of what a change takes away, and the
++  it may be covered up, and it owns everything that does that: the keys
++  conversation, `tally`'s reading of what a change takes away, and the
+   per-file explanation when it exists. `scripts/attestation` is deprecated and
+   folds into `scripts/inspector` - two programs doing one role's job is the
+   bloat this repository refuses everywhere else.
+diff --git a/commitlint.config.js b/commitlint.config.js
+index 4ed19694..b4043ec6 100644
+--- a/commitlint.config.js
++++ b/commitlint.config.js
+@@ -47,7 +47,7 @@ function creditsItselfAsCoAuthor(raw) {
+ }
+ 
+ // A proof removed from the mutation ledger is said to be, on the commit that
+-// removes it, by a trailer the sensitive-paths check reads (#814):
++// removes it, by a trailer scan / weakening reads (#814, #1067):
+ //
+ //   Removes-proof: <the proof's file>: <why the guard no longer needs it>
+ //
+diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
+index 52d37bef..577eb0f6 100644
+--- a/docs/epochs/16-fast-feedback.md
++++ b/docs/epochs/16-fast-feedback.md
+@@ -933,6 +933,23 @@ layer, unverified and with no network.
+    The old tripwire, its list, its conversation and the sensor script go
+    in a pull request of their own, after this one: a removal, alone.
+ 
++   _Retired, 2026-12-18._ The list, its sensor, the guards that read them
++   and their proofs went in one pull request. The job named Sensitive Paths
++   stays, because main requires it by name and it still does two other
++   things: it judges a procurement change against its standing order, and
++   it opens the keys conversation. It leaves the pool with #1104's other
++   moves. Two things the tripwire held were kept and moved, not lost:
++   - the `Removes-proof` trailer, which `weakening` already requires;
++   - a branch main has moved past is judged by its own changes. This is
++     now a case of `TestAWeakeningComesAlone`, with a proof of its own.
++
++   The retirement could not come alone. The list is data for the sensor,
++   and the gate's own script ran the sensor. So removing the guards
++   without the code would leave that script calling a file that is gone,
++   and removing the code first would leave guards testing a sensor that
++   no longer runs. It is the refactor case, so the operator passes it with
++   the bypass.
++
+ 4. Push protection and secret scanning on, in code. TruffleHog without a
+    network.
+ 5. Octo STS replaces the stored App keys, and those jobs leave
+diff --git a/docs/sensitive-path-tripwire.md b/docs/sensitive-path-tripwire.md
+deleted file mode 100644
+index c95d569d..00000000
+--- a/docs/sensitive-path-tripwire.md
++++ /dev/null
+@@ -1,213 +0,0 @@
+-# The sensitive-path tripwire
+-
+-A pull request that removes a safety property should not be approvable by
+-reflex. This is the mechanism that makes it not be.
+-
+-It guards the change that **looks routine in a diff**: one assertion deleted
+-from a guard test is three green lines and a smaller file. Things that break
+-loudly - a bad provider, a malformed manifest - already fail CI and need no
+-extra shouting.
+-
+-## Three parts, and only one needs a human
+-
+-| Part                                    | What it does                                   | Runs                               |
+-| --------------------------------------- | ---------------------------------------------- | ---------------------------------- |
+-| `.github/sensitive-paths`               | The list, with a reason per line               | —                                  |
+-| `.github/scripts/sensitive-paths.sh`    | Matches a change against it, writes the report | Called by the workflow             |
+-| `tests/go/repo/sensitivepaths_test.go`  | Keeps both honest                              | **Already** — inside the Test lane |
+-| `.github/workflows/sensitive-paths.yml` | Comments, and fails until acknowledged         | On every pull request              |
+-
+-The test runs in `task test:policy`, inside the **test / policy** lane,
+-which is a required status check on `main`.
+-
+-## Editing the list
+-
+-One path per line, reason after `#`:
+-
+-```text
+-scripts/contractor/internal/phases/health.go   # Gates Migrate on the cluster having actually converged.
+-```
+-
+-A trailing `/` means the directory and everything below it; no slash means that
+-exact file. Blank lines and whole-line comments are ignored.
+-
+-**Deliberately not YAML.** The file is read by shell in CI and by a Go test, and
+-a format needing a parser needs a dependency on both sides. That matters more
+-than usual here: the obvious dependency for this job,
+-`tj-actions/changed-files`, is the action that was backdoored in March 2025
+-([CVE-2025-30066](https://github.com/advisories/ghsa-mrrh-fwg8-r2c3)) to scrape
+-runner memory for credentials and write them into public logs. `grep` and
+-parameter expansion have no supply chain.
+-
+-## What the test enforces
+-
+-- Every declared path **exists**. A path that no longer exists does not fail the
+-  tripwire - it stops matching, so the rename that moves a guarded file is also
+-  the change that disarms the alarm on it.
+-- Every path carries a **reason**, long enough to be one. "This is sensitive"
+-  tells a reviewer nothing they had not assumed.
+-- Every building code in `tests/go/repo` is **covered** - discovered by reading
+-  the directory, so a new guard cannot be added without protection.
+-- The **script itself** trips on a guarded path, stays quiet on an innocuous
+-  one, does not match `vendor/tests/go/repo/x` for `tests/go/repo/`, and its
+-  matching agrees with the Go parser for every line in the list.
+-
+-That last group matters most: testing the parser alone would prove the list is
+-well formed while the script that reads it matched nothing, and a tripwire that
+-matches nothing fails silently.
+-
+-## Why a label, not just a comment
+-
+-A comment is scrollable-past, and after the third one it is wallpaper. The
+-forcing function is a **required check that fails** until a
+-`sensitive-reviewed` label is applied - a second deliberate act that Approve
+-cannot satisfy by itself.
+-
+-## Why not CODEOWNERS
+-
+-`.github/CODEOWNERS` already contains `* @jlemberg`, so every pull request
+-already requests review from the only human here. Path-specific entries would
+-request the same person: **zero additional signal**, because CODEOWNERS routes
+-review to _different_ people and there is only one. "Require review from Code
+-Owners" would only bite a pull request the code owner authored, and `main`
+-already requires an approving review either way.
+-
+-## The workflow to add
+-
+-Save as `.github/workflows/sensitive-paths.yml`:
+-
+-```yaml
+-name: Sensitive Paths
+-
+-on:
+-  pull_request:
+-    types: [opened, synchronize, reopened, labeled, unlabeled]
+-
+-permissions:
+-  contents: read
+-
+-jobs:
+-  tripwire:
+-    name: Sensitive Paths
+-    runs-on: ubuntu-24.04
+-    permissions:
+-      contents: read
+-      pull-requests: write
+-    timeout-minutes: 5
+-    steps:
+-      - name: Checkout Code
+-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+-        with:
+-          fetch-depth: 0
+-          persist-credentials: false
+-
+-      - name: Which sensitive paths were touched
+-        id: sensor
+-        env:
+-          BASE: ${{ github.event.pull_request.base.sha }}
+-          HEAD: ${{ github.event.pull_request.head.sha }}
+-        run: |
+-          git diff --name-only "$BASE" "$HEAD" \
+-            | .github/scripts/sensitive-paths.sh >>"$GITHUB_OUTPUT"
+-
+-      # The comment body is built entirely by the script, so changing the
+-      # wording never means touching this file. Copy that needs a workflow edit
+-      # to fix is copy that stays wrong, and the agent cannot edit workflows.
+-      - name: Say what is at risk
+-        if: steps.sensor.outputs.tripped == 'true'
+-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+-        env:
+-          REPORT: ${{ steps.sensor.outputs.report }}
+-        with:
+-          script: |
+-            const body = process.env.REPORT;
+-            const marker = '<!-- sensitive-paths -->';
+-            const {data: comments} = await github.rest.issues.listComments({
+-              issue_number: context.issue.number,
+-              owner: context.repo.owner, repo: context.repo.repo,
+-            });
+-            const existing = comments.find(c => c.body.includes(marker));
+-            const args = {owner: context.repo.owner, repo: context.repo.repo, body};
+-            if (existing) {
+-              await github.rest.issues.updateComment({...args, comment_id: existing.id});
+-            } else {
+-              await github.rest.issues.createComment({...args, issue_number: context.issue.number});
+-            }
+-
+-      - name: Require an explicit acknowledgement
+-        if: steps.sensor.outputs.tripped == 'true'
+-        env:
+-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+-        run: |
+-          case ",$LABELS," in
+-            *,sensitive-reviewed,*) echo "acknowledged" ;;
+-            *)
+-              echo "::error::This pull request changes a safety property. Read the comment, then apply the 'sensitive-reviewed' label."
+-              exit 1 ;;
+-          esac
+-```
+-
+-Then, once:
+-
+-```sh
+-gh label create sensitive-reviewed --color B60205 \
+-  --description "Sensitive paths read and understood"
+-```
+-
+-and add **Sensitive Paths** to `main`'s required status checks.
+-
+-## Decision: the label is being replaced by an attestation
+-
+-The label is a placeholder. It is being replaced by an explicit inspector that
+-demands an **attestation** rather than a mark on a pull request, and the reason
+-is that three separate defects were found in the label check in one sitting -
+-two of them fixable, and one that is a property of using a label at all.
+-
+-**Measured, not supposed:**
+-
+-1. **The check reads only the first page of the timeline.** `gh api` paginates
+-   at thirty events, so on a long pull request the labelling event is not on the
+-   first page and the check reports that no label was applied. On the pull
+-   request where this was found, the same query returned zero labelling events
+-   without `--paginate` and two with it. It fails closed, so it blocked a
+-   correctly labelled change - but it fails on exactly the long-running pull
+-   requests most likely to touch something sensitive.
+-2. **It reads `labeled` events and ignores `unlabeled`.** It takes the last
+-   labelling event, so a label that was applied and then removed still satisfies
+-   it. That one fails **open**.
+-3. **A label survives new commits, and this is the one that matters.** The
+-   workflow runs on `synchronize`, so it re-runs on every push - and finds the
+-   label still applied, because GitHub dismisses stale _reviews_ on a push and
+-   does not remove labels. Label the pull request, push anything afterwards, and
+-   the tripwire is satisfied for content nobody has looked at.
+-
+-The first two are bugs. The third is the mechanism working as designed, and it
+-is fatal to the purpose. **A label acknowledges a pull request; the tripwire
+-exists to make somebody look at a specific dangerous diff.** An acknowledgement
+-that does not bind to what was looked at cannot do that job, and no amount of
+-fixing the query changes it.
+-
+-So an attestation binds to content. What it has to name is the thing that was
+-reviewed - the commit or the diff of the sensitive paths within it - so that
+-pushing another commit invalidates it by construction rather than by anybody
+-remembering to remove something. The mechanism is not settled here; the
+-requirement is.
+-
+-Note this does not change what the gate buys. It is still attention rather than
+-authorisation, for the reason in the section below: one human, who is also the
+-person who merges. What changes is that the attention is provably about the
+-change in front of them.
+-
+-**Naming.** This gate is the **inspector** - an inspector signs off before work
+-may be covered up, which is exactly what it does. That name is taken, so the
+-cluster admission control discussed for image provenance needs a different one;
+-calling both "inspector" would put two unrelated mechanisms behind one word.
+-
+-## The honest limit
+-
+-The only person who can apply the label is the person who can merge, so this
+-buys **attention, not authorisation** - the alarm has to be silenced
+-deliberately, and the silencing is recorded on the pull request. Against the
+-actual failure mode here, a tired human approving their own agent's work at
+-midnight, that is the right shape. Making it authorisation needs a second
+-human, which is a different problem than this repository has.
+diff --git a/policy/conftest/rules/sensitive_gate_conversation/sensitive_gate_conversation.rego b/policy/conftest/rules/sensitive_gate_conversation/sensitive_gate_conversation.rego
+index 22ba5649..e856dd74 100644
+--- a/policy/conftest/rules/sensitive_gate_conversation/sensitive_gate_conversation.rego
++++ b/policy/conftest/rules/sensitive_gate_conversation/sensitive_gate_conversation.rego
+@@ -1,13 +1,13 @@
+-# The sensitive-path gate: a change to a sensitive path, or a key handed
+-# out, is asked about in a conversation somebody other than its author has to
+-# resolve, keyed to the content it asks about.
++# The sensitive-path gate: a change the procurement App makes is held to its
++# standing order, and a key handed out is asked about in a conversation
++# somebody other than its author has to resolve, keyed to the content it asks
++# about. The sensitive paths it is named for went with the tripwire (#1067).
+ #
+ # What the gate does is one task (task review:sensitive-paths), and it is
+ # tested by running it: TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut in
+-# tests/go/repo/sensitivepaths_test.go holds that the tripwire opens the
+-# conversation keyed to a digest of the sensitive files alone, that a key
+-# handed out has a conversation of its own, and that no label stands in for
+-# either. Held here is what only the workflow can get wrong: that it runs at
++# tests/go/repo/sensitivepaths_test.go holds that the standing order is asked
++# first, that a key handed out has a conversation of its own, and that no
++# label stands in for it. Held here is what only the workflow can get wrong: that it runs at
+ # all. The workflow's other properties are that it can refuse
+ # (rules.sensitive_gate_refuses) and that it touches no label
+ # (rules.sensitive_gate_labels).
+diff --git a/policy/conftest/rules/sensitive_gate_refuses/sensitive_gate_refuses.rego b/policy/conftest/rules/sensitive_gate_refuses/sensitive_gate_refuses.rego
+index 8bf82035..3cd9ddc7 100644
+--- a/policy/conftest/rules/sensitive_gate_refuses/sensitive_gate_refuses.rego
++++ b/policy/conftest/rules/sensitive_gate_refuses/sensitive_gate_refuses.rego
+@@ -1,4 +1,4 @@
+-# The tripwire can refuse.
++# The sensitive-path gate can refuse.
+ #
+ # It is one property of the sensitive-path gate; the gate is described in
+ # rules.sensitive_gate_conversation. That a refusal from the standing order or
+diff --git a/policy/conftest/rules/weakening/weakening.rego b/policy/conftest/rules/weakening/weakening.rego
+index 04b4a151..92da4885 100644
+--- a/policy/conftest/rules/weakening/weakening.rego
++++ b/policy/conftest/rules/weakening/weakening.rego
+@@ -14,7 +14,7 @@
+ #   - a guard that goes away: a Go test or a rule's test (fewer in its
+ #     package: one renamed has not gone), a deny rule, a tofu
+ #     test's run block, a precondition, postcondition or validation, a
+-#     mutation proof, a line of .github/sensitive-paths;
++#     mutation proof;
+ #   - an excuse added: an entry in the mutation ledger's or the coverage
+ #     blocklist's, or either's ceiling raised;
+ #   - a supplier or a host added to scripts/approved-suppliers.yml, or a
+@@ -63,8 +63,6 @@ proof(path) if {
+ 	endswith(path, ".yml")
+ }
+ 
+-the_list := ".github/sensitive-paths"
+-
+ excuses := {"tests/mutations.yml", "tests/coverage-blocklist.yml"}
+ 
+ suppressions := {".checkov.yaml", ".trivyignore.yaml", ".gitleaks.toml"}
+@@ -79,8 +77,6 @@ checks(path) if tofu_tests(path)
+ 
+ checks(path) if proof(path)
+ 
+-checks(path) if path == the_list
+-
+ checks(path) if path in excuses
+ 
+ checks(path) if path in suppressions
+@@ -254,11 +250,6 @@ ceilings(path, which) := {key: n |
+ 	is_number(n)
+ }
+ 
+-lines_of_the_list(which) := {line |
+-	some f in file_named(the_list)
+-	some line in object.get(f, which, [])
+-}
+-
+ # --- What the change weakens ---------------------------------------------
+ 
+ what_rule_lost(pkg, "deny", n) := $"{n} deny rule(s) of {pkg} removed"
+@@ -298,11 +289,6 @@ weakens contains $"the mutation proof {f.path} is removed" if {
+ 	f.status == "D"
+ }
+ 
+-weakens contains $"\"{line}\" is taken out of {the_list}" if {
+-	some line in lines_of_the_list("before")
+-	not line in lines_of_the_list("after")
+-}
+-
+ weakens contains $"{path} excuses more: {entry[0]} {entry[1]}" if {
+ 	some path in excuses
+ 	some entry in entries_of(path, "after")
+diff --git a/policy/conftest/rules/weakening/weakening_test.rego b/policy/conftest/rules/weakening/weakening_test.rego
+index 546085fd..30d46edb 100644
+--- a/policy/conftest/rules/weakening/weakening_test.rego
++++ b/policy/conftest/rules/weakening/weakening_test.rego
+@@ -125,11 +125,6 @@ test_a_renamed_proof_has_not_gone if {
+ 	count(weakening.deny) == 0 with input as change([file("tests/mutations/Test_y.a.yml", "R", null, null), code])
+ }
+ 
+-test_a_line_taken_out_of_the_list_beside_code_is_refused if {
+-	list := file(".github/sensitive-paths", "M", ["tests/go/x/", "taskfile.yml"], ["tests/go/x/"])
+-	says(weakening.deny, "\"taskfile.yml\" is taken out of .github/sensitive-paths") with input as change([list, code])
+-}
+-
+ ledger(entries, ceiling) := {"owed_ceiling": ceiling, "unprovable": entries}
+ 
+ test_an_excuse_added_beside_code_is_refused if {
+diff --git a/scripts/security/challenge-keys.go b/scripts/security/challenge-keys.go
+index 75a5b747..4cd043f0 100644
+--- a/scripts/security/challenge-keys.go
++++ b/scripts/security/challenge-keys.go
+@@ -17,8 +17,9 @@ import (
+ 
+ // challenge-keys asks about a key handed to something that did not hold it.
+ //
+-// WHY THIS EXISTS. Every workflow is already a sensitive path, and a change to
+-// one already opens a conversation - with one reason for the whole directory.
++// WHY THIS EXISTS. Every workflow was a sensitive path, and a change to one
++// opened a conversation - with one reason for the whole directory (the list
++// went in #1067).
+ // So a step gaining a token reads the same as a comment being reworded, and
+ // that is how the plan step came to hold the job's token while running a pull
+ // request's own code (#612): the change was reviewed, and nothing in the
+diff --git a/scripts/tasks/gate/weakening/judge.sh b/scripts/tasks/gate/weakening/judge.sh
+index c8d6a5c1..7c1b7fe2 100755
+--- a/scripts/tasks/gate/weakening/judge.sh
++++ b/scripts/tasks/gate/weakening/judge.sh
+@@ -9,8 +9,7 @@
+ #   - a Go test file: Semgrep, with the reader beside this script
+ #     (go-tests.yml) - each test by name, and its assertions;
+ #   - a rule (.rego): OPA's parser - its package, and its rules by name;
+-#   - OpenTofu (.tf, .tftest.hcl), YAML, TOML and JSON: Conftest's parsers;
+-#   - .github/sensitive-paths: its paths, one to a line.
++#   - OpenTofu (.tf, .tftest.hcl), YAML, TOML and JSON: Conftest's parsers.
+ #
+ # Everything else is handed over unparsed. Which files are which kind, and
+ # what counts as a weakening, is the rule's to say and nobody else's.
+@@ -124,7 +123,6 @@ parse() {
+ 		;;
+ 	*.tf | *.hcl) conftest parse --parser hcl2 "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
+ 	*.yaml | *.yml | *.toml | *.json) conftest parse "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
+-	.github/sensitive-paths) awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$file" | jq -R . | jq -s . ;;
+ 	*) echo null ;;
+ 	esac
+ }
+diff --git a/scripts/tasks/review/sensitive-paths.sh b/scripts/tasks/review/sensitive-paths.sh
+index 2ad12bc3..0912024b 100755
+--- a/scripts/tasks/review/sensitive-paths.sh
++++ b/scripts/tasks/review/sensitive-paths.sh
+@@ -2,26 +2,23 @@
+ #
+ # task review:sensitive-paths: what a pull request asks a person to look at.
+ #
+-# Three questions, each answered by a program of the estate's own with a test
++# Two questions, each answered by a program of the estate's own with a test
+ # for every branch, and none decided here:
+ #
+ #   1. Is a change the procurement App made within its standing order
+ #      (superintendent enforce-standing-order)? Judged here so a person
+ #      reading the pull request sees the verdict; expedite.yml judges it again
+ #      against the exact commit it merges, and that is the one that binds.
+-#   2. Which sensitive paths did it touch (.github/scripts/sensitive-paths.sh),
+-#      and has somebody other than its author acknowledged exactly that part
+-#      of the diff (attestation)? The digest covers only the sensitive files,
+-#      so a push that reformats something unrelated does not invalidate a
+-#      review somebody already did, and a push that changes one of them does.
+-#   3. Which keys did it hand to something that did not hold them before
+-#      (security challenge-keys), and is each one meant? Asked under its own
+-#      topic, so the two conversations stay two. Narrowing lists nothing; it
+-#      asks, and the answer is a person's.
++#   2. Which keys did it hand to something that did not hold them before
++#      (security challenge-keys), and is each one meant? Asked in a
++#      conversation under its own topic (attestation), which somebody other
++#      than the author resolves. Narrowing lists nothing; it asks, and the
++#      answer is a person's.
+ #
+-# Always from where the branch left main, and not from main's tip: three
+-# dots. Two counted everything main gained since as the pull request's own
+-# (#693).
++# A third, which sensitive paths a change touched, was the tripwire's. It
++# went once scan / weakening refused a weakening that does anything else
++# besides, which asks a sharper question of a merge than a list of paths did
++# (#1067).
+ #
+ # Reads BASE and HEAD (the pull request's commits), PR, PR_AUTHOR,
+ # PROCUREMENT_BOT_LOGIN, REPO and GITHUB_TOKEN, which may write to the pull
+@@ -45,20 +42,6 @@ value() {
+ 	' "$2"
+ }
+ 
+-git diff --name-only "$BASE...$HEAD" | .github/scripts/sensitive-paths.sh >"$scratch/sensor"
+-if [ "$(value tripped "$scratch/sensor")" = true ]; then
+-	mapfile -t paths < <(value files "$scratch/sensor")
+-	digest="$(git diff "$BASE...$HEAD" -- "${paths[@]}" | sha256sum | cut -c1-12)"
+-	value report "$scratch/sensor" >"$scratch/sensitive-report.md"
+-	go run -C scripts/attestation . \
+-		-repo "$REPO" \
+-		-pr "$PR" \
+-		-digest "$digest" \
+-		-anchor "${paths[0]}" \
+-		-head "$HEAD" \
+-		-report "$scratch/sensitive-report.md"
+-fi
+-
+ go run -C scripts/security . challenge-keys -base "$BASE" -head "$HEAD" >"$scratch/keys"
+ if [ "$(value asked "$scratch/keys")" = true ]; then
+ 	value report "$scratch/keys" >"$scratch/keys-report.md"
+diff --git a/tests/go/parsed/sensitive.go b/tests/go/parsed/sensitive.go
+deleted file mode 100644
+index 31340621..00000000
+--- a/tests/go/parsed/sensitive.go
++++ /dev/null
+@@ -1,47 +0,0 @@
+-package parsed
+-
+-import (
+-	"strings"
+-	"testing"
+-)
+-
+-// SensitivePaths is where the list of paths that open a conversation on a
+-// pull request is.
+-const SensitivePaths = ".github/sensitive-paths"
+-
+-// SensitiveEntry is one path the list declares sensitive, the reason it
+-// gives, and the line it is on.
+-type SensitiveEntry struct {
+-	Path string
+-	Why  string
+-	Line int
+-}
+-
+-// SensitivePathsOf reads the list's plain-text format: one path per line,
+-// the text after "#" the reason, blank and whole-line comments ignored.
+-//
+-// Deliberately not a YAML parser. The file is read by a shell script in CI as
+-// well as here, and a format needing a dependency on both sides is a format
+-// that will eventually disagree with itself.
+-func SensitivePathsOf(body string) []SensitiveEntry {
+-	var out []SensitiveEntry
+-	for i, raw := range strings.Split(body, "\n") {
+-		line := strings.TrimSpace(raw)
+-		if line == "" || strings.HasPrefix(line, "#") {
+-			continue
+-		}
+-		path, why, _ := strings.Cut(line, "#")
+-		out = append(out, SensitiveEntry{
+-			Path: strings.TrimSpace(path),
+-			Why:  strings.TrimSpace(why),
+-			Line: i + 1,
+-		})
+-	}
+-	return out
+-}
+-
+-// SensitivePathList is the tree's list of sensitive paths, read.
+-func (r *Tree) SensitivePathList(t testing.TB) []SensitiveEntry {
+-	t.Helper()
+-	return SensitivePathsOf(string(r.read(t, SensitivePaths)))
+-}
+diff --git a/tests/go/parsed/sensitive_test.go b/tests/go/parsed/sensitive_test.go
+deleted file mode 100644
+index b54f770a..00000000
+--- a/tests/go/parsed/sensitive_test.go
++++ /dev/null
+@@ -1,28 +0,0 @@
+-package parsed
+-
+-import "testing"
+-
+-// The parser is exercised on its own, because CI reimplements it in shell and
+-// the two must agree about what a line means.
+-func TestSensitivePathsOfReadsEachLineAsCIDoes(t *testing.T) {
+-	got := SensitivePathsOf(`
+-# a whole-line comment
+-   # an indented comment
+-
+-path/one/     # first reason
+-path/two      #second reason, no space
+-path/three
+-`)
+-	if len(got) != 3 {
+-		t.Fatalf("got %d entries, want 3: %+v", len(got), got)
+-	}
+-	if got[0].Path != "path/one/" || got[0].Why != "first reason" {
+-		t.Errorf("entry 0 = %+v", got[0])
+-	}
+-	if got[1].Why != "second reason, no space" {
+-		t.Errorf("a reason with no space after # should still parse: %q", got[1].Why)
+-	}
+-	if got[2].Path != "path/three" || got[2].Why != "" {
+-		t.Errorf("a path with no reason should parse with an empty reason: %+v", got[2])
+-	}
+-}
+diff --git a/tests/go/repo/fail_closed_test.go b/tests/go/repo/fail_closed_test.go
+index 72c3ca74..429d87d7 100644
+--- a/tests/go/repo/fail_closed_test.go
++++ b/tests/go/repo/fail_closed_test.go
+@@ -237,11 +237,10 @@ func looksLikeAnErrorCheck(cond ast.Expr) bool {
+ var droppedErrors = map[string]int{
+ 	"build_artifacts_test.go": 2,
+ 	"mutation_ledger_test.go": 2,
+-	"sensitivepaths_test.go":  1,
+ }
+ 
+ // The ceiling on the whole debt. It may only fall.
+-const droppedErrorCeiling = 5
++const droppedErrorCeiling = 4
+ 
+ func TestNoGuardDropsAnErrorFromItsOwnSubject(t *testing.T) {
+ 	light(t)
+diff --git a/tests/go/repo/languages_test.go b/tests/go/repo/languages_test.go
+index 8231f1d4..f76b325a 100644
+--- a/tests/go/repo/languages_test.go
++++ b/tests/go/repo/languages_test.go
+@@ -213,8 +213,7 @@ func TestEveryShebangNamesADeclaredInterpreter(t *testing.T) {
+ 
+ 	// Declared in tests/languages.yml beside the file kinds, rather than here.
+ 	// A declaration kept in the guard is one a reader has to go and find, and
+-	// the whole question of what this estate can check belongs in one file -
+-	// which is also the file .github/sensitive-paths watches.
++	// the whole question of what this estate can check belongs in one file.
+ 	declared := map[string]bool{}
+ 	for _, i := range loadLanguages(t).Interpreters {
+ 		if strings.TrimSpace(i.Reader) == "" {
+diff --git a/tests/go/repo/mutation_ledger_test.go b/tests/go/repo/mutation_ledger_test.go
+index d8ea7c77..b3c55d78 100644
+--- a/tests/go/repo/mutation_ledger_test.go
++++ b/tests/go/repo/mutation_ledger_test.go
+@@ -99,8 +99,8 @@ func applicationMutations(t *testing.T) []mutation {
+ // same place and raised the same number: any two of them conflicted, and a
+ // conflict here costs a new branch and a new pull request. A file of its own
+ // is touched by nobody else. What the count was for - that a proof is not
+-// removed quietly - is the directory's entry in .github/sensitive-paths: a
+-// deleted proof is a deleted file, and that opens a review.
++// removed quietly - is scan / weakening's: a deleted proof is a deleted
++// file, refused unless the change does nothing else and says why (#1067).
+ const ledgerEntries = "tests/mutations"
+ 
+ // isLedger reports whether a path is the ledger or one of its proofs. Several
+diff --git a/tests/go/repo/sensitivepaths_test.go b/tests/go/repo/sensitivepaths_test.go
+index d60b0371..5c8dff50 100644
+--- a/tests/go/repo/sensitivepaths_test.go
++++ b/tests/go/repo/sensitivepaths_test.go
+@@ -1,414 +1,20 @@
+ package repo
+ 
+ import (
+-	"crypto/sha256"
+-	"encoding/hex"
+-	"homelab/contractor/config"
+ 	"homelab/tests/parsed"
+ 	"os"
+-	"os/exec"
+ 	"path/filepath"
+ 	"strings"
+ 	"testing"
+ )
+ 
+-// The sensitive-path list is a rule, so it is checked like one.
+-//
+-// A tripwire that names a directory which no longer exists does not fail. It
+-// simply stops matching, and the pull request that renames the directory is
+-// also the pull request that silently disarms the alarm covering it. That is
+-// the failure this file catches, and it is the same shape as every other rule
+-// in this package: a check on the repository's own files, because nothing else
+-// in the pipeline has an opinion about it.
+-
+-type sensitiveEntry = parsed.SensitiveEntry
+-
+-func loadSensitivePaths(t *testing.T) (*parsed.Tree, []sensitiveEntry) {
+-	t.Helper()
+-	tree := repository(t)
+-	entries := tree.SensitivePathList(t)
+-	if len(entries) < 5 {
+-		t.Fatalf("only %d paths declared; this is reading the wrong file or the list was gutted", len(entries))
+-	}
+-	return tree, entries
+-}
+-
+-// sensor runs the script CI runs, from the tree being judged, in a
+-// directory - a fixture repository the test made, or the tree itself when
+-// it is "" - with the changed files on its standard input.
+-func sensor(t *testing.T, in string, env []string, changed string) (stdout, stderr string, err error) {
+-	t.Helper()
+-	out, errs, err := repository(t).Invoke(parsed.Run{In: in, Env: env, Stdin: changed}, "bash", parsed.Here(".github/scripts/sensitive-paths.sh"))
+-	return string(out), string(errs), err
+-}
+-
+-func TestEverySensitivePathExists(t *testing.T) {
+-	light(t)
+-	tree, entries := loadSensitivePaths(t)
+-	for _, e := range entries {
+-		if !tree.Exists(e.Path) {
+-			t.Errorf(`line %d: %s is declared sensitive but does not exist.
+-
+-A tripwire pointed at a missing path does not fail - it stops matching, and
+-whoever renamed the path also disarmed the alarm on it without noticing.
+-Update this line in the same change that moved the file.`, e.Line, e.Path)
+-		}
+-	}
+-}
+-
+-// Every entry has to say why, and say something. The reason is the whole
+-// payload: a banner reading "this is sensitive" is noise, while one reading
+-// "probe.go returns a Status and never the value it read" is a reviewer being
+-// told what to look for.
+-func TestEverySensitivePathExplainsItself(t *testing.T) {
+-	light(t)
+-	_, entries := loadSensitivePaths(t)
+-	for _, e := range entries {
+-		if e.Why == "" {
+-			t.Errorf("line %d: %s is declared sensitive with no reason given", e.Line, e.Path)
+-			continue
+-		}
+-		if len(e.Why) < 40 {
+-			t.Errorf(`line %d: %s has a reason too short to be useful: %q
+-
+-Name the property that breaks, not the fact that one exists.`, e.Line, e.Path, e.Why)
+-		}
+-	}
+-}
+-
+-// The building code must all be covered. Adding a rule to this package without
+-// covering it here would leave the newest guard as the least protected one.
+-func TestTheCodeLawsAreCoveredBySensitivePaths(t *testing.T) {
+-	light(t)
+-	tree, entries := loadSensitivePaths(t)
+-
+-	covered := func(rel string) bool {
+-		for _, e := range entries {
+-			p := strings.TrimSuffix(e.Path, "/")
+-			if rel == p || strings.HasPrefix(rel, p+"/") {
+-				return true
+-			}
+-		}
+-		return false
+-	}
+-
+-	// Discovered by reading the directory, not from a list, so a new guard
+-	// cannot be added without being covered.
+-	found := 0
+-	for _, rel := range tree.Files(t) {
+-		if filepath.Dir(rel) != guardsDir || !strings.HasSuffix(rel, "_test.go") {
+-			continue
+-		}
+-		found++
+-		if !covered(rel) {
+-			t.Errorf("%s is a building code but no sensitive path covers it", rel)
+-		}
+-	}
+-	if found < 3 {
+-		t.Fatalf("only %d guard tests found; this test is looking in the wrong place", found)
+-	}
+-
+-	// The files existing rules name explicitly. If a rule guards a file, a
+-	// change to that file deserves the alarm.
+-	// The file that refuses a bad config, wherever it is: found by what it
+-	// declares, so a rule keeps covering it when it moves.
+-	invariants := declaring(t, declInvariants).File
+-	for _, rel := range []string{
+-		"scripts/details/onepassword/probe.go",
+-		config.TemplateRel,
+-		invariants,
+-	} {
+-		if !covered(rel) {
+-			t.Errorf("%s is named by a building code but no sensitive path covers it", rel)
+-		}
+-	}
+-}
+-
+-// --- the script CI actually runs -------------------------------------------
+-
+-// The shell script is the thing that fires the alarm, so it is tested rather
+-// than trusted. Testing the Go parser alone would prove the list is well
+-// formed while the script that reads it could still match nothing - and a
+-// tripwire that matches nothing fails silently, which is the whole class of
+-// bug this package exists for.
+-func runSensor(t *testing.T, changed string) (string, error) {
+-	t.Helper()
+-	// Given the list as it is, which is what the parser reads, so the two
+-	// readers are compared on the same file.
+-	out, errs, err := sensor(t, "", []string{"SENSITIVE_PATHS_FILE=" + parsed.Here(parsed.SensitivePaths)}, changed)
+-	if err != nil {
+-		t.Logf("stderr: %s", errs)
+-	}
+-	return out, err
+-}
+-
+-func TestSensorTripsOnAGuardedPath(t *testing.T) {
+-	light(t)
+-	out, err := runSensor(t, "tests/go/repo/vaultcheck_test.go\nREADME.md\n")
+-	if err != nil {
+-		t.Fatalf("sensor failed: %v", err)
+-	}
+-	if !strings.Contains(out, "tripped=true") {
+-		t.Errorf("a change to a guard test must trip the alarm:\n%s", out)
+-	}
+-	// The reason is the payload - a report that names the file but not the
+-	// property tells a reviewer nothing they did not already see in the diff.
+-	if !strings.Contains(out, "green build") {
+-		t.Errorf("the report should carry the reason from the list:\n%s", out)
+-	}
+-}
+-
+-func TestSensorIsQuietOnAnInnocuousChange(t *testing.T) {
+-	light(t)
+-	out, err := runSensor(t, "README.md\ndocs/ideas.md\n")
+-	if err != nil {
+-		t.Fatalf("sensor failed: %v", err)
+-	}
+-	if !strings.Contains(out, "tripped=false") {
+-		t.Errorf("an innocuous change must not trip the alarm:\n%s", out)
+-	}
+-}
+-
+-// The match must be anchored. Unanchored, `vendor/tests/go/repo/x` trips the
+-// alarm for `tests/go/repo/` and every unrelated change starts crying wolf -
+-// which is how a tripwire becomes wallpaper and stops being read.
+-//
+-// The decoy is derived from the list rather than hardcoded. The first version
+-// of this test used a real path as innocuous filler, and the moment that path
+-// was added to the list the test failed for a reason that had nothing to do
+-// with anchoring.
+-func TestSensorDoesNotMatchAPathPrefixedElsewhere(t *testing.T) {
+-	light(t)
+-	_, entries := loadSensitivePaths(t)
+-
+-	var decoys []string
+-	for _, e := range entries {
+-		if strings.HasSuffix(e.Path, "/") {
+-			decoys = append(decoys, "vendor/"+e.Path+"x.go")
+-		} else {
+-			decoys = append(decoys, "vendor/"+e.Path)
+-		}
+-	}
+-	if len(decoys) == 0 {
+-		t.Fatal("no directory entries to build a decoy from")
+-	}
+-
+-	out, err := runSensor(t, strings.Join(decoys, "\n")+"\n")
+-	if err != nil {
+-		t.Fatalf("sensor failed: %v", err)
+-	}
+-	if !strings.Contains(out, "tripped=false") {
+-		t.Errorf("every declared path prefixed with vendor/ must be ignored:\n%s", out)
+-	}
+-}
+-
+-// An entry without a trailing slash names one file, not a prefix.
+-func TestSensorFileEntryMatchesOnlyItself(t *testing.T) {
+-	light(t)
+-	hit, err := runSensor(t, "config/management.tpl.json\n")
+-	if err != nil {
+-		t.Fatalf("sensor failed: %v", err)
+-	}
+-	if !strings.Contains(hit, "tripped=true") {
+-		t.Errorf("the exact file must trip:\n%s", hit)
+-	}
+-
+-	miss, err := runSensor(t, "config/management.tpl.json.bak\n")
+-	if err != nil {
+-		t.Fatalf("sensor failed: %v", err)
+-	}
+-	if !strings.Contains(miss, "tripped=false") {
+-		t.Errorf("a longer name must not trip:\n%s", miss)
+-	}
+-}
+-
+-// The Go parser above and the shell script are two readers of one file. They
+-// have to agree about which paths exist, or the list means one thing to the
+-// test and another to CI.
+-func TestSensorAndParserAgreeOnEveryPath(t *testing.T) {
+-	heavy(t, "runs the shell sensor once per listed path, seconds")
+-	_, entries := loadSensitivePaths(t)
+-	for _, e := range entries {
+-		probe := e.Path
+-		if strings.HasSuffix(probe, "/") {
+-			probe += "probe-file"
+-		}
+-		out, err := runSensor(t, probe+"\n")
+-		if err != nil {
+-			t.Fatalf("sensor failed for %s: %v", e.Path, err)
+-		}
+-		if !strings.Contains(out, "tripped=true") {
+-			t.Errorf("the parser accepts %q but the script does not match %q", e.Path, probe)
+-		}
+-	}
+-}
+-
+-// A proof cannot be removed from the mutation ledger without the change
+-// saying so.
+-//
+-// The ledger was one list with a count at its head, and a change that took
+-// an entry away without lowering the count failed. The count went because
+-// every change adding a guard raised it and so conflicted with every other.
+-// What it gave is kept here, by the check that already reads what a change
+-// touched: a proof that is gone, and that no commit of the change names in a
+-// Removes-proof trailer with a reason, stops the check. Without this, a proof
+-// that is one of two for its guard could be deleted and nothing would fail.
+-//
+-// The reason travels in the commit that removes the proof, not in a list
+-// kept beside the ledger, which only grew and was read once (#814).
+-func TestAProofCannotBeRemovedWithoutSayingSo(t *testing.T) {
+-	light(t)
+-	site := t.TempDir()
+-	git := func(args ...string) string {
+-		t.Helper()
+-		cmd := exec.Command("git", args...)
+-		cmd.Dir = site
+-		out, err := cmd.CombinedOutput()
+-		if err != nil {
+-			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+-		}
+-		return strings.TrimSpace(string(out))
+-	}
+-	write := func(rel, body string) {
+-		t.Helper()
+-		path := filepath.Join(site, filepath.FromSlash(rel))
+-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+-			t.Fatal(err)
+-		}
+-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+-			t.Fatal(err)
+-		}
+-	}
+-	git("init", "-q", "-b", "main")
+-	git("config", "commit.gpgsign", "false")
+-	git("config", "user.name", "whoever opened the piece")
+-	git("config", "user.email", "piece@example.invalid")
+-	const gone = ledgerEntries + "/WasProved.9.yml"
+-	write("list", "docs/  # nothing here is touched\n")
+-	write(ledgerEntries+"/StillHere.1.yml", "guard: StillHere\n")
+-	write(gone, "guard: WasProved\n")
+-	git("add", ".")
+-	git("commit", "-qm", "where the piece leaves main")
+-	base := git("rev-parse", "HEAD")
+-
+-	// The piece, once for each way of saying it: each run starts from main.
+-	run := func(message string, files ...string) (string, error) {
+-		t.Helper()
+-		git("checkout", "-q", "-B", "piece", base)
+-		for _, f := range files {
+-			write(f, "changed\n")
+-		}
+-		if err := os.Remove(filepath.Join(site, filepath.FromSlash(gone))); err != nil && !os.IsNotExist(err) {
+-			t.Fatal(err)
+-		}
+-		if message == "" {
+-			write(gone, "guard: WasProved\n")
+-		}
+-		git("add", "-A")
+-		git("commit", "-q", "--allow-empty", "-m", "the piece\n\n"+message)
+-		head := git("rev-parse", "HEAD")
+-		_, said, err := sensor(t, site, []string{"SENSITIVE_PATHS_FILE=" + filepath.Join(site, "list"), "BASE=" + base, "HEAD=" + head},
+-			git("diff", "--name-only", base+"..."+head)+"\n")
+-		return said, err
+-	}
+-
+-	if said, err := run("", ledgerEntries+"/StillHere.1.yml", "README.md"); err != nil {
+-		t.Errorf("a change to a proof that is still there was refused: %v\n%s", err, said)
+-	}
+-	said, err := run("Nothing said about it.")
+-	if err == nil || !strings.Contains(said, gone) {
+-		t.Errorf("a proof was removed and the change was not refused, or what was removed was not named: %v\n%s", err, said)
+-	}
+-	if said, err := run("Removes-proof: WasProved.9.yml: the guard it proved was removed with the thing it guarded"); err != nil {
+-		t.Errorf("a removal named with its reason in a trailer was refused: %v\n%s", err, said)
+-	}
+-	if _, err := run("Removes-proof: WasProved.9.yml:"); err == nil {
+-		t.Error("a removal named with no reason was let through, which is a line anybody can add")
+-	}
+-	if _, err := run("Removes-proof: AnotherWasProved.9.yml: it names a different proof"); err == nil {
+-		t.Error("a removal was let through on the strength of a trailer naming some other proof")
+-	}
+-	// And with no commits to read, nothing can say it.
+-	_, said, err = sensor(t, site, []string{"SENSITIVE_PATHS_FILE=" + filepath.Join(site, "list")}, gone+"\n")
+-	if err == nil {
+-		t.Errorf("a removal was let through with no commits to read its reason from:\n%s", said)
+-	}
+-}
+-
+-// A branch that main has moved on from is judged by what it changed, and not
+-// by what main gained while it was open.
+-//
+-// Between the base and the head, everything main gained since reads as
+-// something the branch took away. A proof main added looked removed, and
+-// the change was refused for it; a sensitive file main touched looked
+-// touched, and the conversation opened for it was anchored to a file the
+-// pull request did not hold, which GitHub refused on every attempt (#692).
+-func TestABranchBehindMainIsJudgedByItsOwnChanges(t *testing.T) {
+-	light(t)
+-	site := t.TempDir()
+-	git := func(args ...string) string {
+-		t.Helper()
+-		cmd := exec.Command("git", args...)
+-		cmd.Dir = site
+-		out, err := cmd.CombinedOutput()
+-		if err != nil {
+-			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+-		}
+-		return strings.TrimSpace(string(out))
+-	}
+-	write := func(rel, body string) {
+-		t.Helper()
+-		path := filepath.Join(site, filepath.FromSlash(rel))
+-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+-			t.Fatal(err)
+-		}
+-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+-			t.Fatal(err)
+-		}
+-	}
+-	git("init", "-q", "-b", "main")
+-	git("config", "commit.gpgsign", "false")
+-	git("config", "user.name", "whoever opened the piece")
+-	git("config", "user.email", "piece@example.invalid")
+-	write("list", "guarded/  # what breaks if this is wrong\n")
+-	write("guarded/kept", "as it was\n")
+-	write("notes", "as they were\n")
+-	git("add", ".")
+-	git("commit", "-qm", "where the branch leaves main")
+-
+-	git("checkout", "-q", "-b", "piece")
+-	write("notes", "the piece's own change\n")
+-	git("commit", "-qam", "the piece")
+-	head := git("rev-parse", "HEAD")
+-
+-	git("checkout", "-q", "main")
+-	write("guarded/kept", "changed on main since\n")
+-	write(ledgerEntries+"/AddedOnMain.1.yml", "guard: AddedOnMain\n")
+-	git("add", ".")
+-	git("commit", "-qm", "main moves on")
+-	base := git("rev-parse", "HEAD")
+-	git("checkout", "-q", "piece")
+-
+-	// What the caller hands over: every file that differs between the two.
+-	out, said, err := sensor(t, site, []string{"SENSITIVE_PATHS_FILE=" + filepath.Join(site, "list"), "BASE=" + base, "HEAD=" + head},
+-		git("diff", "--name-only", base, head)+"\n")
+-	if err != nil {
+-		t.Fatalf("a branch main has moved on from was refused for what main gained: %v\n%s", err, said)
+-	}
+-	if !strings.Contains(out, "tripped=false") {
+-		t.Errorf("a branch that touched nothing sensitive tripped the alarm for what main touched:\n%s", out)
+-	}
+-}
+-
+ // The gate, run whole: task review:sensitive-paths as shipped, in a fixture
+-// repository with a sensitive path of its own, the real sensor reading it,
+-// and `go` and `gh` stood in by programs that say what they were asked. What
+-// the gate does is what it hands the estate's programs, in order: the
+-// standing order first; the acknowledgement asked for only when the tripwire
+-// fires, keyed to a digest of the sensitive files alone; the keys a change
+-// hands out worked out on every change, and asked about under a topic of
+-// their own only when there are some. A refusal from any of them fails the
+-// gate, and the gate never touches a label.
++// repository, with `go` and `gh` stood in by programs that say what they
++// were asked. What the gate does is what it hands the estate's programs, in
++// order: the standing order first; then the keys a change hands out, worked
++// out on every change and asked about under a topic of their own only when
++// there are some. A refusal from either fails the gate, and the gate never
++// touches a label.
+ //
+ // These were properties of the workflow's steps - which step ran, under what
+ // condition, handed what - read by five configuration rules. The steps are
+@@ -422,26 +28,19 @@ case "$*" in
+ esac`
+ 
+ type gateRun struct {
+-	ok           bool
+-	asked        []string
+-	logs         string
+-	base, head   string
+-	sensitiveSum string // the digest of the sensitive files' diff alone
+-	wholeSum     string // the digest of the whole diff
++	ok         bool
++	asked      []string
++	logs       string
++	base, head string
+ }
+ 
+-// runSensitiveGate runs the gate over a change to the files given, from a base that
+-// holds both a sensitive file and an ordinary one.
+-func runSensitiveGate(t *testing.T, changes map[string]string, env ...string) gateRun {
++// runSensitiveGate runs the gate over a change to one file.
++func runSensitiveGate(t *testing.T, env ...string) gateRun {
+ 	t.Helper()
+-	root := repository(t).CopyOf(t, ".github/scripts/sensitive-paths.sh")
+-	root.Write(t, ".github/sensitive-paths", "guarded/   # What the fixture guards.\n")
+-	root.Write(t, "guarded/a.txt", "one\n")
++	root := repository(t).CopyOf(t)
+ 	root.Write(t, "other/b.txt", "one\n")
+ 	root.Commit(t, "base")
+-	for rel, body := range changes {
+-		root.Write(t, rel, body)
+-	}
++	root.Write(t, "other/b.txt", "two\n")
+ 	root.Commit(t, "head")
+ 	rev := func(args ...string) string {
+ 		out, errs, err := root.Invoke(parsed.Run{}, "git", args...)
+@@ -450,16 +49,7 @@ func runSensitiveGate(t *testing.T, changes map[string]string, env ...string) ga
+ 		}
+ 		return strings.TrimSpace(string(out))
+ 	}
+-	sum := func(args ...string) string {
+-		out := rev(append([]string{"diff", "HEAD~1...HEAD", "--"}, args...)...) + "\n"
+-		if out == "\n" {
+-			out = ""
+-		}
+-		h := sha256.Sum256([]byte(out))
+-		return hex.EncodeToString(h[:])[:12]
+-	}
+ 	run := gateRun{base: rev("rev-parse", "HEAD~1"), head: rev("rev-parse", "HEAD")}
+-	run.sensitiveSum, run.wholeSum = sum("guarded/a.txt"), sum()
+ 
+ 	asked := filepath.Join(t.TempDir(), "asked")
+ 	path := fakeTools(t, map[string]string{"go": gateStandIns, "gh": gateStandIns})
+@@ -495,49 +85,25 @@ const keysAsked = "asked=true\ndigest=k3ys\nanchor=scripts/x.go\nreport<<END\na
+ 
+ func TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut(t *testing.T) {
+ 	light(t)
+-	sensitive := map[string]string{"guarded/a.txt": "two\n", "other/b.txt": "two\n"}
+-	ordinary := map[string]string{"other/b.txt": "two\n"}
+ 
+-	t.Run("a sensitive change is acknowledged against its own diff", func(t *testing.T) {
+-		g := runSensitiveGate(t, sensitive, "FAKE_KEYS=asked=false")
++	t.Run("the standing order first, then the keys, asking nobody", func(t *testing.T) {
++		g := runSensitiveGate(t, "FAKE_KEYS=asked=false")
+ 		if !g.ok {
+ 			t.Fatalf("the gate failed:\n%s", g.logs)
+ 		}
+ 		if len(g.asked) == 0 || !strings.Contains(g.asked[0], "enforce-standing-order -base "+g.base+" -head "+g.head) {
+ 			t.Errorf("the standing order is not what the gate asks first, of the change's base and head: %q", g.asked)
+ 		}
+-		convo := g.asking("scripts/attestation .")
+-		if len(convo) != 1 || strings.Contains(convo[0], "-topic") {
+-			t.Fatalf("a sensitive change opens one conversation of no topic of its own; the gate asked %q", convo)
+-		}
+-		for _, want := range []string{"-digest " + g.sensitiveSum + " ", "-anchor guarded/a.txt ", "-head " + g.head + " ", "-pr 7 "} {
+-			if !strings.Contains(convo[0]+" ", want) {
+-				t.Errorf("the acknowledgement is not asked with %q: %s", want, convo[0])
+-			}
+-		}
+-		if g.sensitiveSum == g.wholeSum || strings.Contains(convo[0], g.wholeSum) {
+-			t.Errorf("the acknowledgement is keyed to the whole diff, not to the sensitive files' part of it: %s", convo[0])
+-		}
+ 		if len(g.asking("challenge-keys -base "+g.base+" -head "+g.head)) != 1 {
+ 			t.Errorf("the keys the change hands out were not worked out from its base and head: %q", g.asked)
+ 		}
+-	})
+-
+-	t.Run("an ordinary change asks nobody", func(t *testing.T) {
+-		g := runSensitiveGate(t, ordinary, "FAKE_KEYS=asked=false")
+-		if !g.ok {
+-			t.Fatalf("the gate failed:\n%s", g.logs)
+-		}
+ 		if convo := g.asking("scripts/attestation ."); len(convo) != 0 {
+-			t.Errorf("a change that touches no sensitive path opened a conversation: %q", convo)
+-		}
+-		if len(g.asking("scripts/security . challenge-keys")) != 1 {
+-			t.Errorf("the keys a change hands out are worked out on every change, and this one's were not: %q", g.asked)
++			t.Errorf("a change that hands out no key opened a conversation: %q", convo)
+ 		}
+ 	})
+ 
+ 	t.Run("a key handed out is asked about in its own conversation", func(t *testing.T) {
+-		g := runSensitiveGate(t, ordinary, "FAKE_KEYS="+keysAsked)
++		g := runSensitiveGate(t, "FAKE_KEYS="+keysAsked)
+ 		if !g.ok {
+ 			t.Fatalf("the gate failed:\n%s", g.logs)
+ 		}
+@@ -545,36 +111,29 @@ func TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut(t *testing.T) {
+ 		if len(convo) != 1 || !strings.Contains(convo[0], "-topic keys") {
+ 			t.Fatalf("a key handed out opens one conversation under its own topic; the gate asked %q", convo)
+ 		}
+-		for _, want := range []string{"-digest k3ys ", "-anchor scripts/x.go "} {
++		for _, want := range []string{"-digest k3ys ", "-anchor scripts/x.go ", "-head " + g.head + " ", "-pr 7 "} {
+ 			if !strings.Contains(convo[0]+" ", want) {
+ 				t.Errorf("the keys' conversation is not asked with %q: %s", want, convo[0])
+ 			}
+ 		}
+ 	})
+ 
+-	t.Run("both, as two conversations", func(t *testing.T) {
+-		g := runSensitiveGate(t, sensitive, "FAKE_KEYS="+keysAsked)
+-		if convo := g.asking("scripts/attestation ."); len(convo) != 2 || len(g.asking("-topic keys")) != 1 {
+-			t.Errorf("a sensitive change that hands out a key opens two conversations, one of them about keys: %q", convo)
+-		}
+-	})
+-
+ 	t.Run("a refusal fails the gate", func(t *testing.T) {
+ 		for name, env := range map[string][]string{
+-			"the standing order":  {"FAKE_ORDER=1", "FAKE_KEYS=asked=false"},
+-			"the acknowledgement": {"FAKE_ATTEST=1", "FAKE_KEYS=asked=false"},
++			"the standing order":  {"FAKE_ORDER=1", "FAKE_KEYS=" + keysAsked},
++			"the acknowledgement": {"FAKE_ATTEST=1", "FAKE_KEYS=" + keysAsked},
+ 		} {
+-			if g := runSensitiveGate(t, sensitive, env...); g.ok {
++			if g := runSensitiveGate(t, env...); g.ok {
+ 				t.Errorf("%s refused and the gate passed: %q", name, g.asked)
+ 			}
+ 		}
+-		if g := runSensitiveGate(t, sensitive, "FAKE_ORDER=1", "FAKE_KEYS=asked=false"); len(g.asking("scripts/attestation .")) != 0 {
++		if g := runSensitiveGate(t, "FAKE_ORDER=1", "FAKE_KEYS="+keysAsked); len(g.asking("scripts/attestation .")) != 0 {
+ 			t.Errorf("a change beyond the standing order was asked about all the same: %q", g.asked)
+ 		}
+ 	})
+ 
+ 	t.Run("no label is touched", func(t *testing.T) {
+-		g := runSensitiveGate(t, sensitive, "FAKE_KEYS="+keysAsked)
++		g := runSensitiveGate(t, "FAKE_KEYS="+keysAsked)
+ 		for _, line := range g.asked {
+ 			if strings.Contains(line, "label") {
+ 				t.Errorf("the gate touches a label: %s. The acknowledgement is a conversation; a label beside it is a second, weaker gate", line)
+diff --git a/tests/languages.yml b/tests/languages.yml
+index a3f16a80..aa4aa708 100644
+--- a/tests/languages.yml
++++ b/tests/languages.yml
+@@ -162,11 +162,6 @@ governed:
+       git apply, when the operator runs `task apply-patches`. Nothing here
+       reads one before then: everything that changes along with a workflow
+       travels inside its patch, so the tree is judged as it is.
+-  - kind: "sensitive-paths"
+-    read_by: >-
+-      .github/scripts/sensitive-paths.sh in CI, and tests/go/parsed, whose
+-      reader tests/go/repo/sensitivepaths_test.go uses to require every entry
+-      to exist and carry a reason.
+ 
+ # Interpreters an executable script here may name.
+ #
+diff --git a/tests/mutations.yml b/tests/mutations.yml
+index 7dfa5d78..e5bdd799 100644
+--- a/tests/mutations.yml
++++ b/tests/mutations.yml
+@@ -10,9 +10,9 @@
+ #
+ #  Deleting an entry makes the red go away and takes the proof with it. That
+ #  is the exact move the ledger exists to make visible: each entry is a file
+-#  of its own under tests/mutations/, and .github/sensitive-paths lists that
+-#  directory, so removing one is a deleted file that opens a review
+-#  conversation somebody else has to resolve.
++#  of its own under tests/mutations/, and removing one is a weakening, which
++#  scan / weakening refuses unless the change does nothing else and its
++#  commit says why in a Removes-proof trailer.
+ #
+ #  WHERE THE ENTRIES ARE. tests/mutations/<guard>.<anything>.yml, one proof
+ #  to a file, with the fields below. They were a list in this file with a
+@@ -92,7 +92,7 @@
+ # entry - which is also where the comment check's own decision is proved, in
+ # TestSatisfiedByProseOnlyNamesAPassToFailFlip.
+ 
+-owed_ceiling: 16
++owed_ceiling: 8
+ 
+ unprovable:
+   # --- cannot be proved by mutation ----------------------------------------
+@@ -350,10 +350,6 @@ unprovable:
+   # sprint, and doing it badly would produce entries that prove nothing.
+   - test: TestEveryPhaseHasASourceFileNamedAfterIt
+     owed: true
+-  - test: TestEverySensitivePathExists
+-    owed: true
+-  - test: TestEverySensitivePathExplainsItself
+-    owed: true
+   - test: TestGuardAndSignedpushAgreeOnTheScratchRef
+     owed: true
+   - test: TestNoCompiledBinaryIsTracked
+@@ -364,20 +360,8 @@ unprovable:
+     owed: true
+   - test: TestRunnerImageCarriesEveryBinaryTheContractorInvokes
+     owed: true
+-  - test: TestSensorAndParserAgreeOnEveryPath
+-    owed: true
+-  - test: TestSensorDoesNotMatchAPathPrefixedElsewhere
+-    owed: true
+-  - test: TestSensorFileEntryMatchesOnlyItself
+-    owed: true
+-  - test: TestSensorIsQuietOnAnInnocuousChange
+-    owed: true
+-  - test: TestSensorTripsOnAGuardedPath
+-    owed: true
+   - test: TestSetupConfiguresCommitSigning
+     owed: true
+-  - test: TestTheCodeLawsAreCoveredBySensitivePaths
+-    owed: true
+   - test: TestVersionsAreDeclaredOnceAndSharedByBoth
+     owed: true
+ 
+diff --git a/tests/mutations/TestABranchBehindMainIsJudgedByItsOwnChanges.two-dots.yml b/tests/mutations/TestABranchBehindMainIsJudgedByItsOwnChanges.two-dots.yml
+deleted file mode 100644
+index 83551dd9..00000000
+--- a/tests/mutations/TestABranchBehindMainIsJudgedByItsOwnChanges.two-dots.yml
++++ /dev/null
+@@ -1,11 +0,0 @@
+-guard: TestABranchBehindMainIsJudgedByItsOwnChanges
+-file: .github/scripts/sensitive-paths.sh
+-find: 'git diff --name-only "${BASE}...${HEAD}"'
+-replace: 'git diff --name-only "${BASE}" "${HEAD}"'
+-mentions: "was refused for what main gained"
+-why: >
+-  Two commits side by side is the ordinary way to ask git what differs, and
+-  it reads correctly on every branch that is level with main, which is
+-  every branch on the day it is opened. It goes wrong only once main has
+-  moved on: then it counts what main gained as what the branch removed, and
+-  the pull request is refused for a proof it never touched.
+diff --git a/tests/mutations/TestAProofCannotBeRemovedWithoutSayingSo.refusal.yml b/tests/mutations/TestAProofCannotBeRemovedWithoutSayingSo.refusal.yml
+deleted file mode 100644
+index d8720ad9..00000000
+--- a/tests/mutations/TestAProofCannotBeRemovedWithoutSayingSo.refusal.yml
++++ /dev/null
+@@ -1,11 +0,0 @@
+-guard: TestAProofCannotBeRemovedWithoutSayingSo
+-file: .github/scripts/sensitive-paths.sh
+-find: "PROOFS_EOF\n\texit 1\nfi"
+-replace: "PROOFS_EOF\nfi"
+-mentions: "the change was not refused"
+-why: >
+-  The check that says a proof was removed and then carries on is a report,
+-  and a report is what the sensitive-path comment already is: something a
+-  reviewer has to notice. The count this replaced failed the build. Take
+-  the exit away and a removed proof is one more line in a comment that
+-  fires on every change to the ledger, additions included.
+diff --git a/tests/mutations/TestAProofCannotBeRemovedWithoutSayingSo.the-wrong-trailer.yml b/tests/mutations/TestAProofCannotBeRemovedWithoutSayingSo.the-wrong-trailer.yml
+deleted file mode 100644
+index 60da5c9d..00000000
+--- a/tests/mutations/TestAProofCannotBeRemovedWithoutSayingSo.the-wrong-trailer.yml
++++ /dev/null
+@@ -1,9 +0,0 @@
+-guard: TestAProofCannotBeRemovedWithoutSayingSo
+-file: .github/scripts/sensitive-paths.sh
+-find: "key=Removes-proof,"
+-replace: "key=Removed-proof,"
+-mentions: "a removal named with its reason in a trailer was refused"
+-why: >
+-  The reason is read from the change's own commits, by the trailer's key.
+-  Read by another key, every removal is refused however it is said, and the
+-  first change that retires a proof cannot merge.
+diff --git a/tests/mutations/TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut.a-digest-of-the-whole-diff.yml b/tests/mutations/TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut.a-digest-of-the-whole-diff.yml
+deleted file mode 100644
+index 65445376..00000000
+--- a/tests/mutations/TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut.a-digest-of-the-whole-diff.yml
++++ /dev/null
+@@ -1,10 +0,0 @@
+-guard: TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut
+-file: scripts/tasks/review/sensitive-paths.sh
+-find: git diff "$BASE...$HEAD" -- "${paths[@]}" | sha256sum
+-replace: git diff "$BASE...$HEAD" | sha256sum
+-mentions: keyed to the whole diff
+-why: >
+-  The digest is of the sensitive files' part of the diff. Taken over
+-  anything else it changes with every unrelated push, so an acknowledgement
+-  is withdrawn by a typo fix elsewhere, and people learn to re-acknowledge
+-  without reading.
+diff --git a/tests/mutations/TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut.a-key-asked-under-the-same-topic.yml b/tests/mutations/TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut.a-key-asked-under-the-same-topic.yml
+index db336086..f290ac39 100644
+--- a/tests/mutations/TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut.a-key-asked-under-the-same-topic.yml
++++ b/tests/mutations/TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut.a-key-asked-under-the-same-topic.yml
+@@ -2,10 +2,9 @@ guard: TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut
+ file: scripts/tasks/review/sensitive-paths.sh
+ find: "\t\t-topic keys \\"
+ replace: "\t\t-topic sensitive \\"
+-mentions: opens two conversations, one of them about keys
++mentions: opens one conversation under its own topic
+ why: >
+-  A pull request can be asked two questions at once: that it touches a
+-  sensitive path, and that it hands out a key. Under one topic each
+-  conversation reads the other as its own question about content that is
+-  gone and withdraws it, so whichever step runs last leaves the only
+-  conversation, and the other question is never answered.
++  The keys a change hands out are asked about under a topic of their own.
++  Under another, the conversation reads one left on the pull request by
++  some other question as its own about content that is gone, and withdraws
++  it, or is withdrawn by it, so a key is handed out with nobody asked.
+diff --git a/tests/mutations/TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut.an-acknowledgement-not-keyed-to-content.yml b/tests/mutations/TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut.an-acknowledgement-not-keyed-to-content.yml
+deleted file mode 100644
+index 9c6a5706..00000000
+--- a/tests/mutations/TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut.an-acknowledgement-not-keyed-to-content.yml
++++ /dev/null
+@@ -1,10 +0,0 @@
+-guard: TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut
+-file: scripts/tasks/review/sensitive-paths.sh
+-find: "\t\t-pr \"$PR\" \\\n\t\t-digest \"$digest\" \\\n"
+-replace: "\t\t-pr \"$PR\" \\\n"
+-mentions: 'the acknowledgement is not asked with "-digest '
+-why: >
+-  The acknowledgement of a sensitive change is a conversation keyed to a
+-  digest of what changed. Without the digest it is keyed to nothing, so
+-  one given for a harmless first push still stands after the next push
+-  rewrites the sensitive file - the defect the label it replaced had.
