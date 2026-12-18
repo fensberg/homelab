@@ -978,6 +978,18 @@ layer, unverified and with no network.
    `gate:workflows` once main has it, and the check is required through
    `tests passed`.
 
+   _A job's hosts come with its workflow (operator, 2026-12-18)._ Moving a
+   job adds hosts to its egress entry, and a new job's entry is all new
+   hosts. `weakening` refused each beside the workflow that uses them, and
+   the entry cannot land first: `guard-egress` refuses an entry naming no
+   job. So the rule's existing allowance, that a weakening comes with the
+   file it is in, also covers this case: a host added for a job may come
+   with that job's workflow file. The warning still names the host. A job
+   held less, a supplier or a suppression brings nothing with it. The
+   operator's condition: the rule is there only to strengthen the
+   position, so this is the last allowance. A later move that needs
+   another one is put to the operator as a question, not added.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave

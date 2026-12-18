@@ -22,8 +22,9 @@
 #     .github/zizmor.yml).
 #
 # Alone means the change touches only files that check (tests, rules, the
-# lists, the suppressions, the suppliers), the files the weakening is in,
-# and prose. Then the whole diff is the weakening, and the approval of it is
+# lists, the suppressions, the suppliers), the files the weakening is in -
+# a module's .tf for its checks, a job's workflow for the hosts it is given
+# - and prose. Then the whole diff is the weakening, and the approval of it is
 # the acknowledgement: no conversation, no second click. A refactor that
 # retires many guards at once is the operator's to let through, by
 # GitHub's bypass of the ruleset that requires this check (weakening, in
@@ -356,6 +357,18 @@ weakened_in(path) if {
 	some [d, address, kind] in tofu_checks("before")
 	d == dir(path)
 	tofu_check_count("after", d, address, kind) < tofu_check_count("before", d, address, kind)
+}
+
+# And a host added for a job may come with that job's workflow file: the
+# job and its reach are one thing to approve, and the warning still names
+# the host (#1104). Hosts alone: a job held less, a supplier or anything
+# else brings nothing with it.
+weakened_in(path) if {
+	some entry in entries_of(suppliers, "after")
+	not entry in entries_of(suppliers, "before")
+	entry[0] == "egress"
+	entry[2] == "hosts"
+	path == concat("", [".github/workflows/", split(entry[1], "/")[0]])
 }
 
 deny contains msg if {
