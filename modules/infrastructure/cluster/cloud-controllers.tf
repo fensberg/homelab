@@ -37,12 +37,18 @@ locals {
       # builds; the other form is Cluster API's.
       provider = "default"
       # A machine's addresses as its kubelet reports them, as they are
-      # today; the other forms ask the guest agent.
-      network = "default"
+      # today; the other modes ask the guest agent. An object, not a word:
+      # v0.16 refuses a string here, and a controller that cannot read its
+      # configuration initialises no node, so every node kept the taint that
+      # holds Flux off it (#1111).
+      network = { mode = "default" }
     }
     clusters = [{
-      url          = "https://${local.cloud_controller_hypervisor.hostname}:8006/api2/json"
-      insecure     = false
+      url      = "https://${local.cloud_controller_hypervisor.hostname}:8006/api2/json"
+      insecure = false
+      # The hypervisor's authority, where the manifest mounts it, said rather
+      # than left to the image finding it among the system's.
+      ca_file      = "/etc/ssl/certs/hypervisor.pem"
       token_id     = local.cloud_controller.token_id
       token_secret = local.cloud_controller.token_secret
       region       = var.site
