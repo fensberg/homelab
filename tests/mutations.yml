@@ -10,9 +10,9 @@
 #
 #  Deleting an entry makes the red go away and takes the proof with it. That
 #  is the exact move the ledger exists to make visible: each entry is a file
-#  of its own under tests/mutations/, and .github/sensitive-paths lists that
-#  directory, so removing one is a deleted file that opens a review
-#  conversation somebody else has to resolve.
+#  of its own under tests/mutations/, and removing one is a weakening, which
+#  scan / weakening refuses unless the change does nothing else and its
+#  commit says why in a Removes-proof trailer.
 #
 #  WHERE THE ENTRIES ARE. tests/mutations/<guard>.<anything>.yml, one proof
 #  to a file, with the fields below. They were a list in this file with a
@@ -92,7 +92,7 @@
 # entry - which is also where the comment check's own decision is proved, in
 # TestSatisfiedByProseOnlyNamesAPassToFailFlip.
 
-owed_ceiling: 16
+owed_ceiling: 8
 
 unprovable:
   # --- cannot be proved by mutation ----------------------------------------
@@ -350,10 +350,6 @@ unprovable:
   # sprint, and doing it badly would produce entries that prove nothing.
   - test: TestEveryPhaseHasASourceFileNamedAfterIt
     owed: true
-  - test: TestEverySensitivePathExists
-    owed: true
-  - test: TestEverySensitivePathExplainsItself
-    owed: true
   - test: TestGuardAndSignedpushAgreeOnTheScratchRef
     owed: true
   - test: TestNoCompiledBinaryIsTracked
@@ -364,19 +360,7 @@ unprovable:
     owed: true
   - test: TestRunnerImageCarriesEveryBinaryTheContractorInvokes
     owed: true
-  - test: TestSensorAndParserAgreeOnEveryPath
-    owed: true
-  - test: TestSensorDoesNotMatchAPathPrefixedElsewhere
-    owed: true
-  - test: TestSensorFileEntryMatchesOnlyItself
-    owed: true
-  - test: TestSensorIsQuietOnAnInnocuousChange
-    owed: true
-  - test: TestSensorTripsOnAGuardedPath
-    owed: true
   - test: TestSetupConfiguresCommitSigning
-    owed: true
-  - test: TestTheCodeLawsAreCoveredBySensitivePaths
     owed: true
   - test: TestVersionsAreDeclaredOnceAndSharedByBoth
     owed: true

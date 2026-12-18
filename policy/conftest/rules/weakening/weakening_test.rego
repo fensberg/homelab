@@ -125,11 +125,6 @@ test_a_renamed_proof_has_not_gone if {
 	count(weakening.deny) == 0 with input as change([file("tests/mutations/Test_y.a.yml", "R", null, null), code])
 }
 
-test_a_line_taken_out_of_the_list_beside_code_is_refused if {
-	list := file(".github/sensitive-paths", "M", ["tests/go/x/", "taskfile.yml"], ["tests/go/x/"])
-	says(weakening.deny, "\"taskfile.yml\" is taken out of .github/sensitive-paths") with input as change([list, code])
-}
-
 ledger(entries, ceiling) := {"owed_ceiling": ceiling, "unprovable": entries}
 
 test_an_excuse_added_beside_code_is_refused if {

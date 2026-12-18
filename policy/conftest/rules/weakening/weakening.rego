@@ -14,7 +14,7 @@
 #   - a guard that goes away: a Go test or a rule's test (fewer in its
 #     package: one renamed has not gone), a deny rule, a tofu
 #     test's run block, a precondition, postcondition or validation, a
-#     mutation proof, a line of .github/sensitive-paths;
+#     mutation proof;
 #   - an excuse added: an entry in the mutation ledger's or the coverage
 #     blocklist's, or either's ceiling raised;
 #   - a supplier or a host added to scripts/approved-suppliers.yml, or a
@@ -63,8 +63,6 @@ proof(path) if {
 	endswith(path, ".yml")
 }
 
-the_list := ".github/sensitive-paths"
-
 excuses := {"tests/mutations.yml", "tests/coverage-blocklist.yml"}
 
 suppressions := {".checkov.yaml", ".trivyignore.yaml", ".gitleaks.toml"}
@@ -78,8 +76,6 @@ checks(path) if rules_file(path)
 checks(path) if tofu_tests(path)
 
 checks(path) if proof(path)
-
-checks(path) if path == the_list
 
 checks(path) if path in excuses
 
@@ -254,11 +250,6 @@ ceilings(path, which) := {key: n |
 	is_number(n)
 }
 
-lines_of_the_list(which) := {line |
-	some f in file_named(the_list)
-	some line in object.get(f, which, [])
-}
-
 # --- What the change weakens ---------------------------------------------
 
 what_rule_lost(pkg, "deny", n) := $"{n} deny rule(s) of {pkg} removed"
@@ -296,11 +287,6 @@ weakens contains $"the mutation proof {f.path} is removed" if {
 	some f in change.files
 	proof(f.path)
 	f.status == "D"
-}
-
-weakens contains $"\"{line}\" is taken out of {the_list}" if {
-	some line in lines_of_the_list("before")
-	not line in lines_of_the_list("after")
 }
 
 weakens contains $"{path} excuses more: {entry[0]} {entry[1]}" if {

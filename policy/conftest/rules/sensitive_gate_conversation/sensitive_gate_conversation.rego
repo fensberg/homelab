@@ -1,13 +1,13 @@
-# The sensitive-path gate: a change to a sensitive path, or a key handed
-# out, is asked about in a conversation somebody other than its author has to
-# resolve, keyed to the content it asks about.
+# The sensitive-path gate: a change the procurement App makes is held to its
+# standing order, and a key handed out is asked about in a conversation
+# somebody other than its author has to resolve, keyed to the content it asks
+# about. The sensitive paths it is named for went with the tripwire (#1067).
 #
 # What the gate does is one task (task review:sensitive-paths), and it is
 # tested by running it: TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut in
-# tests/go/repo/sensitivepaths_test.go holds that the tripwire opens the
-# conversation keyed to a digest of the sensitive files alone, that a key
-# handed out has a conversation of its own, and that no label stands in for
-# either. Held here is what only the workflow can get wrong: that it runs at
+# tests/go/repo/sensitivepaths_test.go holds that the standing order is asked
+# first, that a key handed out has a conversation of its own, and that no
+# label stands in for it. Held here is what only the workflow can get wrong: that it runs at
 # all. The workflow's other properties are that it can refuse
 # (rules.sensitive_gate_refuses) and that it touches no label
 # (rules.sensitive_gate_labels).

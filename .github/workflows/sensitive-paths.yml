@@ -12,8 +12,8 @@ name: Sensitive Paths
 # A conversation fixes that by construction rather than by a rule bolted on
 # top. It is anchored to the file in the diff, so resolving it means somebody
 # was in the change rather than clicking a checkbox on the side of the page. It
-# is keyed to a digest of the sensitive part of the diff, so changing that part
-# opens a new one and leaves the old acknowledgement behind. And GitHub's own
+# is keyed to a digest of what it asks about, so changing that opens a new
+# one and leaves the old acknowledgement behind. And GitHub's own
 # "require conversation resolution before merging" enforces it, which is one
 # fewer thing for this workflow to be the only guarantee of.
 #
@@ -83,8 +83,10 @@ jobs:
       - name: Setup Go
         uses: $/.github/workflows/setup-go
 
-      # The standing order, the sensitive paths and the keys handed out, each
-      # judged by a program of the estate's own; see the task's script.
+      # The standing order and the keys handed out, each judged by a program
+      # of the estate's own; see the task's script. The sensitive paths the
+      # job is named for went with the tripwire (#1067); the name stays
+      # until the job leaves this pool (#1104), as main requires it by name.
       # Every expansion is bound to an environment variable rather than
       # interpolated into the script (zizmor's template-injection audit).
       - name: Review the sensitive paths
