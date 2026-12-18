@@ -1,0 +1,154 @@
+diff --git a/.github/workflows/pr-validation.yml b/.github/workflows/pr-validation.yml
+index 9bb6cb8a..c6e8ba7e 100644
+--- a/.github/workflows/pr-validation.yml
++++ b/.github/workflows/pr-validation.yml
+@@ -579,6 +579,7 @@ jobs:
+         policy,
+         dockerfiles,
+         workflowscan,
++        workflowscan-online,
+         spelling,
+         semgrep,
+         trivy,
+@@ -823,24 +824,59 @@ jobs:
+     # exactly what the pull request already tested (already-tested).
+     needs: already-tested
+     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
+-    name: "scan / workflows"
+-    runs-on: pr-packages-${{ vars.pull_request_runners_site }}
++    name: "scan / workflows (offline)"
++    # GitHub's runner: the change's own zizmor, with no network, in the
++    # image its tree pins (offline, below). The audits that ask GitHub are
++    # scan / workflows (online)'s, which holds what this says it found to
++    # what main's zizmor finds (#1104).
++    runs-on: ubuntu-24.04
+     timeout-minutes: 10
+     permissions:
+       contents: read
++    outputs:
++      findings: ${{ steps.scan.outputs.workflows }}
++    env:
++      ZIZMOR_OFFLINE: "true"
+     steps:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
++
++      # With no network, in the image the pull-request pools run, which holds
++      # zizmor at the version the lock orders.
++      - name: Run zizmor
++        id: scan
++        uses: $/.github/workflows/offline
+         with:
+-          deliveries: zizmor
++          run: task scan:workflows
++          working-directory: .
++          tools: zizmor
++          env: ZIZMOR_OFFLINE
+ 
+-      - name: Read pinned versions
+-        uses: $/.github/actions/versions
++  workflowscan-online:
++    # After the offline lane, whatever it ended with: what it said it found
++    # is what main's zizmor is held to, and a finding fails it.
++    needs: [already-tested, workflowscan]
++    if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
++    name: "scan / workflows (online)"
++    # GitHub's runner: main's zizmor, in the image main pins, reading the
++    # change's workflows as data with the job's read-only token, for the
++    # audits that ask GitHub - an impostor commit, a known-vulnerable
++    # action. Nothing of the change's runs (#1104).
++    runs-on: ubuntu-24.04
++    timeout-minutes: 10
++    permissions:
++      contents: read
++    steps:
++      - name: Mobilize
++        uses: $/.github/workflows/mobilize
+ 
+-      - name: Run zizmor
++      - name: Run zizmor as main has it
+         env:
+-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+-        run: task scan:workflows
++          GH_TOKEN: ${{ github.token }}
++          OFFLINE_FINDINGS: ${{ needs.workflowscan.outputs.findings }}
++        uses: $/.github/workflows/main-gate
++        with:
++          run: task gate:workflows
+ 
+   spelling:
+     # Skipped, which the queue reads as passed, when the queue would land
+diff --git a/CLAUDE.md b/CLAUDE.md
+index eefbbc35..febb72d2 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -569,9 +569,13 @@ lives beside its reader (#962).
+   until #365: Super-Linter bundled them behind a single status, hung
+   intermittently for its whole timeout, and blocked three pull requests in two
+   days. Each tool is now pinned, owned by one lane, and names itself when it
+-  fails. **scan / code**, **scan / vulnerabilities** and **scan / secrets** are
+-  the security lanes, and overlap with each other on purpose - none of them
+-  comes out.
++  fails. zizmor runs twice (#1104): **scan / workflows (offline)** is the
++  pull request's own, with no network, and **scan / workflows (online)** is
++  main's, reading the pull request's workflows as data with a read-only
++  token for the audits that ask GitHub, and held to agree with the offline
++  lane when the two run one image. **scan / code**, **scan / vulnerabilities**
++  and **scan / secrets** are the security lanes, and overlap with each other
++  on purpose - none of them comes out.
+ - `codeql.yml` — CodeQL on `actions`, the only language here it supports.
+   Workflows are the part of this repository that runs with a token, so that is
+   where a finding matters. Moved off GitHub's default setup so it is pinned and
+@@ -592,7 +596,7 @@ lives beside its reader (#962).
+   through `$/.github/workflows/offline`, in the image the pull-request pools
+   run, with `docker run --network none`. The ledger, the removal check, the
+   shard count, policy, unit, vet, validate, shell, spelling, containers,
+-  misconfiguration and vulnerabilities run this way;
++  misconfiguration, vulnerabilities and workflows (offline) run this way;
+   `policy/conftest/rules/offline_jobs` refuses a step of such a job's own,
+   which would run on the runner with a network. The gates, which read
+   GitHub's API to decide what runs and what merges, run main's script and
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index c4423bc4..f86d2715 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -1401,14 +1401,25 @@ egress:
+       - storage.googleapis.com:443
+ 
+   - job: pr-validation.yml/workflowscan
+-    pool: packages
++    policy: offline
++    hosts:
++      - api.github.com:443
++      - ghcr.io:443
++      - github.com:443
++      - objects.githubusercontent.com:443
++      - pkg-containers.githubusercontent.com:443
++      - proxy.golang.org:443
++      - release-assets.githubusercontent.com:443
++      - storage.googleapis.com:443
++
++  - job: pr-validation.yml/workflowscan-online
+     policy: block
+     hosts:
+       - api.github.com:443
+-      - files.pythonhosted.org:443
++      - ghcr.io:443
+       - github.com:443
+       - objects.githubusercontent.com:443
+-      - pypi.org:443
++      - pkg-containers.githubusercontent.com:443
+       - release-assets.githubusercontent.com:443
+ 
+   - job: pr-validation.yml/semgrep
+@@ -2156,10 +2167,6 @@ work:
+     kind: cannot-wait
+     takes: 2m
+ 
+-  - job: pr-validation.yml/workflowscan
+-    kind: cannot-wait
+-    takes: 1m
+-
+   # The heavy lanes, on the pools since #800. Each says what it took on
+   # GitHub's runners on 2026-10-15, rounded up, until tests/go/api reads what
+   # it takes on the pools and says where the two have parted.
