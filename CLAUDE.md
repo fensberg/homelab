@@ -569,9 +569,13 @@ lives beside its reader (#962).
   until #365: Super-Linter bundled them behind a single status, hung
   intermittently for its whole timeout, and blocked three pull requests in two
   days. Each tool is now pinned, owned by one lane, and names itself when it
-  fails. **scan / code**, **scan / vulnerabilities** and **scan / secrets** are
-  the security lanes, and overlap with each other on purpose - none of them
-  comes out.
+  fails. zizmor runs twice (#1104): **scan / workflows (offline)** is the
+  pull request's own, with no network, and **scan / workflows (online)** is
+  main's, reading the pull request's workflows as data with a read-only
+  token for the audits that ask GitHub, and held to agree with the offline
+  lane when the two run one image. **scan / code**, **scan / vulnerabilities**
+  and **scan / secrets** are the security lanes, and overlap with each other
+  on purpose - none of them comes out.
 - `codeql.yml` — CodeQL on `actions`, the only language here it supports.
   Workflows are the part of this repository that runs with a token, so that is
   where a finding matters. Moved off GitHub's default setup so it is pinned and
@@ -592,7 +596,7 @@ lives beside its reader (#962).
   through `$/.github/workflows/offline`, in the image the pull-request pools
   run, with `docker run --network none`. The ledger, the removal check, the
   shard count, policy, unit, vet, validate, shell, spelling, containers,
-  misconfiguration and vulnerabilities run this way;
+  misconfiguration, vulnerabilities and workflows (offline) run this way;
   `policy/conftest/rules/offline_jobs` refuses a step of such a job's own,
   which would run on the runner with a network. The gates, which read
   GitHub's API to decide what runs and what merges, run main's script and
