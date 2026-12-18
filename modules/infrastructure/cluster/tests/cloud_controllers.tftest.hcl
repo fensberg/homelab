@@ -97,3 +97,27 @@ run "the_machines_controller_verifies_the_hypervisor_and_names_the_site" {
     error_message = "the machines' controller is told to skip verifying the hypervisor, names a region other than the site, which the storage driver reads, or is not given the site's own token"
   }
 }
+
+# The shape v0.16 of the controller parses, which a plan does not check and a
+# controller that cannot parse it reports only by crashing: `network` was a
+# string once, and every node kept its uninitialized taint, so nothing without
+# a toleration for it - Flux - was ever scheduled (#1111).
+run "the_machines_controller_reads_its_configuration_and_trusts_the_mounted_authority" {
+  command = plan
+
+  assert {
+    condition = (
+      can(yamldecode(local.cloud_controller_config).features.network.mode) &&
+      contains(["default", "qemu", "auto"], yamldecode(local.cloud_controller_config).features.network.mode)
+    )
+    error_message = "the machines' controller is given a network setting it cannot parse: it is an object with a mode of default, qemu or auto"
+  }
+
+  assert {
+    condition = alltrue([
+      for c in yamldecode(local.cloud_controller_config).clusters :
+      can(c.ca_file) && strcontains(file("${path.module}/cloud-controllers/machines.yaml"), "mountPath: ${c.ca_file}")
+    ])
+    error_message = "the machines' controller is told to trust an authority at a path its manifest does not mount"
+  }
+}
