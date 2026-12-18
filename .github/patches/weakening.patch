@@ -1,0 +1,1394 @@
+diff --git a/.github/workflows/weakening.yml b/.github/workflows/weakening.yml
+new file mode 100644
+index 00000000..fba23529
+--- /dev/null
++++ b/.github/workflows/weakening.yml
+@@ -0,0 +1,65 @@
++name: Weakening
++
++# A weakening comes alone (#1067). The guards guard the code; this guards the
++# guards. A change that weakens the checks - a guard that goes, an excuse
++# added, a supplier, host or suppression allowed - is refused unless that is
++# all it does, so approving it is approving the weakening. What a weakening
++# is, is policy/conftest/rules/weakening's to say.
++#
++# Judged by main, as every gate is: main's script, main's rule and main's
++# reader, through $/.github/workflows/main-gate, so a change cannot loosen the
++# judge that reads it. The judging itself runs in the image the checks run
++# in, with no network; the change's files are read as data.
++#
++# The operator may merge past it, for a refactor that retires many guards at
++# once: the check is required by a ruleset of its own, which the operator's
++# role may bypass (management/estate/repository/rulesets.tf).
++on:
++  pull_request:
++    types: [opened, synchronize, reopened]
++  # The merge queue asks every required check to answer for a place in the
++  # queue. This one judges a pull request, and a place in the queue is pull
++  # requests that have each been judged already. So the run starts and its
++  # job does not, which the queue reads as passed; with no run at all it
++  # would wait for ever.
++  merge_group:
++
++permissions:
++  contents: read
++
++concurrency:
++  group: weakening-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
++  cancel-in-progress: true
++
++# GitHub's default shell for `run:` is `bash -e {0}`, which has no
++# pipefail: in `a | b` only b's exit status counts, so a failing command
++# feeding a working one is a green step. Naming the shell explicitly gets
++# `bash --noprofile --norc -eo pipefail {0}` instead.
++#
++# policy/conftest/rules/workflow_pipefail/workflow_pipefail.rego asserts this
++# is present.
++defaults:
++  run:
++    shell: bash
++
++jobs:
++  weakening:
++    name: Weakening comes alone
++    if: github.event_name == 'pull_request'
++    runs-on: ubuntu-24.04
++    timeout-minutes: 10
++    permissions:
++      contents: read
++    steps:
++      - name: Mobilize
++        uses: $/.github/workflows/mobilize
++        with:
++          fetch-depth: 0
++
++      - name: Judge what the change weakens
++        env:
++          BASE: ${{ github.event.pull_request.base.sha }}
++          HEAD: ${{ github.event.pull_request.head.sha }}
++        uses: $/.github/workflows/main-gate
++        with:
++          run: task gate:weakening
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 9f8a7ab0..d22cfce2 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -614,6 +614,14 @@ lives beside its reader (#962).
+   a leaked key by calling whichever vendor issued it. Those entries are `audit`,
+   with the reason written beside them.
+ 
++- `weakening.yml` — **Weakening comes alone**: a change that weakens the
++  checks (a guard that goes, an excuse added, a supplier, host or
++  suppression allowed) is refused unless that is all it does. The guards
++  guard the code; this guards the guards. Judged by main's
++  `policy/conftest/rules/weakening` through main-gate, on git, Semgrep, OPA
++  and Conftest, in the checks image with no network. A ruleset of its own
++  requires it, and the operator alone may bypass that one, for a refactor
++  that retires many guards at once (#1067).
+ - `integration-tests.yml` — the test tiers that need a real estate, on the
+   self-hosted runner: nightly, plus manual dispatch. Not reachable from a
+   pull request, deliberately. The nightly run exists mostly for one
+diff --git a/docs/epochs/16-fast-feedback.md b/docs/epochs/16-fast-feedback.md
+index 4274f6b4..52d37bef 100644
+--- a/docs/epochs/16-fast-feedback.md
++++ b/docs/epochs/16-fast-feedback.md
+@@ -875,6 +875,64 @@ layer, unverified and with no network.
+    poster, and decision 19 may be its better home), the tripwire (#1067)
+    and the plan (#1055).
+ 
++   **Undeferred for the required checks, 2026-12-18 (#1104).** Every check
++   a merge is held to waited on a job on the pools, so a merge waited on the
++   DMZ machine: a converge that broke it (#1101) and every rebuild held the
++   repository, the fix for whatever broke it included. So each job a
++   required check waits on moves, cheapest first: the tripwire (#1067),
++   scan / workflows, lint / format and test / frontend (#877), then the
++   plan (#1055). Tally (#1069) follows them, and the worker is turned off
++   last. Moving pull-request code to GitHub's runners as it is (a fall in
++   posture, refused above) and falling back to them while a pool is down
++   (a healthy pool idles at no runners, so the two cannot be told apart)
++   were both refused.
++
++   **The tripwire is remade as `weakening`, 2026-12-18 (#1067).** The
++   guards guard the code; nothing guarded the guards, because a weakened
++   guard passes by construction. The tripwire asked a person to look
++   whenever a sensitive path was touched, which was half of all merges, and
++   it was ignored. Decided, in place of the conversation agreed on
++   2026-12-13:
++
++   - _Rarer, not louder._ A change that weakens the checks is refused
++     unless that is all it does, so approving it is approving the
++     weakening, and nothing asks for a second click. A weakening is a guard
++     that goes (a Go test or a rule's test, fewer in its package, a deny
++     rule, a tofu test's run block, a precondition, postcondition or
++     validation, a mutation proof, a line of the list), an excuse added or
++     its ceiling raised, or a supplier, host or suppression allowed.
++     Suppliers and suppressions always come alone.
++   - _An edit is not a removal._ A guard that stays and has fewer
++     assertions is said, not refused: its mutation proof, where it has one,
++     is what holds the edit.
++   - _A revert is read against main before the merge it reverts_, so
++     returning to what was approved weakens nothing. Measured against the
++     revert that repaired #1101, which it lets through.
++   - _The operator may pass it by_, for a refactor that retires many guards
++     at once, with GitHub's own bypass of a ruleset that requires this check
++     and no other. It is the one check anybody may pass by.
++   - _On standard tools, judged by main._ `task gate:weakening` reads each
++     file the change touches before and after with git, Semgrep, OPA's and
++     Conftest's own parsers, and `policy/conftest/rules/weakening` judges
++     it. It runs through main-gate, so a change cannot loosen the judge that
++     reads it, and judges in the checks image with no network. The
++     inspector and tally may be replaced in the sweep to standard tools, so
++     nothing new was built on them.
++   - _Measured over the 60 merges before it, by the rule as built._ 48
++     weaken nothing and pass; one weakens and nothing else and passes (a
++     supplier, #1091). Eleven are refused. Eight for a supplier, host or
++     suppression added beside other work, four of them the moves to offline
++     lanes, each of which gave a job the registry it pulls the checks image
++     from: under this rule the host comes first, alone. Three for a guard
++     that went: a tofu test's run block (#1026), and the two refactors that
++     are the bypass's case (#1028, #1039). The revert that repaired #1101
++     passes. The prototype had read a test renamed as one removed, which
++     would have refused #1099; a test is counted by its package, so a name
++     reworded has not gone.
++
++   The old tripwire, its list, its conversation and the sensor script go
++   in a pull request of their own, after this one: a removal, alone.
++
+ 4. Push protection and secret scanning on, in code. TruffleHog without a
+    network.
+ 5. Octo STS replaces the stored App keys, and those jobs leave
+diff --git a/management/estate/repository/rulesets.tf b/management/estate/repository/rulesets.tf
+index 32d70223..8255f36a 100644
+--- a/management/estate/repository/rulesets.tf
++++ b/management/estate/repository/rulesets.tf
+@@ -156,6 +156,51 @@ resource "github_repository_ruleset" "checks" {
+   }
+ }
+ 
++# On the same branches: a change that weakens the checks is the only thing
++# its pull request does (policy/conftest/rules/weakening, #1067). The guards
++# guard the code; this guards the guards, by making a weakening the whole of
++# what is approved.
++#
++# THE ONE CHECK THE OPERATOR MAY PASS BY, and on purpose; every check above
++# is mended, never walked around. This one refuses a change for its shape,
++# not for being wrong: a refactor that moves or retires many guards at once
++# is a weakening with code beside it by construction, and splitting it would
++# make each piece harder to read, not easier. So the operator's role may merge
++# past it with GitHub's own bypass, which GitHub records against the pull
++# request. A ruleset of its own, so the bypass reaches this one check and no
++# other.
++resource "github_repository_ruleset" "weakening" {
++  repository  = var.name
++  name        = "protected branches - weakening"
++  target      = "branch"
++  enforcement = "active"
++
++  conditions {
++    ref_name {
++      include = ["~DEFAULT_BRANCH", "refs/heads/epoch/**"]
++      exclude = []
++    }
++  }
++
++  bypass_actors {
++    actor_type  = "RepositoryRole"
++    actor_id    = local.the_administrators
++    bypass_mode = "pull_request"
++  }
++
++  rules {
++    required_status_checks {
++      strict_required_status_checks_policy = false
++      do_not_enforce_on_create             = true
++
++      required_check {
++        context        = "Weakening comes alone"
++        integration_id = local.the_platforms_workflow_runner
++      }
++    }
++  }
++}
++
+ # On the same branches: a change is read and approved by somebody who owns
+ # what it touches, an approval does not outlive a later push, and every
+ # thread on it is settled first.
+@@ -205,6 +250,10 @@ locals {
+   # check of the same name reported by anything else does not count.
+   the_platforms_workflow_runner = 15368
+ 
++  # The repository's administrators, as GitHub numbers the role on every
++  # repository: the operator's.
++  the_administrators = 5
++
+   required_checks = [
+     # Every lane of pr-validation.yml, by way of its gate, so a lane can change
+     # without this list changing. A check here cannot be renamed: the pull
+diff --git a/package.json b/package.json
+index f4fa435d..cc2e97f1 100644
+--- a/package.json
++++ b/package.json
+@@ -20,7 +20,7 @@
+     "@commitlint/config-conventional": "21.3.0",
+     "@commitlint/lint": "21.3.0",
+     "@commitlint/load": "21.3.0",
+-    "@playwright/test": "1.66.0",
++    "@playwright/test": "1.65.2",
+     "@types/node": "26.6.12",
+     "@vitest/coverage-v8": "5.1.2",
+     "typescript": "7.0.2",
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 4d298bf5..37ca1984 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -18,8 +18,8 @@ importers:
+         specifier: 21.3.0
+         version: 21.3.0(typescript@7.0.2)
+       '@playwright/test':
+-        specifier: 1.66.0
+-        version: 1.66.0
++        specifier: 1.65.2
++        version: 1.65.2
+       '@types/node':
+         specifier: 26.6.12
+         version: 26.6.12
+@@ -135,8 +135,8 @@ packages:
+   '@oxc-project/types@0.161.0':
+     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
+ 
+-  '@playwright/test@1.66.0':
+-    resolution: {integrity: sha512-P+EWb/ZNUIcVi5ohPAEZaNk1udV7Q+aW+AuQ4P2QKKOrU90AGjBL4TV0zZKNTON7KkEX6i7OQJisgwIqfozbAw==}
++  '@playwright/test@1.65.2':
++    resolution: {integrity: sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg==}
+     engines: {node: '>=20'}
+     hasBin: true
+ 
+@@ -654,13 +654,13 @@ packages:
+     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
+     engines: {node: '>=12'}
+ 
+-  playwright-core@1.66.0:
+-    resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
++  playwright-core@1.65.2:
++    resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
+     engines: {node: '>=20'}
+     hasBin: true
+ 
+-  playwright@1.66.0:
+-    resolution: {integrity: sha512-GG19jftmeefQi14e+ovv4xQP+ZSZubqV7ZMcszvP27vE9Ke2SX/RlwmToHvq+IWCTZnidHuEWgdG3j8tqgwTfg==}
++  playwright@1.65.2:
++    resolution: {integrity: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==}
+     engines: {node: '>=20'}
+     hasBin: true
+ 
+@@ -921,9 +921,9 @@ snapshots:
+ 
+   '@oxc-project/types@0.161.0': {}
+ 
+-  '@playwright/test@1.66.0':
++  '@playwright/test@1.65.2':
+     dependencies:
+-      playwright: 1.66.0
++      playwright: 1.65.2
+ 
+   '@rolldown/binding-android-arm-eabi@1.4.0':
+     optional: true
+@@ -1267,11 +1267,11 @@ snapshots:
+ 
+   picomatch@4.0.7: {}
+ 
+-  playwright-core@1.66.0: {}
++  playwright-core@1.65.2: {}
+ 
+-  playwright@1.66.0:
++  playwright@1.65.2:
+     dependencies:
+-      playwright-core: 1.66.0
++      playwright-core: 1.65.2
+ 
+   postcss@8.5.34:
+     dependencies:
+diff --git a/policy/conftest/lib/lib.rego b/policy/conftest/lib/lib.rego
+index a82e4d04..402b7ac9 100644
+--- a/policy/conftest/lib/lib.rego
++++ b/policy/conftest/lib/lib.rego
+@@ -268,6 +268,18 @@ what_pinned_actions_run := f.contents.pinned_actions if {
+ 	is_object(f.contents.pinned_actions)
+ }
+ 
++# weakening is a change as task gate:weakening hands it in: every file it
++# touches, each parsed as it was before and as it is after, and the reasons
++# its commits give for the proofs it removes. Empty when nothing was, which
++# is every run but the gate's.
++default weakening := {"files": [], "proof_reasons": {}}
++
++weakening := f.contents.weakening if {
++	some f in input
++	is_object(f.contents)
++	is_object(f.contents.weakening)
++}
++
+ # workflows is every workflow, by its path: a YAML file directly under
+ # .github/workflows.
+ workflows[f.path] := f.contents if {
+diff --git a/policy/conftest/lib/lib_test.rego b/policy/conftest/lib/lib_test.rego
+index be412114..939864de 100644
+--- a/policy/conftest/lib/lib_test.rego
++++ b/policy/conftest/lib/lib_test.rego
+@@ -141,6 +141,15 @@ test_nothing_fetched_is_nothing_pinned if {
+ 	lib.what_pinned_actions_run == {} with input as [{"path": "plan.json", "contents": {"planned_values": {}}}]
+ }
+ 
++test_a_change_handed_in_is_read_by_what_it_is if {
++	handed := {"path": "/tmp/gate/change.json", "contents": {"weakening": {"files": [{"path": "a_test.go"}], "proof_reasons": {}}}}
++	lib.weakening == {"files": [{"path": "a_test.go"}], "proof_reasons": {}} with input as [handed, {"path": "plan.json", "contents": {"planned_values": {}}}]
++}
++
++test_no_change_handed_in_is_a_change_of_nothing if {
++	lib.weakening == {"files": [], "proof_reasons": {}} with input as [{"path": "plan.json", "contents": {"planned_values": {}}}]
++}
++
+ test_a_plans_changes_are_read_from_a_plan_made_against_a_state if {
+ 	change := {"address": "a.b", "type": "t", "mode": "managed", "change": {"actions": ["update"]}}
+ 	plan := {"path": "site.plan.json", "contents": {"resource_changes": [change]}}
+diff --git a/policy/conftest/rules/weakening/weakening.rego b/policy/conftest/rules/weakening/weakening.rego
+new file mode 100644
+index 00000000..5e3e9829
+--- /dev/null
++++ b/policy/conftest/rules/weakening/weakening.rego
+@@ -0,0 +1,399 @@
++# A weakening comes alone (#1067, decided 2026-12-18).
++#
++# WHY. The guards guard the code: a change that breaks a property fails
++# them. Nothing guards the guards the same way, because a change that
++# weakens one passes by construction - a deleted assertion is three green
++# lines and a smaller file. Edits to a guard are held by its mutation proof
++# (test / mutation): a guard weakened past catching its own mutant fails.
++# What no proof can hold is a guard that is not there any more, and an
++# allowance widened beside it. Those are what this judges.
++#
++# WHAT IT REFUSES. A change that weakens the checks and does anything else
++# besides. A weakening is:
++#
++#   - a guard that goes away: a Go test or a rule's test (fewer in its
++#     package: one renamed has not gone), a deny rule, a tofu
++#     test's run block, a precondition, postcondition or validation, a
++#     mutation proof, a line of .github/sensitive-paths;
++#   - an excuse added: an entry in the mutation ledger's or the coverage
++#     blocklist's, or either's ceiling raised;
++#   - a supplier or a host added to scripts/approved-suppliers.yml, or a
++#     suppression added (.checkov.yaml, .trivyignore.yaml, .gitleaks.toml).
++#
++# Alone means the change touches only files that check (tests, rules, the
++# lists, the suppressions, the suppliers), the files the weakening is in,
++# and prose. Then the whole diff is the weakening, and the approval of it is
++# the acknowledgement: no conversation, no second click. A refactor that
++# retires many guards at once is the operator's to let through, by
++# GitHub's bypass of the ruleset that requires this check (weakening, in
++# management/estate/repository/rulesets.tf).
++#
++# A guard that stays and has fewer assertions is said, not refused.
++#
++# WHAT IT READS. Not the repository: one document, lib.weakening, which
++# scripts/tasks/gate/weakening/judge.sh makes from git, Semgrep, OPA and
++# Conftest's own parsers - every file the change touches, parsed as it was
++# before and as it is after. Handed the repository's files, as every rule
++# here is, it finds no such document and says nothing. A revert is read
++# against main as it was before the merge it reverts, by the script, so a
++# return to what was already approved weakens nothing.
++package rules.weakening
++
++import data.lib
++import rego.v1
++
++change := lib.weakening
++
++# --- What kind of file each is -------------------------------------------
++
++prose(path) if endswith(path, ".md")
++
++prose(path) if startswith(path, "docs/")
++
++go_tests(path) if endswith(path, "_test.go")
++
++rules_file(path) if endswith(path, ".rego")
++
++tofu_tests(path) if endswith(path, ".tftest.hcl")
++
++tofu(path) if endswith(path, ".tf")
++
++proof(path) if {
++	startswith(path, "tests/mutations/")
++	endswith(path, ".yml")
++}
++
++the_list := ".github/sensitive-paths"
++
++excuses := {"tests/mutations.yml", "tests/coverage-blocklist.yml"}
++
++suppressions := {".checkov.yaml", ".trivyignore.yaml", ".gitleaks.toml"}
++
++suppliers := "scripts/approved-suppliers.yml"
++
++checks(path) if go_tests(path)
++
++checks(path) if rules_file(path)
++
++checks(path) if tofu_tests(path)
++
++checks(path) if proof(path)
++
++checks(path) if path == the_list
++
++checks(path) if path in excuses
++
++checks(path) if path in suppressions
++
++checks(path) if path == suppliers
++
++# --- What each side of the change holds ----------------------------------
++
++side(f, which) := object.get(f, which, null)
++
++# Go tests, from Semgrep: each test by name, and its assertions. Counted by
++# the package (the directory) they are in, so a test renamed or moved within
++# it has not gone: a name here is a sentence, and sentences are reworded.
++go_tests_in(which, d) := {name |
++	some f in change.files
++	go_tests(f.path)
++	dir(f.path) == d
++	some name, _ in object.get(object.get(f, which, {}), "tests", {})
++}
++
++go_dirs contains dir(f.path) if {
++	some f in change.files
++	go_tests(f.path)
++}
++
++go_names(which) := {name |
++	some d in go_dirs
++	some name in go_tests_in(which, d)
++}
++
++go_assertions(which, name) := sum([n |
++	some f in change.files
++	go_tests(f.path)
++	n := object.get(object.get(f, which, {}), "tests", {})[name]
++])
++
++# Rules and their tests, counted by package, from OPA's parser.
++rule_heads(which) := {[pkg, kind] |
++	some f in change.files
++	rules_file(f.path)
++	doc := object.get(f, which, {})
++	pkg := doc.package
++	some head, _ in doc.rules
++	kind := guarding(head)
++}
++
++guarding("deny") := "deny"
++
++guarding(head) := "test" if startswith(head, "test_")
++
++# By package and kind, as Go tests are by package: a rule test renamed has
++# not gone.
++rule_count(which, pkg, kind) := sum([n |
++	some f in change.files
++	rules_file(f.path)
++	doc := object.get(f, which, {})
++	doc.package == pkg
++	some head, n in doc.rules
++	guarding(head) == kind
++])
++
++dir(path) := concat("/", array.slice(split(path, "/"), 0, count(split(path, "/")) - 1))
++
++# A tofu test's run blocks, by directory and name: tofu test reads every
++# file of a directory as one suite, so a block moved between files has not
++# gone.
++runs(which) := {[dir(f.path), name] |
++	some f in change.files
++	tofu_tests(f.path)
++	some name, _ in object.get(object.get(f, which, {}), "run", {})
++}
++
++asserts(which, d, name) := sum([count(object.get(block, "assert", [])) |
++	some f in change.files
++	tofu_tests(f.path)
++	dir(f.path) == d
++	some block in object.get(object.get(f, which, {}), "run", {})[name]
++])
++
++# OpenTofu's own checks, counted by the block they are in.
++tofu_check_kinds := {"precondition", "postcondition", "validation"}
++
++tofu_checks(which) := {[dir(f.path), address, kind] |
++	some f in change.files
++	tofu(f.path)
++	walk(object.get(f, which, {}), [path, value])
++	count(path) > 0
++	kind := path[count(path) - 1]
++	kind in tofu_check_kinds
++	is_array(value)
++	address := block_address(path)
++}
++
++tofu_check_count(which, d, address, kind) := sum([count(value) |
++	some f in change.files
++	tofu(f.path)
++	dir(f.path) == d
++	walk(object.get(f, which, {}), [path, value])
++	count(path) > 0
++	path[count(path) - 1] == kind
++	is_array(value)
++	block_address(path) == address
++])
++
++# The block a check is in, by its labels: lifecycle is where a resource
++# keeps them, not part of its name.
++block_address(path) := concat(".", [s |
++	some s in array.slice(path, 0, count(path) - 1)
++	is_string(s)
++	s != "lifecycle"
++])
++
++file_named(path) := [f | some f in change.files; f.path == path]
++
++# The entries of a list file: each section's entries by what names them,
++# with every value that is not a sentence about it. A reason reworded is
++# not an entry added.
++descriptive := {"reason", "what", "why", "description", "statement", "comment", "note", "closed_by"}
++
++names_an_entry := ["job", "group", "source", "host", "url", "repo", "action", "path", "id"]
++
++owner(entry) := entry if not is_object(entry)
++
++owner(entry) := name if {
++	is_object(entry)
++	names := [v | some k in names_an_entry; v := object.get(entry, k, null); is_string(v)]
++	count(names) > 0
++	name := names[0]
++}
++
++owner(entry) := "" if {
++	is_object(entry)
++	count([k | some k in names_an_entry; is_string(object.get(entry, k, null))]) == 0
++}
++
++entries(doc) := {[section, owner(entry), concat("/", [s | some s in path; is_string(s)]), value] |
++	some section, list in doc
++	is_array(list)
++	some entry in list
++	walk(entry, [path, value])
++	not is_object(value)
++	not is_array(value)
++	not is_number(value)
++	not some_descriptive(path)
++}
++
++some_descriptive(path) if {
++	some step in path
++	step in descriptive
++}
++
++some_descriptive(path) if "policy" in path
++
++# How far a job's reach is held, from most to least: with no network at all,
++# to the hosts it names, to anywhere with each reach logged. A job moved down
++# this list is held less.
++held := {"offline": 0, "block": 1, "audit": 2}
++
++policies(which) := {entry.job: entry.policy |
++	some f in file_named(suppliers)
++	some entry in object.get(object.get(f, which, {}), "egress", [])
++	is_string(entry.job)
++	is_string(entry.policy)
++}
++
++entries_of(path, which) := entries(object.get(file_named(path)[0], which, {})) if count(file_named(path)) > 0
++
++entries_of(path, _) := set() if count(file_named(path)) == 0
++
++ceilings(path, which) := {key: n |
++	some f in file_named(path)
++	some key, n in object.get(f, which, {})
++	is_number(n)
++}
++
++lines_of_the_list(which) := {line |
++	some f in file_named(the_list)
++	some line in object.get(f, which, [])
++}
++
++# --- What the change weakens ---------------------------------------------
++
++what_rule_lost(pkg, "deny", n) := $"{n} deny rule(s) of {pkg} removed"
++
++what_rule_lost(pkg, "test", n) := $"{n} rule test(s) of {pkg} removed"
++
++weakens contains $"{count(before) - count(after)} Go test(s) fewer in {d}: {concat(", ", sort([n | some n in before; not n in after]))} gone" if {
++	some d in go_dirs
++	before := go_tests_in("before", d)
++	after := go_tests_in("after", d)
++	count(after) < count(before)
++}
++
++weakens contains msg if {
++	some [pkg, kind] in rule_heads("before")
++	after := rule_count("after", pkg, kind)
++	before := rule_count("before", pkg, kind)
++	after < before
++	msg := what_rule_lost(pkg, kind, before - after)
++}
++
++weakens contains $"the tofu test run \"{name}\" in {d} is removed" if {
++	some [d, name] in runs("before")
++	not [d, name] in runs("after")
++}
++
++weakens contains $"{before - after} {kind}(s) of {address} in {d} removed" if {
++	some [d, address, kind] in tofu_checks("before")
++	before := tofu_check_count("before", d, address, kind)
++	after := tofu_check_count("after", d, address, kind)
++	after < before
++}
++
++weakens contains $"the mutation proof {f.path} is removed" if {
++	some f in change.files
++	proof(f.path)
++	f.status == "D"
++}
++
++weakens contains $"\"{line}\" is taken out of {the_list}" if {
++	some line in lines_of_the_list("before")
++	not line in lines_of_the_list("after")
++}
++
++weakens contains $"{path} excuses more: {entry[0]} {entry[1]}" if {
++	some path in excuses
++	some entry in entries_of(path, "after")
++	not entry in entries_of(path, "before")
++}
++
++weakens contains $"{path} raises {key} from {before} to {after}" if {
++	some path in excuses
++	some key, after in ceilings(path, "after")
++	before := ceilings(path, "before")[key]
++	after > before
++}
++
++weakens contains $"{path} suppresses more: {entry[0]} {entry[1]} {entry[3]}" if {
++	some path in suppressions
++	some entry in entries_of(path, "after")
++	not entry in entries_of(path, "before")
++}
++
++weakens contains $"{suppliers} allows more: {entry[0]} {entry[1]} {entry[2]} {entry[3]}" if {
++	some entry in entries_of(suppliers, "after")
++	not entry in entries_of(suppliers, "before")
++}
++
++weakens contains $"{suppliers} holds {job} less: {before} becomes {after}" if {
++	some job, after in policies("after")
++	before := policies("before")[job]
++	object.get(held, after, 3) > object.get(held, before, 3)
++}
++
++# --- Alone, or refused ---------------------------------------------------
++
++beside contains f.path if {
++	count(weakens) > 0
++	some f in change.files
++	not prose(f.path)
++	not checks(f.path)
++	not weakened_in(f.path)
++}
++
++# A file a weakening is in may come with it: a precondition taken out of a
++# module is a change to that module's .tf.
++weakened_in(path) if {
++	tofu(path)
++	some f in change.files
++	f.path == path
++	some [d, address, kind] in tofu_checks("before")
++	d == dir(path)
++	tofu_check_count("after", d, address, kind) < tofu_check_count("before", d, address, kind)
++}
++
++deny contains msg if {
++	count(beside) > 0
++	msg := sprintf(
++		"This change weakens the checks:\n  - %s\nand changes besides:\n  - %s\nA weakening comes alone: take it out into a pull request of its own, which then holds nothing but it, so approving that pull request is approving the weakening. A refactor that moves or retires many guards at once is the operator's to let through, by bypassing the weakening ruleset.",
++		[concat("\n  - ", sort(weakens)), concat("\n  - ", sort(beside))],
++	)
++}
++
++# A proof removed says why, in the change's own commits, so the reason
++# travels in history and nothing is kept to clear (#814).
++deny contains msg if {
++	some f in change.files
++	proof(f.path)
++	f.status == "D"
++	name := basename(f.path)
++	not object.get(object.get(change, "proof_reasons", {}), name, "") != ""
++	msg := $"{f.path} is removed and no commit of the change says why. Name it in a trailer: Removes-proof: {name}: <why the guard no longer needs it>"
++}
++
++basename(path) := parts[count(parts) - 1] if parts := split(path, "/")
++
++warn contains $"This change weakens the checks, and nothing else: {concat("; ", sort(weakens))}. Approving it is approving that." if {
++	count(weakens) > 0
++	count(beside) == 0
++}
++
++warn contains $"the Go test {name} keeps {after} of its {before} assertions; its mutation proof, where it has one, is what holds the rest" if {
++	some name in go_names("after")
++	name in go_names("before")
++	before := go_assertions("before", name)
++	after := go_assertions("after", name)
++	after < before
++}
++
++warn contains $"the tofu test run \"{name}\" in {d} keeps {after} of its {before} asserts" if {
++	some [d, name] in runs("after")
++	[d, name] in runs("before")
++	before := asserts("before", d, name)
++	after := asserts("after", d, name)
++	after < before
++}
+diff --git a/policy/conftest/rules/weakening/weakening_test.rego b/policy/conftest/rules/weakening/weakening_test.rego
+new file mode 100644
+index 00000000..a48c4b38
+--- /dev/null
++++ b/policy/conftest/rules/weakening/weakening_test.rego
+@@ -0,0 +1,214 @@
++package rules.weakening_test
++
++import data.rules.weakening
++import rego.v1
++
++# A change, as judge.sh hands it over: each file it touches, before and after.
++change(files) := with_reasons(files, {})
++
++with_reasons(files, reasons) := [{"path": "change.json", "contents": {"weakening": {"files": files, "proof_reasons": reasons}}}]
++
++file(path, status, before, after) := {"path": path, "status": status, "before": before, "after": after}
++
++code := file("scripts/contractor/main.go", "M", null, null)
++
++doc := file("docs/epochs/16-fast-feedback.md", "M", null, null)
++
++go(tests) := {"tests": tests}
++
++says(msgs, words) if {
++	some msg in msgs
++	contains(msg, words)
++}
++
++test_handed_the_repository_it_says_nothing if {
++	count(weakening.deny) == 0 with input as [{"path": "tests/go/repo/a_test.go", "contents": {"package": "repo"}}]
++	count(weakening.warn) == 0 with input as [{"path": "tests/go/repo/a_test.go", "contents": {"package": "repo"}}]
++}
++
++test_a_change_that_weakens_nothing_says_nothing if {
++	count(weakening.deny) == 0 with input as change([code, doc])
++	count(weakening.warn) == 0 with input as change([code, doc])
++}
++
++test_a_go_test_removed_beside_code_is_refused_naming_both if {
++	gone := file("tests/go/repo/a_test.go", "M", go({"TestA": 2, "TestB": 1}), go({"TestA": 2}))
++	says(weakening.deny, "1 Go test(s) fewer in tests/go/repo: TestB gone") with input as change([gone, code])
++	says(weakening.deny, "scripts/contractor/main.go") with input as change([gone, code])
++}
++
++test_a_go_test_removed_alone_is_said_and_passes if {
++	gone := file("tests/go/repo/a_test.go", "M", go({"TestA": 2, "TestB": 1}), go({"TestA": 2}))
++	count(weakening.deny) == 0 with input as change([gone, doc])
++	says(weakening.warn, "1 Go test(s) fewer in tests/go/repo: TestB gone") with input as change([gone, doc])
++}
++
++test_a_go_test_moved_to_another_file_has_not_gone if {
++	from := file("tests/go/repo/a_test.go", "M", go({"TestA": 2, "TestB": 1}), go({"TestA": 2}))
++	to := file("tests/go/repo/b_test.go", "A", null, go({"TestB": 1}))
++	count(weakening.deny) == 0 with input as change([from, to, code])
++}
++
++test_a_go_test_with_fewer_assertions_beside_code_is_said_not_refused if {
++	edited := file("tests/go/repo/a_test.go", "M", go({"TestA": 3}), go({"TestA": 1}))
++	count(weakening.deny) == 0 with input as change([edited, code])
++	says(weakening.warn, "the Go test TestA keeps 1 of its 3 assertions") with input as change([edited, code])
++}
++
++test_a_deny_removed_beside_code_is_refused if {
++	rule := file(
++		"policy/conftest/rules/x/x.rego", "M",
++		{"package": "rules.x", "rules": {"deny": 3}},
++		{"package": "rules.x", "rules": {"deny": 2}},
++	)
++	says(weakening.deny, "1 deny rule(s) of rules.x removed") with input as change([rule, code])
++}
++
++test_a_rules_test_removed_beside_code_is_refused if {
++	tests := file(
++		"policy/conftest/rules/x/x_test.rego", "M",
++		{"package": "rules.x_test", "rules": {"test_a": 1, "test_b": 1, "says": 1}},
++		{"package": "rules.x_test", "rules": {"test_a": 1, "says": 1}},
++	)
++	says(weakening.deny, "1 rule test(s) of rules.x_test removed") with input as change([tests, code])
++}
++
++test_a_tofu_run_removed_beside_code_is_refused if {
++	suite := file(
++		"modules/m/tests/a.tftest.hcl", "M",
++		{"run": {"one": [{"assert": [{}]}], "two": [{"assert": [{}]}]}},
++		{"run": {"one": [{"assert": [{}]}]}},
++	)
++	says(weakening.deny, "the tofu test run \"two\" in modules/m/tests is removed") with input as change([suite, code])
++}
++
++test_a_tofu_run_moved_within_its_suite_has_not_gone if {
++	from := file("modules/m/tests/a.tftest.hcl", "M", {"run": {"one": [{}], "two": [{}]}}, {"run": {"one": [{}]}})
++	to := file("modules/m/tests/b.tftest.hcl", "A", null, {"run": {"two": [{}]}})
++	count(weakening.deny) == 0 with input as change([from, to, code])
++}
++
++test_a_tofu_run_with_fewer_asserts_is_said if {
++	suite := file(
++		"modules/m/tests/a.tftest.hcl", "M",
++		{"run": {"one": [{"assert": [{}, {}]}]}},
++		{"run": {"one": [{"assert": [{}]}]}},
++	)
++	count(weakening.deny) == 0 with input as change([suite, code])
++	says(weakening.warn, "keeps 1 of its 2 asserts") with input as change([suite, code])
++}
++
++precondition(n) := {"resource": {"proxmox_vm": {"cp": [{"lifecycle": [{"precondition": [{} | some _ in numbers.range(1, n)]}]}]}}}
++
++test_a_precondition_removed_with_its_module_alone_passes if {
++	module := file("modules/m/main.tf", "M", precondition(2), precondition(1))
++	count(weakening.deny) == 0 with input as change([module, doc])
++	says(weakening.warn, "1 precondition(s) of resource.proxmox_vm.cp") with input as change([module, doc])
++}
++
++test_a_precondition_removed_beside_other_code_is_refused if {
++	module := file("modules/m/main.tf", "M", precondition(2), precondition(1))
++	says(weakening.deny, "1 precondition(s) of resource.proxmox_vm.cp in modules/m removed") with input as change([module, code])
++}
++
++test_a_proof_removed_with_a_reason_alone_passes if {
++	proof := file("tests/mutations/TestX.a.yml", "D", null, null)
++	count(weakening.deny) == 0 with input as with_reasons([proof], {"TestX.a.yml": "the guard went in #1"})
++}
++
++test_a_proof_removed_without_a_reason_is_refused if {
++	proof := file("tests/mutations/TestX.a.yml", "D", null, null)
++	says(weakening.deny, "Removes-proof: TestX.a.yml:") with input as change([proof])
++}
++
++test_a_renamed_proof_has_not_gone if {
++	count(weakening.deny) == 0 with input as change([file("tests/mutations/TestY.a.yml", "R", null, null), code])
++}
++
++test_a_line_taken_out_of_the_list_beside_code_is_refused if {
++	list := file(".github/sensitive-paths", "M", ["tests/go/repo/", "taskfile.yml"], ["tests/go/repo/"])
++	says(weakening.deny, "\"taskfile.yml\" is taken out of .github/sensitive-paths") with input as change([list, code])
++}
++
++ledger(entries, ceiling) := {"owed_ceiling": ceiling, "unprovable": entries}
++
++test_an_excuse_added_beside_code_is_refused if {
++	excuses := file(
++		"tests/mutations.yml", "M",
++		ledger([{"path": "a_test.go", "reason": "meta"}], 16),
++		ledger([{"path": "a_test.go", "reason": "meta"}, {"path": "b_test.go", "reason": "table"}], 16),
++	)
++	says(weakening.deny, "tests/mutations.yml excuses more: unprovable b_test.go") with input as change([excuses, code])
++}
++
++test_a_ceiling_raised_is_a_weakening if {
++	excuses := file("tests/coverage-blocklist.yml", "M", {"ceiling": 14, "blocked": []}, {"ceiling": 15, "blocked": []})
++	says(weakening.deny, "raises ceiling from 14 to 15") with input as change([excuses, code])
++}
++
++test_an_excuse_reworded_is_not_one_added if {
++	excuses := file(
++		"tests/mutations.yml", "M",
++		ledger([{"path": "a_test.go", "reason": "meta"}], 16),
++		ledger([{"path": "a_test.go", "reason": "table"}], 16),
++	)
++	count(weakening.deny) == 0 with input as change([excuses, code])
++}
++
++test_a_suppression_added_beside_code_is_refused if {
++	skip := file(".checkov.yaml", "M", {"skip-check": ["CKV_A"]}, {"skip-check": ["CKV_A", "CKV_B"]})
++	says(weakening.deny, ".checkov.yaml suppresses more: skip-check CKV_B") with input as change([skip, code])
++}
++
++egress(hosts) := {"egress": [{"job": "w.yml/j", "policy": "block", "hosts": hosts, "reason": "why"}]}
++
++test_a_host_added_beside_code_is_refused if {
++	list := file("scripts/approved-suppliers.yml", "M", egress(["a:443"]), egress(["a:443", "b:443"]))
++	says(weakening.deny, "allows more: egress w.yml/j hosts b:443") with input as change([list, code])
++}
++
++test_a_supplier_added_alone_passes if {
++	list := file("scripts/approved-suppliers.yml", "M", egress(["a:443"]), egress(["a:443", "b:443"]))
++	count(weakening.deny) == 0 with input as change([list, doc])
++}
++
++test_a_host_already_held_by_another_job_is_still_one_added if {
++	before := {"egress": [{"job": "w.yml/j", "hosts": ["a:443"]}, {"job": "w.yml/k", "hosts": []}]}
++	after := {"egress": [{"job": "w.yml/j", "hosts": ["a:443"]}, {"job": "w.yml/k", "hosts": ["a:443"]}]}
++	says(weakening.deny, "egress w.yml/k hosts a:443") with input as change([file("scripts/approved-suppliers.yml", "M", before, after), code])
++}
++
++test_a_supplier_reworded_is_not_one_added if {
++	before := {"egress": [{"job": "w.yml/j", "hosts": ["a:443"], "reason": "one"}]}
++	after := {"egress": [{"job": "w.yml/j", "hosts": ["a:443"], "reason": "two"}]}
++	count(weakening.deny) == 0 with input as change([file("scripts/approved-suppliers.yml", "M", before, after), code])
++}
++
++test_a_host_taken_away_is_not_a_weakening if {
++	list := file("scripts/approved-suppliers.yml", "M", egress(["a:443", "b:443"]), egress(["a:443"]))
++	count(weakening.deny) == 0 with input as change([list, code])
++}
++
++policy(p) := {"egress": [{"job": "w.yml/j", "policy": p, "hosts": ["a:443"]}]}
++
++test_a_job_held_less_is_a_weakening if {
++	says(weakening.deny, "holds w.yml/j less: block becomes audit") with input as change([file("scripts/approved-suppliers.yml", "M", policy("block"), policy("audit")), code])
++}
++
++test_a_job_taken_offline_is_held_more_not_less if {
++	count(weakening.deny) == 0 with input as change([file("scripts/approved-suppliers.yml", "M", policy("block"), policy("offline")), code])
++}
++
++test_a_go_test_renamed_has_not_gone if {
++	renamed := file("tests/go/repo/a_test.go", "M", go({"TestA": 1, "TestOld": 1}), go({"TestA": 1, "TestNew": 1}))
++	count(weakening.deny) == 0 with input as change([renamed, code])
++}
++
++test_a_rules_test_renamed_has_not_gone if {
++	renamed := file(
++		"policy/conftest/rules/x/x_test.rego", "M",
++		{"package": "rules.x_test", "rules": {"test_a": 1, "test_old": 1}},
++		{"package": "rules.x_test", "rules": {"test_a": 1, "test_new": 1}},
++	)
++	count(weakening.deny) == 0 with input as change([renamed, code])
++}
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index c99bd052..c4423bc4 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -1162,6 +1162,19 @@ egress:
+       - objects.githubusercontent.com:443
+       - release-assets.githubusercontent.com:443
+ 
++  # The weakening gate runs main's judge over the change, as a gate does, and
++  # the judging itself in the checks image with no network: the image is
++  # pulled from its registry, and main is fetched to read the judge from.
++  - job: weakening.yml/weakening
++    policy: block
++    hosts:
++      - api.github.com:443
++      - ghcr.io:443
++      - github.com:443
++      - objects.githubusercontent.com:443
++      - pkg-containers.githubusercontent.com:443
++      - release-assets.githubusercontent.com:443
++
+   - job: pr-validation.yml/already-tested
+     policy: block
+     hosts:
+diff --git a/scripts/tasks/gate/weakening.sh b/scripts/tasks/gate/weakening.sh
+new file mode 100755
+index 00000000..b669a0e7
+--- /dev/null
++++ b/scripts/tasks/gate/weakening.sh
+@@ -0,0 +1,41 @@
++#!/usr/bin/env bash
++#
++# task gate:weakening: whether a change weakens the checks, and if it does,
++# whether that is all it does (policy/conftest/rules/weakening).
++#
++# Judged by main: main's rule and main's reader, never the change's, so a
++# change cannot loosen the judge that reads it. In a job this runs as
++# .github/workflows/main-gate checks it out, and runs the judging itself in
++# the image the checks run in, with no network: the change's files are read
++# as data and nothing of the change's runs. At a terminal it judges with
++# origin/main's rule and the tools on PATH, or with RULES_FROM's.
++#
++# Reads BASE and HEAD, the change's two commits.
++set -euo pipefail
++: "${BASE:?}" "${HEAD:?}"
++here="scripts/tasks/gate/weakening"
++main="${MAIN:-main}"
++
++if [ "${GITHUB_ACTIONS:-}" != true ]; then
++	RULES_FROM="${RULES_FROM:-origin/$main}" exec bash "$here/judge.sh"
++fi
++
++git fetch --no-tags --quiet origin "+refs/heads/$main:refs/remotes/origin/$main"
++rules="$(git rev-parse "origin/$main")"
++
++# The image the checks run in, as main pins it for the builds pool: one
++# image, by digest, in the file declaring that pool.
++mapfile -t declaring < <(git grep -l -e 'name: pull-requests-builds' "$rules" -- 'infrastructure/*.yaml' 'clusters/*.yaml' | sed "s|^$rules:||")
++mapfile -t images < <(for f in "${declaring[@]}"; do git show "$rules:$f"; done |
++	sed -n 's/^[[:space:]]*image:[[:space:]]*\(ghcr\.io\/[a-z0-9./-]*@sha256:[0-9a-f]\{64\}\)[[:space:]]*$/\1/p' | sort -u)
++if [ "${#images[@]}" -ne 1 ]; then
++	echo "::error::main pins ${#images[@]} image(s) for the builds pool where the weakening gate needs exactly one: ${images[*]:-none}"
++	exit 1
++fi
++docker pull --quiet "${images[0]}" >/dev/null
++
++docker run --rm --network none \
++	-v "$PWD:$PWD:ro" -w "$PWD" \
++	-e BASE -e HEAD -e RULES_FROM="$rules" -e HOME=/tmp \
++	-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
++	"${images[0]}" bash "$here/judge.sh"
+diff --git a/scripts/tasks/gate/weakening/go-tests.yml b/scripts/tasks/gate/weakening/go-tests.yml
+new file mode 100644
+index 00000000..17485c28
+--- /dev/null
++++ b/scripts/tasks/gate/weakening/go-tests.yml
+@@ -0,0 +1,31 @@
++# What a Go test file holds, for task gate:weakening: each test by name, and
++# each assertion by the test it is in. A reader, not a rule: what it finds
++# is handed to policy/conftest/rules/weakening, which judges it. Kept out of
++# policy/semgrep, whose rules run over the repository and would report every
++# test in it.
++rules:
++  - id: test
++    languages: [go]
++    severity: INFO
++    message: $NAME
++    patterns:
++      - pattern: func $NAME($T *testing.T) { ... }
++      - metavariable-regex:
++          metavariable: $NAME
++          regex: ^Test
++  - id: assertion
++    languages: [go]
++    severity: INFO
++    message: $NAME
++    patterns:
++      - pattern-inside: func $NAME($T *testing.T) { ... }
++      - metavariable-regex:
++          metavariable: $NAME
++          regex: ^Test
++      - pattern-either:
++          - pattern: $X.Error(...)
++          - pattern: $X.Errorf(...)
++          - pattern: $X.Fatal(...)
++          - pattern: $X.Fatalf(...)
++          - pattern: $X.Fail()
++          - pattern: $X.FailNow()
+diff --git a/scripts/tasks/gate/weakening/judge.sh b/scripts/tasks/gate/weakening/judge.sh
+new file mode 100755
+index 00000000..c8d6a5c1
+--- /dev/null
++++ b/scripts/tasks/gate/weakening/judge.sh
+@@ -0,0 +1,151 @@
++#!/usr/bin/env bash
++#
++# What a change weakens, judged by main's rule (#1067).
++#
++# Reads every file the change touches as it was before and as it is after,
++# each by the standard tool that reads its kind, and hands the lot to
++# policy/conftest/rules/weakening as one document:
++#
++#   - a Go test file: Semgrep, with the reader beside this script
++#     (go-tests.yml) - each test by name, and its assertions;
++#   - a rule (.rego): OPA's parser - its package, and its rules by name;
++#   - OpenTofu (.tf, .tftest.hcl), YAML, TOML and JSON: Conftest's parsers;
++#   - .github/sensitive-paths: its paths, one to a line.
++#
++# Everything else is handed over unparsed. Which files are which kind, and
++# what counts as a weakening, is the rule's to say and nobody else's.
++#
++# BEFORE is where the change left main (three dots: main's later work is not
++# the change's). A change that only reverts one commit is read from before
++# that commit, so returning to what was approved weakens nothing.
++#
++# RULES_FROM is the commit whose rule and reader judge: main's, so a change
++# cannot loosen the judge that reads it. task gate:weakening sets it.
++#
++# Reads BASE and HEAD (the change's two commits) and RULES_FROM. Needs git,
++# jq, semgrep, opa and conftest; runs nothing of the change's.
++set -euo pipefail
++: "${BASE:?}" "${HEAD:?}" "${RULES_FROM:?}"
++scratch="$(mktemp -d)"
++trap 'rm -rf "$scratch"' EXIT
++
++fork="$(git merge-base "$BASE" "$HEAD")"
++
++# A revert, by what git revert writes: every commit of the change says it
++# reverts a commit, and all of them the same one.
++before="$fork"
++mapfile -t commits < <(git rev-list --no-merges "$fork..$HEAD")
++says_reverts() {
++	git log -1 --format=%B "$1" | sed -n 's/^This reverts commit \([0-9a-f]\{7,40\}\)\.$/\1/p' | head -n 1
++}
++reverted=""
++for commit in "${commits[@]}"; do
++	named="$(says_reverts "$commit")"
++	full="$(git rev-parse --verify --quiet "${named:-none}^{commit}" || true)"
++	if [ -z "$full" ] || { [ -n "$reverted" ] && [ "$full" != "$reverted" ]; }; then
++		reverted=""
++		break
++	fi
++	reverted="$full"
++done
++if [ -n "$reverted" ]; then
++	before="$reverted^"
++	echo "a revert of $reverted: read against the commit before it"
++fi
++
++# The judge, as RULES_FROM has it.
++mkdir -p "$scratch/judge"
++git archive "$RULES_FROM" policy/conftest scripts/tasks/gate/weakening | tar -x -C "$scratch/judge"
++
++# side REV PATH DIR: the file as REV has it, under DIR, or nothing.
++side() {
++	if git cat-file -e "$1:$2" 2>/dev/null; then
++		mkdir -p "$3/$(dirname "$2")"
++		git show "$1:$2" >"$3/$2"
++	fi
++}
++
++# Each file the change touches, with what git says happened to it. A rename
++# is its old path going (R) and its new one arriving (A): a guard moved has
++# not gone, and the rule nets the two.
++: >"$scratch/files.tsv"
++while IFS=$'\t' read -r status from to; do
++	case "$status" in
++	R*)
++		printf 'R\t%s\n' "$from" >>"$scratch/files.tsv"
++		printf 'A\t%s\n' "$to" >>"$scratch/files.tsv"
++		;;
++	*) printf '%s\t%s\n' "${status:0:1}" "$from" >>"$scratch/files.tsv" ;;
++	esac
++done < <(git diff --name-status -M "$fork" "$HEAD")
++
++while IFS=$'\t' read -r status path; do
++	side "$before" "$path" "$scratch/before"
++	if [ "$status" != R ]; then
++		side "$HEAD" "$path" "$scratch/after"
++	fi
++done <"$scratch/files.tsv"
++
++# Go tests, a side at a time, by the reader as the judge has it. Semgrep
++# leaves out tests/ and *_test.go by default; here they are the point.
++go_tests() {
++	if [ ! -d "$1" ]; then
++		echo '{}'
++		return
++	fi
++	(cd "$1" && semgrep scan --config "$scratch/judge/scripts/tasks/gate/weakening/go-tests.yml" \
++		--json --quiet --metrics=off --disable-version-check --no-git-ignore \
++		--x-ignore-semgrepignore-files --include='*_test.go' . 2>"$scratch/semgrep.log") |
++		jq '[.results[] | {path: (.path | ltrimstr("./")), rule: (.check_id | split(".") | last), name: .extra.message}]
++			| group_by(.path)
++			| map({key: .[0].path, value: {tests: (
++				(map(select(.rule == "test")) | map({key: .name, value: 0}) | from_entries)
++				+ (map(select(.rule == "assertion")) | group_by(.name) | map({key: .[0].name, value: length}) | from_entries)
++			)}})
++			| from_entries'
++}
++go_tests "$scratch/before" >"$scratch/go-before.json"
++go_tests "$scratch/after" >"$scratch/go-after.json"
++
++# parse WHICH PATH: one side of one file, as JSON, or null.
++parse() {
++	local file="$scratch/$1/$2"
++	if [ ! -f "$file" ]; then
++		echo null
++		return
++	fi
++	case "$2" in
++	*_test.go) jq --arg p "$2" '.[$p] // {tests: {}}' "$scratch/go-$1.json" ;;
++	*.rego)
++		opa parse --v1-compatible --format json "$file" 2>/dev/null |
++			jq '{package: (.package.path | map(.value) | .[1:] | join(".")),
++				rules: ([.rules[].head | (.name // .ref[0].value)] | group_by(.) | map({key: .[0], value: length}) | from_entries)}' ||
++			echo null
++		;;
++	*.tf | *.hcl) conftest parse --parser hcl2 "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
++	*.yaml | *.yml | *.toml | *.json) conftest parse "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
++	.github/sensitive-paths) awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$file" | jq -R . | jq -s . ;;
++	*) echo null ;;
++	esac
++}
++
++# Each side through a file: a parsed schema is more than an argument holds.
++while IFS=$'\t' read -r status path; do
++	parse before "$path" >"$scratch/side-before.json"
++	parse after "$path" >"$scratch/side-after.json"
++	jq -n --arg path "$path" --arg status "$status" \
++		--slurpfile before "$scratch/side-before.json" --slurpfile after "$scratch/side-after.json" \
++		'{path: $path, status: $status, before: $before[0], after: $after[0]}'
++done <"$scratch/files.tsv" | jq -s . >"$scratch/files.json"
++
++# Why each proof removed is removed, as the change's commits say it.
++git log --format='%(trailers:key=Removes-proof,valueonly,separator=%x0A)' "$fork..$HEAD" |
++	sed -n 's/^\([^:[:space:]]*\):[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1\t\2/p' |
++	jq -R 'split("\t") | {key: .[0], value: .[1]}' | jq -s 'from_entries' >"$scratch/reasons.json"
++
++jq -n --slurpfile files "$scratch/files.json" --slurpfile reasons "$scratch/reasons.json" \
++	'{weakening: {files: $files[0], proof_reasons: $reasons[0]}}' >"$scratch/change.json"
++
++echo "read $(jq length "$scratch/files.json") file(s), from ${before} to ${HEAD}, judged by ${RULES_FROM}"
++conftest test --no-color --combine --namespace rules.weakening \
++	--policy "$scratch/judge/policy/conftest" "$scratch/change.json"
+diff --git a/taskfile.yml b/taskfile.yml
+index db213880..8faa0138 100644
+--- a/taskfile.yml
++++ b/taskfile.yml
+@@ -910,6 +910,11 @@ tasks:
+         -base "${BASE_SHA:-$(git merge-base origin/main HEAD)}"
+         -head "${HEAD_SHA:-$(git rev-parse HEAD)}"
+ 
++  gate:weakening:
++    desc: "Whether a change weakens the checks, and if so whether that is all it does (BASE=, HEAD=)"
++    cmds:
++      - bash scripts/tasks/gate/weakening.sh
++
+   gate:main-failing:
+     desc: "What main is failing, which every pull request then owes"
+     cmds:
+diff --git a/tests/go/repo/weakening_test.go b/tests/go/repo/weakening_test.go
+new file mode 100644
+index 00000000..60f3a0d9
+--- /dev/null
++++ b/tests/go/repo/weakening_test.go
+@@ -0,0 +1,97 @@
++package repo
++
++import (
++	"os"
++	"strings"
++	"testing"
++
++	"homelab/tests/parsed"
++)
++
++// The weakening gate, whole (#1067): main's rule judging a change by what it
++// takes away from the checks, read by git, Semgrep, OPA and Conftest. Run as
++// a person runs it at a terminal, with the rule taken from the commit the
++// change left: the same script a job runs, minus the image it runs it in.
++func TestAWeakeningComesAlone(t *testing.T) {
++	heavy(t, "runs Semgrep, OPA and Conftest over three changes, seconds each")
++	// covers: shell:scripts/tasks/gate/weakening.sh
++	// covers: shell:scripts/tasks/gate/weakening/judge.sh
++	root := repository(t).CopyOf(t,
++		"scripts/tasks/gate/weakening.sh",
++		"scripts/tasks/gate/weakening/judge.sh",
++		"scripts/tasks/gate/weakening/go-tests.yml",
++		"policy/conftest/lib/lib.rego",
++		"policy/conftest/rules/weakening/weakening.rego",
++	)
++	git := func(args ...string) string {
++		t.Helper()
++		out, errs, err := root.Invoke(parsed.Run{}, "git", args...)
++		if err != nil {
++			t.Fatalf("git %v: %v\n%s", args, err, errs)
++		}
++		return strings.TrimSpace(string(out))
++	}
++	guards := func(tests ...string) string {
++		body := "package x\n\nimport \"testing\"\n"
++		for _, name := range tests {
++			body += "\nfunc " + name + "(t *testing.T) {\n\tif 1 != 1 {\n\t\tt.Errorf(\"no\")\n\t}\n}\n"
++		}
++		return body
++	}
++	root.Write(t, "tests/go/x/x_test.go", guards("TestKept", "TestGoes"))
++	root.Write(t, "scripts/x/x.go", "package x\n")
++	root.Commit(t, "main")
++	main := git("rev-parse", "HEAD")
++	root.Write(t, "tests/go/x/y_test.go", guards("TestAdded"))
++	root.Write(t, "scripts/x/x.go", "package x\n\nvar gained = true\n")
++	root.Commit(t, "main gains a guard, and the code it guards")
++	gained := git("rev-parse", "HEAD")
++
++	// judge runs the gate as task gate:weakening does, or, judging, the
++	// script it hands the judging to, which a job runs in the checks image.
++	judge := func(name, from string, judging bool, change func()) (string, error) {
++		t.Helper()
++		git("checkout", "-q", "-b", name, from)
++		change()
++		run := parsed.Run{Env: []string{
++			"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GITHUB_ACTIONS=false",
++			"BASE=" + gained, "HEAD=" + git("rev-parse", "HEAD"), "RULES_FROM=" + main,
++		}, Bare: true}
++		var out, errs []byte
++		var err error
++		if judging {
++			out, errs, err = root.Invoke(run, "bash", "scripts/tasks/gate/weakening/judge.sh")
++		} else {
++			out, errs, err = root.Invoke(run, "bash", "scripts/tasks/gate/weakening.sh")
++		}
++		return string(out) + string(errs), err
++	}
++
++	out, err := judge("beside", gained, false, func() {
++		root.Write(t, "tests/go/x/x_test.go", guards("TestKept"))
++		root.Write(t, "scripts/x/x.go", "package x\n\nvar changed = true\n")
++		root.Commit(t, "a guard goes, and code changes beside it")
++	})
++	if err == nil || !strings.Contains(out, "TestGoes gone") || !strings.Contains(out, "scripts/x/x.go") {
++		t.Errorf("a guard removed beside a change to code was not refused naming both:\n%s", out)
++	}
++
++	out, err = judge("alone", gained, false, func() {
++		root.Write(t, "tests/go/x/x_test.go", guards("TestKept"))
++		root.Commit(t, "a guard goes, alone")
++	})
++	if err != nil || !strings.Contains(out, "TestGoes gone") {
++		t.Errorf("a guard removed alone was refused, or passed without saying what it weakens: %v\n%s", err, out)
++	}
++
++	out, err = judge("revert", gained, true, func() {
++		// Its guard and its code go together, which is refused unless the
++		// change is read as the revert it is: by what git revert writes.
++		root.Remove(t, "tests/go/x/y_test.go")
++		root.Write(t, "scripts/x/x.go", "package x\n")
++		root.Commit(t, "Revert \"main gains a guard, and the code it guards\"\n\nThis reverts commit "+gained+".")
++	})
++	if err != nil || !strings.Contains(out, "a revert of "+gained) {
++		t.Errorf("a revert of the commit that added a guard and its code was refused, or not read as a revert: %v\n%s", err, out)
++	}
++}
+diff --git a/tests/mutations/TestAWeakeningComesAlone.besides.yml b/tests/mutations/TestAWeakeningComesAlone.besides.yml
+new file mode 100644
+index 00000000..b98c9f6b
+--- /dev/null
++++ b/tests/mutations/TestAWeakeningComesAlone.besides.yml
+@@ -0,0 +1,10 @@
++guard: TestAWeakeningComesAlone
++file: policy/conftest/rules/weakening/weakening.rego
++find: "\tnot checks(f.path)\n"
++replace: "\tchecks(f.path)\n"
++mentions: "was not refused naming both"
++why: >
++  The whole of the rule is the word alone: a weakening beside anything that
++  is not a check is refused. Read the other way round, the files that check
++  are the ones counted as besides, so a guard removed beside a change to
++  code passes, and only a weakening that came with more checks is refused.
+diff --git a/tests/mutations/TestAWeakeningComesAlone.revert.yml b/tests/mutations/TestAWeakeningComesAlone.revert.yml
+new file mode 100644
+index 00000000..7262543d
+--- /dev/null
++++ b/tests/mutations/TestAWeakeningComesAlone.revert.yml
+@@ -0,0 +1,10 @@
++guard: TestAWeakeningComesAlone
++file: scripts/tasks/gate/weakening/judge.sh
++find: "\tbefore=\"$reverted^\"\n"
++replace: "\tbefore=\"$fork\"\n"
++mentions: "was refused, or not read as a revert"
++why: >
++  A revert is read against main before the commit it reverts, so returning
++  to what was approved weakens nothing. Read from where the change left
++  main, as every other change is, a revert of a commit that brought a guard
++  and its code takes both away, and the urgent fix is refused.
