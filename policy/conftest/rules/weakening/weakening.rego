@@ -18,7 +18,8 @@
 #   - an excuse added: an entry in the mutation ledger's or the coverage
 #     blocklist's, or either's ceiling raised;
 #   - a supplier or a host added to scripts/approved-suppliers.yml, or a
-#     suppression added (.checkov.yaml, .trivyignore.yaml, .gitleaks.toml).
+#     suppression added (.checkov.yaml, .trivyignore.yaml, .gitleaks.toml,
+#     .github/zizmor.yml).
 #
 # Alone means the change touches only files that check (tests, rules, the
 # lists, the suppressions, the suppliers), the files the weakening is in,
@@ -65,7 +66,11 @@ proof(path) if {
 
 excuses := {"tests/mutations.yml", "tests/coverage-blocklist.yml"}
 
-suppressions := {".checkov.yaml", ".trivyignore.yaml", ".gitleaks.toml"}
+suppressions := {".checkov.yaml", ".trivyignore.yaml", ".gitleaks.toml", zizmor_config}
+
+# zizmor holds its exemptions by audit under rules, a map rather than a list:
+# each value under an audit is one, an ignore, a policy or a disable (#1104).
+zizmor_config := ".github/zizmor.yml"
 
 suppliers := "scripts/approved-suppliers.yml"
 
@@ -244,6 +249,14 @@ entries_of(path, which) := entries(object.get(file_named(path)[0], which, {})) i
 
 entries_of(path, _) := set() if count(file_named(path)) == 0
 
+zizmor_rules(which) := {[audit, concat("/", [s | some s in path; is_string(s)]), value] |
+	some f in file_named(zizmor_config)
+	some audit, rule in object.get(object.get(f, which, {}), "rules", {})
+	walk(rule, [path, value])
+	not is_object(value)
+	not is_array(value)
+}
+
 ceilings(path, which) := {key: n |
 	some f in file_named(path)
 	some key, n in object.get(f, which, {})
@@ -306,6 +319,11 @@ weakens contains $"{path} suppresses more: {entry[0]} {entry[1]} {entry[3]}" if 
 	some path in suppressions
 	some entry in entries_of(path, "after")
 	not entry in entries_of(path, "before")
+}
+
+weakens contains $"{zizmor_config} suppresses more: {entry[0]} {entry[1]} {entry[2]}" if {
+	some entry in zizmor_rules("after")
+	not entry in zizmor_rules("before")
 }
 
 weakens contains $"{suppliers} allows more: {entry[0]} {entry[1]} {entry[2]} {entry[3]}" if {

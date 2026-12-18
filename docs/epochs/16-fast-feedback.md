@@ -950,6 +950,34 @@ layer, unverified and with no network.
    no longer runs. It is the refactor case, so the operator passes it with
    the bypass.
 
+   **scan / workflows runs twice, 2026-12-18 (#1104).** Decided:
+
+   - _`scan / workflows (offline)`_ is the change's own zizmor, in the image
+     its tree pins, with no network, through `offline`. It says what it
+     found as zizmor's JSON.
+   - _`scan / workflows (online)`_ is main's zizmor, in the image main pins,
+     through `main-gate` (`task gate:workflows`). It reads the change's
+     workflows as data, with the job's read-only token, for the audits that
+     ask GitHub about the world: an impostor commit, a known-vulnerable
+     action. Keeping zizmor current and landing its upgrades alone does not
+     answer those, so the online lane stays on every pull request. A lane
+     run only when `.github/` changes was declined: its condition could
+     miss a case.
+   - _The red flag._ Main's zizmor also runs offline, and its findings are
+     held to what the offline lane said. When the two pins match, it is one
+     binary reading the same files, so any difference fails: the offline
+     lane did not say what its zizmor found. When the change moves the pin,
+     the difference is what the new zizmor finds; it is shown, and passes.
+   - _`.github/zizmor.yml` is a suppression_ for `weakening`. Its exemptions
+     are a map by audit, so the rule reads every value under each. A
+     finding ignored by a comment inline in a workflow is not counted yet
+     (#1124).
+
+   It lands in two pull requests, main's half first. `main-gate` runs
+   main's taskfile and gate scripts, so the online lane can only name
+   `gate:workflows` once main has it, and the check is required through
+   `tests passed`.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave

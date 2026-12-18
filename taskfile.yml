@@ -883,7 +883,7 @@ tasks:
   scan:workflows:
     desc: "zizmor over the workflows, the part of the repository holding a token"
     cmds:
-      - zizmor .github/workflows
+      - bash scripts/tasks/scan/workflows.sh
 
   scan:code:
     desc: "Semgrep's registry rules"
@@ -914,6 +914,11 @@ tasks:
     desc: "Whether a change weakens the checks, and if so whether that is all it does (BASE=, HEAD=)"
     cmds:
       - bash scripts/tasks/gate/weakening.sh
+
+  gate:workflows:
+    desc: "zizmor as main has it over the change's workflows, held to what the offline scan said (OFFLINE_FINDINGS=)"
+    cmds:
+      - bash scripts/tasks/gate/workflows.sh
 
   gate:main-failing:
     desc: "What main is failing, which every pull request then owes"

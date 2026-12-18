@@ -1,0 +1,8 @@
+guard: TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds
+file: scripts/tasks/gate/workflows.sh
+find: mains="$(docker run --rm --network none "${zizmor[@]}"
+replace: mains="$(docker run --rm -e GH_TOKEN "${zizmor[@]}"
+mentions: ran with no network to compare
+why:
+  The run held to the offline lane is the offline audits alone, with no network
+  and no token, as the offline lane ran them.

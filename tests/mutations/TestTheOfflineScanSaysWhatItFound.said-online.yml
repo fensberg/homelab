@@ -1,0 +1,8 @@
+guard: TestTheOfflineScanSaysWhatItFound
+file: scripts/tasks/scan/workflows.sh
+find: found="$(zizmor --offline --format json .github/workflows)"
+replace: found="$(zizmor --format json .github/workflows)"
+mentions: which are all main's zizmor compares
+why:
+  main's zizmor is compared offline, so what the lane says is the offline audits,
+  whatever network the lane had.

@@ -1,0 +1,8 @@
+guard: TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds
+file: scripts/tasks/gate/workflows.sh
+find: if ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"${OFFLINE_FINDINGS:-}";
+  then
+replace: if false; then
+mentions: said nothing at all
+why: An offline lane that never finished says no findings, which reads the same
+  as finding none. Nothing said is refused, not taken for nothing found.

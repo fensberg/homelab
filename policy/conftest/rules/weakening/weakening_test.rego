@@ -219,3 +219,28 @@ test_a_suppression_named_by_nothing_but_what_it_holds_is_read if {
 	skip := file(".gitleaks.toml", "M", allowlist(["a.json"]), allowlist(["a.json", "b.json"]))
 	says(weakening.deny, ".gitleaks.toml suppresses more: allowlists  b.json") with input as change([skip, code])
 }
+
+# zizmor's configuration holds its exemptions by audit, under rules, rather
+# than as a list: an ignore, a policy loosened, an audit disabled (#1104).
+zizmor(rules) := {"rules": rules}
+
+test_a_zizmor_exemption_added_beside_code_is_refused if {
+	skip := file(".github/zizmor.yml", "M", zizmor({}), zizmor({"template-injection": {"ignore": ["x.yml:3"]}}))
+	says(weakening.deny, ".github/zizmor.yml suppresses more: template-injection ignore x.yml:3") with input as change([skip, code])
+}
+
+test_a_zizmor_audit_disabled_is_a_suppression if {
+	off := file(".github/zizmor.yml", "M", zizmor({}), zizmor({"unpinned-uses": {"disable": true}}))
+	says(weakening.deny, ".github/zizmor.yml suppresses more: unpinned-uses disable true") with input as change([off, code])
+}
+
+test_a_zizmor_exemption_added_alone_passes if {
+	skip := file(".github/zizmor.yml", "M", zizmor({}), zizmor({"template-injection": {"ignore": ["x.yml:3"]}}))
+	count(weakening.deny) == 0 with input as change([skip, doc])
+	says(weakening.warn, ".github/zizmor.yml suppresses more") with input as change([skip, doc])
+}
+
+test_a_zizmor_exemption_removed_weakens_nothing if {
+	kept := file(".github/zizmor.yml", "M", zizmor({"template-injection": {"ignore": ["x.yml:3"]}}), zizmor({}))
+	count(weakening.deny) == 0 with input as change([kept, code])
+}
