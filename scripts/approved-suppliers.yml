@@ -1162,6 +1162,19 @@ egress:
       - objects.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
 
+  # The weakening gate runs main's judge over the change, as a gate does, and
+  # the judging itself in the checks image with no network: the image is
+  # pulled from its registry, and main is fetched to read the judge from.
+  - job: weakening.yml/weakening
+    policy: block
+    hosts:
+      - api.github.com:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
   - job: pr-validation.yml/already-tested
     policy: block
     hosts:

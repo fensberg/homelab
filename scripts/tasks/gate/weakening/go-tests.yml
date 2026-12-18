@@ -1,0 +1,31 @@
+# What a Go test file holds, for task gate:weakening: each test by name, and
+# each assertion by the test it is in. A reader, not a rule: what it finds
+# is handed to policy/conftest/rules/weakening, which judges it. Kept out of
+# policy/semgrep, whose rules run over the repository and would report every
+# test in it.
+rules:
+  - id: test
+    languages: [go]
+    severity: INFO
+    message: $NAME
+    patterns:
+      - pattern: func $NAME($T *testing.T) { ... }
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: ^Test
+  - id: assertion
+    languages: [go]
+    severity: INFO
+    message: $NAME
+    patterns:
+      - pattern-inside: func $NAME($T *testing.T) { ... }
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: ^Test
+      - pattern-either:
+          - pattern: $X.Error(...)
+          - pattern: $X.Errorf(...)
+          - pattern: $X.Fatal(...)
+          - pattern: $X.Fatalf(...)
+          - pattern: $X.Fail()
+          - pattern: $X.FailNow()

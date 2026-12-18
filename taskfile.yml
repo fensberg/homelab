@@ -910,6 +910,11 @@ tasks:
         -base "${BASE_SHA:-$(git merge-base origin/main HEAD)}"
         -head "${HEAD_SHA:-$(git rev-parse HEAD)}"
 
+  gate:weakening:
+    desc: "Whether a change weakens the checks, and if so whether that is all it does (BASE=, HEAD=)"
+    cmds:
+      - bash scripts/tasks/gate/weakening.sh
+
   gate:main-failing:
     desc: "What main is failing, which every pull request then owes"
     cmds:

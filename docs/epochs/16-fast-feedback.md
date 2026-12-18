@@ -875,6 +875,64 @@ layer, unverified and with no network.
    poster, and decision 19 may be its better home), the tripwire (#1067)
    and the plan (#1055).
 
+   **Undeferred for the required checks, 2026-12-18 (#1104).** Every check
+   a merge is held to waited on a job on the pools, so a merge waited on the
+   DMZ machine: a converge that broke it (#1101) and every rebuild held the
+   repository, the fix for whatever broke it included. So each job a
+   required check waits on moves, cheapest first: the tripwire (#1067),
+   scan / workflows, lint / format and test / frontend (#877), then the
+   plan (#1055). Tally (#1069) follows them, and the worker is turned off
+   last. Moving pull-request code to GitHub's runners as it is (a fall in
+   posture, refused above) and falling back to them while a pool is down
+   (a healthy pool idles at no runners, so the two cannot be told apart)
+   were both refused.
+
+   **The tripwire is remade as `weakening`, 2026-12-18 (#1067).** The
+   guards guard the code; nothing guarded the guards, because a weakened
+   guard passes by construction. The tripwire asked a person to look
+   whenever a sensitive path was touched, which was half of all merges, and
+   it was ignored. Decided, in place of the conversation agreed on
+   2026-12-13:
+
+   - _Rarer, not louder._ A change that weakens the checks is refused
+     unless that is all it does, so approving it is approving the
+     weakening, and nothing asks for a second click. A weakening is a guard
+     that goes (a Go test or a rule's test, fewer in its package, a deny
+     rule, a tofu test's run block, a precondition, postcondition or
+     validation, a mutation proof, a line of the list), an excuse added or
+     its ceiling raised, or a supplier, host or suppression allowed.
+     Suppliers and suppressions always come alone.
+   - _An edit is not a removal._ A guard that stays and has fewer
+     assertions is said, not refused: its mutation proof, where it has one,
+     is what holds the edit.
+   - _A revert is read against main before the merge it reverts_, so
+     returning to what was approved weakens nothing. Measured against the
+     revert that repaired #1101, which it lets through.
+   - _The operator may pass it by_, for a refactor that retires many guards
+     at once, with GitHub's own bypass of a ruleset that requires this check
+     and no other. It is the one check anybody may pass by.
+   - _On standard tools, judged by main._ `task gate:weakening` reads each
+     file the change touches before and after with git, Semgrep, OPA's and
+     Conftest's own parsers, and `policy/conftest/rules/weakening` judges
+     it. It runs through main-gate, so a change cannot loosen the judge that
+     reads it, and judges in the checks image with no network. The
+     inspector and tally may be replaced in the sweep to standard tools, so
+     nothing new was built on them.
+   - _Measured over the 60 merges before it, by the rule as built._ 48
+     weaken nothing and pass; one weakens and nothing else and passes (a
+     supplier, #1091). Eleven are refused. Eight for a supplier, host or
+     suppression added beside other work, four of them the moves to offline
+     lanes, each of which gave a job the registry it pulls the checks image
+     from: under this rule the host comes first, alone. Three for a guard
+     that went: a tofu test's run block (#1026), and the two refactors that
+     are the bypass's case (#1028, #1039). The revert that repaired #1101
+     passes. The prototype had read a test renamed as one removed, which
+     would have refused #1099; a test is counted by its package, so a name
+     reworded has not gone.
+
+   The old tripwire, its list, its conversation and the sensor script go
+   in a pull request of their own, after this one: a removal, alone.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave

@@ -614,6 +614,14 @@ lives beside its reader (#962).
   a leaked key by calling whichever vendor issued it. Those entries are `audit`,
   with the reason written beside them.
 
+- `weakening.yml` — **Weakening comes alone**: a change that weakens the
+  checks (a guard that goes, an excuse added, a supplier, host or
+  suppression allowed) is refused unless that is all it does. The guards
+  guard the code; this guards the guards. Judged by main's
+  `policy/conftest/rules/weakening` through main-gate, on git, Semgrep, OPA
+  and Conftest, in the checks image with no network. A ruleset of its own
+  requires it, and the operator alone may bypass that one, for a refactor
+  that retires many guards at once (#1067).
 - `integration-tests.yml` — the test tiers that need a real estate, on the
   self-hosted runner: nightly, plus manual dispatch. Not reachable from a
   pull request, deliberately. The nightly run exists mostly for one

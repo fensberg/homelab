@@ -1,0 +1,10 @@
+guard: TestAWeakeningComesAlone
+file: policy/conftest/rules/weakening/weakening.rego
+find: "\tnot checks(f.path)\n"
+replace: "\tchecks(f.path)\n"
+mentions: "was not refused naming both"
+why: >
+  The whole of the rule is the word alone: a weakening beside anything that
+  is not a check is refused. Read the other way round, the files that check
+  are the ones counted as besides, so a guard removed beside a change to
+  code passes, and only a weakening that came with more checks is refused.
