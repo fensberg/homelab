@@ -990,6 +990,11 @@ layer, unverified and with no network.
    position, so this is the last allowance. A later move that needs
    another one is put to the operator as a question, not added.
 
+   The workflow half moves both lanes to GitHub's runners, so scan /
+   workflows leaves the packages pool. Its entry there goes, with the PyPI
+   hosts the lane's own install used, and the pool keeps PyPI for the jobs
+   that still need it.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave
