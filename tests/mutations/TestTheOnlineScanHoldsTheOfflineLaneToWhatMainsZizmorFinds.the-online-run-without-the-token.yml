@@ -1,0 +1,7 @@
+guard: TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds
+file: scripts/tasks/gate/workflows.sh
+find: docker run --rm -e GH_TOKEN "${zizmor[@]}" .github/workflows
+replace: docker run --rm --network none "${zizmor[@]}" .github/workflows
+mentions: ran the online audits without a network or the token
+why: zizmor skips the audits that ask GitHub when it has no token, and passes;
+  the online run is handed the job's token and a network.

@@ -1,0 +1,7 @@
+guard: TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds
+file: scripts/tasks/gate/workflows.sh
+find: if ! read_them "$offline"; then
+replace: if false; then
+mentions: failed to run offline, and the scan passed
+why: main's zizmor not reading the workflows finds nothing, and would agree with
+  an offline lane that said nothing.

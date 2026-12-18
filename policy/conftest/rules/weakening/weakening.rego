@@ -18,11 +18,13 @@
 #   - an excuse added: an entry in the mutation ledger's or the coverage
 #     blocklist's, or either's ceiling raised;
 #   - a supplier or a host added to scripts/approved-suppliers.yml, or a
-#     suppression added (.checkov.yaml, .trivyignore.yaml, .gitleaks.toml).
+#     suppression added (.checkov.yaml, .trivyignore.yaml, .gitleaks.toml,
+#     .github/zizmor.yml).
 #
 # Alone means the change touches only files that check (tests, rules, the
-# lists, the suppressions, the suppliers), the files the weakening is in,
-# and prose. Then the whole diff is the weakening, and the approval of it is
+# lists, the suppressions, the suppliers), the files the weakening is in -
+# a module's .tf for its checks, a job's workflow for the hosts it is given
+# - and prose. Then the whole diff is the weakening, and the approval of it is
 # the acknowledgement: no conversation, no second click. A refactor that
 # retires many guards at once is the operator's to let through, by
 # GitHub's bypass of the ruleset that requires this check (weakening, in
@@ -65,7 +67,11 @@ proof(path) if {
 
 excuses := {"tests/mutations.yml", "tests/coverage-blocklist.yml"}
 
-suppressions := {".checkov.yaml", ".trivyignore.yaml", ".gitleaks.toml"}
+suppressions := {".checkov.yaml", ".trivyignore.yaml", ".gitleaks.toml", zizmor_config}
+
+# zizmor holds its exemptions by audit under rules, a map rather than a list:
+# each value under an audit is one, an ignore, a policy or a disable (#1104).
+zizmor_config := ".github/zizmor.yml"
 
 suppliers := "scripts/approved-suppliers.yml"
 
@@ -244,6 +250,14 @@ entries_of(path, which) := entries(object.get(file_named(path)[0], which, {})) i
 
 entries_of(path, _) := set() if count(file_named(path)) == 0
 
+zizmor_rules(which) := {[audit, concat("/", [s | some s in path; is_string(s)]), value] |
+	some f in file_named(zizmor_config)
+	some audit, rule in object.get(object.get(f, which, {}), "rules", {})
+	walk(rule, [path, value])
+	not is_object(value)
+	not is_array(value)
+}
+
 ceilings(path, which) := {key: n |
 	some f in file_named(path)
 	some key, n in object.get(f, which, {})
@@ -308,6 +322,11 @@ weakens contains $"{path} suppresses more: {entry[0]} {entry[1]} {entry[3]}" if 
 	not entry in entries_of(path, "before")
 }
 
+weakens contains $"{zizmor_config} suppresses more: {entry[0]} {entry[1]} {entry[2]}" if {
+	some entry in zizmor_rules("after")
+	not entry in zizmor_rules("before")
+}
+
 weakens contains $"{suppliers} allows more: {entry[0]} {entry[1]} {entry[2]} {entry[3]}" if {
 	some entry in entries_of(suppliers, "after")
 	not entry in entries_of(suppliers, "before")
@@ -338,6 +357,18 @@ weakened_in(path) if {
 	some [d, address, kind] in tofu_checks("before")
 	d == dir(path)
 	tofu_check_count("after", d, address, kind) < tofu_check_count("before", d, address, kind)
+}
+
+# And a host added for a job may come with that job's workflow file: the
+# job and its reach are one thing to approve, and the warning still names
+# the host (#1104). Hosts alone: a job held less, a supplier or anything
+# else brings nothing with it.
+weakened_in(path) if {
+	some entry in entries_of(suppliers, "after")
+	not entry in entries_of(suppliers, "before")
+	entry[0] == "egress"
+	entry[2] == "hosts"
+	path == concat("", [".github/workflows/", split(entry[1], "/")[0]])
 }
 
 deny contains msg if {

@@ -49,8 +49,9 @@
 #
 # WHAT IS HANDED OUT. The step's summary, and its outputs file, so a check
 # can say an answer a later job reads: the count of each sharded lane's
-# shards (epoch 16, decision 20). An offline job has no step of its own to
-# say it with.
+# shards (epoch 16, decision 20), and what scan / workflows (offline) found,
+# which the online lane holds main's zizmor to (#1104). An offline job has
+# no step of its own to say it with.
 #
 # WHY IT LIVES UNDER .github/workflows. It decides what a pull request's code
 # may reach, so it sits behind the same `workflows` permission Mobilize does,
@@ -95,6 +96,11 @@ outputs:
   unit:
     description: The shards of test / unit, said as unit=.
     value: ${{ steps.check.outputs.unit }}
+  workflows:
+    description: >-
+      What scan / workflows (offline) found, as zizmor's JSON, said as
+      workflows=: what scan / workflows (online) holds main's zizmor to.
+    value: ${{ steps.check.outputs.workflows }}
 
 runs:
   using: composite

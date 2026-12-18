@@ -1,0 +1,7 @@
+guard: TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds
+file: scripts/tasks/gate/workflows.sh
+find: '[ "$online" -eq 0 ] || failed=1'
+replace: failed=0
+mentions: found something online, and the scan passed
+why: "The online audits are what only this lane can run: an impostor commit or
+  a known-vulnerable action. Their findings fail the scan."

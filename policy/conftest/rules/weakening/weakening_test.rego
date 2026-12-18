@@ -219,3 +219,57 @@ test_a_suppression_named_by_nothing_but_what_it_holds_is_read if {
 	skip := file(".gitleaks.toml", "M", allowlist(["a.json"]), allowlist(["a.json", "b.json"]))
 	says(weakening.deny, ".gitleaks.toml suppresses more: allowlists  b.json") with input as change([skip, code])
 }
+
+# zizmor's configuration holds its exemptions by audit, under rules, rather
+# than as a list: an ignore, a policy loosened, an audit disabled (#1104).
+zizmor(rules) := {"rules": rules}
+
+test_a_zizmor_exemption_added_beside_code_is_refused if {
+	skip := file(".github/zizmor.yml", "M", zizmor({}), zizmor({"template-injection": {"ignore": ["x.yml:3"]}}))
+	says(weakening.deny, ".github/zizmor.yml suppresses more: template-injection ignore x.yml:3") with input as change([skip, code])
+}
+
+test_a_zizmor_audit_disabled_is_a_suppression if {
+	off := file(".github/zizmor.yml", "M", zizmor({}), zizmor({"unpinned-uses": {"disable": true}}))
+	says(weakening.deny, ".github/zizmor.yml suppresses more: unpinned-uses disable true") with input as change([off, code])
+}
+
+test_a_zizmor_exemption_added_alone_passes if {
+	skip := file(".github/zizmor.yml", "M", zizmor({}), zizmor({"template-injection": {"ignore": ["x.yml:3"]}}))
+	count(weakening.deny) == 0 with input as change([skip, doc])
+	says(weakening.warn, ".github/zizmor.yml suppresses more") with input as change([skip, doc])
+}
+
+test_a_zizmor_exemption_removed_weakens_nothing if {
+	kept := file(".github/zizmor.yml", "M", zizmor({"template-injection": {"ignore": ["x.yml:3"]}}), zizmor({}))
+	count(weakening.deny) == 0 with input as change([kept, code])
+}
+
+# A host added for a job may come with that job's workflow file, as a check
+# taken out of a module comes with its .tf: the job and its reach are one
+# thing to approve (#1104). Nothing else comes with it.
+workflow := file(".github/workflows/w.yml", "M", null, null)
+
+test_a_host_added_with_its_jobs_workflow_is_said_and_passes if {
+	list := file("scripts/approved-suppliers.yml", "M", egress(["a:443"]), egress(["a:443", "b:443"]))
+	count(weakening.deny) == 0 with input as change([list, workflow, doc])
+	says(weakening.warn, "allows more: egress w.yml/j hosts b:443") with input as change([list, workflow, doc])
+}
+
+test_a_host_added_with_another_workflow_is_refused if {
+	list := file("scripts/approved-suppliers.yml", "M", egress(["a:443"]), egress(["a:443", "b:443"]))
+	other := file(".github/workflows/v.yml", "M", null, null)
+	says(weakening.deny, ".github/workflows/v.yml") with input as change([list, other])
+}
+
+test_a_job_held_less_does_not_bring_its_workflow if {
+	before := {"egress": [{"job": "w.yml/j", "policy": "block", "hosts": ["a:443"]}]}
+	after := {"egress": [{"job": "w.yml/j", "policy": "audit", "hosts": ["a:443"]}]}
+	says(weakening.deny, ".github/workflows/w.yml") with input as change([file("scripts/approved-suppliers.yml", "M", before, after), workflow])
+}
+
+test_a_supplier_added_does_not_bring_a_workflow if {
+	before := {"suppliers": [{"host": "a:443", "reason": "why"}]}
+	after := {"suppliers": [{"host": "a:443", "reason": "why"}, {"host": "w.yml/j", "reason": "why"}]}
+	says(weakening.deny, ".github/workflows/w.yml") with input as change([file("scripts/approved-suppliers.yml", "M", before, after), workflow])
+}

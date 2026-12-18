@@ -1,0 +1,8 @@
+guard: TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds
+file: scripts/tasks/gate/workflows.sh
+find: "select(.ignored | not) | "
+replace: "select(true) | "
+mentions: a finding it ignores beside it
+why:
+  zizmor's JSON holds the findings it was told to ignore; only those it reports
+  are compared, or an ignore the two read alike would be a difference.

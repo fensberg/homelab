@@ -1,0 +1,7 @@
+guard: TestTheOfflineScanSaysWhatItFound
+file: scripts/tasks/scan/workflows.sh
+find: if [ "$said" -ne 0 ] && [ "$said" -lt 10 ]; then
+replace: if false; then
+mentions: failed to run, and the scan passed or said what it found
+why: zizmor not reading the workflows writes no findings, which said would read
+  as none found.
