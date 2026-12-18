@@ -44,7 +44,7 @@ defaults:
 
 jobs:
   weakening:
-    name: Weakening comes alone
+    name: "scan / weakening"
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

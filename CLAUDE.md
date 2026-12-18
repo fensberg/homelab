@@ -614,7 +614,7 @@ lives beside its reader (#962).
   a leaked key by calling whichever vendor issued it. Those entries are `audit`,
   with the reason written beside them.
 
-- `weakening.yml` — **Weakening comes alone**: a change that weakens the
+- `weakening.yml` — **scan / weakening**: a change that weakens the
   checks (a guard that goes, an excuse added, a supplier, host or
   suppression allowed) is refused unless that is all it does. The guards
   guard the code; this guards the guards. Judged by main's

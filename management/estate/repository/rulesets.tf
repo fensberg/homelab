@@ -194,7 +194,7 @@ resource "github_repository_ruleset" "weakening" {
       do_not_enforce_on_create             = true
 
       required_check {
-        context        = "Weakening comes alone"
+        context        = "scan / weakening"
         integration_id = local.the_platforms_workflow_runner
       }
     }

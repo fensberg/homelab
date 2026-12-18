@@ -89,8 +89,6 @@ checks(path) if path == suppliers
 
 # --- What each side of the change holds ----------------------------------
 
-side(f, which) := object.get(f, which, null)
-
 # Go tests, from Semgrep: each test by name, and its assertions. Counted by
 # the package (the directory) they are in, so a test renamed or moved within
 # it has not gone: a name here is a sentence, and sentences are reworded.

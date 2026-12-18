@@ -22,8 +22,8 @@ says(msgs, words) if {
 }
 
 test_handed_the_repository_it_says_nothing if {
-	count(weakening.deny) == 0 with input as [{"path": "tests/go/repo/a_test.go", "contents": {"package": "repo"}}]
-	count(weakening.warn) == 0 with input as [{"path": "tests/go/repo/a_test.go", "contents": {"package": "repo"}}]
+	count(weakening.deny) == 0 with input as [{"path": "tests/go/x/a_test.go", "contents": {"package": "repo"}}]
+	count(weakening.warn) == 0 with input as [{"path": "tests/go/x/a_test.go", "contents": {"package": "repo"}}]
 }
 
 test_a_change_that_weakens_nothing_says_nothing if {
@@ -32,27 +32,27 @@ test_a_change_that_weakens_nothing_says_nothing if {
 }
 
 test_a_go_test_removed_beside_code_is_refused_naming_both if {
-	gone := file("tests/go/repo/a_test.go", "M", go({"TestA": 2, "TestB": 1}), go({"TestA": 2}))
-	says(weakening.deny, "1 Go test(s) fewer in tests/go/repo: TestB gone") with input as change([gone, code])
+	gone := file("tests/go/x/a_test.go", "M", go({"Test_a": 2, "Test_b": 1}), go({"Test_a": 2}))
+	says(weakening.deny, "1 Go test(s) fewer in tests/go/x: Test_b gone") with input as change([gone, code])
 	says(weakening.deny, "scripts/contractor/main.go") with input as change([gone, code])
 }
 
 test_a_go_test_removed_alone_is_said_and_passes if {
-	gone := file("tests/go/repo/a_test.go", "M", go({"TestA": 2, "TestB": 1}), go({"TestA": 2}))
+	gone := file("tests/go/x/a_test.go", "M", go({"Test_a": 2, "Test_b": 1}), go({"Test_a": 2}))
 	count(weakening.deny) == 0 with input as change([gone, doc])
-	says(weakening.warn, "1 Go test(s) fewer in tests/go/repo: TestB gone") with input as change([gone, doc])
+	says(weakening.warn, "1 Go test(s) fewer in tests/go/x: Test_b gone") with input as change([gone, doc])
 }
 
 test_a_go_test_moved_to_another_file_has_not_gone if {
-	from := file("tests/go/repo/a_test.go", "M", go({"TestA": 2, "TestB": 1}), go({"TestA": 2}))
-	to := file("tests/go/repo/b_test.go", "A", null, go({"TestB": 1}))
+	from := file("tests/go/x/a_test.go", "M", go({"Test_a": 2, "Test_b": 1}), go({"Test_a": 2}))
+	to := file("tests/go/x/b_test.go", "A", null, go({"Test_b": 1}))
 	count(weakening.deny) == 0 with input as change([from, to, code])
 }
 
 test_a_go_test_with_fewer_assertions_beside_code_is_said_not_refused if {
-	edited := file("tests/go/repo/a_test.go", "M", go({"TestA": 3}), go({"TestA": 1}))
+	edited := file("tests/go/x/a_test.go", "M", go({"Test_a": 3}), go({"Test_a": 1}))
 	count(weakening.deny) == 0 with input as change([edited, code])
-	says(weakening.warn, "the Go test TestA keeps 1 of its 3 assertions") with input as change([edited, code])
+	says(weakening.warn, "the Go test Test_a keeps 1 of its 3 assertions") with input as change([edited, code])
 }
 
 test_a_deny_removed_beside_code_is_refused if {
@@ -112,21 +112,21 @@ test_a_precondition_removed_beside_other_code_is_refused if {
 }
 
 test_a_proof_removed_with_a_reason_alone_passes if {
-	proof := file("tests/mutations/TestX.a.yml", "D", null, null)
-	count(weakening.deny) == 0 with input as with_reasons([proof], {"TestX.a.yml": "the guard went in #1"})
+	proof := file("tests/mutations/Test_x.a.yml", "D", null, null)
+	count(weakening.deny) == 0 with input as with_reasons([proof], {"Test_x.a.yml": "the guard went in #1"})
 }
 
 test_a_proof_removed_without_a_reason_is_refused if {
-	proof := file("tests/mutations/TestX.a.yml", "D", null, null)
-	says(weakening.deny, "Removes-proof: TestX.a.yml:") with input as change([proof])
+	proof := file("tests/mutations/Test_x.a.yml", "D", null, null)
+	says(weakening.deny, "Removes-proof: Test_x.a.yml:") with input as change([proof])
 }
 
 test_a_renamed_proof_has_not_gone if {
-	count(weakening.deny) == 0 with input as change([file("tests/mutations/TestY.a.yml", "R", null, null), code])
+	count(weakening.deny) == 0 with input as change([file("tests/mutations/Test_y.a.yml", "R", null, null), code])
 }
 
 test_a_line_taken_out_of_the_list_beside_code_is_refused if {
-	list := file(".github/sensitive-paths", "M", ["tests/go/repo/", "taskfile.yml"], ["tests/go/repo/"])
+	list := file(".github/sensitive-paths", "M", ["tests/go/x/", "taskfile.yml"], ["tests/go/x/"])
 	says(weakening.deny, "\"taskfile.yml\" is taken out of .github/sensitive-paths") with input as change([list, code])
 }
 
@@ -200,7 +200,7 @@ test_a_job_taken_offline_is_held_more_not_less if {
 }
 
 test_a_go_test_renamed_has_not_gone if {
-	renamed := file("tests/go/repo/a_test.go", "M", go({"TestA": 1, "TestOld": 1}), go({"TestA": 1, "TestNew": 1}))
+	renamed := file("tests/go/x/a_test.go", "M", go({"Test_a": 1, "Test_old": 1}), go({"Test_a": 1, "Test_new": 1}))
 	count(weakening.deny) == 0 with input as change([renamed, code])
 }
 
@@ -211,4 +211,16 @@ test_a_rules_test_renamed_has_not_gone if {
 		{"package": "rules.x_test", "rules": {"test_a": 1, "test_new": 1}},
 	)
 	count(weakening.deny) == 0 with input as change([renamed, code])
+}
+
+test_a_document_that_is_not_markdown_is_prose if {
+	gone := file("tests/go/x/a_test.go", "M", go({"Test_a": 2, "Test_b": 1}), go({"Test_a": 2}))
+	count(weakening.deny) == 0 with input as change([gone, file("docs/diagram.svg", "M", null, null)])
+}
+
+allowlist(paths) := {"allowlists": [{"description": "why", "paths": paths}]}
+
+test_a_suppression_named_by_nothing_but_what_it_holds_is_read if {
+	skip := file(".gitleaks.toml", "M", allowlist(["a.json"]), allowlist(["a.json", "b.json"]))
+	says(weakening.deny, ".gitleaks.toml suppresses more: allowlists  b.json") with input as change([skip, code])
 }
