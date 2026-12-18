@@ -141,6 +141,15 @@ test_nothing_fetched_is_nothing_pinned if {
 	lib.what_pinned_actions_run == {} with input as [{"path": "plan.json", "contents": {"planned_values": {}}}]
 }
 
+test_a_change_handed_in_is_read_by_what_it_is if {
+	handed := {"path": "/tmp/gate/change.json", "contents": {"weakening": {"files": [{"path": "a_test.go"}], "proof_reasons": {}}}}
+	lib.weakening == {"files": [{"path": "a_test.go"}], "proof_reasons": {}} with input as [handed, {"path": "plan.json", "contents": {"planned_values": {}}}]
+}
+
+test_no_change_handed_in_is_a_change_of_nothing if {
+	lib.weakening == {"files": [], "proof_reasons": {}} with input as [{"path": "plan.json", "contents": {"planned_values": {}}}]
+}
+
 test_a_plans_changes_are_read_from_a_plan_made_against_a_state if {
 	change := {"address": "a.b", "type": "t", "mode": "managed", "change": {"actions": ["update"]}}
 	plan := {"path": "site.plan.json", "contents": {"resource_changes": [change]}}

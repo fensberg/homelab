@@ -1,0 +1,10 @@
+guard: TestAWeakeningComesAlone
+file: scripts/tasks/gate/weakening/judge.sh
+find: "\tbefore=\"$reverted^\"\n"
+replace: "\tbefore=\"$fork\"\n"
+mentions: "was refused, or not read as a revert"
+why: >
+  A revert is read against main before the commit it reverts, so returning
+  to what was approved weakens nothing. Read from where the change left
+  main, as every other change is, a revert of a commit that brought a guard
+  and its code takes both away, and the urgent fix is refused.

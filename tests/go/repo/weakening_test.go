@@ -1,0 +1,97 @@
+package repo
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"homelab/tests/parsed"
+)
+
+// The weakening gate, whole (#1067): main's rule judging a change by what it
+// takes away from the checks, read by git, Semgrep, OPA and Conftest. Run as
+// a person runs it at a terminal, with the rule taken from the commit the
+// change left: the same script a job runs, minus the image it runs it in.
+func TestAWeakeningComesAlone(t *testing.T) {
+	heavy(t, "runs Semgrep, OPA and Conftest over three changes, seconds each")
+	// covers: shell:scripts/tasks/gate/weakening.sh
+	// covers: shell:scripts/tasks/gate/weakening/judge.sh
+	root := repository(t).CopyOf(t,
+		"scripts/tasks/gate/weakening.sh",
+		"scripts/tasks/gate/weakening/judge.sh",
+		"scripts/tasks/gate/weakening/go-tests.yml",
+		"policy/conftest/lib/lib.rego",
+		"policy/conftest/rules/weakening/weakening.rego",
+	)
+	git := func(args ...string) string {
+		t.Helper()
+		out, errs, err := root.Invoke(parsed.Run{}, "git", args...)
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, errs)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	guards := func(tests ...string) string {
+		body := "package x\n\nimport \"testing\"\n"
+		for _, name := range tests {
+			body += "\nfunc " + name + "(t *testing.T) {\n\tif 1 != 1 {\n\t\tt.Errorf(\"no\")\n\t}\n}\n"
+		}
+		return body
+	}
+	root.Write(t, "tests/go/x/x_test.go", guards("TestKept", "TestGoes"))
+	root.Write(t, "scripts/x/x.go", "package x\n")
+	root.Commit(t, "main")
+	main := git("rev-parse", "HEAD")
+	root.Write(t, "tests/go/x/y_test.go", guards("TestAdded"))
+	root.Write(t, "scripts/x/x.go", "package x\n\nvar gained = true\n")
+	root.Commit(t, "main gains a guard, and the code it guards")
+	gained := git("rev-parse", "HEAD")
+
+	// judge runs the gate as task gate:weakening does, or, judging, the
+	// script it hands the judging to, which a job runs in the checks image.
+	judge := func(name, from string, judging bool, change func()) (string, error) {
+		t.Helper()
+		git("checkout", "-q", "-b", name, from)
+		change()
+		run := parsed.Run{Env: []string{
+			"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "GITHUB_ACTIONS=false",
+			"BASE=" + gained, "HEAD=" + git("rev-parse", "HEAD"), "RULES_FROM=" + main,
+		}, Bare: true}
+		var out, errs []byte
+		var err error
+		if judging {
+			out, errs, err = root.Invoke(run, "bash", "scripts/tasks/gate/weakening/judge.sh")
+		} else {
+			out, errs, err = root.Invoke(run, "bash", "scripts/tasks/gate/weakening.sh")
+		}
+		return string(out) + string(errs), err
+	}
+
+	out, err := judge("beside", gained, false, func() {
+		root.Write(t, "tests/go/x/x_test.go", guards("TestKept"))
+		root.Write(t, "scripts/x/x.go", "package x\n\nvar changed = true\n")
+		root.Commit(t, "a guard goes, and code changes beside it")
+	})
+	if err == nil || !strings.Contains(out, "TestGoes gone") || !strings.Contains(out, "scripts/x/x.go") {
+		t.Errorf("a guard removed beside a change to code was not refused naming both:\n%s", out)
+	}
+
+	out, err = judge("alone", gained, false, func() {
+		root.Write(t, "tests/go/x/x_test.go", guards("TestKept"))
+		root.Commit(t, "a guard goes, alone")
+	})
+	if err != nil || !strings.Contains(out, "TestGoes gone") {
+		t.Errorf("a guard removed alone was refused, or passed without saying what it weakens: %v\n%s", err, out)
+	}
+
+	out, err = judge("revert", gained, true, func() {
+		// Its guard and its code go together, which is refused unless the
+		// change is read as the revert it is: by what git revert writes.
+		root.Remove(t, "tests/go/x/y_test.go")
+		root.Write(t, "scripts/x/x.go", "package x\n")
+		root.Commit(t, "Revert \"main gains a guard, and the code it guards\"\n\nThis reverts commit "+gained+".")
+	})
+	if err != nil || !strings.Contains(out, "a revert of "+gained) {
+		t.Errorf("a revert of the commit that added a guard and its code was refused, or not read as a revert: %v\n%s", err, out)
+	}
+}

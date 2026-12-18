@@ -268,6 +268,18 @@ what_pinned_actions_run := f.contents.pinned_actions if {
 	is_object(f.contents.pinned_actions)
 }
 
+# weakening is a change as task gate:weakening hands it in: every file it
+# touches, each parsed as it was before and as it is after, and the reasons
+# its commits give for the proofs it removes. Empty when nothing was, which
+# is every run but the gate's.
+default weakening := {"files": [], "proof_reasons": {}}
+
+weakening := f.contents.weakening if {
+	some f in input
+	is_object(f.contents)
+	is_object(f.contents.weakening)
+}
+
 # workflows is every workflow, by its path: a YAML file directly under
 # .github/workflows.
 workflows[f.path] := f.contents if {

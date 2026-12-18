@@ -156,6 +156,51 @@ resource "github_repository_ruleset" "checks" {
   }
 }
 
+# On the same branches: a change that weakens the checks is the only thing
+# its pull request does (policy/conftest/rules/weakening, #1067). The guards
+# guard the code; this guards the guards, by making a weakening the whole of
+# what is approved.
+#
+# THE ONE CHECK THE OPERATOR MAY PASS BY, and on purpose; every check above
+# is mended, never walked around. This one refuses a change for its shape,
+# not for being wrong: a refactor that moves or retires many guards at once
+# is a weakening with code beside it by construction, and splitting it would
+# make each piece harder to read, not easier. So the operator's role may merge
+# past it with GitHub's own bypass, which GitHub records against the pull
+# request. A ruleset of its own, so the bypass reaches this one check and no
+# other.
+resource "github_repository_ruleset" "weakening" {
+  repository  = var.name
+  name        = "protected branches - weakening"
+  target      = "branch"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = ["~DEFAULT_BRANCH", "refs/heads/epoch/**"]
+      exclude = []
+    }
+  }
+
+  bypass_actors {
+    actor_type  = "RepositoryRole"
+    actor_id    = local.the_administrators
+    bypass_mode = "pull_request"
+  }
+
+  rules {
+    required_status_checks {
+      strict_required_status_checks_policy = false
+      do_not_enforce_on_create             = true
+
+      required_check {
+        context        = "scan / weakening"
+        integration_id = local.the_platforms_workflow_runner
+      }
+    }
+  }
+}
+
 # On the same branches: a change is read and approved by somebody who owns
 # what it touches, an approval does not outlive a later push, and every
 # thread on it is settled first.
@@ -204,6 +249,10 @@ locals {
   # The platform's own runner of workflows, as the platform numbers it: a
   # check of the same name reported by anything else does not count.
   the_platforms_workflow_runner = 15368
+
+  # The repository's administrators, as GitHub numbers the role on every
+  # repository: the operator's.
+  the_administrators = 5
 
   required_checks = [
     # Every lane of pr-validation.yml, by way of its gate, so a lane can change
