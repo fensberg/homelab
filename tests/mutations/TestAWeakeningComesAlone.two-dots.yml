@@ -1,0 +1,11 @@
+guard: TestAWeakeningComesAlone
+file: scripts/tasks/gate/weakening/judge.sh
+find: fork="$(git merge-base "$BASE" "$HEAD")"
+replace: fork="$BASE"
+mentions: was judged by what main gained since
+why: >
+  A change is judged from where it left main. Judged from main's tip,
+  everything main gained since reads as something the change took away, so
+  a branch main has moved on from is refused for a guard main added (#692).
+  The sensitive-path tripwire held this once; it is held here since that
+  went (#1067).

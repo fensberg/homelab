@@ -784,8 +784,8 @@ floor a pull request may not drop below and is free to leave alone.
   table for a day on the strength of the word "rejected" alone.
 
 - **One role, one program.** The inspector is the party that checks work before
-  it may be covered up, and it owns everything that does that: the
-  sensitive-path gate, `tally`'s reading of what a change takes away, and the
+  it may be covered up, and it owns everything that does that: the keys
+  conversation, `tally`'s reading of what a change takes away, and the
   per-file explanation when it exists. `scripts/attestation` is deprecated and
   folds into `scripts/inspector` - two programs doing one role's job is the
   bloat this repository refuses everywhere else.

@@ -2,10 +2,9 @@ guard: TestTheGateAsksAboutWhatAChangeTouchesAndHandsOut
 file: scripts/tasks/review/sensitive-paths.sh
 find: "\t\t-topic keys \\"
 replace: "\t\t-topic sensitive \\"
-mentions: opens two conversations, one of them about keys
+mentions: opens one conversation under its own topic
 why: >
-  A pull request can be asked two questions at once: that it touches a
-  sensitive path, and that it hands out a key. Under one topic each
-  conversation reads the other as its own question about content that is
-  gone and withdraws it, so whichever step runs last leaves the only
-  conversation, and the other question is never answered.
+  The keys a change hands out are asked about under a topic of their own.
+  Under another, the conversation reads one left on the pull request by
+  some other question as its own about content that is gone, and withdraws
+  it, or is withdrawn by it, so a key is handed out with nobody asked.

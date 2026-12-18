@@ -47,7 +47,7 @@ function creditsItselfAsCoAuthor(raw) {
 }
 
 // A proof removed from the mutation ledger is said to be, on the commit that
-// removes it, by a trailer the sensitive-paths check reads (#814):
+// removes it, by a trailer scan / weakening reads (#814, #1067):
 //
 //   Removes-proof: <the proof's file>: <why the guard no longer needs it>
 //

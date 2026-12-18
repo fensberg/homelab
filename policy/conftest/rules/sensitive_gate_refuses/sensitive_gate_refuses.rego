@@ -1,4 +1,4 @@
-# The tripwire can refuse.
+# The sensitive-path gate can refuse.
 #
 # It is one property of the sensitive-path gate; the gate is described in
 # rules.sensitive_gate_conversation. That a refusal from the standing order or

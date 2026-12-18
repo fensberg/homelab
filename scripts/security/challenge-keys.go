@@ -17,8 +17,9 @@ import (
 
 // challenge-keys asks about a key handed to something that did not hold it.
 //
-// WHY THIS EXISTS. Every workflow is already a sensitive path, and a change to
-// one already opens a conversation - with one reason for the whole directory.
+// WHY THIS EXISTS. Every workflow was a sensitive path, and a change to one
+// opened a conversation - with one reason for the whole directory (the list
+// went in #1067).
 // So a step gaining a token reads the same as a comment being reworded, and
 // that is how the plan step came to hold the job's token while running a pull
 // request's own code (#612): the change was reviewed, and nothing in the

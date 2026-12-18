@@ -13,7 +13,7 @@ import (
 // a person runs it at a terminal, with the rule taken from the commit the
 // change left: the same script a job runs, minus the image it runs it in.
 func TestAWeakeningComesAlone(t *testing.T) {
-	heavy(t, "runs Semgrep, OPA and Conftest over three changes, seconds each")
+	heavy(t, "runs Semgrep, OPA and Conftest over four changes, seconds each")
 	// covers: shell:scripts/tasks/gate/weakening.sh
 	// covers: shell:scripts/tasks/gate/weakening/judge.sh
 	root := repository(t).CopyOf(t,
@@ -82,6 +82,17 @@ func TestAWeakeningComesAlone(t *testing.T) {
 	})
 	if err != nil || !strings.Contains(out, "TestGoes gone") {
 		t.Errorf("a guard removed alone was refused, or passed without saying what it weakens: %v\n%s", err, out)
+	}
+
+	// Between main's tip and the change, everything main gained since the
+	// change left it reads as something the change took away: a guard main
+	// added looked removed, and the change was refused for it (#692).
+	out, err = judge("behind", main, false, func() {
+		root.Write(t, "docs/x.md", "the change's own\n")
+		root.Commit(t, "a change main has moved on from")
+	})
+	if err != nil || strings.Contains(out, "TestAdded") {
+		t.Errorf("a change main has moved on from was judged by what main gained since: %v\n%s", err, out)
 	}
 
 	out, err = judge("revert", gained, true, func() {

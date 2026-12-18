@@ -213,8 +213,7 @@ func TestEveryShebangNamesADeclaredInterpreter(t *testing.T) {
 
 	// Declared in tests/languages.yml beside the file kinds, rather than here.
 	// A declaration kept in the guard is one a reader has to go and find, and
-	// the whole question of what this estate can check belongs in one file -
-	// which is also the file .github/sensitive-paths watches.
+	// the whole question of what this estate can check belongs in one file.
 	declared := map[string]bool{}
 	for _, i := range loadLanguages(t).Interpreters {
 		if strings.TrimSpace(i.Reader) == "" {

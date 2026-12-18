@@ -9,8 +9,7 @@
 #   - a Go test file: Semgrep, with the reader beside this script
 #     (go-tests.yml) - each test by name, and its assertions;
 #   - a rule (.rego): OPA's parser - its package, and its rules by name;
-#   - OpenTofu (.tf, .tftest.hcl), YAML, TOML and JSON: Conftest's parsers;
-#   - .github/sensitive-paths: its paths, one to a line.
+#   - OpenTofu (.tf, .tftest.hcl), YAML, TOML and JSON: Conftest's parsers.
 #
 # Everything else is handed over unparsed. Which files are which kind, and
 # what counts as a weakening, is the rule's to say and nobody else's.
@@ -124,7 +123,6 @@ parse() {
 		;;
 	*.tf | *.hcl) conftest parse --parser hcl2 "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
 	*.yaml | *.yml | *.toml | *.json) conftest parse "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
-	.github/sensitive-paths) awk '!/^[[:space:]]*(#|$)/ { print $1 }' "$file" | jq -R . | jq -s . ;;
 	*) echo null ;;
 	esac
 }

@@ -933,6 +933,23 @@ layer, unverified and with no network.
    The old tripwire, its list, its conversation and the sensor script go
    in a pull request of their own, after this one: a removal, alone.
 
+   _Retired, 2026-12-18._ The list, its sensor, the guards that read them
+   and their proofs went in one pull request. The job named Sensitive Paths
+   stays, because main requires it by name and it still does two other
+   things: it judges a procurement change against its standing order, and
+   it opens the keys conversation. It leaves the pool with #1104's other
+   moves. Two things the tripwire held were kept and moved, not lost:
+   - the `Removes-proof` trailer, which `weakening` already requires;
+   - a branch main has moved past is judged by its own changes. This is
+     now a case of `TestAWeakeningComesAlone`, with a proof of its own.
+
+   The retirement could not come alone. The list is data for the sensor,
+   and the gate's own script ran the sensor. So removing the guards
+   without the code would leave that script calling a file that is gone,
+   and removing the code first would leave guards testing a sensor that
+   no longer runs. It is the refactor case, so the operator passes it with
+   the bypass.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave

@@ -2,26 +2,23 @@
 #
 # task review:sensitive-paths: what a pull request asks a person to look at.
 #
-# Three questions, each answered by a program of the estate's own with a test
+# Two questions, each answered by a program of the estate's own with a test
 # for every branch, and none decided here:
 #
 #   1. Is a change the procurement App made within its standing order
 #      (superintendent enforce-standing-order)? Judged here so a person
 #      reading the pull request sees the verdict; expedite.yml judges it again
 #      against the exact commit it merges, and that is the one that binds.
-#   2. Which sensitive paths did it touch (.github/scripts/sensitive-paths.sh),
-#      and has somebody other than its author acknowledged exactly that part
-#      of the diff (attestation)? The digest covers only the sensitive files,
-#      so a push that reformats something unrelated does not invalidate a
-#      review somebody already did, and a push that changes one of them does.
-#   3. Which keys did it hand to something that did not hold them before
-#      (security challenge-keys), and is each one meant? Asked under its own
-#      topic, so the two conversations stay two. Narrowing lists nothing; it
-#      asks, and the answer is a person's.
+#   2. Which keys did it hand to something that did not hold them before
+#      (security challenge-keys), and is each one meant? Asked in a
+#      conversation under its own topic (attestation), which somebody other
+#      than the author resolves. Narrowing lists nothing; it asks, and the
+#      answer is a person's.
 #
-# Always from where the branch left main, and not from main's tip: three
-# dots. Two counted everything main gained since as the pull request's own
-# (#693).
+# A third, which sensitive paths a change touched, was the tripwire's. It
+# went once scan / weakening refused a weakening that does anything else
+# besides, which asks a sharper question of a merge than a list of paths did
+# (#1067).
 #
 # Reads BASE and HEAD (the pull request's commits), PR, PR_AUTHOR,
 # PROCUREMENT_BOT_LOGIN, REPO and GITHUB_TOKEN, which may write to the pull
@@ -44,20 +41,6 @@ value() {
 		index($0, key "=") == 1 { print substr($0, length(key) + 2); exit }
 	' "$2"
 }
-
-git diff --name-only "$BASE...$HEAD" | .github/scripts/sensitive-paths.sh >"$scratch/sensor"
-if [ "$(value tripped "$scratch/sensor")" = true ]; then
-	mapfile -t paths < <(value files "$scratch/sensor")
-	digest="$(git diff "$BASE...$HEAD" -- "${paths[@]}" | sha256sum | cut -c1-12)"
-	value report "$scratch/sensor" >"$scratch/sensitive-report.md"
-	go run -C scripts/attestation . \
-		-repo "$REPO" \
-		-pr "$PR" \
-		-digest "$digest" \
-		-anchor "${paths[0]}" \
-		-head "$HEAD" \
-		-report "$scratch/sensitive-report.md"
-fi
 
 go run -C scripts/security . challenge-keys -base "$BASE" -head "$HEAD" >"$scratch/keys"
 if [ "$(value asked "$scratch/keys")" = true ]; then

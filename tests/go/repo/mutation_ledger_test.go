@@ -99,8 +99,8 @@ func applicationMutations(t *testing.T) []mutation {
 // same place and raised the same number: any two of them conflicted, and a
 // conflict here costs a new branch and a new pull request. A file of its own
 // is touched by nobody else. What the count was for - that a proof is not
-// removed quietly - is the directory's entry in .github/sensitive-paths: a
-// deleted proof is a deleted file, and that opens a review.
+// removed quietly - is scan / weakening's: a deleted proof is a deleted
+// file, refused unless the change does nothing else and says why (#1067).
 const ledgerEntries = "tests/mutations"
 
 // isLedger reports whether a path is the ledger or one of its proofs. Several

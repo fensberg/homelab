@@ -237,11 +237,10 @@ func looksLikeAnErrorCheck(cond ast.Expr) bool {
 var droppedErrors = map[string]int{
 	"build_artifacts_test.go": 2,
 	"mutation_ledger_test.go": 2,
-	"sensitivepaths_test.go":  1,
 }
 
 // The ceiling on the whole debt. It may only fall.
-const droppedErrorCeiling = 5
+const droppedErrorCeiling = 4
 
 func TestNoGuardDropsAnErrorFromItsOwnSubject(t *testing.T) {
 	light(t)
