@@ -2,8 +2,8 @@ guard: TestEveryCoverageFloorIsOneALaneMeasures
 file: tests/coverage-baseline.json
 # Anchored on the KEY, not on its number: a coverage figure improving must
 # not break the proof.
-find: '"go/attestation":'
-replace: "\"go\": 34,\n    \"go/attestation\":"
+find: '"go/assessor":'
+replace: "\"go\": 34,\n    \"go/assessor\":"
 mentions: 'holds a floor for "go", and no workflow step hands it'
 why: >
   A bare "go" key is a floor for nothing once the unit tier sweeps every

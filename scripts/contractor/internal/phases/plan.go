@@ -77,9 +77,8 @@ func Plan(ctx *run.Context) error {
 
 // commentBody renders the pull request comment.
 //
-// Written here rather than assembled in the workflow, for the reason
-// sensitive-paths.yml already records about its own comment: copy that needs a
-// workflow edit to fix is copy that stays wrong, because the agent cannot edit
+// Written here rather than assembled in the workflow, because copy that
+// needs a workflow edit to fix is copy that stays wrong, because the agent cannot edit
 // workflows and the human should not have to for a wording change.
 //
 // It is deliberately plain. A heading naming the site, the change, and nothing

@@ -996,11 +996,6 @@ tasks:
       - gh api "repos/${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}" --silent
       - echo "the key minted a token, and the token reads the repository"
 
-  review:sensitive-paths:
-    desc: "Ask a person about a pull request's sensitive paths and new keys"
-    cmds:
-      - bash scripts/tasks/review/sensitive-paths.sh
-
   # ---------------------------------------------------------------------
   # What a site's jobs run after a merge and on the timer
   # (deploy-infrastructure.yml), each the one command a person runs for it.

@@ -44,11 +44,11 @@ import (
 // program's to know: it reads every application's declaration as it stood at
 // the pull request's base, where the pull request could not have written it.
 //
-// It runs twice: in the Sensitive Paths check, so the verdict is visible on the
-// pull request, and in expedite.yml immediately before the merge, against the
-// exact head commit merged. The second is the one that binds, because the
-// review rule and the required checks share one ruleset and a bypass actor
-// skips both.
+// It runs in expedite.yml immediately before the merge, against the exact
+// head commit merged. It is judged there because the review rule and the
+// required checks share one ruleset and a bypass actor skips both. It also
+// ran in the Sensitive Paths check, so the verdict showed on the pull
+// request, until that check retired on 2026-12-19 (#1104).
 //
 // The holder's login comes from the PROCUREMENT_BOT_LOGIN repository variable, so
 // no name of this estate is written here. With it unset there is no standing

@@ -835,9 +835,8 @@ func flagsFor(verb string) *opts {
 	}
 
 	// The pull request comment's body is written by this program rather than
-	// assembled in a workflow, for the reason sensitive-paths.yml already
-	// records about its own comment: copy that needs a workflow edit to fix is
-	// copy that stays wrong, because the agent cannot edit workflows.
+	// assembled in a workflow, because copy that needs a workflow edit to fix
+	// is copy that stays wrong, because the agent cannot edit workflows.
 	if verb == "plan" || verb == "plan-as-built" {
 		o.commentOut = fs.String("comment-out", "", "Write the pull request comment body to this file.")
 	}

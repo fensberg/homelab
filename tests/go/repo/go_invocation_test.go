@@ -45,8 +45,7 @@ type writtenCommands struct {
 // and rather less visible when it breaks. Each is read as what it is: a
 // script by the shell parser, and a workflow, an action, the taskfile and the
 // hook configuration by YAML, each step, task command or hook entry of it by
-// the shell parser - so a comment describing a broken invocation, as the one
-// above the fixed step in sensitive-paths.yml does deliberately, is no
+// the shell parser - so a comment describing a broken invocation is no
 // command.
 func filesThatInvokeGo(t *testing.T) []writtenCommands {
 	t.Helper()
@@ -142,7 +141,7 @@ func packageArg(args []string) (string, bool) {
 }
 
 // A package path is root-relative when its first segment is a directory that
-// exists at the repository root. `./scripts/attestation` is; `./api/...`,
+// exists at the repository root. `./scripts/security` is; `./api/...`,
 // whose first segment exists only under tests/go, is not - that one is
 // relative to a working directory this cannot see, so it is left alone.
 func firstSegmentExistsAtRoot(tree *parsed.Tree, pkg string) bool {

@@ -7,8 +7,7 @@
 module.exports = async ({ github, context }) => {
   // The body is written by `contractor plan`, not assembled here.
   // Copy that needs a workflow edit to fix is copy that stays wrong,
-  // because the agent cannot edit workflows - the same reason
-  // sensitive-paths.yml builds its comment in a script.
+  // because the agent cannot edit workflows.
   const fs = require('fs');
   const body = fs.readFileSync('plan-comment.md', 'utf8');
   const marker = body.split('\n')[0];
