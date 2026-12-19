@@ -995,6 +995,43 @@ layer, unverified and with no network.
    hosts the lane's own install used, and the pool keeps PyPI for the jobs
    that still need it.
 
+   **Keys are a rule, not a conversation, 2026-12-19 (#1104).** The
+   Sensitive Paths job did two things once the tripwire had gone: it showed
+   the procurement standing order's verdict, which `expedite.yml` already
+   judges where it binds, and it ran `security challenge-keys`, which posted
+   a review conversation for every key handed to a job or step that did not
+   hold it. The conversation asked; it never refused. Its one reader was the
+   operator, who approves every pull request anyway. Its purpose was to say
+   which line of a diff is a key. It was written (#613) after a job running
+   a pull request's own code came to hold the job's token.
+
+   A first design made a new key a weakening, judged by main's
+   `challenge-keys`. It fell when building began: `challenge-keys` reads
+   YAML through the drafter, which `go run`s from the repository it is in.
+   In the judge, that is the change's own checkout, and the drafter's
+   module cannot be fetched with no network. Asked what the check is for,
+   the operator chose the shape over the question. Decided:
+
+   - _A rule:_ a job a pull request or the merge queue runs holds read
+     access and nothing else - no write permission, no secret, no
+     environment, no `secrets: inherit`. That is the case #613 was written
+     after, now refused instead of asked about.
+   - _Results go to the run's own summary._ The rule refused tally (which
+     ran the change's own code holding `pull-requests: write`, #1069), the
+     plan's comment and CodeQL's upload. Each writes its job summary and
+     annotations instead, which need no token, and CodeQL's pull-request run
+     fails on a finding itself. GitHub's documented split, a
+     `workflow_run` workflow that posts, was set aside: zizmor's
+     `dangerous-triggers` refuses that trigger, and the suppression would
+     be permanent. A result that turns out to be needed as a comment gets a
+     process of its own, designed then.
+   - _Keys on jobs that run from main_ are left to review and to zizmor.
+     Its stricter levels are deferred, and tracked in #1130.
+   - _Sensitive Paths, `challenge-keys` and `scripts/attestation` retire,_
+     first and alone, by the operator's bypass, as removals that cannot
+     come one at a time. The rule follows, and passes with no exception
+     because the job it would have refused has gone.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave
