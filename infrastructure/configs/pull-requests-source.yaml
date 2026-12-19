@@ -143,7 +143,6 @@ spec:
               - matchName: github.com
               - matchName: objects.githubusercontent.com
               - matchName: release-assets.githubusercontent.com
-              - matchName: uploads.github.com
     - toFQDNs:
         - matchPattern: "*.actions.githubusercontent.com"
         - matchPattern: "*.blob.core.windows.net"
@@ -152,7 +151,6 @@ spec:
         - matchName: github.com
         - matchName: objects.githubusercontent.com
         - matchName: release-assets.githubusercontent.com
-        - matchName: uploads.github.com
       toPorts:
         - ports:
             - port: "443"

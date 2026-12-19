@@ -682,7 +682,6 @@ egress:
       - github.com:443
       - objects.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
-      - uploads.github.com:443
 
   - job: codeql.yml/upload
     policy: block

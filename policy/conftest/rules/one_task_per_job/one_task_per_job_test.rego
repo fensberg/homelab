@@ -91,3 +91,14 @@ test_a_reusable_workflow_call_is_not_read if {
 test_nothing_held_is_refused if {
 	says(one_task_per_job.deny, "stopped reading the jobs it guards") with input as workflow({"call": {"uses": "./.github/workflows/other.yml"}})
 }
+
+test_githubs_own_analysis_held_in_one_place_is_exempt if {
+	steps := [mobilize, {"uses": "$/.github/workflows/codeql", "with": {"upload": "always"}}]
+	count(one_task_per_job.deny) == 0 with input as workflow({"upload": {"steps": steps}, "j": {"steps": [mobilize, {"run": "task lint"}]}})
+}
+
+test_githubs_own_analysis_held_in_one_place_before_one_task_is_its_setup if {
+	steps := [mobilize, {"uses": "$/.github/workflows/codeql"}, {"run": "task scan:codeql"}]
+	count(one_task_per_job.deny) == 0 with input as workflow({"analyze": {"steps": steps}})
+	says(one_task_per_job.deny, "w.yml/analyze runs 2 commands") with input as workflow({"analyze": {"steps": array.concat(steps, [{"run": "task lint"}])}})
+}

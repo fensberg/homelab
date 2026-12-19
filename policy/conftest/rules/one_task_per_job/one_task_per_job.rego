@@ -67,6 +67,10 @@ is_command(step) if lib.same_repo_action(object.get(step, "uses", "")) in wrappe
 
 githubs_own_step(step) if repository_of(object.get(step, "uses", "")) in githubs_own
 
+# CodeQL's init and analyze, held in one place for the two jobs that run them
+# (action_commits): still GitHub's analysis, as GitHub ships it.
+githubs_own_step(step) if lib.same_repo_action(object.get(step, "uses", "")) == ".github/workflows/codeql"
+
 analysis_or_setup(step) if githubs_own_step(step)
 
 analysis_or_setup(step) if is_setup(step)
