@@ -30,7 +30,11 @@ if [ ! -f CLAUDE.md ]; then
 	exit 1
 fi
 
-if ! curl --silent --show-error --max-time 20 --output /dev/null "${REACHES}"; then
+# The declared host is proved by one answer, and one timeout does not
+# disprove it: a policy without the host times out on every attempt. So it
+# is asked again, bounded and said (#1127). Each refusal below is one
+# question, since one answer is the failure.
+if ! scripts/retry.sh 3 15 curl --silent --show-error --max-time 20 --output /dev/null "${REACHES}"; then
 	echo "::error::${REACHES} is declared for this pool and did not answer. Either the pool's policy does not carry its list, or it is refusing everything and the refusals below would prove nothing."
 	exit 1
 fi

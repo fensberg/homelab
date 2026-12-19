@@ -1,0 +1,9 @@
+guard: TestAPoolsProofFailsOnEveryWayItIsNotHeld
+file: scripts/tasks/test/runner-isolation.sh
+find: if ! scripts/retry.sh 3 15 curl --silent
+replace: if ! curl --silent
+mentions: timed out once and then answered
+why: >
+  The declared host is proved by one answer, and one timeout does not
+  disprove it. Asked once, a pool whose policy carries the host failed its
+  proof on the network's bad moment (#1127).

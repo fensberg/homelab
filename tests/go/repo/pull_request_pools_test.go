@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -366,18 +367,25 @@ spec:
 // none, on a workstation and in a pull-request pool alike.
 func TestAPoolsProofFailsOnEveryWayItIsNotHeld(t *testing.T) {
 	light(t)
-	root := repository(t).CopyOf(t, "scripts/tasks/test/runner-isolation.sh", "CLAUDE.md")
+	root := repository(t).CopyOf(t, "scripts/tasks/test/runner-isolation.sh", "scripts/retry.sh", "CLAUDE.md")
 	path := fakeTools(t, map[string]string{
 		"curl": `for a in "$@"; do url="$a"; done
 case "$url" in
-https://proxy.golang.org) [ -z "${DECLARED_SILENT:-}" ] ;;
+https://proxy.golang.org)
+	[ -z "${DECLARED_SILENT:-}" ] || exit 28
+	if [ -n "${SILENT_ONCE:-}" ] && [ ! -e "$SILENT_ONCE" ]; then
+		: >"$SILENT_ONCE"
+		exit 28
+	fi
+	;;
 https://example.com) [ -n "${UNDECLARED_ANSWERS:-}" ] ;;
 https://10.96.0.1:443/version) [ -n "${API_ANSWERS:-}" ] ;;
 *:9153/metrics) [ -n "${RESOLVER_ANSWERS:-}" ] ;;
 *) echo "curl was asked for $url" >&2; exit 1 ;;
 esac
 `,
-		"awk": `echo 10.96.0.10`,
+		"awk":   `echo 10.96.0.10`,
+		"sleep": `:`,
 	})
 	run := func(env ...string) (string, error) {
 		t.Helper()
@@ -387,6 +395,11 @@ esac
 	}
 	if out, err := run(); err != nil || !strings.Contains(out, "no token is mounted") {
 		t.Fatalf("a pool that holds failed its proof: %v\n%s", err, out)
+	}
+	// The declared host is proved by one answer, and one timeout does not
+	// disprove it (#1127): it is asked again, and the asking is said.
+	if out, err := run("SILENT_ONCE=" + filepath.Join(t.TempDir(), "asked")); err != nil || !strings.Contains(out, "succeeded on attempt 2") {
+		t.Errorf("the declared host timed out once and then answered, and the proof failed or did not say it was asked again: %v\n%s", err, out)
 	}
 	for _, c := range []struct {
 		name, says string
