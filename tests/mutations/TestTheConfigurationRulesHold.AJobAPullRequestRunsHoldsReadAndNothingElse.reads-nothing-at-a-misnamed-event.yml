@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: pull_request_keys
+file: policy/conftest/rules/pull_request_keys/pull_request_keys.rego
+find: 'change_event(e) if e in {"pull_request", "pull_request_target", "merge_group"}'
+replace: 'change_event(e) if e in {"pull_requests", "pull_request_targets", "merge_groups"}'
+mentions: "no job a pull request runs was found at all"
+why: >
+  A name written wrong leaves the rule reading nothing, and a rule reading
+  nothing passes as if it held.

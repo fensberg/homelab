@@ -15,7 +15,7 @@
 #     env:
 #       SITE: ${{ matrix.site }}
 #     with:
-#       name: plan-absence-comment
+#       name: <the script, without .js>
 #
 # There is no `${{ }}` in any script for injection to hide in, values arrive
 # through process.env from the calling step, and Semgrep scans the .js directly.

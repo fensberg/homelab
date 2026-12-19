@@ -1,0 +1,11 @@
+guard: TestTheConfigurationRulesHold
+rule: pull_request_keys
+file: .github/workflows/codeql.yml
+find: "    if: github.event_name != 'pull_request'\n    runs-on: ubuntu-24.04\n    timeout-minutes: 20\n    permissions:\n      security-events: write"
+replace: "    runs-on: ubuntu-24.04\n    timeout-minutes: 20\n    permissions:\n      security-events: write"
+mentions: 'job "upload" runs on a pull request and its token can write security-events'
+why: >
+  The upload is what GitHub's own template does on every event, so
+  dropping the condition reads as a tidy-up. It hands a pull request's run
+  a token that writes code scanning results, whose alerts are what a
+  reviewer trusts to be main's.

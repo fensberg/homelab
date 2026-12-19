@@ -1,0 +1,10 @@
+guard: TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished
+file: scripts/tasks/plan/as-built.sh
+find: "cat plan-comment.md >>\"${GITHUB_STEP_SUMMARY:-/dev/null}\"\n"
+replace: ": plan-comment.md\n"
+mentions: "the run's summary is"
+why: >
+  The plan is the run's summary and nothing else: a job a pull request runs
+  holds no token that could post it anywhere (#1104). Written to a file and
+  left there, it is a plan nobody is shown, and a change the site cannot
+  hold reads as a red check with no reason beside it.

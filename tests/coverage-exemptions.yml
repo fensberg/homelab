@@ -257,11 +257,8 @@ files:
   - path: superintendent/main.go
     uncovered: 3
     covered_by: nothing
-  - path: inspector/comment.go
-    uncovered: 1
-    covered_by: nothing
   - path: inspector/main.go
-    uncovered: 4
+    uncovered: 2
     covered_by: nothing
   - path: signedpush/main.go
     uncovered: 6
