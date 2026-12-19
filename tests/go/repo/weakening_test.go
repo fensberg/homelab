@@ -39,9 +39,12 @@ func TestAWeakeningComesAlone(t *testing.T) {
 		return body
 	}
 	root.Write(t, "tests/go/x/x_test.go", guards("TestKept", "TestGoes"))
-	root.Write(t, "scripts/x/x.go", "package x\n")
+	root.Write(t, "scripts/x/x.go", "package x\n\nvar before = true\n")
 	root.Commit(t, "main")
 	main := git("rev-parse", "HEAD")
+	// The code changes rather than only grows, so taking it back gains a
+	// line: a revert of it is not a retirement, and only being read as the
+	// revert it is lets it through.
 	root.Write(t, "tests/go/x/y_test.go", guards("TestAdded"))
 	root.Write(t, "scripts/x/x.go", "package x\n\nvar gained = true\n")
 	root.Commit(t, "main gains a guard, and the code it guards")
@@ -110,7 +113,7 @@ func TestAWeakeningComesAlone(t *testing.T) {
 		// Its guard and its code go together, which is refused unless the
 		// change is read as the revert it is: by what git revert writes.
 		root.Remove(t, "tests/go/x/y_test.go")
-		root.Write(t, "scripts/x/x.go", "package x\n")
+		root.Write(t, "scripts/x/x.go", "package x\n\nvar before = true\n")
 		root.Commit(t, "Revert \"main gains a guard, and the code it guards\"\n\nThis reverts commit "+gained+".")
 	})
 	if err != nil || !strings.Contains(out, "a revert of "+gained) {
