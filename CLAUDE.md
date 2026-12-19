@@ -620,12 +620,14 @@ lives beside its reader (#962).
 
 - `weakening.yml` — **scan / weakening**: a change that weakens the
   checks (a guard that goes, an excuse added, a supplier, host or
-  suppression allowed) is refused unless that is all it does. The guards
-  guard the code; this guards the guards. Judged by main's
-  `policy/conftest/rules/weakening` through main-gate, on git, Semgrep, OPA
-  and Conftest, in the checks image with no network. A ruleset of its own
-  requires it, and the operator alone may bypass that one, for a refactor
-  that retires many guards at once (#1067).
+  suppression allowed, a coverage floor lowered) is refused unless that is
+  all it does, or everything else it touches only loses lines: a guard
+  retired with what it guarded (#1135). The guards guard the code; this
+  guards the guards. Judged by main's `policy/conftest/rules/weakening`
+  through main-gate, on git, Semgrep, OPA and Conftest, in the checks image
+  with no network. A ruleset of its own requires it, and the operator alone
+  may bypass that one (#1067). A bypass is meant to be rare, and one that
+  keeps happening means the rule is wrong.
 - `integration-tests.yml` — the test tiers that need a real estate, on the
   self-hosted runner: nightly, plus manual dispatch. Not reachable from a
   pull request, deliberately. The nightly run exists mostly for one

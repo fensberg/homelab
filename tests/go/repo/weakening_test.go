@@ -84,6 +84,17 @@ func TestAWeakeningComesAlone(t *testing.T) {
 		t.Errorf("a guard removed alone was refused, or passed without saying what it weakens: %v\n%s", err, out)
 	}
 
+	// A retirement: the guard goes with the code it guarded, and the code
+	// only loses (#1135). Neither could go first.
+	out, err = judge("retired", gained, false, func() {
+		root.Remove(t, "tests/go/x/y_test.go")
+		root.Write(t, "scripts/x/x.go", "package x\n")
+		root.Commit(t, "the guard goes with what it guarded")
+	})
+	if err != nil || !strings.Contains(out, "TestAdded gone") || !strings.Contains(out, "only loses: scripts/x/x.go") {
+		t.Errorf("a guard retired with the code it guarded, and nothing gained, was refused, or passed without saying so: %v\n%s", err, out)
+	}
+
 	// Between main's tip and the change, everything main gained since the
 	// change left it reads as something the change took away: a guard main
 	// added looked removed, and the change was refused for it (#692).
