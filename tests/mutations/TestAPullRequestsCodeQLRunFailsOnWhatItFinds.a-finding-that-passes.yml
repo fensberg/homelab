@@ -1,0 +1,9 @@
+guard: TestAPullRequestsCodeQLRunFailsOnWhatItFinds
+file: scripts/tasks/scan/codeql.sh
+find: "} >>\"${GITHUB_STEP_SUMMARY:-/dev/null}\"\nexit 1\n"
+replace: "} >>\"${GITHUB_STEP_SUMMARY:-/dev/null}\"\nexit 0\n"
+mentions: "a run that found something passed"
+why: >
+  A pull request's CodeQL run uploads nothing, so nothing else stops on
+  what it finds (#1104). A run that lists its findings and passes is a
+  list on a page nobody opens beside a green check.

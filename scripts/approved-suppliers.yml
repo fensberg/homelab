@@ -684,6 +684,19 @@ egress:
       - release-assets.githubusercontent.com:443
       - uploads.github.com:443
 
+  - job: codeql.yml/upload
+    policy: block
+    reason: >-
+      CodeQL from main and on the schedule, uploading what it finds to code
+      scanning: the analysis a pull request's run makes, and the upload it
+      may not.
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+      - uploads.github.com:443
+
   - job: dependency-review.yml/dependency-review
     pool: packages
     policy: block
@@ -867,20 +880,6 @@ egress:
     reason: >-
       Says, once for the whole change, whether its plan lets it land. It
       checks nothing out and holds no token.
-    hosts:
-      - api.github.com:443
-      - github.com:443
-      - objects.githubusercontent.com:443
-      - release-assets.githubusercontent.com:443
-
-  - job: plan-infrastructure.yml/report
-    pool: source
-    policy: block
-    reason: >-
-      Writes each site's plan, or that there was none, on the pull request.
-      GitHub's API for the comment, and nothing else: it checks nothing out,
-      runs only the scripts beside the github-script action, and holds the
-      only token here that can write.
     hosts:
       - api.github.com:443
       - github.com:443
@@ -2143,10 +2142,6 @@ work:
   - job: plan-infrastructure.yml/plan
     kind: cannot-wait
     takes: 3m
-
-  - job: plan-infrastructure.yml/report
-    kind: cannot-wait
-    takes: 1m
 
   - job: plan-infrastructure.yml/held
     kind: cannot-wait

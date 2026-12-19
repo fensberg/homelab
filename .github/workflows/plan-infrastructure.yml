@@ -173,95 +173,13 @@ jobs:
           BASE: ${{ github.event.pull_request.base.ref }}
         run: task plan:as-built
 
-      # Handed to the job that reports it, refused or not: a refusal's
-      # comment leads with why. This job runs the pull request's own code -
-      # the contractor is built from the branch - and the token that code can
-      # read is this job's, so this job may write nothing.
-      - name: Hand the plan to the report
-        if: ${{ !cancelled() }}
-        uses: $/.github/workflows/upload-artifact
-        with:
-          name: plan-comment-${{ matrix.site }}
-          path: plan-comment.md
-          if-no-files-found: warn
-          retention-days: 1
-
-  # ---------------------------------------------------------------------
-  # REPORT EACH SITE'S PLAN - the only job here that may write to the pull
-  # request, and it runs nothing but the two scripts beside the github-script
-  # action.
-  #
-  # It was two steps of the plan job, which held pull-requests: write for
-  # them. Then the plan step was handed the job's token, to fetch the release
-  # a site runs (#612), and with it the contractor and the roots - built and
-  # read from the branch - held a token that can write to the branch's own
-  # pull request. Split so that what plans can only read. What writes checks
-  # nothing out and runs only what sits under .github/workflows, which is
-  # behind the `workflows` permission the agent does not hold.
-  # ---------------------------------------------------------------------
-  report:
-    # Posting the comment holds nothing. The plan itself does, through `held`.
-    continue-on-error: true
-    name: Report the plan for ${{ matrix.site }}
-    needs: [sites, changes, plan]
-    # Whatever the plan did - that is the point of saying so - but not for a
-    # pull request with no sites to plan, or a fork's, which planned nothing.
-    # Nor in the queue, where there is no pull request to write on, nor for
-    # a change that touched nothing a site is built from.
-    if: >-
-      always() && needs.sites.result == 'success'
-      && needs.changes.outputs.touched == 'true'
-      && github.event_name == 'pull_request'
-      && github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
-    permissions:
-      pull-requests: write
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        site: ${{ fromJSON(needs.sites.outputs.sites) }}
-    steps:
-      - name: Mobilize
-        uses: $/.github/workflows/mobilize
-        with:
-          # The repository is not this job's to read: the plan arrives as an
-          # artifact and the scripts through the action.
-          checkout: "false"
-
-      # A plan that failed handed nothing over, and that is not this job's
-      # failure: the step after next says so on the pull request.
-      - name: Take the plan from the job that made it
-        id: taken
-        continue-on-error: true
-        uses: $/.github/workflows/download-artifact
-        with:
-          name: plan-comment-${{ matrix.site }}
-          path: .
-
-      - name: Comment the plan on the pull request
-        if: steps.taken.outcome == 'success'
-        uses: $/.github/workflows/github-script
-        with:
-          name: estate-plan-comment
-
-      # NO PLAN, SAID OUT LOUD (#156). An absent comment looks identical to a
-      # change nobody thought needed one: #140 changed the machine count, its
-      # plan never ran, and the pull request read "24 of 25 checks passed" and
-      # merged. So a plan that failed or was cancelled writes the site's plan
-      # comment anyway, saying so - the same comment, so the latest of the two
-      # always replaces the other (#576).
-      #
-      # This job always runs, so it is never the skipped check a job that ran
-      # only on failure was.
-      - name: Say that no plan was produced
-        if: steps.taken.outcome != 'success'
-        uses: $/.github/workflows/github-script
-        env:
-          SITE: ${{ matrix.site }}
-          RESULT: ${{ needs.plan.result }}
-        with:
-          name: plan-absence-comment
+      # The plan is this run's summary, refused or not: a refusal leads with
+      # why. It was a comment on the pull request, posted by a job of its
+      # own that held pull-requests: write, until 2026-12-19. A job a pull
+      # request runs now holds read access and nothing else
+      # (policy/conftest/rules/pull_request_keys, #1104), so the plan goes
+      # where no token is needed. A plan that was never made is said by
+      # `held` below, which fails, and is the check a merge is held to.
 
   # ---------------------------------------------------------------------
   # PLAN - the one answer for the whole change, and the check a merge is

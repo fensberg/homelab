@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: pull_request_keys
+file: .github/workflows/pr-validation.yml
+find: "if: needs.offer-revert.outputs.offer == 'true'"
+replace: "if: always() && needs.offer-revert.outputs.offer == 'true'"
+mentions: 'job "open-revert" runs on a pull request and reads PROCUREMENT_BOT'
+why: >
+  The revert jobs hold the procurement App's key and run from main only
+  because the job they wait on does. Asked to run whatever their needs
+  did, they run on every pull request, and the change holds the key.

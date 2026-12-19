@@ -74,7 +74,7 @@ func TestEverySharedScriptIsNamedAndEveryNameIsAScript(t *testing.T) {
 	named := namedScripts(t)
 
 	if len(named) == 0 {
-		t.Fatal("no step runs a shared script, and the plan comments do - the read has stopped matching")
+		t.Fatal("no step runs a shared script, and the test of the action does - the read has stopped matching")
 	}
 
 	var names []string

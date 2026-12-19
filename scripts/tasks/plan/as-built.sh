@@ -7,9 +7,11 @@
 # of it; it cannot see drift since the record was taken, and the nightly's
 # real plan reports that.
 #
-# Writes plan-comment.md, structure only and never a value: the comment is
-# world-readable. A refusal still writes the comment, which leads with why,
-# so the comment is written before this exits with the refusal.
+# Writes plan-comment.md, structure only and never a value, and puts it on
+# the run's summary, which is world-readable. A refusal still writes it,
+# leading with why, so it is written before this exits with the refusal.
+# It is the summary and not a comment because a job a pull request runs
+# holds no token that writes (policy/conftest/rules/pull_request_keys).
 #
 # BASE names the branch to bring the change onto, on a pull request. Unset
 # (the merge queue, or a person's own run), the checkout is planned as it is.
@@ -93,12 +95,13 @@ if [ "${stamp}" != "0" ]; then
 	} >>plan-comment.md
 fi
 rm -f stamp.txt
+cat plan-comment.md >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
 
 if [ "${plan}" != "0" ]; then
-	echo "::error::the plan refused this change; its reasons lead the plan's comment" >&2
+	echo "::error::the plan refused this change; its reasons lead the plan in this run's summary" >&2
 	exit "${plan}"
 fi
 if [ "${stamp}" != "0" ]; then
-	echo "::error::the engineer did not stamp this change; its reasons are in the plan's comment and above" >&2
+	echo "::error::the engineer did not stamp this change; its reasons are in this run's summary and above" >&2
 	exit "${stamp}"
 fi

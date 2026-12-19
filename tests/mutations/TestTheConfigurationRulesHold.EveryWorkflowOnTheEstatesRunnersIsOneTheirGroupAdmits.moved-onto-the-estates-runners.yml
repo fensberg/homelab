@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: plan_runner_group
 file: .github/workflows/codeql.yml
-find: "runs-on: ubuntu-24.04"
-replace: "runs-on: homelab-${{ vars.pull_request_runners_site }}"
+find: "    if: github.event_name != 'pull_request'\n    runs-on: ubuntu-24.04"
+replace: "    if: github.event_name != 'pull_request'\n    runs-on: homelab-${{ vars.pull_request_runners_site }}"
 mentions: "codeql.yml asks for the estate's runner and no group admits it"
 why: >
   A workflow moved onto the estate's runners without being named where
