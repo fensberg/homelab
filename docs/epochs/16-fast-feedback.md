@@ -1032,6 +1032,30 @@ layer, unverified and with no network.
      come one at a time. The rule follows, and passes with no exception
      because the job it would have refused has gone.
 
+   _The retirement landed 2026-12-19 (#1131)._ The rule followed in a
+   pull request of its own (`pull_request_keys`), with what it would have
+   refused moved:
+
+   - _Which jobs it reads._ Every job of a workflow a pull request or the
+     merge queue triggers, unless its condition names another event, or it
+     waits on a job that does and does not ask to run whatever its needs
+     did. A condition with `||` is read as reaching every event. So the
+     revert jobs, which hold the procurement key and wait on a job pinned
+     to a push, pass without being named.
+   - _Tally_ holds `contents: read` and writes its summary; the code that
+     commented went with its tests. Whether tally still earns its place is
+     #1069.
+   - _The plan_ is its run's summary. The `report` job, its two scripts,
+     `plan_writer` (whose half that mattered, that nothing running the
+     change writes, the new rule holds for every job) and the test that
+     every comment replaced its last went with it. A plan that was never
+     made is said by `Plan`, which fails and is required.
+   - _CodeQL_ is two jobs: the pull request's reads, uploads nothing and
+     fails on any finding through `task scan:codeql`; main's and the
+     schedule's upload. `one_task_per_job` reads GitHub's analysis actions
+     as setup when a task follows, so the pull request's job is held to its
+     one task.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave
