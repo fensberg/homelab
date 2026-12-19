@@ -609,8 +609,8 @@ endpoints:
 
   - group: independent-review
     reason: >-
-      Google's generative language API, reached by the inspector, which
-      explains a sensitive-path diff inside the attestation conversation. The
+      Google's generative language API, reached by the inspector when it
+      explains a change. The
       project has no billing account attached, so a runaway loop costs a rate
       limit rather than an invoice. The group is
       named for the job rather than the vendor, so changing which model answers
@@ -1522,17 +1522,6 @@ egress:
       - objects.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
 
-  - job: sensitive-paths.yml/tripwire
-    pool: builds
-    policy: block
-    hosts:
-      - api.github.com:443
-      - github.com:443
-      - objects.githubusercontent.com:443
-      - proxy.golang.org:443
-      - release-assets.githubusercontent.com:443
-      - sum.golang.org:443
-
 # Analysis tools this repository installs and runs directly.
 #
 # These replaced Super-Linter (#365), which bundled thirty checks behind one
@@ -2172,10 +2161,6 @@ work:
   # it takes on the pools and says where the two have parted.
 
   - job: pr-validation.yml/test-js
-    kind: cannot-wait
-    takes: 1m
-
-  - job: sensitive-paths.yml/tripwire
     kind: cannot-wait
     takes: 1m
 

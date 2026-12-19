@@ -333,8 +333,8 @@ func TestTheExpediterSubmitsTheDeclaredPinAndNothingElse(t *testing.T) {
 // run as shipped, with gh, git and go stood in. A merge under the bypass
 // skips review and required checks alike, so the commit judged must be the
 // commit merged (--match-head-commit), and the standing order must judge it
-// itself, against that head, before the merge - the Sensitive Paths check
-// cannot bound a merge the bypass skips. One refused merges nothing; one
+// itself, against that head, before the merge - no required check can
+// bound a merge the bypass skips. One refused merges nothing; one
 // somebody else opened is not merged under the order at all.
 //
 // This was a configuration rule over the workflow's steps; the steps are one
@@ -409,7 +409,7 @@ func TestEveryBypassMergeIsJudgedWhereItMerges(t *testing.T) {
 			}
 			if !judged[line] {
 				t.Errorf("a merge under the bypass is of a head the standing order never judged under -bypass: %s\n"+
-					"The Sensitive Paths check cannot bound this merge: the bypass skips it.", line)
+					"No required check can bound this merge: the bypass skips them.", line)
 			}
 		}
 	})
@@ -510,7 +510,7 @@ func TestOnlyTheExpediteDutyRunsUnderItsCredential(t *testing.T) {
 					t.Errorf("%s/%s merges under a bypass without --match-head-commit:\n  %s\nA bypass skips review and required checks alike, so the commit judged must be the commit merged.", workflow, job, line)
 				}
 				if !judges {
-					t.Errorf("%s/%s merges under a bypass and never runs enforce-standing-order -bypass. The Sensitive Paths check cannot bound this merge: the bypass skips it. The job that merges must judge the standing order itself, against the head it merges.", workflow, job)
+					t.Errorf("%s/%s merges under a bypass and never runs enforce-standing-order -bypass. No required check can bound this merge: the bypass skips them. The job that merges must judge the standing order itself, against the head it merges.", workflow, job)
 				}
 			}
 		}

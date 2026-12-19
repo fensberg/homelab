@@ -9,9 +9,9 @@
 name: "Dependency Review"
 on:
   pull_request:
-  # As sensitive-paths.yml: the merge queue wants an answer from every
-  # required check, and this one compares a pull request's two ends, which
-  # were compared when it was pushed. The run starts and its job does not.
+  # The merge queue wants an answer from every required check, and this
+  # one compares a pull request's two ends, which were compared when it was
+  # pushed. The run starts and its job does not.
   merge_group:
 
 permissions:

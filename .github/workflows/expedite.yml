@@ -73,9 +73,8 @@ name: "Expedite"
 # against the exact head commit it is about to merge - refusing an expediter
 # change beyond the Steam build line, and a delivery whose release differs
 # from production's by more than that build, judged from the commits both
-# releases were built from - and merges that commit and no later one. The same check runs in
-# Sensitive Paths so the verdict shows on the pull request, but it is the one
-# here that binds.
+# releases were built from - and merges that commit and no later one. This
+# is the one place the standing order is judged, and it binds.
 #
 # ONE APP, ONE DUTY UNDER IT. The App is procurement's - it is procurement
 # doing the expediting - but only the expedite duty runs under its credential.

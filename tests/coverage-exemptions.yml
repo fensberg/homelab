@@ -214,9 +214,6 @@ files:
   # tier reaches them. Unlike the contractor's entries above, there is no other
   # tier quietly doing the work - these are simply untested, and each is a
   # candidate for an ordinary unit test rather than a tier decision.
-  - path: attestation/main.go
-    uncovered: 5
-    covered_by: nothing
   - path: sweeper/clear-branches.go
     uncovered: 6
     covered_by: nothing

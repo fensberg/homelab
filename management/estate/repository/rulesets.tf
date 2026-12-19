@@ -259,7 +259,6 @@ locals {
     # without this list changing. A check here cannot be renamed: the pull
     # request doing it would be held to a name it no longer reports.
     "tests passed",
-    "Sensitive Paths",
     "dependency-review",
     # The plan: whether the site's hypervisor has room for what a change
     # asks and whether the site can hold it. It answers for every change,
