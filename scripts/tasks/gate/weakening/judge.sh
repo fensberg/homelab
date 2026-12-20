@@ -28,7 +28,10 @@ set -euo pipefail
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
-fork="$(git merge-base "$BASE" "$HEAD")"
+if ! fork="$(git merge-base "$BASE" "$HEAD")"; then
+	echo "no commit is behind both $BASE and $HEAD here, so where the change left main cannot be read: is the checkout shallow? (#1145)" >&2
+	exit 1
+fi
 
 # A revert, by what git revert writes: every commit of the change says it
 # reverts a commit, and all of them the same one.

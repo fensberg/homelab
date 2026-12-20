@@ -119,4 +119,14 @@ func TestAWeakeningComesAlone(t *testing.T) {
 	if err != nil || !strings.Contains(out, "a revert of "+gained) {
 		t.Errorf("a revert of the commit that added a guard and its code was refused, or not read as a revert: %v\n%s", err, out)
 	}
+
+	// Where the change left main cannot be read - a shallow checkout hides
+	// it, as a change with no commit in common with main does - and the
+	// judge says so rather than failing without a word (#1145).
+	git("checkout", "-q", "--orphan", "unrelated")
+	root.Commit(t, "a history of its own")
+	out, err = judge("shares-nothing", git("rev-parse", "HEAD"), true, func() {})
+	if err == nil || !strings.Contains(out, "is the checkout shallow?") {
+		t.Errorf("a change with no commit in common with main was not refused saying why: %v\n%s", err, out)
+	}
 }

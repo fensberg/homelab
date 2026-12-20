@@ -1,0 +1,10 @@
+guard: TestMainGateKeepsTheHistoryTheJobCheckedOut
+file: .github/workflows/main-gate/action.yml
+find: "        if [ \"$(git rev-parse --is-shallow-repository)\" = true ]; then\n          depth=(--depth=1)\n        fi\n"
+replace: "        depth=(--depth=1)\n"
+mentions: "a whole checkout: the gate saw"
+why: >
+  Fetched one deep into a whole checkout, main's tip hides its parents, and
+  a change main has moved on from has no fork point: the weakening judge's
+  git merge-base fails without a word, and every such change is refused by
+  a gate that says nothing (#1145).

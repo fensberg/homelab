@@ -67,7 +67,14 @@ runs:
           echo "::error::main-gate runs a gate, as task gate:<name>, and '$COMMAND' is not one"
           exit 1
         fi
-        git fetch --no-tags --depth=1 origin "refs/heads/$MAIN"
+        # As deep as the job checked out, and no shallower: fetched one deep
+        # into a whole history, main's tip hides its parents, and a gate that
+        # asks where the change left main finds nothing (#1145).
+        depth=()
+        if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+          depth=(--depth=1)
+        fi
+        git fetch --no-tags "${depth[@]}" origin "refs/heads/$MAIN"
         git checkout FETCH_HEAD -- taskfile.yml scripts/tasks/gate
         echo "::notice::the gate runs as main has it, at $(git rev-parse FETCH_HEAD)"
         read -ra command <<<"$COMMAND"
