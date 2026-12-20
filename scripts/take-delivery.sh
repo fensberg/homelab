@@ -201,6 +201,26 @@ for name in "${fetches[@]}"; do
 	*.tar.gz | *.tgz | *.tar.xz)
 		mkdir "$work/$name.d"
 		tar -xf "$file" -C "$work/$name.d"
+		# A program that needs its archive beside it is kept whole, in a fresh
+		# directory of this account's, and linked into the bin directory. Each
+		# is named here, as installers are below: pnpm's binary loads its own
+		# dist/ at start and fails without it.
+		case "$name" in
+		pnpm)
+			keep="${HOME}/.local/share/deliveries/whole/$name"
+			if [ ! -x "$work/$name.d/$name" ]; then
+				echo "refusing $name: its archive does not hold $name at the top" >&2
+				exit 1
+			fi
+			chmod -R a+rX,go-w "$work/$name.d"
+			rm -rf "$keep"
+			mkdir -p "$(dirname "$keep")"
+			mv "$work/$name.d" "$keep"
+			ln -sfn "$keep/$name" "$bin/$name"
+			echo "took delivery of $name $version"
+			continue
+			;;
+		esac
 		found="$(find "$work/$name.d" -type f -name "$name")"
 		if [ -z "$found" ] || [ "$(printf '%s\n' "$found" | wc -l)" -ne 1 ]; then
 			echo "refusing $name: its archive does not hold exactly one file called $name" >&2

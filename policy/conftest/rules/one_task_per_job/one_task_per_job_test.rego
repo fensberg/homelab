@@ -23,7 +23,7 @@ test_a_task_handed_to_a_wrapper_passes if {
 }
 
 test_node_setup_from_its_publishers_passes if {
-	steps := [mobilize, {"uses": "pnpm/action-setup@0123"}, {"uses": "actions/setup-node@0123"}, {"run": "task test:frontend"}]
+	steps := [mobilize, {"uses": "actions/setup-node@0123"}, {"run": "task test:frontend"}]
 	count(one_task_per_job.deny) == 0 with input as workflow({"j": {"steps": steps}})
 }
 

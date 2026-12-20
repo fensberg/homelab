@@ -1,9 +1,9 @@
 guard: TestTheConfigurationRulesHold
 rule: allowed_actions_probe
 file: .github/workflows/converge-estate.yml
-find: "        uses: pnpm/action-setup@"
+find: "        uses: ossf/scorecard-action@"
 replace: "        uses: actions/setup-node@"
-mentions: "does not reference pnpm/action-setup"
+mentions: "does not reference ossf/scorecard-action"
 why: >
   The probe is refused exactly when the setting refuses an action it
   references. An allowed action it leaves out is one a setting could refuse

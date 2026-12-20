@@ -418,7 +418,7 @@ charts:
 # executed locally, and each of these is handed a live credential: proxmox gets
 # the hypervisor API token, talos gets the machine secrets and the cluster PKI,
 # cloudflare gets the object storage keys. Compare the hooks section below,
-# which exists because seven repositories run on a developer's machine with a
+# which exists because hook repositories run on a developer's machine with a
 # developer's privileges - this is the same shape at the estate's privilege
 # rather than a person's.
 #
@@ -1950,11 +1950,13 @@ tools:
     fetch: https://github.com/pnpm/pnpm/releases/download/v{version}/pnpm-linux-x64.tar.gz
     reason: >-
       The package manager the Node packages are locked by (pnpm-lock.yaml).
-      Today pnpm/action-setup installs it on a runner with a network; taken
-      by hash into the checks image instead, test / frontend and lint /
-      format run it with none, the packages fetched first by the offline
-      lane (#877). The publisher's own release, the version package.json's
-      packageManager names, installed only if its SHA256 matches the lock.
+      Taken by hash, in place of pnpm/action-setup and corepack, which
+      installed whatever version they were told with no hash; in the checks
+      image, test / frontend and lint / format can run it with no network,
+      the packages fetched first by the offline lane (#877). The publisher's own release, installed only if its SHA256
+      matches the lock. versions.env is its one pin: package.json names no
+      packageManager, and pnpm-workspace.yaml's pmOnFail refuses one named
+      later rather than letting pnpm download it.
 
 # Declared exemptions.
 #
@@ -1986,16 +1988,16 @@ tools:
 # work, which is the point. The test refuses an entry without all three.
 # Repositories pre-commit clones and executes on a developer's machine.
 #
-# This is the delivery nobody was watching. Every commit runs seven third-party
-# repositories with the developer's own privileges - not in a container, not in
+# This is the delivery nobody was watching. Every commit runs the third-party
+# repositories below with the developer's own privileges - not in a container, not in
 # CI, on the machine that holds the vault session. That is a better position
 # than the container image which caused this file to exist, and until now none
 # of it was declared anywhere.
 #
 # It went unnoticed because pre-commit clones into ~/.cache/pre-commit under
 # generated names like `repornkulz89`, so the cache is unreadable by
-# inspection: an eighth repository appearing there would look exactly like the
-# seven that belong. Somebody noticing a strange directory and asking what it
+# inspection: one more repository appearing there would look exactly like the
+# ones that belong. Somebody noticing a strange directory and asking what it
 # was is what surfaced this.
 #
 # A hook must be listed here AND pinned by rev in .pre-commit-config.yaml.
@@ -2014,16 +2016,6 @@ hooks:
     reason: >-
       markdownlint, by its author. The same tool the Super-Linter image bundles,
       moved here so it can be run by a person rather than only in CI.
-  - repo: https://github.com/rhysd/actionlint
-    reason: >-
-      Workflow linting, by its author. Catches an expression or a runner label
-      that would otherwise fail after a push.
-  - repo: https://github.com/scop/pre-commit-shfmt
-    reason: The shfmt hook wrapper. Formats the few shell scripts this repository has.
-  - repo: https://github.com/gitleaks/gitleaks
-    reason: >-
-      Secret scanning before a commit exists, rather than after it is published.
-      The last line before something leaves this machine.
   - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
     reason: >-
       The commit-msg hook that enforces conventional commits, and with them the
@@ -2086,8 +2078,6 @@ actions:
     reason: >-
       The OpenSSF Scorecard: scores the repository's own supply-chain
       practices, from the foundation that publishes the measure.
-  - action: pnpm/action-setup
-    reason: Installs the pinned pnpm for the jobs that install the Node packages.
 
 # The job that proves the repository's allowed-actions setting straight after
 # the estate converge applies it (#882), as <workflow file>/<job>. What it

@@ -9,6 +9,10 @@
 # Install from it with scripts/take-delivery.sh, which refuses any file whose
 # hash is not listed here.
 
+# [fetch: actionlint ACTIONLINT_VERSION=1.7.12]
+https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz --hash=sha256:8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+# [end]
+
 # [fetch: age AGE_VERSION=1.4.0]
 https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz --hash=sha256:63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
 # [end]
@@ -31,6 +35,10 @@ https://github.com/etcd-io/etcd/releases/download/v3.6.10/etcd-v3.6.10-linux-amd
 
 # [fetch: flux FLUX_VERSION=2.9.4]
 https://github.com/fluxcd/flux2/releases/download/v2.9.4/flux_2.9.4_linux_amd64.tar.gz --hash=sha256:c2c397a52930f52d2005c01d276116b059d062de379386d58e98115380a766a2
+# [end]
+
+# [fetch: gitleaks GITLEAKS_VERSION=8.30.1]
+https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz --hash=sha256:551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 # [end]
 
 # [fetch: hadolint HADOLINT_VERSION=2.15.1]
@@ -81,12 +89,20 @@ https://get.opentofu.org/install-opentofu.sh --hash=sha256:e4e899ae7bd86241fd17a
 https://github.com/oras-project/oras/releases/download/v1.3.4/oras_1.3.4_linux_amd64.tar.gz --hash=sha256:f27adb935022d94df8dc77719c322dda592c78a0d57a6f7dcdd8d900b248c454
 # [end]
 
+# [fetch: pnpm PNPM_VERSION=11.24.0]
+https://github.com/pnpm/pnpm/releases/download/v11.24.0/pnpm-linux-x64.tar.gz --hash=sha256:0a9b76dedb5fe8cc5e7f3a9fd70854181cfb08a487ebaf0c9cfb044dc860936c
+# [end]
+
 # [fetch: regal REGAL_VERSION=0.43.0]
 https://github.com/open-policy-agent/regal/releases/download/v0.43.0/regal_Linux_x86_64 --hash=sha256:5e7d030064e307d54e6ffa3d85b8d9052d3d40b7afa10262c86c886f8a76559d
 # [end]
 
 # [fetch: shellcheck SHELLCHECK_VERSION=0.11.0]
 https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz --hash=sha256:8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+# [end]
+
+# [fetch: shfmt SHFMT_VERSION=3.8.0]
+https://github.com/mvdan/sh/releases/download/v3.8.0/shfmt_v3.8.0_linux_amd64 --hash=sha256:27b3c6f9d9592fc5b4856c341d1ff2c88856709b9e76469313642a1d7b558fe0
 # [end]
 
 # [fetch: task TASK_VERSION=3.53.1]

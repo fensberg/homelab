@@ -117,19 +117,16 @@ else
 	ok "node ${NODE_VERSION} installed"
 fi
 
-step "pnpm (pinned by package.json)"
-# corepack reads the "packageManager" field in package.json and installs
-# exactly that version, so the pin lives with the project rather than in this
-# script - one place to change it, and CI reads the same field.
-if has pnpm; then
-	skip "pnpm already present ($(pnpm --version))"
-elif has corepack; then
-	info "activating pnpm via corepack"
-	sudo COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack enable --install-directory /usr/local/bin
-	ok "pnpm activated"
-else
-	warn "corepack not found - the JavaScript test tier will be skipped"
-fi
+step "pnpm (pinned)"
+# From scripts/deliveries.lock by hash, at the version scripts/versions.env
+# pins, like every locked tool (#877). Not corepack, which installed whatever
+# package.json's packageManager named, with no hash; package.json names none
+# now, and pnpm-workspace.yaml's pmOnFail refuses one named later rather than
+# letting pnpm download it. Into ~/.local/bin, ahead of a pnpm corepack once
+# linked into /usr/local/bin.
+info "taking delivery of pnpm ${PNPM_VERSION}"
+"$(dirname "$0")/take-delivery.sh" pnpm
+ok "pnpm installed into ~/.local/bin"
 
 step "OpenTofu (pinned)"
 # Through the installer script scripts/deliveries.lock pins by hash, rather
@@ -438,6 +435,13 @@ step "hadolint and shellcheck (pinned)"
 info "taking delivery of hadolint ${HADOLINT_VERSION} and shellcheck ${SHELLCHECK_VERSION}"
 "$(dirname "$0")/take-delivery.sh" hadolint shellcheck
 ok "hadolint and shellcheck installed into ~/.local/bin"
+
+# The binaries the format hooks run as system hooks: actionlint, shfmt and
+# gitleaks, from the lock by hash rather than cloned and built by pre-commit
+# (#877). A commit runs them, so a machine without them cannot commit.
+info "taking delivery of actionlint ${ACTIONLINT_VERSION}, shfmt ${SHFMT_VERSION} and gitleaks ${GITLEAKS_VERSION}"
+"$(dirname "$0")/take-delivery.sh" actionlint shfmt gitleaks
+ok "actionlint, shfmt and gitleaks installed into ~/.local/bin"
 
 # kustomize, the renderer the drafter builds an application's directory with
 # (scripts/drafter), so that the plan's capacity check renders here what it

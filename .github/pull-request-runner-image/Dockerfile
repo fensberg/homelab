@@ -125,11 +125,13 @@ ENV PATH=/home/runner/.local/bin:/opt/hostedtoolcache/go/${GO_VERSION}/x64/bin:/
 # change in, which it starts itself and which holds nothing.
 RUN --mount=type=bind,from=reads,target=/reads \
     bash /reads/scripts/take-delivery.sh \
-        ansible ansible-core checkov codespell conftest etcd flux hadolint kube-apiserver kube-scheduler kubeconform kubectl \
-        kubernetes kustomize kwokctl opa opentofu pre-commit pre-commit-hooks regal semgrep shellcheck task trivy zizmor
+        actionlint ansible ansible-core checkov codespell conftest etcd flux gitleaks hadolint kube-apiserver kube-scheduler \
+        kubeconform kubectl kubernetes kustomize kwokctl opa opentofu pnpm pre-commit pre-commit-hooks regal semgrep \
+        shellcheck shfmt task trivy zizmor
 
 # Each one runs, as the account a job runs as, before the image is published.
-RUN for b in go node git envsubst tofu checkov codespell conftest etcd flux hadolint kube-apiserver kube-scheduler \
-        kubeconform kubectl kustomize kwokctl opa pre-commit regal semgrep shellcheck task trivy zizmor; do \
+RUN for b in go node git envsubst tofu actionlint checkov codespell conftest etcd flux gitleaks hadolint kube-apiserver \
+        kube-scheduler kubeconform kubectl kustomize kwokctl opa pnpm pre-commit regal semgrep shellcheck shfmt task trivy \
+        zizmor; do \
         command -v "$b" >/dev/null || { echo "missing: $b"; exit 1; }; \
     done
