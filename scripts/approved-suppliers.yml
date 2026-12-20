@@ -1913,6 +1913,48 @@ tools:
       Foundation's client for exactly this and the one OpenTofu's own
       documentation publishes with. Taken from the project's GitHub release
       and installed only if its SHA256 matches the lock.
+  - source: rhysd/actionlint
+    version: ACTIONLINT_VERSION
+    fetch: https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_linux_amd64.tar.gz
+    reason: >-
+      Workflow linting, by its author. Catches an expression or a runner label
+      that would otherwise fail after a push. Approved here so lint / format
+      can run it as a system hook over a delivered binary, with no network
+      (#877): today pre-commit clones it as a hook repository and builds it,
+      which the offline lane cannot do. Taken from the publisher's own
+      release, the version the hook pins, and installed only if its SHA256
+      matches the lock.
+  - source: mvdan/sh
+    version: SHFMT_VERSION
+    binary: shfmt
+    fetch: https://github.com/mvdan/sh/releases/download/v{version}/shfmt_v{version}_linux_amd64
+    reason: >-
+      shfmt, from its publisher, which formats the repository's shell
+      scripts. Today it comes through a third party's hook wrapper
+      (scop/pre-commit-shfmt), which fetches it again on every machine;
+      delivered from here, the wrapper is no longer needed and lint / format
+      runs with no network (#877). A single static binary, installed only if
+      its SHA256 matches the lock.
+  - source: gitleaks/gitleaks
+    version: GITLEAKS_VERSION
+    fetch: https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_linux_x64.tar.gz
+    reason: >-
+      Secret scanning before a commit exists, rather than after it is
+      published: the last line before something leaves this machine.
+      Approved here so the hook runs a delivered binary rather than one
+      pre-commit builds from a clone, on a workstation and in lint / format
+      with no network (#877). From the publisher's own release, the version
+      the hook pins, installed only if its SHA256 matches the lock.
+  - source: pnpm/pnpm
+    version: PNPM_VERSION
+    fetch: https://github.com/pnpm/pnpm/releases/download/v{version}/pnpm-linux-x64.tar.gz
+    reason: >-
+      The package manager the Node packages are locked by (pnpm-lock.yaml).
+      Today pnpm/action-setup installs it on a runner with a network; taken
+      by hash into the checks image instead, test / frontend and lint /
+      format run it with none, the packages fetched first by the offline
+      lane (#877). The publisher's own release, the version package.json's
+      packageManager names, installed only if its SHA256 matches the lock.
 
 # Declared exemptions.
 #
