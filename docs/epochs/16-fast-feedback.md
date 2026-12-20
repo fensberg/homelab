@@ -1101,6 +1101,29 @@ layer, unverified and with no network.
    an install that goes around it. A version set to nothing is still
    refused.
 
+   _The move lands in two steps, 2026-12-20._ The tools have to be in an
+   image `main` built before a job can run them with no network, and the
+   image may carry only what its jobs take
+   (`TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake`). So the first
+   step delivers them on the pools: the four are ordered, the image
+   carries them, lint / format runs actionlint, shfmt and gitleaks as
+   system hooks over the delivered binaries, and test / frontend takes
+   pnpm by hash. `pnpm/action-setup` and the three hook repositories
+   retire with it. The second moves both jobs offline, onto that image.
+
+   _pnpm is kept whole._ Its binary loads the `dist/` its archive carries
+   and fails without it, so `take-delivery.sh` keeps that archive whole
+   and links the binary, a named case beside OpenTofu's installer.
+
+   _pnpm has one pin (operator, 2026-12-20)._ `package.json`'s
+   `packageManager` was pnpm's pin for `pnpm/action-setup` and corepack,
+   both now gone. Left in place it was a second pin with a worse reader:
+   pnpm downloads the version it names, with no hash, and runs it instead
+   of the one delivered (tried: 11.24.0 delivered, 11.23.0 named, 11.23.0
+   ran). It goes; `scripts/versions.env` is pnpm's one pin, and
+   `pmOnFail: error` in `pnpm-workspace.yaml` makes pnpm refuse a version
+   named later rather than fetch it.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave

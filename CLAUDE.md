@@ -278,6 +278,9 @@ belongs in an epoch record.
 guard-deliveries` refuses one that disagrees (#416). A `tools:` entry
   whose version `versions.env` does not set yet is approved and not ordered:
   it gets no lock section, so nothing can install it.
+  pnpm is pinned there too and nowhere else: `package.json` names no
+  `packageManager`, and `pmOnFail: error` in `pnpm-workspace.yaml` makes pnpm
+  refuse a version named later rather than download it.
 
 ## The button
 
