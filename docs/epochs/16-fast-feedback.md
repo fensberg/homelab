@@ -1128,6 +1128,26 @@ layer, unverified and with no network.
    `pmOnFail: error` in `pnpm-workspace.yaml` makes pnpm refuse a version
    named later rather than fetch it.
 
+   _The second step, 2026-12-20 (operator)._ lint / format and test /
+   frontend run offline, in the image `main` built from #1149, which the
+   three pools now pin. The Node packages are not baked into the image:
+   the offline action runs `pnpm fetch` on the runner, which fills a store
+   from `pnpm-lock.yaml` and its integrity hashes alone, in a copy of the
+   three files it reads, and the check's `pnpm install --frozen-lockfile`
+   links them from that store with no network. prettier,
+   markdownlint-cli2 and commitlint are `package.json` devDependencies,
+   run as system hooks through `pnpm exec`, so the last three hook
+   repositories retire and pre-commit clones nothing; Dependabot keeps
+   them with the rest. A workstation needs `pnpm install` before its
+   first commit, which `install-dependencies.sh` runs. `actions/setup-node`
+   retires with test / frontend's step, and `hooks:` stays, empty, so a
+   hook repository added later is refused until it is approved. The rules
+   that read an empty set as "stopped matching" (`supplier_hooks`,
+   `version_pins`, and `security guard-deliveries`) now refuse the shape
+   gone instead; `format_lane_go` reads an offline lane's Go as the
+   image's. The move needed #1152 first: the weakening rule counted the
+   offline fetch's hosts as hosts allowed.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave
