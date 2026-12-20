@@ -206,6 +206,35 @@ Each is agreed before it is built, names the criterion it moves, and reaches
     under `tests/` that excuse something; piece 10 retires some of those.
     Criterion 12. 1.
 
+13. **Every image is pinned, at the door and where it runs (#1141, found
+    2026-12-20).** "Pin everything" is an invariant, and an audit after
+    #1139 found it guarded only where an image is a plain `image:` field in
+    what Flux applies. Running at a tag a registry can move:
+    - images charts bring that their values don't set: the runner controller
+      and its listener, the CloudNativePG operator, all of OpenEBS;
+    - the state database's Postgres image, which is the operator's default;
+    - Talos's Kubernetes components and installer, by version tag, and its
+      disk image, downloaded with no checksum.
+
+    Pinned only by whoever wrote them: chart images given as maps
+    (`repository`, `tag`, `digest`), which `supplier_images` does not read,
+    and images scripts pull (#1049).
+
+    Proposed, three parts, each answering what the others cannot:
+    - **Where it runs:** a `ValidatingAdmissionPolicy`, Kubernetes' own,
+      refusing a pod whose images are not named by digest, whatever created
+      it. The images that run unpinned today are pinned first.
+    - **At the pull request:** `supplier_images` reads the map forms of chart
+      values, and a rule holds the images scripts and workflows pull to an
+      approved registry and a digest (#1049).
+    - **What admission cannot see:** Talos starts its control plane before
+      there is an API server to ask. Its images are pinned in the machine
+      config and held by a rule over the plan, or recorded as the floor with
+      a reason.
+
+    One image pinned to two different digests is not this piece. That is
+    #1139, under epoch 05. Criterion 14. 2 to 3.
+
 **Order:** 1 to 4 need no new tool. 5 to 7 follow. 8 to 11 wait for 7, since
 they retire some of the same guards. 12 can go at any time after 4.
 
@@ -246,6 +275,11 @@ break, finding by finding. Only question 4 can end the last of these otherwise.
     by each rule's tests at full coverage. A language whose refusal tests
     have none of these fails a pull request. Added by the operator on
     2026-12-03.
+14. **A pod whose image is not named by digest is refused where it runs, and
+    a change that brings one fails its pull request,** wherever the image
+    comes from: a manifest, a chart's values or defaults, an operator, a
+    script. Talos's own images are held the same way, or written down as the
+    floor with a reason (#1141).
 
 ## Open questions
 
