@@ -63,6 +63,12 @@ test_work_beside_githubs_own_analysis_is_held if {
 	says(one_task_per_job.deny, `w.yml/j runs "make"`) with input as workflow({"j": {"steps": steps}})
 }
 
+test_githubs_own_analysis_before_one_task_is_its_setup if {
+	steps := [mobilize, {"uses": "github/codeql-action/init@0123"}, {"uses": "github/codeql-action/analyze@0123"}, {"run": "task scan:codeql"}]
+	count(one_task_per_job.deny) == 0 with input as workflow({"analyze": {"steps": steps}})
+	says(one_task_per_job.deny, "w.yml/analyze runs 2 commands") with input as workflow({"analyze": {"steps": array.concat(steps, [{"run": "task lint"}])}})
+}
+
 test_the_probe_is_exempt if {
 	files := array.concat(workflow({"probe": {"steps": [{"uses": "actions/checkout@0123", "if": "github.run_attempt == '0'"}]}, "j": {"steps": [mobilize, {"run": "task lint"}]}}), [{"path": "scripts/approved-suppliers.yml", "contents": {"actions_probe": "w.yml/probe"}}])
 	count(one_task_per_job.deny) == 0 with input as files
@@ -84,4 +90,15 @@ test_a_reusable_workflow_call_is_not_read if {
 
 test_nothing_held_is_refused if {
 	says(one_task_per_job.deny, "stopped reading the jobs it guards") with input as workflow({"call": {"uses": "./.github/workflows/other.yml"}})
+}
+
+test_githubs_own_analysis_held_in_one_place_is_exempt if {
+	steps := [mobilize, {"uses": "$/.github/workflows/codeql", "with": {"upload": "always"}}]
+	count(one_task_per_job.deny) == 0 with input as workflow({"upload": {"steps": steps}, "j": {"steps": [mobilize, {"run": "task lint"}]}})
+}
+
+test_githubs_own_analysis_held_in_one_place_before_one_task_is_its_setup if {
+	steps := [mobilize, {"uses": "$/.github/workflows/codeql"}, {"run": "task scan:codeql"}]
+	count(one_task_per_job.deny) == 0 with input as workflow({"analyze": {"steps": steps}})
+	says(one_task_per_job.deny, "w.yml/analyze runs 2 commands") with input as workflow({"analyze": {"steps": array.concat(steps, [{"run": "task lint"}])}})
 }

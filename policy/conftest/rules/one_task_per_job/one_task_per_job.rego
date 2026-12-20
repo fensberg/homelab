@@ -14,7 +14,9 @@
 #
 #   - GitHub's own analysis - CodeQL, Scorecard, dependency review - runs as
 #     GitHub ships it. Its action is the tool; there is nothing for a task to
-#     wrap that a person would run.
+#     wrap that a person would run. Followed by a task that reads what it
+#     found, as CodeQL's pull-request run is (#1104), its actions are that
+#     job's setup, and the job is held to its one task like any other.
 #   - The allowed-actions probe references every allowed action and runs
 #     none (allowed_actions_probe); a task would be one more thing it ran.
 #   - A job that checks nothing out runs none of the change's code, on
@@ -55,11 +57,19 @@ is_setup(step) if {
 	repository_of(uses) in setup_from_publishers
 }
 
+# GitHub's analysis, in a job that also runs a task, sets up what the task
+# reads.
+is_setup(step) if githubs_own_step(step)
+
 is_command(step) if is_string(step.run)
 
 is_command(step) if lib.same_repo_action(object.get(step, "uses", "")) in wrappers
 
 githubs_own_step(step) if repository_of(object.get(step, "uses", "")) in githubs_own
+
+# CodeQL's init and analyze, held in one place for the two jobs that run them
+# (action_commits): still GitHub's analysis, as GitHub ships it.
+githubs_own_step(step) if lib.same_repo_action(object.get(step, "uses", "")) == ".github/workflows/codeql"
 
 analysis_or_setup(step) if githubs_own_step(step)
 

@@ -105,7 +105,11 @@ on GitHub's runner against the as-built record and holds no credential (#554).
 So the only thing that reaches the estate is a merge, and the pull request's
 approval is the only gate.
 `policy/conftest/rules/pull_request_runners/pull_request_runners.rego` refuses
-any pull-request job on the estate's runner.
+any pull-request job on the estate's runner, and
+`policy/conftest/rules/pull_request_keys` any job a pull request or the
+merge queue runs that holds more than read access: a permission that
+writes, a secret, an environment (#1104). What such a job reports goes in
+its run's summary, which needs no token.
 
 ## Invariants
 
@@ -347,8 +351,8 @@ modules of the release its line names, so a change to a module changes
 nothing a site runs, and planned as the site runs today it says so. That put
 the decision on one pull request and its evidence on another, the one-line
 change that moves the site to the new release. So `plan-as-built` plans
-again with the modules as they are in the checkout, and the comment shows
-both: what merging does now, and the whole plan once the site runs this.
+again with the modules as they are in the checkout, and the run's summary
+shows both: what merging does now, and the whole plan once the site runs this.
 
 **A plan shows a change to the control plane's size, and it did not always.**
 `data.talos_cluster_health` is scoped to the nodes the config _asks for_, which
@@ -369,7 +373,7 @@ change it; `docs/epochs/01-ignition.md` records both halves.
 **It reports structure and never a value.** A plan holds every attribute of
 every resource it touches; this repository keeps hostnames, addresses and
 credentials out of git on purpose, and the repository is public, which makes an
-Actions job summary and a pull request comment world-readable by anyone. So the
+Actions job summary world-readable by anyone. So the
 output is addresses and verbs and nothing else - the same line `check-inventory`
 draws between "the reference resolves" and "here is what it resolved to", for
 the same reason: the output is most useful exactly when somebody wants to paste

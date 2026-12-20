@@ -64,7 +64,6 @@ debt:
   - "TF_ENCRYPTION"
   - "ansible-playbook"
   - "does not exist"
-  - "expected an error"
   - "guard-egress"
   - 'json:"IsDir"'
   - 'json:"conclusion"'

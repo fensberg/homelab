@@ -1,0 +1,51 @@
+# The one place the github/codeql-action init and analyze commits are written.
+#
+# codeql.yml runs CodeQL twice: a pull request's run, which reads only and
+# fails on what it finds, and main's, which uploads to code scanning. Two
+# copies of each literal would be two places to update, which
+# policy/conftest/rules/action_commits refuses; this holds the one, and
+# requires every path of the repository to carry the commit upload-sarif
+# carries.
+#
+# GitHub's analysis, wrapped: policy/conftest/rules/one_task_per_job reads
+# this as the analysis itself, as it reads github/codeql-action.
+name: "CodeQL"
+description: Initialize CodeQL for one language and analyze it.
+
+inputs:
+  language:
+    description: The language to analyze.
+    required: true
+  upload:
+    description: always to upload to code scanning, never to leave the results in the SARIF it writes.
+    required: true
+
+outputs:
+  sarif-output:
+    description: The directory the SARIF results were written to.
+    value: ${{ steps.analyze.outputs.sarif-output }}
+
+runs:
+  using: composite
+  steps:
+    - name: Initialize CodeQL
+      uses: github/codeql-action/init@c16c0f3f2812ec4bb3750a5ed64873fe2ce0fbef # codeql-bundle-v2.26.3
+      with:
+        languages: ${{ inputs.language }}
+        build-mode: none
+        # The default suite is the conservative one. security-extended adds
+        # the queries that trade a higher false-positive rate for catching
+        # more, which is the right trade when this blocks merges on what it
+        # finds - a gate is only worth having if it looks hard.
+        #
+        # Deliberately not security-and-quality: the extra queries there are
+        # maintainability rather than security, and style opinions have no
+        # business refusing a merge.
+        queries: security-extended
+
+    - name: Analyze
+      id: analyze
+      uses: github/codeql-action/analyze@c16c0f3f2812ec4bb3750a5ed64873fe2ce0fbef # codeql-bundle-v2.26.3
+      with:
+        category: "/language:${{ inputs.language }}"
+        upload: ${{ inputs.upload }}

@@ -76,7 +76,14 @@
     "fuzz is counted wherever it lives rather than by directory, because a fuzz",
     "target beside the unit tests is still a fuzz target and the interesting",
     "number is how many exist at all. It is the tier most likely to go quietly to",
-    "zero: deleting one looks like tidying away a test that never fails."
+    "zero: deleting one looks like tidying away a test that never fails.",
+    "",
+    "js lowered 24 -> 20 when the plan's comment went (#1104): a pull",
+    "request's plan is written to its run's summary, so the script that",
+    "posted \"no plan\" as a comment, and its four cases, went with it.",
+    "The js coverage floor went 96.55 -> 95.3 with it: that script was all",
+    "covered, and what is left is the commitlint and watchman configuration,",
+    "measured 95.34 on its own."
   ],
   "baselines": {
     "go/assessor": 94.1,
@@ -88,7 +95,7 @@
     "go/superintendent": 81.7,
     "go/signedpush": 51.2,
     "go/tests-helpers": 55.7,
-    "js": 96.55,
+    "js": 95.3,
     "go/details": 91.4,
     "go/lawyer": 61.4,
     "go/safety-officer": 92.9,
@@ -102,7 +109,7 @@
     "integration": 38,
     "api": 18,
     "e2e": 2,
-    "js": 24,
+    "js": 20,
     "tofu": 82,
     "fuzz": 5
   }
