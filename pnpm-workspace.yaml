@@ -37,7 +37,7 @@ pmOnFail: error
 #
 # katex: markdownlint loads it with its math syntax and never renders with
 # it, and dependency review refuses 0.16.x for GHSA-238p-pmpm-9mq7, which
-# micromark-extension-math's ^0.16.0 cannot leave (#877). Goes when that
-# range takes 0.18.2 or later.
+# micromark-extension-math's ^0.16.0 cannot leave. Goes when that range
+# takes 0.18.2 or later and markdownlint takes that release (#1156).
 overrides:
   katex: 0.18.2
