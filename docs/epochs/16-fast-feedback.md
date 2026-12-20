@@ -1082,6 +1082,25 @@ layer, unverified and with no network.
      as setup when a task follows, so the pull request's job is held to its
      one task.
 
+   **lint / format and test / frontend leave the pools, 2026-12-20
+   (#877).** Decided: every pre-commit hook becomes a system hook over a
+   tool delivered by hash, so pre-commit clones nothing; pnpm comes into
+   the checks image by hash, and the frontend's packages through the
+   offline lane's fetch. The move is one patch, after its suppliers.
+
+   _A tool is approved before it is ordered (operator, 2026-12-20)._ A new
+   `tools:` entry could not come alone: the delivery guard refused an
+   entry whose version `scripts/versions.env` did not set, so approval,
+   version and lock had to land together, and the weakening rule refuses a
+   supplier that comes with anything. The rule was right and the guard was
+   not: approval and order are two steps. An entry with no version is now
+   approved and not ordered. `task order-deliveries` leaves it out of the
+   lock and says so, and `security guard-deliveries` says it is waiting
+   and refuses a lock section for it. Nothing can install it meanwhile:
+   `take-delivery.sh` refuses a name the lock lacks, and Semgrep refuses
+   an install that goes around it. A version set to nothing is still
+   refused.
+
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
 5. Octo STS replaces the stored App keys, and those jobs leave

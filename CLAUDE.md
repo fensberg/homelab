@@ -275,7 +275,9 @@ belongs in an epoch record.
   hash in `scripts/deliveries.lock` - a Python tool's whole dependency closure,
   a fetched file itself - and installed only by `scripts/take-delivery.sh`.
   `task order-deliveries` writes the lock (procurement); `security
-guard-deliveries` refuses one that disagrees (#416).
+guard-deliveries` refuses one that disagrees (#416). A `tools:` entry
+  whose version `versions.env` does not set yet is approved and not ordered:
+  it gets no lock section, so nothing can install it.
 
 ## The button
 
