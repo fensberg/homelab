@@ -978,6 +978,14 @@ stuff as many things that require a rebuild in while we can." It carries:
   inventory is kept in this record, the first step CISA, NSA and NIST
   prescribe.
 
+  _Missed on one pool, found 2026-12-20 (#1139)._ The image with age 1.4.0
+  went to the estate's main runner scale set alone (#1082). The batch scale
+  set kept the image with Debian's age, which reads an `age1pq1` recipient
+  as a plugin it does not have, so the nightly integration tier, which runs
+  there, halted at its backup every night from 2026-12-17. The converges run
+  on the main set, so their state dumps were made. The image is one fact
+  written in two manifests, with nothing holding them to each other.
+
 **Left as they are:** the control planes' sizes (the operator: "We don't
 need to do anything with C"). **Could not go in:** Cluster API (#974),
 blocked by ionos-cloud/cluster-api-provider-proxmox#972.
