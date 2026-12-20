@@ -123,6 +123,9 @@ func TestEveryWayALockDriftsIsRefused(t *testing.T) {
 			"pyyaml is locked differently"},
 		"a section never closed": {
 			lockSuppliers, lockVersions, strings.TrimSuffix(goodLock, "# [end]\n"), "never closed"},
+		"a section for a tool approved and not ordered": {
+			approvedNotOrdered, lockVersions, goodLock + "# [fetch: newtool NEWTOOL_VERSION=1.0.0]\nhttps://example.com/1.0.0/newtool --hash=sha256:" + hashA + "\n# [end]\n",
+			"newtool has a section in the lock, and scripts/versions.env does not set NEWTOOL_VERSION, so it was ordered for a version nothing pins"},
 		"no lock at all": {
 			lockSuppliers, lockVersions, "", "does not exist"},
 	} {
@@ -142,7 +145,7 @@ func TestADeclarationThatCannotBeReadIsAnErrorNotAPass(t *testing.T) {
 	for name, tc := range map[string]struct{ suppliers, versions string }{
 		"no delivery declared":          {"tools:\n  - source: a/b\n    version: X\n", "X=1\n"},
 		"a kind with no version:":       {"tools:\n  - source: a/b\n    pypi: b\n", "X=1\n"},
-		"a version versions.env lacks":  {"tools:\n  - source: a/b\n    version: B_VERSION\n    pypi: b\n", "X=1\n"},
+		"a version set to nothing":      {"tools:\n  - source: a/b\n    version: B_VERSION\n    pypi: b\n", "X=1\nB_VERSION=\n"},
 		"one entry declaring two kinds": {"tools:\n  - source: a/b\n    version: X\n    pypi: b\n    fetch: https://example.com/b\n", "X=1\n"},
 		"no suppliers list at all":      {"", "X=1\n"},
 		"no versions file at all":       {"tools:\n  - source: a/b\n    version: X\n    pypi: b\n", ""},
@@ -152,6 +155,30 @@ func TestADeclarationThatCannotBeReadIsAnErrorNotAPass(t *testing.T) {
 				t.Fatal("must be an error, or every delivery passes unchecked")
 			}
 		})
+	}
+}
+
+// A supplier approved alone, before its version and hashes (#1104): the
+// fixture's tools: list with one more entry, whose version nothing sets.
+var approvedNotOrdered = strings.Replace(lockSuppliers, "\nhooks:", "  - source: example/newtool\n    version: NEWTOOL_VERSION\n    fetch: https://example.com/{version}/newtool\n\nhooks:", 1)
+
+// A new supplier is a weakening that must come alone, so its tools: entry
+// lands before the version and the hashes that order it. Refused until they
+// were beside it, it could never come alone. It is said on every run instead,
+// and nothing installs it: take-delivery.sh refuses what the lock does not hold.
+func TestAToolApprovedAndNotOrderedIsSaidAndNotRefused(t *testing.T) {
+	root := writeLockFixture(t, approvedNotOrdered, lockVersions, goodLock)
+	findings, err := checkDeliveriesLock(root)
+	if err != nil || len(findings) != 0 {
+		t.Fatalf("a tool approved and not yet ordered was refused: %v %v", err, findings)
+	}
+	waiting, err := awaitingOrder(root)
+	if err != nil || len(waiting) != 1 || !strings.Contains(waiting[0], "newtool (example/newtool) is approved and not ordered yet: set NEWTOOL_VERSION") {
+		t.Fatalf("a tool approved and not yet ordered was not said: %v %v", err, waiting)
+	}
+	waiting, err = awaitingOrder(writeLockFixture(t, lockSuppliers, lockVersions, goodLock))
+	if err != nil || len(waiting) != 0 {
+		t.Fatalf("every tool is ordered, and some were said to wait: %v %v", err, waiting)
 	}
 }
 

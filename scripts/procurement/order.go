@@ -71,6 +71,10 @@ type declaredDelivery struct {
 	Binary     string // the kind field's value: a package name, or a URL template
 	VersionKey string
 	Version    string
+	// Unordered is a tools: entry approved before it is ordered: versions.env
+	// does not set its version, so there is no release to order yet (#1104).
+	// A new supplier comes alone, and its version and hashes follow it.
+	Unordered bool
 }
 
 // lockSection is one delivery's section of the lock.
@@ -115,6 +119,15 @@ func order(args []string) int {
 		return orderRefuses("writing " + lockPath + ": " + err.Error())
 	}
 	fmt.Printf("wrote %s - security guard-deliveries decides whether it stands\n", lockPath)
+	deliveries, err := declaredDeliveries(root)
+	if err != nil {
+		return orderRefuses(err.Error())
+	}
+	for _, d := range deliveries {
+		if d.Unordered {
+			fmt.Printf("did not order %s: it is approved, and %s does not set %s yet\n", d.Name, versionsPath, d.VersionKey)
+		}
+	}
 	return 0
 }
 
@@ -150,6 +163,9 @@ func renderDeliveriesLock(root string, resolve resolveFunc, hashes hashFunc, fet
 	}
 	byKind := map[string][]declaredDelivery{}
 	for _, d := range deliveries {
+		if d.Unordered {
+			continue
+		}
 		byKind[d.Kind] = append(byKind[d.Kind], d)
 	}
 	pypi, err := pypiSections(append(byKind["library"], byKind["pypi"]...), resolve, hashes)
@@ -198,10 +214,10 @@ func deliveriesIn(listed string, versions map[string]string) ([]declaredDelivery
 			return fmt.Errorf("the tools: entry for %s declares %s: and no version:, so nothing says which release to order", cur.Source, cur.Kind)
 		}
 		v, ok := versions[cur.VersionKey]
-		if !ok || v == "" {
-			return fmt.Errorf("the tools: entry for %s reads its version from %s, which %s does not set", cur.Source, cur.VersionKey, versionsPath)
+		if ok && v == "" {
+			return fmt.Errorf("the tools: entry for %s reads its version from %s, which %s sets to nothing", cur.Source, cur.VersionKey, versionsPath)
 		}
-		cur.Version = v
+		cur.Version, cur.Unordered = v, !ok
 		cur.Name = deliveryKinds[cur.Kind](cur.Source, cur.Spec)
 		if cur.Binary != "" {
 			cur.Name = cur.Binary

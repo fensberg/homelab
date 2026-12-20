@@ -50,10 +50,10 @@ func TestDeliveriesAreReadFromTheToolsSectionOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []declaredDelivery{
-		{"fetch", "hadolint", "hadolint/hadolint", "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-linux-x86_64", "", "HADOLINT_VERSION", "2.15.1"},
-		{"pypi", "checkov", "bridgecrewio/checkov", "checkov", "", "CHECKOV_VERSION", "3.3.17"},
-		{"pypi", "pre-commit", "pre-commit/pre-commit", "pre-commit", "", "PRE_COMMIT_VERSION", "4.6.2"},
-		{"schema", "schema-catalog", "example/Schema-Catalog", "https://example.com/{version}/a/one.json https://example.com/{version}/b/two.json", "", "SCHEMAS_VERSION", "abc"},
+		{"fetch", "hadolint", "hadolint/hadolint", "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-linux-x86_64", "", "HADOLINT_VERSION", "2.15.1", false},
+		{"pypi", "checkov", "bridgecrewio/checkov", "checkov", "", "CHECKOV_VERSION", "3.3.17", false},
+		{"pypi", "pre-commit", "pre-commit/pre-commit", "pre-commit", "", "PRE_COMMIT_VERSION", "4.6.2", false},
+		{"schema", "schema-catalog", "example/Schema-Catalog", "https://example.com/{version}/a/one.json https://example.com/{version}/b/two.json", "", "SCHEMAS_VERSION", "abc", false},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("want the four entries declaring a kind, got %+v", got)
@@ -66,9 +66,9 @@ func TestDeliveriesAreReadFromTheToolsSectionOnly(t *testing.T) {
 }
 
 func TestADeliveryThatCannotBeOrderedIsRefused(t *testing.T) {
-	_, err := deliveriesIn(suppliersFixture, map[string]string{"CHECKOV_VERSION": "3.3.17", "HADOLINT_VERSION": "1", "SCHEMAS_VERSION": "abc"})
-	if err == nil || !strings.Contains(err.Error(), "PRE_COMMIT_VERSION") {
-		t.Fatalf("want a refusal naming the missing key, got %v", err)
+	_, err := deliveriesIn(suppliersFixture, map[string]string{"CHECKOV_VERSION": "3.3.17", "HADOLINT_VERSION": "1", "SCHEMAS_VERSION": "abc", "PRE_COMMIT_VERSION": ""})
+	if err == nil || !strings.Contains(err.Error(), "PRE_COMMIT_VERSION") || !strings.Contains(err.Error(), "sets to nothing") {
+		t.Fatalf("want a refusal naming the key set to nothing, got %v", err)
 	}
 	_, err = deliveriesIn("tools:\n  - source: a/b\n    pypi: b\n", nil)
 	if err == nil || !strings.Contains(err.Error(), "no version:") {
@@ -77,6 +77,25 @@ func TestADeliveryThatCannotBeOrderedIsRefused(t *testing.T) {
 	_, err = deliveriesIn("tools:\n  - source: a/b\n    version: B\n    pypi: b\n    fetch: https://x/b\n", map[string]string{"B": "1"})
 	if err == nil || !strings.Contains(err.Error(), "arrives one way") {
 		t.Fatalf("want a refusal for an entry declaring two kinds, got %v", err)
+	}
+}
+
+// A new supplier comes alone, before its version and hashes (#1104): an entry
+// whose version versions.env does not set is approved and not ordered, and
+// ordering leaves it out of the lock rather than refusing every other order.
+func TestAToolApprovedAndNotOrderedIsLeftOutOfTheOrder(t *testing.T) {
+	got, err := deliveriesIn(suppliersFixture, map[string]string{"CHECKOV_VERSION": "3.3.17", "HADOLINT_VERSION": "1", "SCHEMAS_VERSION": "abc"})
+	if err != nil {
+		t.Fatalf("a tool approved and not yet ordered refused the order: %v", err)
+	}
+	var waiting []string
+	for _, d := range got {
+		if d.Unordered {
+			waiting = append(waiting, d.Name+" "+d.VersionKey)
+		}
+	}
+	if len(waiting) != 1 || waiting[0] != "pre-commit PRE_COMMIT_VERSION" {
+		t.Fatalf("want pre-commit alone waiting on PRE_COMMIT_VERSION, got %v", waiting)
 	}
 }
 
@@ -382,5 +401,45 @@ func TestALibraryIsResolvedWithTheToolsThatImportIt(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("lock is missing:\n%s\n\ngot:\n%s", want, got)
 		}
+	}
+}
+
+// A tool approved before versions.env pins it is approved, not ordered: the
+// lock gets no section for it, and nothing is fetched on its behalf.
+func TestAToolApprovedAndNotOrderedGetsNoSection(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "scripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unpinned := strings.Replace(fixtureVersions, "HADOLINT_VERSION=2.15.1\n", "", 1)
+	for path, body := range map[string]string{suppliersPath: suppliersFixture, versionsPath: unpinned} {
+		if err := os.WriteFile(filepath.Join(root, path), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resolve := func(string, []string) (map[string]resolvedPackage, error) {
+		return set(
+			resolvedPackage{"checkov", "3.3.17", nil},
+			resolvedPackage{"pre-commit", "4.6.2", nil},
+		), nil
+	}
+	hashes := func(name, _ string) ([]string, error) { return []string{"h-" + name}, nil }
+	var fetched []string
+	fetch := func(u string) (string, error) { fetched = append(fetched, u); return "f-hash", nil }
+
+	got, err := renderDeliveriesLock(root, resolve, hashes, fetch)
+	if err != nil {
+		t.Fatalf("a tool approved and not yet ordered refused the order: %v", err)
+	}
+	if strings.Contains(got, "hadolint") {
+		t.Errorf("the lock has a section for a tool nothing pins:\n%s", got)
+	}
+	for _, u := range fetched {
+		if strings.Contains(u, "hadolint") {
+			t.Errorf("fetched %s for a tool nothing pins", u)
+		}
+	}
+	if !strings.Contains(got, "# [pypi: checkov CHECKOV_VERSION=3.3.17]") {
+		t.Errorf("the pinned tools were not ordered:\n%s", got)
 	}
 }

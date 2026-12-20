@@ -227,6 +227,13 @@ func guardDeliveries(args []string) int {
 		fmt.Fprint(os.Stderr, explainDeliveriesLock(lockFindings))
 		status = 1
 	}
+	waiting, err := awaitingOrder(root)
+	if err != nil {
+		return refuse(err.Error())
+	}
+	for _, w := range waiting {
+		fmt.Fprintln(os.Stderr, "security guard-deliveries: "+w)
+	}
 	return status
 }
 
