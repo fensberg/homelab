@@ -232,8 +232,18 @@ Each is agreed before it is built, names the criterion it moves, and reaches
       config and held by a rule over the plan, or recorded as the floor with
       a reason.
 
-    One image pinned to two different digests is not this piece. That is
-    #1139, under epoch 05. Criterion 14. 2 to 3.
+    - **One pin per image (decided by the operator 2026-12-20, #1143).** An
+      image used in several places is pinned once, under kustomize's
+      `images:`, and every manifest names it without a digest. This is the
+      standard answer, and Renovate bumps it. The rules read the built output
+      (`lib.rendered_layers`), so what is judged is what deploys. A file
+      applied without a kustomize build, which today is Flux's install, keeps
+      its digest written in it, as #963 decided for that case. Set aside: keeping
+      the copies and refusing any that disagree, which is a guard of our own
+      and keeps the copies. #1139, which the copies caused, is fixed by hand
+      for now (epoch 05).
+
+    Criterion 14. 2 to 3.
 
 **Order:** 1 to 4 need no new tool. 5 to 7 follow. 8 to 11 wait for 7, since
 they retire some of the same guards. 12 can go at any time after 4.
@@ -279,7 +289,8 @@ break, finding by finding. Only question 4 can end the last of these otherwise.
     a change that brings one fails its pull request,** wherever the image
     comes from: a manifest, a chart's values or defaults, an operator, a
     script. Talos's own images are held the same way, or written down as the
-    floor with a reason (#1141).
+    floor with a reason (#1141). An image used in several places is pinned
+    in one (#1143).
 
 ## Open questions
 
