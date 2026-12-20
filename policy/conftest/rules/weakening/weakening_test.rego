@@ -273,3 +273,67 @@ test_a_supplier_added_does_not_bring_a_workflow if {
 	after := {"suppliers": [{"host": "a:443", "reason": "why"}, {"host": "w.yml/j", "reason": "why"}]}
 	says(weakening.deny, ".github/workflows/w.yml") with input as change([file("scripts/approved-suppliers.yml", "M", before, after), workflow])
 }
+
+# A retirement: a guard goes with what it guarded, and every other file only
+# loses (#1135).
+lost(path, added) := object.union(file(path, "M", null, null), {"added": added})
+
+a_guard_gone := file("tests/go/x/a_test.go", "M", go({"Test_a": 1, "Test_b": 1}), go({"Test_a": 1}))
+
+test_a_guard_retired_with_what_it_guarded_is_said_and_passes if {
+	gone := object.union(file("scripts/x/comment.go", "D", null, null), {"added": 0})
+	trimmed := lost("scripts/x/main.go", 0)
+	count(weakening.deny) == 0 with input as change([a_guard_gone, gone, trimmed, doc])
+	says(weakening.warn, "retires something with its checks: 1 Go test(s) fewer in tests/go/x: Test_b gone") with input as change([a_guard_gone, gone, trimmed, doc])
+	says(weakening.warn, "only loses: scripts/x/comment.go, scripts/x/main.go") with input as change([a_guard_gone, gone, trimmed, doc])
+}
+
+test_a_retirement_that_gains_one_line_is_refused_naming_it if {
+	gone := object.union(file("scripts/x/comment.go", "D", null, null), {"added": 0})
+	says(weakening.deny, "scripts/x/main.go") with input as change([a_guard_gone, gone, lost("scripts/x/main.go", 1)])
+	not says(weakening.deny, "scripts/x/comment.go") with input as change([a_guard_gone, gone, lost("scripts/x/main.go", 1)])
+}
+
+test_a_file_the_judge_did_not_count_is_read_as_gaining if {
+	says(weakening.deny, "scripts/x/main.go") with input as change([a_guard_gone, lost("scripts/x/main.go", null)])
+	says(weakening.deny, "scripts/x/main.go") with input as change([a_guard_gone, file("scripts/x/main.go", "M", null, null)])
+}
+
+test_a_file_that_only_loses_beside_nothing_weakened_says_nothing if {
+	count(weakening.deny) == 0 with input as change([lost("scripts/x/main.go", 0)])
+	count(weakening.warn) == 0 with input as change([lost("scripts/x/main.go", 0)])
+}
+
+# The coverage floors (#1132): a floor lowered or taken away is a weakening,
+# and the baseline is a file that checks, so it comes with one.
+floors(languages, tiers) := {"_comment": ["why"], "baselines": languages, "tiers": tiers}
+
+baseline(before, after) := file("tests/coverage-baseline.json", "M", before, after)
+
+test_a_coverage_floor_lowered_beside_code_is_refused if {
+	lowered := baseline(floors({"go/x": 75.7}, {"js": 24}), floors({"go/x": 67.5}, {"js": 24}))
+	says(weakening.deny, "tests/coverage-baseline.json lowers the baselines floor of go/x from 75.7 to 67.5") with input as change([lowered, code])
+}
+
+test_a_tier_floor_lowered_alone_is_said_and_passes if {
+	lowered := baseline(floors({"go/x": 75.7}, {"js": 24}), floors({"go/x": 75.7}, {"js": 20}))
+	count(weakening.deny) == 0 with input as change([lowered, doc])
+	says(weakening.warn, "lowers the tiers floor of js from 24 to 20") with input as change([lowered, doc])
+}
+
+test_a_coverage_floor_taken_away_is_a_weakening if {
+	gone := baseline(floors({"go/x": 75.7, "go/y": 50}, {}), floors({"go/y": 50}, {}))
+	says(weakening.deny, "takes away the baselines floor of go/x, 75.7") with input as change([gone, code])
+}
+
+test_a_coverage_floor_raised_or_a_note_added_is_not_a_weakening if {
+	raised := baseline(floors({"go/x": 75.7}, {"js": 24}), {"_comment": ["why", "and why now"], "baselines": {"go/x": 80}, "tiers": {"js": 24}})
+	count(weakening.deny) == 0 with input as change([raised, code])
+	count(weakening.warn) == 0 with input as change([raised, code])
+}
+
+test_a_floor_lowered_with_the_retirement_that_lowers_it_passes if {
+	lowered := baseline(floors({"go/x": 75.7}, {}), floors({"go/x": 67.5}, {}))
+	gone := object.union(file("scripts/x/comment.go", "D", null, null), {"added": 0})
+	count(weakening.deny) == 0 with input as change([a_guard_gone, lowered, gone])
+}

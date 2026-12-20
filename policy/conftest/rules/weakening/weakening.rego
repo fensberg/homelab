@@ -17,6 +17,8 @@
 #     mutation proof;
 #   - an excuse added: an entry in the mutation ledger's or the coverage
 #     blocklist's, or either's ceiling raised;
+#   - a floor lowered or taken away in tests/coverage-baseline.json: a
+#     language's coverage or a tier's count of tests (#1132);
 #   - a supplier or a host added to scripts/approved-suppliers.yml, or a
 #     suppression added (.checkov.yaml, .trivyignore.yaml, .gitleaks.toml,
 #     .github/zizmor.yml).
@@ -25,10 +27,19 @@
 # lists, the suppressions, the suppliers), the files the weakening is in -
 # a module's .tf for its checks, a job's workflow for the hosts it is given
 # - and prose. Then the whole diff is the weakening, and the approval of it is
-# the acknowledgement: no conversation, no second click. A refactor that
-# retires many guards at once is the operator's to let through, by
-# GitHub's bypass of the ruleset that requires this check (weakening, in
-# management/estate/repository/rulesets.tf).
+# the acknowledgement: no conversation, no second click.
+#
+# A retirement is alone too: every other file it touches only loses lines,
+# or goes. A guard whose only subject goes with it can go neither first, which
+# leaves the subject unguarded and its floors to lower beside it, nor after,
+# when it fails on what is no longer there (#1135). A change that only
+# removes is still the whole of what is approved. One line gained anywhere
+# but the checks and prose, and it is a weakening beside other work again.
+#
+# What is left is the operator's to let through, by GitHub's bypass of the
+# ruleset that requires this check (weakening, in
+# management/estate/repository/rulesets.tf). It is meant to be rare: a
+# bypass that keeps happening says this rule is wrong.
 #
 # A guard that stays and has fewer assertions is said, not refused.
 #
@@ -67,6 +78,8 @@ proof(path) if {
 
 excuses := {"tests/mutations.yml", "tests/coverage-blocklist.yml"}
 
+floors_file := "tests/coverage-baseline.json"
+
 suppressions := {".checkov.yaml", ".trivyignore.yaml", ".gitleaks.toml", zizmor_config}
 
 # zizmor holds its exemptions by audit under rules, a map rather than a list:
@@ -88,6 +101,14 @@ checks(path) if path in excuses
 checks(path) if path in suppressions
 
 checks(path) if path == suppliers
+
+checks(path) if path == floors_file
+
+# A file that only loses: gone, or gaining no line, as judge.sh counts them.
+# A count it did not find is not a count of none.
+only_loses(f) if f.status == "D"
+
+only_loses(f) if f.added == 0
 
 # --- What each side of the change holds ----------------------------------
 
@@ -258,6 +279,15 @@ zizmor_rules(which) := {[audit, concat("/", [s | some s in path; is_string(s)]),
 	not is_array(value)
 }
 
+# Each floor by its section and name: a language's coverage, a tier's tests.
+floors(which) := {[section, key]: n |
+	some f in file_named(floors_file)
+	some section, named in object.get(f, which, {})
+	is_object(named)
+	some key, n in named
+	is_number(n)
+}
+
 ceilings(path, which) := {key: n |
 	some f in file_named(path)
 	some key, n in object.get(f, which, {})
@@ -316,6 +346,17 @@ weakens contains $"{path} raises {key} from {before} to {after}" if {
 	after > before
 }
 
+weakens contains $"{floors_file} lowers the {section} floor of {key} from {before} to {after}" if {
+	some [section, key], before in floors("before")
+	after := floors("after")[[section, key]]
+	after < before
+}
+
+weakens contains $"{floors_file} takes away the {section} floor of {key}, {before}" if {
+	some [section, key], before in floors("before")
+	not [section, key] in object.keys(floors("after"))
+}
+
 weakens contains $"{path} suppresses more: {entry[0]} {entry[1]} {entry[3]}" if {
 	some path in suppressions
 	some entry in entries_of(path, "after")
@@ -346,6 +387,15 @@ beside contains f.path if {
 	not prose(f.path)
 	not checks(f.path)
 	not weakened_in(f.path)
+	not only_loses(f)
+}
+
+# What a retirement takes with it: the files that only lose.
+retired contains f.path if {
+	some f in change.files
+	not prose(f.path)
+	not checks(f.path)
+	only_loses(f)
 }
 
 # A file a weakening is in may come with it: a precondition taken out of a
@@ -395,6 +445,13 @@ basename(path) := parts[count(parts) - 1] if parts := split(path, "/")
 warn contains $"This change weakens the checks, and nothing else: {concat("; ", sort(weakens))}. Approving it is approving that." if {
 	count(weakens) > 0
 	count(beside) == 0
+	count(retired) == 0
+}
+
+warn contains $"This change retires something with its checks: {concat("; ", sort(weakens))}. Everything else it touches only loses: {concat(", ", sort(retired))}. Approving it is approving that." if {
+	count(weakens) > 0
+	count(beside) == 0
+	count(retired) > 0
 }
 
 warn contains $"the Go test {name} keeps {after} of its {before} assertions; its mutation proof, where it has one, is what holds the rest" if {

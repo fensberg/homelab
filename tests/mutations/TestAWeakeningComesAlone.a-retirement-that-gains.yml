@@ -1,0 +1,10 @@
+guard: TestAWeakeningComesAlone
+file: scripts/tasks/gate/weakening/judge.sh
+find: '(if .[0] == "-" then 1 else (.[0] | tonumber) end)'
+replace: '(if .[0] == "-" then 1 else 1 end)'
+mentions: "a guard retired with the code it guarded, and nothing gained, was refused"
+why: >
+  A retirement passes because every file beside its guards only loses, as
+  git counts the lines each gains. Counted as gaining whatever git says,
+  every retirement is a weakening beside other work again, and needs the
+  bypass that was meant to be rare (#1135).

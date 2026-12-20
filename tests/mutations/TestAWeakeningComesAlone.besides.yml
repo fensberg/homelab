@@ -1,7 +1,7 @@
 guard: TestAWeakeningComesAlone
 file: policy/conftest/rules/weakening/weakening.rego
-find: "\tnot checks(f.path)\n"
-replace: "\tchecks(f.path)\n"
+find: "\tnot checks(f.path)\n\tnot weakened_in(f.path)\n"
+replace: "\tchecks(f.path)\n\tnot weakened_in(f.path)\n"
 mentions: "was not refused naming both"
 why: >
   The whole of the rule is the word alone: a weakening beside anything that

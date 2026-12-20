@@ -127,13 +127,24 @@ parse() {
 	esac
 }
 
+# How many lines each file gains. A file that gains none only loses, and a
+# change whose every other file only loses is a retirement: a guard going with
+# what it guarded (#1135). Read with renames split, so a file moved gains its
+# whole self at its new path; a binary file is read as gaining. A file this
+# does not find is handed over gaining nothing known, which the rule reads
+# as gaining.
+git diff --numstat --no-renames "$fork" "$HEAD" |
+	jq -R 'split("\t") | {key: .[2], value: (if .[0] == "-" then 1 else (.[0] | tonumber) end)}' |
+	jq -s 'from_entries' >"$scratch/added.json"
+
 # Each side through a file: a parsed schema is more than an argument holds.
 while IFS=$'\t' read -r status path; do
 	parse before "$path" >"$scratch/side-before.json"
 	parse after "$path" >"$scratch/side-after.json"
 	jq -n --arg path "$path" --arg status "$status" \
 		--slurpfile before "$scratch/side-before.json" --slurpfile after "$scratch/side-after.json" \
-		'{path: $path, status: $status, before: $before[0], after: $after[0]}'
+		--slurpfile added "$scratch/added.json" \
+		'{path: $path, status: $status, before: $before[0], after: $after[0], added: $added[0][$path]}'
 done <"$scratch/files.tsv" | jq -s . >"$scratch/files.json"
 
 # Why each proof removed is removed, as the change's commits say it.

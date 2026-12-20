@@ -950,6 +950,32 @@ layer, unverified and with no network.
    no longer runs. It is the refactor case, so the operator passes it with
    the bypass.
 
+   _A retirement comes alone, 2026-12-19 (#1135)._ #1131, which retired
+   Sensitive Paths, and #1134, which retired the plan's comment, each
+   needed the bypass for the same reason: a guard whose only subject goes
+   can go neither first nor after. The operator: "Those cannot keep
+   happening and if they do then the rule is wrong." Decided:
+
+   - _A change whose every other file only loses lines, or goes, is alone._
+     Then the whole diff is still the removal, and approving it is
+     approving that. `judge.sh` hands the rule the lines git counts each
+     file gaining, with renames split, so a file moved gains its whole
+     self. One line gained outside the checks and prose, and the weakening
+     is beside other work again. The cost, accepted: a change that only
+     deletes, a check inside a program with its test included, passes on
+     approval without the bypass.
+   - _A coverage floor lowered or taken away is a weakening_, and
+     `tests/coverage-baseline.json` is a file that checks, so it comes with
+     one. This is half of #1132; the other half, a required check removed,
+     stays open there.
+   - _Hosts are still counted by job._ A split job's new entry reads as
+     hosts added, as `test_a_host_already_held_by_another_job_is_still_one_added`
+     says on purpose: a host can move into a job that holds keys the old one
+     did not. Counting by workflow was proposed and then found to undo
+     that, so it went back to the operator rather than being built.
+   - _#1134 passes with the bypass_, as the last one. The operator chose
+     that over rebuilding it.
+
    **scan / workflows runs twice, 2026-12-18 (#1104).** Decided:
 
    - _`scan / workflows (offline)`_ is the change's own zizmor, in the image
