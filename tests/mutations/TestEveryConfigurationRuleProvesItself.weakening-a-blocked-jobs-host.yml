@@ -1,0 +1,9 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/weakening/weakening.rego
+find: "\tother.policy == \"offline\"\n"
+replace: "\ttrue\n"
+mentions: "test_a_job_moved_offline_with_a_host_only_a_blocked_job_had_is_refused"
+why: >
+  A host only a blocked job names was approved for that job's code, not for
+  the offline fetch. Counted as the fetch's, any host anywhere in the list
+  is taken on unremarked by a job moved offline. (#1152)

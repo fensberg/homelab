@@ -1,0 +1,9 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/weakening/weakening.rego
+find: "\tpolicies(\"after\")[entry[1]] == \"offline\"\n"
+replace: "\ttrue\n"
+mentions: "test_a_blocked_job_gaining_an_offline_jobs_host_is_refused"
+why: >
+  A blocked job's hosts are what its own code reaches. Excused because an
+  offline job names the host, a pull request widens a job's reach to any
+  host the offline fetch reaches, and nothing says so. (#1152)

@@ -21,7 +21,8 @@
 #     language's coverage or a tier's count of tests (#1132);
 #   - a supplier or a host added to scripts/approved-suppliers.yml, or a
 #     suppression added (.checkov.yaml, .trivyignore.yaml, .gitleaks.toml,
-#     .github/zizmor.yml).
+#     .github/zizmor.yml). Not the hosts of the offline fetch a job takes
+#     on as it is moved offline, which an offline job named already (#1152).
 #
 # Alone means the change touches only files that check (tests, rules, the
 # lists, the suppressions, the suppliers), the files the weakening is in -
@@ -371,12 +372,31 @@ weakens contains $"{zizmor_config} suppresses more: {entry[0]} {entry[1]} {entry
 weakens contains $"{suppliers} allows more: {entry[0]} {entry[1]} {entry[2]} {entry[3]}" if {
 	some entry in entries_of(suppliers, "after")
 	not entry in entries_of(suppliers, "before")
+	not offline_fetch_host(entry)
 }
 
 weakens contains $"{suppliers} holds {job} less: {before} becomes {after}" if {
 	some job, after in policies("after")
 	before := policies("before")[job]
 	object.get(held, after, 3) > object.get(held, before, 3)
+}
+
+# A job moved offline is held more: its code reaches nothing. Its entry's
+# hosts are then the offline fetch's, which reads what the lockfiles name
+# and runs none of the change, and a host an offline entry already named
+# before the change is one that fetch was already approved to reach. So
+# moving a job offline does not weaken for the hosts it takes on; a host no
+# offline entry named before still does, as does one added to a job that
+# stays blocked or audited (#1152).
+offline_fetch_host(entry) if {
+	entry[0] == "egress"
+	entry[2] == "hosts"
+	policies("after")[entry[1]] == "offline"
+	policies("before")[entry[1]] != "offline"
+	some f in file_named(suppliers)
+	some other in object.get(object.get(f, "before", {}), "egress", [])
+	other.policy == "offline"
+	entry[3] in object.get(other, "hosts", [])
 }
 
 # --- Alone, or refused ---------------------------------------------------

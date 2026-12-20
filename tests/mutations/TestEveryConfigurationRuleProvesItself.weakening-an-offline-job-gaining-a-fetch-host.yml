@@ -1,0 +1,9 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/weakening/weakening.rego
+find: "\tpolicies(\"before\")[entry[1]] != \"offline\"\n"
+replace: "\ttrue\n"
+mentions: "test_a_job_already_offline_gaining_a_fetch_host_is_refused"
+why: >
+  Only the move takes on the fetch's hosts. A job already offline that gains
+  one is a widening of its fetch, which is the supplier decision this rule
+  exists to make visible. (#1152)
