@@ -10,6 +10,12 @@
 # generated names like `repornkulz89`. An eighth repository appearing there
 # would look exactly like the seven that belong; the only reason this was ever
 # looked at is that somebody saw a strange directory and asked.
+#
+# Since #877 there are none: every hook is local, over a tool delivered by
+# hash or a package pnpm-lock.yaml pins. The rule stays, so a hook repository
+# added later is refused until the list approves it, and an empty set is
+# what it holds now: what it refuses as reading nothing is the shape gone,
+# a config with no repositories at all or a list with no hooks section.
 package rules.supplier_hooks
 
 import data.lib
@@ -17,20 +23,22 @@ import rego.v1
 
 list := [f.contents | some f in lib.at("scripts/approved-suppliers.yml")][0]
 
-hook_repos := [r | some f in lib.at(".pre-commit-config.yaml"); some r in object.get(f.contents, "repos", []); r.repo != "local"]
+repos := [r | some f in lib.at(".pre-commit-config.yaml"); some r in object.get(f.contents, "repos", [])]
+
+hook_repos := [r | some r in repos; r.repo != "local"]
 
 declared_hooks[h.repo] := object.get(h, "reason", "") if {
 	some h in object.get(list, "hooks", [])
 }
 
 deny contains msg if {
-	count(declared_hooks) == 0
-	msg := "no commit hooks are declared as suppliers, so nothing checks what runs on every commit"
+	not is_array(object.get(list, "hooks", null))
+	msg := "scripts/approved-suppliers.yml has no hooks: section, so nothing checks what runs on every commit"
 }
 
 deny contains msg if {
-	count(hook_repos) == 0
-	msg := "no hook repositories were found in .pre-commit-config.yaml. Either the file changed shape or this rule now guards nothing, and passing on an empty set is how a check stops mattering."
+	count(repos) == 0
+	msg := "no repositories were found in .pre-commit-config.yaml. Either the file changed shape or this rule now guards nothing, and passing on an empty set is how a check stops mattering."
 }
 
 deny contains msg if {
@@ -56,9 +64,10 @@ deny contains msg if {
 	msg := $"{r.repo} is pinned to \"{rev}\", which moves. The code that runs on the next commit would not be the code anybody reviewed."
 }
 
+# Declared or used, a supplier with no reason is one nobody said why the
+# estate takes delivery from.
 deny contains msg if {
-	some r in hook_repos
-	reason := declared_hooks[r.repo]
+	some repo, reason in declared_hooks
 	trim_space(reason) == ""
-	msg := $"{r.repo} is declared with no reason. The reason is what a reviewer reads when deciding whether this supplier still belongs."
+	msg := $"{repo} is declared with no reason. The reason is what a reviewer reads when deciding whether this supplier still belongs."
 }

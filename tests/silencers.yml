@@ -131,7 +131,7 @@ tools:
         lines: true
 
   typescript:
-    arrives_as: [NODE_VERSION, actions/setup-node]
+    arrives_as: [NODE_VERSION]
     marks: ["eslint-disable", "@ts-ignore", "@ts-expect-error", "@ts-nocheck"]
 
   ansible:

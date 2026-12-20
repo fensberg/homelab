@@ -192,12 +192,18 @@ func guardDeliveries(args []string) int {
 	if err != nil {
 		return refuse("reading " + suppliersPath + ": " + err.Error())
 	}
-	if len(approved) == 0 {
-		// An empty approved list would make every hook a finding, which reads
-		// as the guard being broken rather than as an empty list - and the
-		// person reading it would switch the guard off.
-		return refuse("no suppliers are declared under 'hooks:' in " + suppliersPath +
-			", so this cannot tell an approved repository from an unapproved one")
+	// Every hook is local since #877, so nothing is configured from outside
+	// and nothing is approved, and that is a state this passes. What it
+	// cannot pass is a configuration it could not read: one that names no
+	// repository at all, local or not, has changed shape, and judging it
+	// would look exactly like approval.
+	body, err := os.ReadFile(filepath.Join(root, hookConfigPath))
+	if err != nil {
+		return refuse("reading " + hookConfigPath + ": " + err.Error())
+	}
+	if repoLines(string(body)) == 0 {
+		return refuse(hookConfigPath + " names no repository, not even its local hooks, " +
+			"so it has changed shape and what runs on every commit cannot be read from it")
 	}
 
 	var cached []string
@@ -268,6 +274,18 @@ func reposIn(path string) ([]string, error) {
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// repoLines counts the `- repo:` entries of a configuration, local ones
+// included: how many repositories it names at all.
+func repoLines(body string) int {
+	n := 0
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "- repo:") {
+			n++
+		}
+	}
+	return n
 }
 
 // cachedRepos asks each clone in the pre-commit cache where it came from.

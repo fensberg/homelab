@@ -752,8 +752,11 @@ tasks:
       # pre-commit, and pre-commit-hooks whose checks run as local system
       # hooks, from scripts/deliveries.lock by hash (#416); actionlint,
       # shfmt and gitleaks, the binaries their system hooks run, and
-      # shellcheck, which actionlint runs over a workflow's shell (#877).
-      - scripts/take-delivery.sh pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck
+      # shellcheck, which actionlint runs over a workflow's shell, and pnpm,
+      # which installs the Node packages prettier, markdownlint-cli2 and
+      # commitlint come in, from pnpm-lock.yaml by their hashes (#877).
+      - scripts/take-delivery.sh pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck pnpm
+      - pnpm install --frozen-lockfile
       # Every other `language: system` hook is skipped, each owned by a check
       # that has what it needs: tofu-fmt and go-fmt by validate:infrastructure,
       # with the pinned toolchains; delivery-guard ran above, where it could

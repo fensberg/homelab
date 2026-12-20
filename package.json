@@ -16,12 +16,15 @@
   },
   "//vite": "Named here although only vitest uses it. vitest takes vite as a peer, so pnpm installs it unnamed, and an unnamed peer is one `pnpm update vite` leaves where it is: Dependabot's security updates for a critical advisory in vite ended in \"No update possible\" every day (2026-12-17). Named, Dependabot changes this line instead.",
   "devDependencies": {
+    "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@commitlint/lint": "21.3.0",
     "@commitlint/load": "21.3.0",
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
     "@vitest/coverage-v8": "5.1.2",
+    "markdownlint-cli2": "0.20.0",
+    "prettier": "3.9.6",
     "typescript": "7.0.2",
     "vite": "8.4.2",
     "vitest": "5.1.2"

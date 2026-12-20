@@ -1182,24 +1182,17 @@ egress:
       - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/format
-    pool: packages
-    policy: block
+    policy: offline
     hosts:
       - api.github.com:443
-      - codeload.github.com:443
-      - dl.google.com:443
-      - files.pythonhosted.org:443
+      - ghcr.io:443
       - github.com:443
-      - go.dev:443
-      - nodejs.org:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
-      - pypi.org:443
-      - raw.githubusercontent.com:443
       - registry.npmjs.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
-      - sum.golang.org:443
 
   - job: pr-validation.yml/shellcheck
     policy: offline
@@ -1309,15 +1302,17 @@ egress:
       - storage.googleapis.com:443
 
   - job: pr-validation.yml/test-js
-    pool: packages
-    policy: block
+    policy: offline
     hosts:
       - api.github.com:443
+      - ghcr.io:443
       - github.com:443
-      - nodejs.org:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
       - registry.npmjs.org:443
       - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
 
   - job: pr-validation.yml/tests-passed
     policy: block
@@ -2007,19 +2002,12 @@ tools:
 #   for d in ~/.cache/pre-commit/repo*/; do git -C "$d" remote get-url origin; done
 # Several directories per repository is normal - pre-commit keeps one clone per
 # rev, so a repository whose pin has moved appears more than once.
-hooks:
-  - repo: https://github.com/rbubley/mirrors-prettier
-    reason: >-
-      Prettier, from the mirror that is still maintained - pre-commit's own is
-      archived at prettier 3.1. Formats JSON, YAML and Markdown.
-  - repo: https://github.com/DavidAnson/markdownlint-cli2
-    reason: >-
-      markdownlint, by its author. The same tool the Super-Linter image bundles,
-      moved here so it can be run by a person rather than only in CI.
-  - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
-    reason: >-
-      The commit-msg hook that enforces conventional commits, and with them the
-      rule that refuses a Claude co-authorship trailer.
+#
+# None now (#877): every hook is local, over a tool delivered by hash from
+# scripts/deliveries.lock or a package pinned in pnpm-lock.yaml, so
+# pre-commit clones nothing. The section stays, so a hook repository added
+# later is refused until it is approved here.
+hooks: []
 
 # GitHub Actions: code that runs inside a job, with the job's token and
 # whatever the job can reach.
@@ -2065,8 +2053,6 @@ actions:
       request, a check or an issue.
   - action: actions/setup-go
     reason: Installs the pinned Go for the jobs that build or test Go.
-  - action: actions/setup-node
-    reason: Installs the pinned Node for the jobs that run the TypeScript tests.
   - action: actions/upload-artifact
     reason: Keeps a file a job made, for a later job or for a person to read.
   - action: github/codeql-action
@@ -2178,17 +2164,9 @@ work:
     kind: cannot-wait
     takes: 1m
 
-  - job: pr-validation.yml/format
-    kind: cannot-wait
-    takes: 2m
-
   # The heavy lanes, on the pools since #800. Each says what it took on
   # GitHub's runners on 2026-10-15, rounded up, until tests/go/api reads what
   # it takes on the pools and says where the two have parted.
-
-  - job: pr-validation.yml/test-js
-    kind: cannot-wait
-    takes: 1m
 
   - job: inspector.yml/tally
     kind: cannot-wait

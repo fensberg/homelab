@@ -127,6 +127,12 @@ step "pnpm (pinned)"
 info "taking delivery of pnpm ${PNPM_VERSION}"
 "$(dirname "$0")/take-delivery.sh" pnpm
 ok "pnpm installed into ~/.local/bin"
+# The Node packages pnpm-lock.yaml pins, by their hashes: the test tier's, and
+# prettier, markdownlint-cli2 and commitlint, which the commit hooks run
+# through `pnpm exec` (#877). Without them a commit fails at its first hook.
+info "installing the Node packages pnpm-lock.yaml pins"
+(cd "$(dirname "$0")/.." && pnpm install --frozen-lockfile)
+ok "Node packages installed"
 
 step "OpenTofu (pinned)"
 # Through the installer script scripts/deliveries.lock pins by hash, rather
