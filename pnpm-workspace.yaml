@@ -32,3 +32,12 @@ trustPolicy: no-downgrade
 # hash, and run it instead - found 2026-12-20 (#877). It refuses instead, and
 # names both versions.
 pmOnFail: error
+# Versions forced on a package nested in another, each for an advisory the
+# package that takes it has not yet moved past.
+#
+# katex: markdownlint loads it with its math syntax and never renders with
+# it, and dependency review refuses 0.16.x for GHSA-238p-pmpm-9mq7, which
+# micromark-extension-math's ^0.16.0 cannot leave (#877). Goes when that
+# range takes 0.18.2 or later.
+overrides:
+  katex: 0.18.2
