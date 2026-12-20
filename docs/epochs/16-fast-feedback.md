@@ -1111,9 +1111,13 @@ layer, unverified and with no network.
    pnpm by hash. `pnpm/action-setup` and the three hook repositories
    retire with it. The second moves both jobs offline, onto that image.
 
-   _pnpm is kept whole._ Its binary loads the `dist/` its archive carries
-   and fails without it, so `take-delivery.sh` keeps that archive whole
-   and links the binary, a named case beside OpenTofu's installer.
+   _pnpm is kept whole, and runs on the pinned Node._ Its binary loads
+   the `dist/` its archive carries and fails without it, and it bundles
+   a Node of its own that needs `libatomic.so.1`, which the pull-request
+   pools' image does not hold: the first run of test / frontend failed
+   on it. So `take-delivery.sh` keeps that archive whole and installs a
+   `pnpm` that runs `node dist/pnpm.mjs`, as pnpm's npm package does, a
+   named case beside OpenTofu's installer. One Node runs everything.
 
    _pnpm has one pin (operator, 2026-12-20)._ `package.json`'s
    `packageManager` was pnpm's pin for `pnpm/action-setup` and corepack,

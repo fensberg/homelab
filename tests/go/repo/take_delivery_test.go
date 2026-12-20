@@ -289,12 +289,15 @@ func TestTakeDeliveryKeepsPnpmsArchiveWhole(t *testing.T) {
 	if out, err := f.run(t, "pnpm"); err != nil {
 		t.Fatalf("take-delivery.sh could not take pnpm: %v\n%s", err, out)
 	}
-	link, err := os.Readlink(filepath.Join(f.home, ".local", "bin", "pnpm"))
-	if err != nil || link != filepath.Join(kept, "pnpm") {
-		t.Fatalf("~/.local/bin/pnpm is not a link to the kept archive's binary: %q %v", link, err)
+	// pnpm's own script on the pinned Node: the archive's binary bundles a
+	// Node that needs libatomic, which the pull-request pools do not hold.
+	script := filepath.Join(kept, "dist", "pnpm.mjs")
+	wrapper, err := os.ReadFile(filepath.Join(f.home, ".local", "bin", "pnpm"))
+	if err != nil || !strings.Contains(string(wrapper), "exec node \""+script+"\" \"$@\"") {
+		t.Fatalf("~/.local/bin/pnpm does not run the kept archive's script on node: %v\n%s", err, wrapper)
 	}
-	if body, err := os.ReadFile(filepath.Join(kept, "dist", "pnpm.mjs")); err != nil || string(body) != "beside it" {
-		t.Errorf("the archive's dist/ was not kept beside the binary: %v %q", err, body)
+	if body, err := os.ReadFile(script); err != nil || string(body) != "beside it" {
+		t.Errorf("the archive's dist/ was not kept: %v %q", err, body)
 	}
 	if _, err := os.Stat(filepath.Join(kept, "left-over")); err == nil {
 		t.Error("what an older order kept was left beside the new one")

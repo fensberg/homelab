@@ -208,15 +208,20 @@ for name in "${fetches[@]}"; do
 		case "$name" in
 		pnpm)
 			keep="${HOME}/.local/share/deliveries/whole/$name"
-			if [ ! -x "$work/$name.d/$name" ]; then
-				echo "refusing $name: its archive does not hold $name at the top" >&2
+			# Run as its own script on the pinned Node, as pnpm's npm package
+			# runs it: the archive's binary bundles a Node of its own that
+			# needs libatomic, which a runner image need not hold (#877).
+			if [ ! -f "$work/$name.d/dist/$name.mjs" ]; then
+				echo "refusing $name: its archive does not hold dist/$name.mjs" >&2
 				exit 1
 			fi
 			chmod -R a+rX,go-w "$work/$name.d"
 			rm -rf "$keep"
 			mkdir -p "$(dirname "$keep")"
 			mv "$work/$name.d" "$keep"
-			ln -sfn "$keep/$name" "$bin/$name"
+			rm -f "$bin/$name"
+			printf '#!/bin/sh\nexec node "%s" "$@"\n' "$keep/dist/$name.mjs" >"$bin/$name"
+			chmod 0755 "$bin/$name"
 			echo "took delivery of $name $version"
 			continue
 			;;
