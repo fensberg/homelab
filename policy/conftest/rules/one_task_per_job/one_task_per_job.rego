@@ -40,7 +40,7 @@ setup := {
 }
 
 # Setup the JavaScript tier takes from its publishers.
-setup_from_publishers := {"pnpm/action-setup", "actions/setup-node"}
+setup_from_publishers := {"actions/setup-node"}
 
 # Ours, that run the command they are handed.
 wrappers := {".github/workflows/masked", ".github/workflows/offline", ".github/workflows/main-gate"}

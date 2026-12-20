@@ -179,10 +179,21 @@ repos:
   # started accepting GitHub's `$/` self-repository syntax, which is what #387
   # is waiting on. It has not - its newest release predates the announcement by
   # four months - so that exemption stays and its condition is unchanged.
-  - repo: https://github.com/rhysd/actionlint
-    rev: v1.7.12
+  #
+  # actionlint and shfmt run as local system hooks over the binaries
+  # scripts/take-delivery.sh installs from scripts/deliveries.lock by hash,
+  # at the versions scripts/versions.env pins (#877). As hook repositories,
+  # pre-commit cloned and built them, which needs a network and put their
+  # versions here, where nothing else read them. Each keeps the types, files,
+  # stages and args its upstream hook gave it.
+  - repo: local
     hooks:
       - id: actionlint
+        name: Lint GitHub Actions workflow files
+        entry: actionlint
+        language: system
+        types: ["yaml"]
+        files: ^\.github/workflows/
         # Only the workflows themselves. GitHub loads workflows from the top
         # of .github/workflows alone, and a subdirectory there holds composite
         # action metadata - mobilize/action.yml - kept beside the workflows so
@@ -192,11 +203,16 @@ repos:
         # than about the action. zizmor audits it as the composite action it is.
         exclude: ^\.github/workflows/[^/]+/
 
-  - repo: https://github.com/scop/pre-commit-shfmt
-    rev: v3.8.0-1
-    hooks:
+      # shfmt from its publisher, mvdan/sh, rather than through a third
+      # party's hook wrapper that fetched it again.
       - id: shfmt
+        name: shfmt
+        entry: shfmt
+        language: system
         args: ["-w", "-s", "-i", "0"]
+        types: [shell]
+        exclude_types: [csh, tcsh, zsh]
+        stages: [pre-commit, pre-merge-commit, pre-push, manual]
 
   - repo: local
     hooks:
@@ -351,10 +367,15 @@ repos:
         files: (_test\.go|\.tftest\.hcl|^tests/js/.*\.(test|spec)\.ts|^tests/coverage-baseline\.json)$
         stages: [pre-push]
 
-  - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.1
+  # gitleaks, a local system hook over the binary scripts/take-delivery.sh
+  # installs by hash (#877), with its upstream hook's command.
+  - repo: local
     hooks:
       - id: gitleaks
+        name: Detect hardcoded secrets
+        entry: gitleaks git --pre-commit --redact --staged --verbose
+        language: system
+        pass_filenames: false
 
   # Conventional Commits - see commitlint.config.js at the repo root, the one
   # copy of the rule both this hook and Super-Linter's GIT_COMMITLINT

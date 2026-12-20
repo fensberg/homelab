@@ -1,9 +1,9 @@
 guard: TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake
 file: .github/pull-request-runner-image/Dockerfile
-find: "regal semgrep shellcheck task trivy zizmor
+find: "shellcheck shfmt task trivy zizmor
 
   "
-replace: "regal semgrep shellcheck task trivy trufflehog zizmor
+replace: "shellcheck shfmt task trivy trufflehog zizmor
 
   "
 mentions: "carries trufflehog, which no job of a pool takes delivery of"

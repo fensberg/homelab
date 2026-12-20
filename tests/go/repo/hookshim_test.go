@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 	"path/filepath"
 	"regexp"
@@ -201,6 +202,16 @@ func TestEverySystemHookIsSkippedInTheFormatLane(t *testing.T) {
 				}
 				continue
 			}
+			if prog, ok := lockedFetchedProgram(entries[id], lock); ok {
+				if !delivered[prog] {
+					t.Errorf("hook %q runs `%s`, and the Format lane does not take delivery of %s "+
+						"before running pre-commit.\n\n"+
+						"It will run there and fail on a program the lane does not have. Add %s to the "+
+						"lane's scripts/take-delivery.sh step, or skip the hook and name its owner.",
+						id, entries[id], prog, prog)
+				}
+				continue
+			}
 			t.Errorf("hook %q is a system hook at the pre-commit stage and is not in "+
 				"the Format lane's SKIP list.\n\n"+
 				"It will run there and fail on a binary that lane does not install. "+
@@ -258,6 +269,20 @@ func lockedPythonPackage(entry string) (string, bool) {
 		return "", false
 	}
 	return strings.ReplaceAll(m[1], "_", "-"), true
+}
+
+// lockedFetchedProgram reads the program a hook's entry runs and returns it
+// when scripts/deliveries.lock orders it as a fetch: delivery - a binary
+// installed by hash, as actionlint, shfmt and gitleaks are (#877).
+func lockedFetchedProgram(entry string, lock map[string]deliveries.Section) (string, bool) {
+	words := strings.Fields(entry)
+	if len(words) == 0 {
+		return "", false
+	}
+	if _, ok := lock["fetch:"+words[0]]; !ok {
+		return "", false
+	}
+	return words[0], true
 }
 
 // core.hooksPath REPLACES .git/hooks; it does not merge with it.

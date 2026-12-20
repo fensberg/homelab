@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: supplier_actions
 file: scripts/approved-suppliers.yml
-find: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n"
-replace: "  - action: pnpm/action-setup\n    reason: Installs the pinned pnpm for the jobs that install the Node packages.\n  - action: actions/cache\n    called_by: [example/caller]\n    reason: planted\n"
+find: "  - action: ossf/scorecard-action\n    reason: >-\n      The OpenSSF Scorecard: scores the repository's own supply-chain\n      practices, from the foundation that publishes the measure.\n"
+replace: "  - action: ossf/scorecard-action\n    reason: >-\n      The OpenSSF Scorecard: scores the repository's own supply-chain\n      practices, from the foundation that publishes the measure.\n  - action: actions/cache\n    called_by: [example/caller]\n    reason: planted\n"
 mentions: "the approved suppliers list says example/caller runs actions/cache, but does not name example/caller itself"
 why: >
   An action that runs another is approved for it only if it is approved

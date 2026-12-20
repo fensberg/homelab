@@ -26,3 +26,9 @@ blockExoticSubdeps: true
 # A version published with less proof of where it came from than an earlier
 # one of the same package is refused.
 trustPolicy: no-downgrade
+# pnpm is taken by hash, at the version scripts/versions.env pins, and never
+# takes itself. When a project names another version (packageManager, or
+# devEngines.packageManager), pnpm's default is to download that one, with no
+# hash, and run it instead - found 2026-12-20 (#877). It refuses instead, and
+# names both versions.
+pmOnFail: error

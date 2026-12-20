@@ -171,10 +171,6 @@ jobs:
         if: github.run_attempt == '0'
         uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5
 
-      - name: pnpm/action-setup
-        if: github.run_attempt == '0'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-
   # When the converge fails - the apply, or the read-back finding the estate
   # did not settle - or the probe is refused, the merge that caused it is
   # offered back as a revert, for the operator to merge or leave. Nothing is

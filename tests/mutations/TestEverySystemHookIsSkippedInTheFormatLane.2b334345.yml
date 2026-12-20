@@ -1,7 +1,7 @@
 guard: TestEverySystemHookIsSkippedInTheFormatLane
 file: taskfile.yml
 find: SKIP=tofu-fmt,go-fmt,delivery-guard pre-commit
-replace: SKIP=tofu-fmt,go-fmt pre-commit
+replace: SKIP=tofu-fmt,delivery-guard pre-commit
 mentions: "is not in the Format lane's SKIP list"
 why: >
   A system hook runs in the Format lane, which installs pre-commit and

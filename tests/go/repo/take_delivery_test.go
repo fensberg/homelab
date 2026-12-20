@@ -268,6 +268,42 @@ func TestTakeDeliveryTakesTheNamedFileOutOfAnArchive(t *testing.T) {
 	}
 }
 
+// pnpm's binary loads the dist/ its archive carries beside it, and fails
+// without it (#877). So its archive is kept whole and the binary linked onto
+// PATH; a second taking replaces the whole, so nothing an older order put
+// there is left behind.
+func TestTakeDeliveryKeepsPnpmsArchiveWhole(t *testing.T) {
+	light(t)
+	archive := tarGz(t, map[string]string{"pnpm": "#!/bin/sh\necho the binary\n", "dist/pnpm.mjs": "beside it"})
+	lock := "# [fetch: pnpm PNPM_VERSION=11.0.0]\n" +
+		"https://example.com/v11.0.0/pnpm-linux-x64.tar.gz --hash=sha256:" + sha256Hex(archive) + "\n# [end]\n"
+	f := newDeliveryFixture(t, lock)
+	f.serveFile(t, "pnpm-linux-x64.tar.gz", archive)
+	kept := filepath.Join(f.home, ".local", "share", "deliveries", "whole", "pnpm")
+	if err := os.MkdirAll(kept, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(kept, "left-over"), []byte("an older order's"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := f.run(t, "pnpm"); err != nil {
+		t.Fatalf("take-delivery.sh could not take pnpm: %v\n%s", err, out)
+	}
+	// pnpm's own script on the pinned Node: the archive's binary bundles a
+	// Node that needs libatomic, which the pull-request pools do not hold.
+	script := filepath.Join(kept, "dist", "pnpm.mjs")
+	wrapper, err := os.ReadFile(filepath.Join(f.home, ".local", "bin", "pnpm"))
+	if err != nil || !strings.Contains(string(wrapper), "exec node \""+script+"\" \"$@\"") {
+		t.Fatalf("~/.local/bin/pnpm does not run the kept archive's script on node: %v\n%s", err, wrapper)
+	}
+	if body, err := os.ReadFile(script); err != nil || string(body) != "beside it" {
+		t.Errorf("the archive's dist/ was not kept: %v %q", err, body)
+	}
+	if _, err := os.Stat(filepath.Join(kept, "left-over")); err == nil {
+		t.Error("what an older order kept was left beside the new one")
+	}
+}
+
 func TestTakeDeliveryHandsPipEveryHashAndEachSharedLineOnce(t *testing.T) {
 	light(t)
 	lock := "# [pypi: alpha ALPHA_VERSION=1]\n" +

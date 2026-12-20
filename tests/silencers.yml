@@ -87,7 +87,7 @@ tools:
     marks: ["trufflehog:ignore"]
 
   gitleaks:
-    arrives_as: [gitleaks]
+    arrives_as: [GITLEAKS_VERSION, gitleaks]
     marks: ["gitleaks:allow"]
     config:
       - file: .gitleaks.toml
@@ -110,7 +110,7 @@ tools:
     marks: ["codeql[", "lgtm["]
 
   actionlint:
-    arrives_as: [actionlint]
+    arrives_as: [ACTIONLINT_VERSION, actionlint]
     config:
       - file: .github/actionlint.yaml
         lists: [paths.*.ignore]
@@ -131,7 +131,7 @@ tools:
         lines: true
 
   typescript:
-    arrives_as: [NODE_VERSION, actions/setup-node, pnpm/action-setup]
+    arrives_as: [NODE_VERSION, actions/setup-node]
     marks: ["eslint-disable", "@ts-ignore", "@ts-expect-error", "@ts-nocheck"]
 
   ansible:
@@ -196,6 +196,8 @@ judges_nothing:
   TASK_VERSION: runs the taskfile
   TOFU_VERSION: plans and applies; its formatter and validator have nothing to silence
   shfmt: formats shell
+  SHFMT_VERSION: shfmt, from its publisher; formats shell
+  PNPM_VERSION: installs the Node packages pnpm-lock.yaml names
   tofu-fmt: formats OpenTofu
   actions/checkout: fetches the repository
   actions/create-github-app-token: mints a token
