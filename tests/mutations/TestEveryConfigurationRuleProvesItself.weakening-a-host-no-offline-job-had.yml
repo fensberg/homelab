@@ -1,0 +1,9 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/weakening/weakening.rego
+find: "\tentry[3] in object.get(other, \"hosts\", [])\n"
+replace: "\ttrue\n"
+mentions: "test_a_job_moved_offline_with_a_host_no_offline_job_had_is_refused"
+why: >
+  A host no offline job named before is a new supplier for the fetch.
+  Without the check, a job moved offline brings any host it likes with it,
+  unremarked. (#1152)

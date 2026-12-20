@@ -1,0 +1,9 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/weakening/weakening.rego
+find: "\tnot offline_fetch_host(entry)\n"
+replace: "\ttrue\n"
+mentions: "test_a_job_moved_offline_takes_on_the_fetchs_hosts"
+why: >
+  Without the exception, every host a job's offline fetch reaches is counted
+  as a host allowed, and moving a job offline, which holds it more, is
+  refused beside the workflow it has to land with (#1152).

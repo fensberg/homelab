@@ -194,6 +194,38 @@ test_a_job_taken_offline_is_held_more_not_less if {
 	count(weakening.deny) == 0 with input as change([file("scripts/approved-suppliers.yml", "M", policy("block"), policy("offline")), code])
 }
 
+# A job moved offline, beside one that was offline already: the hosts its
+# fetch reaches are taken on with it (#1152).
+moved(policy_before, hosts_after, fetch_hosts) := file(
+	"scripts/approved-suppliers.yml", "M",
+	{"egress": [{"job": "w.yml/j", "policy": policy_before, "hosts": ["a:443"]}, {"job": "w.yml/o", "policy": "offline", "hosts": fetch_hosts}]},
+	{"egress": [{"job": "w.yml/j", "policy": "offline", "hosts": hosts_after}, {"job": "w.yml/o", "policy": "offline", "hosts": fetch_hosts}]},
+)
+
+test_a_job_moved_offline_takes_on_the_fetchs_hosts if {
+	count(weakening.deny) == 0 with input as change([moved("block", ["a:443", "f:443"], ["f:443"]), code])
+}
+
+test_a_job_moved_offline_with_a_host_no_offline_job_had_is_refused if {
+	says(weakening.deny, "allows more: egress w.yml/j hosts n:443") with input as change([moved("block", ["a:443", "f:443", "n:443"], ["f:443"]), code])
+}
+
+test_a_job_already_offline_gaining_a_fetch_host_is_refused if {
+	says(weakening.deny, "allows more: egress w.yml/j hosts f:443") with input as change([moved("offline", ["a:443", "f:443"], ["f:443"]), code])
+}
+
+test_a_job_moved_offline_with_a_host_only_a_blocked_job_had_is_refused if {
+	before := {"egress": [{"job": "w.yml/j", "policy": "block", "hosts": ["a:443"]}, {"job": "w.yml/b", "policy": "block", "hosts": ["f:443"]}]}
+	after := {"egress": [{"job": "w.yml/j", "policy": "offline", "hosts": ["a:443", "f:443"]}, {"job": "w.yml/b", "policy": "block", "hosts": ["f:443"]}]}
+	says(weakening.deny, "allows more: egress w.yml/j hosts f:443") with input as change([file("scripts/approved-suppliers.yml", "M", before, after), code])
+}
+
+test_a_blocked_job_gaining_an_offline_jobs_host_is_refused if {
+	before := {"egress": [{"job": "w.yml/j", "policy": "block", "hosts": ["a:443"]}, {"job": "w.yml/o", "policy": "offline", "hosts": ["f:443"]}]}
+	after := {"egress": [{"job": "w.yml/j", "policy": "block", "hosts": ["a:443", "f:443"]}, {"job": "w.yml/o", "policy": "offline", "hosts": ["f:443"]}]}
+	says(weakening.deny, "allows more: egress w.yml/j hosts f:443") with input as change([file("scripts/approved-suppliers.yml", "M", before, after), code])
+}
+
 test_a_go_test_renamed_has_not_gone if {
 	renamed := file("tests/go/x/a_test.go", "M", go({"Test_a": 1, "Test_old": 1}), go({"Test_a": 1, "Test_new": 1}))
 	count(weakening.deny) == 0 with input as change([renamed, code])

@@ -973,6 +973,18 @@ layer, unverified and with no network.
      says on purpose: a host can move into a job that holds keys the old one
      did not. Counting by workflow was proposed and then found to undo
      that, so it went back to the operator rather than being built.
+
+   _A job moved offline takes on the fetch's hosts, 2026-12-20 (#1152)._
+   An offline entry's hosts are what the runner's fetch half reaches: the
+   checks image and what the lockfiles name. A job moved from `block` to
+   `offline` gains those its block entry lacked, and the rule counted each
+   as a host allowed, so #877's second step, the first move to offline
+   since the rule, could land only by the bypass, and every move after it
+   the same. Decided by the operator: a host added to a job the same
+   change moves offline is not a weakening when an entry that was offline
+   before the change already names it. A host no offline entry named, and
+   a host added to a job that stays blocked or audited, still is; so is a
+   host a job already offline gains, which widens the fetch.
    - _#1134 passes with the bypass_, as the last one. The operator chose
      that over rebuilding it.
 
