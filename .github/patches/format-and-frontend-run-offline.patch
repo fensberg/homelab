@@ -1,0 +1,2372 @@
+diff --git a/.github/workflows/converge-estate.yml b/.github/workflows/converge-estate.yml
+index 73c2336c..5913f199 100644
+--- a/.github/workflows/converge-estate.yml
++++ b/.github/workflows/converge-estate.yml
+@@ -147,10 +147,6 @@ jobs:
+         if: github.run_attempt == '0'
+         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+ 
+-      - name: actions/setup-node
+-        if: github.run_attempt == '0'
+-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+-
+       - name: actions/upload-artifact
+         if: github.run_attempt == '0'
+         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+diff --git a/.github/workflows/offline/action.yml b/.github/workflows/offline/action.yml
+index 49585ae5..00d64199 100644
+--- a/.github/workflows/offline/action.yml
++++ b/.github/workflows/offline/action.yml
+@@ -10,9 +10,10 @@
+ # FETCH. What the lockfiles name and nothing else: the Go modules every
+ # tracked go.sum names, the OpenTofu providers each tracked
+ # .terraform.lock.hcl names, at the versions and hashes it holds, the
+-# schemas scripts/deliveries.lock orders, by their hashes, and what each
++# schemas scripts/deliveries.lock orders, by their hashes, what each
+ # action pinned here runs, at the commit it is pinned to (pinnedactions, a
+-# Go program beside this file; #881). The modules and providers are fetched
++# Go program beside this file; #881), and the Node packages pnpm-lock.yaml
++# names, by the integrity hashes it holds (#877). The modules and providers are fetched
+ # by the tools themselves - `go mod download`, `tofu providers mirror` - and
+ # none of the four runs a line of the pull request's code: a module is
+ # downloaded and checked against go.sum, not built; a provider is downloaded
+@@ -24,7 +25,12 @@
+ # rules judge them, and Trivy's vulnerability database and checks bundle
+ # when it takes trivy: the newest published, as an online scan would read,
+ # with the database's date logged, since no lock orders them by hash. They
+-# are data Trivy reads, and Trivy runs nothing of the pull request's. A job that takes no tool, like the mutation lane's
++# are data Trivy reads, and Trivy runs nothing of the pull request's. The
++# Node packages when it takes pnpm: `pnpm fetch` fills a store from the
++# lockfile alone, run in a copy of the three files it reads, so no
++# package's install script runs and the checkout stays read-only; the
++# check's `pnpm install --frozen-lockfile` then links them from that store.
++# A job that takes no tool, like the mutation lane's
+ # count, fetches the modules alone, and is handed no setting for what it did
+ # not fetch. The configuration the
+ # providers are mirrored from is written here, out of each lock, rather than
+@@ -139,13 +145,19 @@ runs:
+         PROVIDERS=""
+         PINNED=""
+         TRIVY=""
++        PNPM=""
+         if takes opentofu; then PROVIDERS=1; fi
++        if takes pnpm; then
++          PNPM=1
++          mkdir -p "$OFFLINE/pnpm/project"
++          cp package.json pnpm-lock.yaml pnpm-workspace.yaml "$OFFLINE/pnpm/project/"
++        fi
+         if takes conftest; then PINNED=1; fi
+         if takes trivy; then TRIVY=1; fi
+         # Every module, so a check that builds them all - task lint:vet -
+         # finds each one's dependencies.
+         MODULES="$(git ls-files -- '*go.mod' | xargs -r -n1 dirname | tr '\n' ' ')"
+-        export PROVIDERS PINNED TRIVY MODULES
++        export PROVIDERS PINNED TRIVY PNPM MODULES
+         # Each schema the lock orders, checked against its hash as it lands,
+         # filed as scripts/take-delivery.sh files it: under the delivery's
+         # name and the last directory of its address. Read here, on the
+@@ -199,7 +211,7 @@ runs:
+           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" \
+           -w "$GITHUB_WORKSPACE" \
+           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \
+-          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e TRIVY -e MODULES \
++          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e TRIVY -e PNPM -e MODULES \
+           "$IMAGE" bash -euo pipefail -c '
+             # A supplier that does not answer once is not a broken change,
+             # so each download is asked again through the one retry helper,
+@@ -225,6 +237,11 @@ runs:
+               cd "$GITHUB_WORKSPACE"
+               "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json"
+             fi
++            # The Node packages the lockfile names, into a store of this
++            # run, each checked against its integrity hash as it lands.
++            if [ -n "$PNPM" ]; then
++              (cd "$OFFLINE/pnpm/project" && CI=true pnpm_config_store_dir="$OFFLINE/pnpm/store" "$retry" 3 15 pnpm fetch --frozen-lockfile)
++            fi
+             # The database, and the checks bundle a scan of an empty
+             # directory downloads: without it, a scan with no network falls
+             # back to the checks built into the binary, older than an online
+@@ -280,6 +297,9 @@ runs:
+         if [ -d "$OFFLINE/schemas" ]; then
+           fetched+=(-e DELIVERED_SCHEMAS="$OFFLINE/schemas")
+         fi
++        if [ -d "$OFFLINE/pnpm/store" ]; then
++          fetched+=(-e pnpm_config_store_dir="$OFFLINE/pnpm/store")
++        fi
+         said=()
+         if [ -n "${GITHUB_OUTPUT:-}" ]; then
+           said=(-v "$GITHUB_OUTPUT:$GITHUB_OUTPUT" -e GITHUB_OUTPUT)
+diff --git a/.github/workflows/pr-validation.yml b/.github/workflows/pr-validation.yml
+index 97666e6b..2482e6a2 100644
+--- a/.github/workflows/pr-validation.yml
++++ b/.github/workflows/pr-validation.yml
+@@ -154,7 +154,9 @@ jobs:
+     needs: already-tested
+     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
+     name: "lint / format"
+-    runs-on: pr-packages-${{ vars.pull_request_runners_site }}
++    # GitHub's runner: the check runs with no network, in the image the
++    # pull-request pools run (offline, below; epoch 16, decision 16).
++    runs-on: ubuntu-24.04
+     # Bounded so a stuck job cannot bill a metered vendor for six hours,
+     # which is what GitHub's default timeout allows.
+     timeout-minutes: 15
+@@ -164,17 +166,17 @@ jobs:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+ 
+-      - name: Read pinned versions
+-        uses: $/.github/actions/versions
+-
+-      - name: Setup Go
+-        uses: $/.github/workflows/setup-go
+-
+-      # The supplier gate, then the delivery of pre-commit, then the hooks:
+-      # the order is the property, and it is task lint:format's.
+-
++      # The supplier gate, then the deliveries, then the hooks: the order is
++      # the property, and it is task lint:format's. With no network, in the
++      # image the pull-request pools run, which holds every tool the hooks
++      # run; the Node packages come from the store the fetch filled from
++      # pnpm-lock.yaml (#877).
+       - name: Run pre-commit
+-        run: task lint:format
++        uses: $/.github/workflows/offline
++        with:
++          run: task lint:format
++          working-directory: .
++          tools: pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck pnpm
+ 
+   # -----------------------------------------------------------------
+   # LANE 2: Shell scripts - the sole owner of ShellCheck. A dedicated lane
+@@ -529,7 +531,9 @@ jobs:
+     needs: already-tested
+     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
+     name: "test / frontend"
+-    runs-on: pr-packages-${{ vars.pull_request_runners_site }}
++    # GitHub's runner: the check runs with no network, in the image the
++    # pull-request pools run (offline, below; epoch 16, decision 16).
++    runs-on: ubuntu-24.04
+     # Bounded so a stuck job cannot bill a metered vendor for six hours,
+     # which is what GitHub's default timeout allows.
+     timeout-minutes: 15
+@@ -539,17 +543,15 @@ jobs:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+ 
+-      - name: Read pinned versions
+-        uses: $/.github/actions/versions
+-
+-      # pnpm is taken by task test:frontend, by hash (#877).
+-      - name: Setup Node
+-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+-        with:
+-          node-version: ${{ env.NODE_VERSION }}
+-
++      # With no network, in the image the pull-request pools run, which holds
++      # Node and pnpm at the versions the lock orders; the packages come from
++      # the store the fetch filled from pnpm-lock.yaml (#877).
+       - name: Typecheck and unit tests
+-        run: task test:frontend
++        uses: $/.github/workflows/offline
++        with:
++          run: task test:frontend
++          working-directory: .
++          tools: pnpm
+ 
+   # The one check a merge is held to from this workflow. It waits on every
+   # lane, so a lane can be added, renamed or moved without touching the
+diff --git a/.pre-commit-config.yaml b/.pre-commit-config.yaml
+index e599a862..3160b7b9 100644
+--- a/.pre-commit-config.yaml
++++ b/.pre-commit-config.yaml
+@@ -144,29 +144,27 @@ repos:
+         stages: [pre-commit, pre-push, manual]
+         exclude: '\.patch$'
+ 
+-  # rbubley's mirror rather than pre-commit's, which is archived on prettier
+-  # 3.1. The rev pins prettier exactly; nothing else in the project runs it.
+-  - repo: https://github.com/rbubley/mirrors-prettier
+-    rev: v3.9.6
++  # prettier and markdownlint-cli2 run as local system hooks over the
++  # packages pnpm-lock.yaml pins, by version and integrity hash, through
++  # `pnpm exec` (#877): one lock for every Node package, which Dependabot
++  # keeps current, and nothing for pre-commit to clone or build, so the Format
++  # lane runs them with no network. Each keeps the types its upstream hook
++  # gave it.
++  #
++  # markdownlint moved here from Super-Linter, whose image the agent account
++  # could not run, so it could only ever fail in CI.
++  - repo: local
+     hooks:
+       - id: prettier
++        name: prettier
++        entry: pnpm exec prettier --write --ignore-unknown
++        language: system
+         types_or: [json, yaml, markdown]
+-
+-  # markdownlint, moved here from Super-Linter.
+-  #
+-  # Not a new supplier: this is the same tool the Super-Linter image already
+-  # bundles, run where a person can reach it. Super-Linter is a Docker image and
+-  # the agent account is deliberately not in the `docker` group, so markdownlint
+-  # was the one check in this repository that could only ever fail in CI - a
+-  # missing space after a `#` cost a full push, wait and read cycle to find.
+-  #
+-  # So markdownlint is owned here and nowhere else: one owner and one pinned
+-  # version, with the Format job running this same file, so the CI backstop
+-  # survives without a second copy on a second version.
+-  - repo: https://github.com/DavidAnson/markdownlint-cli2
+-    rev: v0.20.0
+-    hooks:
+       - id: markdownlint-cli2
++        name: markdownlint-cli2
++        entry: pnpm exec markdownlint-cli2
++        language: system
++        types: [markdown]
+ 
+   # actionlint is not a formatter here: it is what decides which workflow syntax
+   # this repository is permitted to use. So the pin is a decision, and this one
+@@ -378,19 +376,17 @@ repos:
+         pass_filenames: false
+ 
+   # Conventional Commits - see commitlint.config.js at the repo root, the one
+-  # copy of the rule both this hook and Super-Linter's GIT_COMMITLINT
+-  # validator read. The standard preset plus one local rule, which forbids a
++  # copy of the rule. The standard preset plus one local rule, which forbids a
+   # `Co-Authored-By: Claude` trailer on a commit Claude authored; that file
+-  # says why.
+-  - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
+-    rev: v9.26.0
++  # says why. The CLI and the preset are package.json's, pinned exactly in
++  # pnpm-lock.yaml beside what the JS/TS tier's commitlint test loads, so the
++  # hook and the test read one version (#877).
++  - repo: local
+     hooks:
+       - id: commitlint
++        name: commitlint
++        entry: pnpm exec commitlint --edit
++        language: system
+         stages: [commit-msg]
+-        # Pinned exactly, like every other version in this file. Unpinned, a
+-        # commit-msg hook silently resolves whatever the latest preset is on
+-        # the day the hook environment is built - so two developers, and CI,
+-        # can end up enforcing three different conventions. Kept in step with
+-        # the same package in package.json, which is what the JS/TS tier's
+-        # commitlint test loads.
+-        additional_dependencies: ["@commitlint/config-conventional@21.2.2"]
++        pass_filenames: false
++        always_run: true
+diff --git a/infrastructure/configs/pull-requests-builds.yaml b/infrastructure/configs/pull-requests-builds.yaml
+index c8f2f65d..fea3b19e 100644
+--- a/infrastructure/configs/pull-requests-builds.yaml
++++ b/infrastructure/configs/pull-requests-builds.yaml
+@@ -103,7 +103,7 @@ spec:
+             type: RuntimeDefault
+         containers:
+           - name: runner
+-            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:5a8f43486861e06a4ff9f94f541bfe982aa9914de3cea92ede4b6ed4dc3088ea
++            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:b64bf4121f4f7ea8c0e599e10c156fde352a62714f7c7a15431875438277664b
+             command: ["/home/runner/run.sh"]
+             securityContext:
+               allowPrivilegeEscalation: false
+diff --git a/infrastructure/configs/pull-requests-packages.yaml b/infrastructure/configs/pull-requests-packages.yaml
+index 42ae5ebe..8cc8d2b0 100644
+--- a/infrastructure/configs/pull-requests-packages.yaml
++++ b/infrastructure/configs/pull-requests-packages.yaml
+@@ -101,7 +101,7 @@ spec:
+             type: RuntimeDefault
+         containers:
+           - name: runner
+-            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:5a8f43486861e06a4ff9f94f541bfe982aa9914de3cea92ede4b6ed4dc3088ea
++            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:b64bf4121f4f7ea8c0e599e10c156fde352a62714f7c7a15431875438277664b
+             command: ["/home/runner/run.sh"]
+             securityContext:
+               allowPrivilegeEscalation: false
+@@ -142,19 +142,10 @@ spec:
+               - matchName: api.github.com
+               - matchName: api.securityscorecards.dev
+               - matchName: codeload.github.com
+-              - matchName: dl.google.com
+-              - matchName: files.pythonhosted.org
+               - matchName: github.com
+-              - matchName: go.dev
+-              - matchName: nodejs.org
+               - matchName: objects.githubusercontent.com
+-              - matchName: proxy.golang.org
+-              - matchName: pypi.org
+-              - matchName: raw.githubusercontent.com
+               - matchName: registry.npmjs.org
+               - matchName: release-assets.githubusercontent.com
+-              - matchName: storage.googleapis.com
+-              - matchName: sum.golang.org
+     - toFQDNs:
+         - matchPattern: "*.actions.githubusercontent.com"
+         - matchPattern: "*.blob.core.windows.net"
+@@ -162,19 +153,10 @@ spec:
+         - matchName: api.github.com
+         - matchName: api.securityscorecards.dev
+         - matchName: codeload.github.com
+-        - matchName: dl.google.com
+-        - matchName: files.pythonhosted.org
+         - matchName: github.com
+-        - matchName: go.dev
+-        - matchName: nodejs.org
+         - matchName: objects.githubusercontent.com
+-        - matchName: proxy.golang.org
+-        - matchName: pypi.org
+-        - matchName: raw.githubusercontent.com
+         - matchName: registry.npmjs.org
+         - matchName: release-assets.githubusercontent.com
+-        - matchName: storage.googleapis.com
+-        - matchName: sum.golang.org
+       toPorts:
+         - ports:
+             - port: "443"
+diff --git a/infrastructure/configs/pull-requests-source.yaml b/infrastructure/configs/pull-requests-source.yaml
+index 6cf6b3dd..878527ba 100644
+--- a/infrastructure/configs/pull-requests-source.yaml
++++ b/infrastructure/configs/pull-requests-source.yaml
+@@ -101,7 +101,7 @@ spec:
+             type: RuntimeDefault
+         containers:
+           - name: runner
+-            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:5a8f43486861e06a4ff9f94f541bfe982aa9914de3cea92ede4b6ed4dc3088ea
++            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:b64bf4121f4f7ea8c0e599e10c156fde352a62714f7c7a15431875438277664b
+             command: ["/home/runner/run.sh"]
+             securityContext:
+               allowPrivilegeEscalation: false
+diff --git a/package.json b/package.json
+index 6aeae678..a2bda0b1 100644
+--- a/package.json
++++ b/package.json
+@@ -16,12 +16,15 @@
+   },
+   "//vite": "Named here although only vitest uses it. vitest takes vite as a peer, so pnpm installs it unnamed, and an unnamed peer is one `pnpm update vite` leaves where it is: Dependabot's security updates for a critical advisory in vite ended in \"No update possible\" every day (2026-12-17). Named, Dependabot changes this line instead.",
+   "devDependencies": {
++    "@commitlint/cli": "21.3.0",
+     "@commitlint/config-conventional": "21.3.0",
+     "@commitlint/lint": "21.3.0",
+     "@commitlint/load": "21.3.0",
+     "@playwright/test": "1.66.0",
+     "@types/node": "26.6.12",
+     "@vitest/coverage-v8": "5.1.2",
++    "markdownlint-cli2": "0.20.0",
++    "prettier": "3.9.6",
+     "typescript": "7.0.2",
+     "vite": "8.4.2",
+     "vitest": "5.1.2"
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 4d298bf5..44993141 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -8,6 +8,9 @@ importers:
+ 
+   .:
+     devDependencies:
++      '@commitlint/cli':
++        specifier: 21.3.0
++        version: 21.3.0(typescript@7.0.2)
+       '@commitlint/config-conventional':
+         specifier: 21.3.0
+         version: 21.3.0
+@@ -26,6 +29,12 @@ importers:
+       '@vitest/coverage-v8':
+         specifier: 5.1.2
+         version: 5.1.2(vitest@5.1.2)
++      markdownlint-cli2:
++        specifier: 0.20.0
++        version: 0.20.0
++      prettier:
++        specifier: 3.9.6
++        version: 3.9.6
+       typescript:
+         specifier: 7.0.2
+         version: 7.0.2
+@@ -63,6 +72,11 @@ packages:
+     resolution: {integrity: sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA==}
+     engines: {node: '>=18'}
+ 
++  '@commitlint/cli@21.3.0':
++    resolution: {integrity: sha512-64hJOwbVJJHG22QtHtJyyvksh9cvNN8fS6LhazEayjaR0vY20uug9RL5wMqyA7FV5sqfXC5PunyPMsxHqATRPA==}
++    engines: {node: '>=22.12.0'}
++    hasBin: true
++
+   '@commitlint/config-conventional@21.3.0':
+     resolution: {integrity: sha512-jWTouDSbhDqlJyJCN3RW0v7nxhU28MsUb5Gsrp8An6W4Xqa3GkrvjMdRbnoVX7S8oVgHy12p8Pmq2r8PCPOQ7w==}
+     engines: {node: '>=22.12.0'}
+@@ -79,6 +93,10 @@ packages:
+     resolution: {integrity: sha512-RifH+FmImozKBE6mozhF4K3r2RRKP7SMi/Q/zLCmExtp5e05lhHOUYqGBlFBAGNHaZxU/WYw1XuugYK9jQzqnA==}
+     engines: {node: '>=22.12.0'}
+ 
++  '@commitlint/format@21.3.0':
++    resolution: {integrity: sha512-iY/pqG9e+cgJoxN02oai+2iDzmCODrSOVn/C/ggDiEtUBRu+8jU+tvRz3ola+w7RNIPp9JPJNInQAkX77r9MiQ==}
++    engines: {node: '>=22.12.0'}
++
+   '@commitlint/is-ignored@21.3.0':
+     resolution: {integrity: sha512-YF13lm57pxSN++LklBZmrAMOPAJSm/jNm3ictyRoFw2Zro7d9cMRttQ4pLKPE+UVHzbUCq+hVrZKtH9hGKG9gw==}
+     engines: {node: '>=22.12.0'}
+@@ -99,6 +117,10 @@ packages:
+     resolution: {integrity: sha512-y1gy51vLPxfpagSDZfHqOfkpbHZBFKYk6PIe2uN7Qc+rxOpTAp1NstQSjbJ8DxiMkfeMtlCMuGC1QOf+HGVdEQ==}
+     engines: {node: '>=22.12.0'}
+ 
++  '@commitlint/read@21.3.0':
++    resolution: {integrity: sha512-lEmt2O8RQ9ywSmAI+HW/VbOXBmz+0KuVFhr38eqcr/bWRySTUu7kE6w/K370KPDlTHlv4XMYSaRp/n5WXt9soQ==}
++    engines: {node: '>=22.12.0'}
++
+   '@commitlint/resolve-extends@21.3.0':
+     resolution: {integrity: sha512-YTRgtoB/0fLGK5lL1zN8RKe9PsKoh79qCnXUjocKhlbkLR16vwYLtkdWUFhj+UA4vQPEmJI4U1nJJHwlijUxIg==}
+     engines: {node: '>=22.12.0'}
+@@ -111,10 +133,26 @@ packages:
+     resolution: {integrity: sha512-bd1BFII7p1EQZre9Kaj+kKaMFP3cFCdt21K7DItVux9XP5WjLgJ0/Uy1pJJh9aPwVJ6SKg62PxqlZaHI8hQAXw==}
+     engines: {node: '>=22.12.0'}
+ 
++  '@commitlint/top-level@21.2.0':
++    resolution: {integrity: sha512-Y5gmQ+KxzqCrBFJfLvFEPvvwD3LDiNZoTT2yeFBm96M8qhmqSzQc5DvX3rheAaAMjyIvMXOCLS/mWfdpONsjyQ==}
++    engines: {node: '>=22.12.0'}
++
+   '@commitlint/types@21.3.0':
+     resolution: {integrity: sha512-3tg5Ea8vNvA1a1oBoyTcRXNJwVWZec9LBxud8XYmljNeYtya2ZToaGUyFlAfctiHIHDmf1Ijq5F8zXmnEY9r2w==}
+     engines: {node: '>=22.12.0'}
+ 
++  '@conventional-changelog/git-client@3.2.1':
++    resolution: {integrity: sha512-g1CPcBO0NroS+gKeVqdFsLBwc4CJ2R8h9ZF8QgJi1Ou4UA3WDrSe6X/lc++YAlg+plU8NYSWPqXFambHZGvIVw==}
++    engines: {node: '>=22'}
++    peerDependencies:
++      conventional-commits-filter: ^6.0.1
++      conventional-commits-parser: ^7.1.6
++    peerDependenciesMeta:
++      conventional-commits-filter:
++        optional: true
++      conventional-commits-parser:
++        optional: true
++
+   '@conventional-changelog/template@1.4.0':
+     resolution: {integrity: sha512-aalGyl7dbB5PArRebDIX43ZvBlXrYm9uWzGJ26t+4SzJVPsOuvfILGGbw5X4yX7i50YEmJ8zvbiWnqH/AAnZqg==}
+     engines: {node: '>=22'}
+@@ -132,6 +170,18 @@ packages:
+   '@jridgewell/trace-mapping@0.3.31':
+     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+ 
++  '@nodelib/fs.scandir@2.1.5':
++    resolution: {integrity: sha512-vq24Bq3ym5HEQm2NKCr3yXDwjc7vTsEThRDnkp2DK9p1uqLR+DHurm/NOTo0KG7HYHU7eppKZj3MyqYuMBf62g==}
++    engines: {node: '>= 8'}
++
++  '@nodelib/fs.stat@2.0.5':
++    resolution: {integrity: sha512-RkhPPp2zrqDAQA/2jNhnztcPAlv64XdhIp7a7454A5ovI7Bukxgt7MX7udwAu3zg1DcpPU0rz3VV1SeaqvY4+A==}
++    engines: {node: '>= 8'}
++
++  '@nodelib/fs.walk@1.2.8':
++    resolution: {integrity: sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg==}
++    engines: {node: '>= 8'}
++
+   '@oxc-project/types@0.161.0':
+     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
+ 
+@@ -244,22 +294,46 @@ packages:
+   '@rolldown/pluginutils@1.0.1':
+     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
+ 
++  '@simple-libs/child-process-utils@2.0.0':
++    resolution: {integrity: sha512-dvNoRKLijXnD0XoJAz94pbNuB5GQgDr55UhpSPhffDkTT0Cmcqh9jSCOtwfT2d4H6MI9E7c4SgtMuJXZ6F3c6A==}
++    engines: {node: '>=22'}
++
+   '@simple-libs/stream-utils@2.0.0':
+     resolution: {integrity: sha512-fCTuZK4QBa+39Oz9l4OGfJfz+GpwCp3AqO7Zch3to99xHPgstVsRFpeQ8LNd2o1Gv8raL2mCFwiaHh7bFSp5DQ==}
+     engines: {node: '>=22'}
+ 
++  '@simple-libs/stream-utils@2.0.1':
++    resolution: {integrity: sha512-9UmAXNphfTtCuaecuE3TSfLxRL2v5Tc2N9DrAtGP0Zr/y6z3m3F/LytrO+8OvuxgV+W0vMrp2y7cOQEHmJAq3g==}
++    engines: {node: '>=22'}
++
++  '@sindresorhus/merge-streams@4.0.0':
++    resolution: {integrity: sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==}
++    engines: {node: '>=18'}
++
+   '@types/chai@5.2.3':
+     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
+ 
++  '@types/debug@4.1.13':
++    resolution: {integrity: sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw==}
++
+   '@types/deep-eql@4.0.2':
+     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
+ 
+   '@types/estree@1.0.9':
+     resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
+ 
++  '@types/katex@0.16.8':
++    resolution: {integrity: sha512-trgaNyfU+Xh2Tc+ABIb44a5AYUpicB3uwirOioeOkNPPbmgRNtcWyDeeFRzjPZENO9Vq8gvVqfhaaXWLlevVwg==}
++
++  '@types/ms@2.1.0':
++    resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
++
+   '@types/node@26.6.12':
+     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
+ 
++  '@types/unist@2.0.11':
++    resolution: {integrity: sha512-CmBKiL6NNo/OqgmMn95Fk9Whlp2mtvIv+KNpQKN2F4SjvrEesubTRWGYSg+BnWZOnlCaSTU1sMpsBOzgbYhnsA==}
++
+   '@typescript/typescript-aix-ppc64@7.0.2':
+     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
+     engines: {node: '>=16.20.0'}
+@@ -414,6 +488,14 @@ packages:
+   ajv@8.20.0:
+     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
+ 
++  ansi-regex@6.6.0:
++    resolution: {integrity: sha512-XZ5apbzreCbXSKwPjJstu8R0zOi247w3XYwWxtwBXgpZrCyc1Ka7p9/xY0A9/diMewmHbEKz+FIraWaEWjlN5g==}
++    engines: {node: '>=12'}
++
++  ansi-styles@6.2.3:
++    resolution: {integrity: sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg==}
++    engines: {node: '>=12'}
++
+   argparse@2.0.1:
+     resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
+ 
+@@ -428,6 +510,10 @@ packages:
+   ast-v8-to-istanbul@1.0.8:
+     resolution: {integrity: sha512-lPdpagk13ANXV+HClJEpCZM7kUsl5XcvgqKzZhaj6Ve1ZFICcY2sGhAN1n1vT0tML6EclT7bfVgTxqL57Gkpow==}
+ 
++  braces@3.0.3:
++    resolution: {integrity: sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==}
++    engines: {node: '>=8'}
++
+   callsites@3.1.0:
+     resolution: {integrity: sha512-P8BjAsXvZS+VIDUI11hHCQEv74YT67YUi5JJFNWIqL235sBmjX4+qx9Muvls5ivyNENctx46xQLQ3aTuE7ssaQ==}
+     engines: {node: '>=6'}
+@@ -436,6 +522,23 @@ packages:
+     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
+     engines: {node: '>=18'}
+ 
++  character-entities-legacy@3.0.0:
++    resolution: {integrity: sha512-RpPp0asT/6ufRm//AJVwpViZbGM/MkjQFxJccQRHmISF/22NBtsHqAWmL+/pmkPWoIUJdWyeVleTl1wydHATVQ==}
++
++  character-entities@2.0.2:
++    resolution: {integrity: sha512-shx7oQ0Awen/BRIdkjkvz54PnEEI/EjwXDSIZp86/KKdbafHh1Df/RYGBhn4hbe2+uKC9FnT5UCEdyPz3ai9hQ==}
++
++  character-reference-invalid@2.0.1:
++    resolution: {integrity: sha512-iBZ4F4wRbyORVsu0jPV7gXkOsGYjGHPmAyv+HiHG8gi5PtC9KI2j1+v8/tlibRvjoWX027ypmG/n0HtO5t7unw==}
++
++  cliui@9.0.1:
++    resolution: {integrity: sha512-k7ndgKhwoQveBL+/1tqGJYNz097I7WOvwbmmU2AR5+magtbjPWQTS1C5vzGkBC8Ym8UWRzfKUzUUqFLypY4Q+w==}
++    engines: {node: '>=20'}
++
++  commander@8.3.0:
++    resolution: {integrity: sha512-OkTL9umf+He2DZkUq8f8J9of7yL6RJKI24dVITBmNfZBmri9zYZQrKkuXiKhyfPSu8tUhnVBB1iKXevvnlR4Ww==}
++    engines: {node: '>= 12'}
++
+   conventional-changelog-angular@9.4.0:
+     resolution: {integrity: sha512-HdxRxuS8bBXVIuo4V82gvSwAXT0vYQUizrjs/izmPg5JdDstr8v8I5hduGL3iQbG+o310dUDxC4+LetuS5hu9w==}
+     engines: {node: '>=22'}
+@@ -458,10 +561,36 @@ packages:
+       typescript:
+         optional: true
+ 
++  debug@4.4.3:
++    resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
++    engines: {node: '>=6.0'}
++    peerDependencies:
++      supports-color: '*'
++    peerDependenciesMeta:
++      supports-color:
++        optional: true
++
++  decode-named-character-reference@1.3.0:
++    resolution: {integrity: sha512-GtpQYB283KrPp6nRw50q3U9/VfOutZOe103qlN7BPP6Ad27xYnOIWv4lPzo8HCAL+mMZofJ9KEy30fq6MfaK6Q==}
++
++  dequal@2.0.3:
++    resolution: {integrity: sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA==}
++    engines: {node: '>=6'}
++
+   detect-libc@2.1.2:
+     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
+     engines: {node: '>=8'}
+ 
++  devlop@1.1.0:
++    resolution: {integrity: sha512-RWmIqhcFf1lRYBvNmr7qTNuyCt/7/ns2jbpp1+PalgE/rDQcBT0fioSMUpJ93irlUhC5hrg4cYqe6U+0ImW0rA==}
++
++  emoji-regex@10.6.0:
++    resolution: {integrity: sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A==}
++
++  entities@4.5.0:
++    resolution: {integrity: sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw==}
++    engines: {node: '>=0.12'}
++
+   env-paths@2.2.1:
+     resolution: {integrity: sha512-+h1lkLKhZMTYjog1VEpJNG7NZJWcuc2DDk/qsqSTRRCOXiLjeQ1d1/udrUGhqMxUgAlwKNZ0cf2uqan5GLuS2A==}
+     engines: {node: '>=6'}
+@@ -475,6 +604,10 @@ packages:
+   es-toolkit@1.51.0:
+     resolution: {integrity: sha512-zC2lQGkM7QX+Gm6iM3+WIdZJzthsEd14LvRNJneSO2hzyz/zNBENR8+YXWo1cKxgPBtV6ksPYHELbcwBRzmdCw==}
+ 
++  escalade@3.2.0:
++    resolution: {integrity: sha512-WUj2qlxaQtO4g6Pq5c29GTcWGDyd8itL8zTlipgECz3JesAiiOKotd8JU6otB3PACgG6xkJUyVhboMS+bje/jA==}
++    engines: {node: '>=6'}
++
+   estree-walker@3.0.3:
+     resolution: {integrity: sha512-7RUKfXgSMMkzt6ZuXmqapOurLGPPfgj6l9uRZ7lRGolvk0y2yocc35LdcxKC5PQZdn2DMqioAQ2NoWcrTKmm6g==}
+ 
+@@ -485,9 +618,16 @@ packages:
+   fast-deep-equal@3.1.3:
+     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
+ 
++  fast-glob@3.3.3:
++    resolution: {integrity: sha512-7MptL8U0cqcFdzIzwOTHoilX9x5BrNqye7Z/LuC7kCMRio1EMSyqRK3BEAUD7sXRq4iT4AzTVuZdhgQ2TCvYLg==}
++    engines: {node: '>=8.6.0'}
++
+   fast-uri@3.1.9:
+     resolution: {integrity: sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==}
+ 
++  fastq@1.20.5:
++    resolution: {integrity: sha512-+dv5giXJKX0KDuv811PTv40wzmuwvan6gane0VJdtiThfHRFUzPIKp+Q9e1kT/oanUDCgj7ppIp8X2E2JWt8KQ==}
++
+   fdir@6.5.0:
+     resolution: {integrity: sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg==}
+     engines: {node: '>=12.0.0'}
+@@ -497,15 +637,39 @@ packages:
+       picomatch:
+         optional: true
+ 
++  fill-range@7.1.1:
++    resolution: {integrity: sha512-YsGpe3WHLK8ZYi4tWDg2Jy3ebRz2rXowDxnld4bkQB00cc/1Zw9AWnC0i9ztDJitivtQvaI9KaLyKrc+hBW0yg==}
++    engines: {node: '>=8'}
++
+   fsevents@2.3.3:
+     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
+     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
+     os: [darwin]
+ 
++  get-caller-file@2.0.5:
++    resolution: {integrity: sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg==}
++    engines: {node: 6.* || 8.* || >= 10.*}
++
++  get-east-asian-width@1.7.0:
++    resolution: {integrity: sha512-XjH1AECxf0giL2V1aU8vKyRR2ppRUb5c0EvT7zuJTokQ74bNo52zOtghqdWIqrhUD79fo3x0WfKZdOqxF6LG1Q==}
++    engines: {node: '>=18'}
++
++  glob-parent@5.1.2:
++    resolution: {integrity: sha512-AOIgSQCepiJYwP3ARnGx+5VnTu2HBYdzbGP45eLw1vr3zB3vZLeyed1sC9hnbcOc9/SrMyM5RPQrkGz4aS9Zow==}
++    engines: {node: '>= 6'}
++
+   global-directory@5.0.0:
+     resolution: {integrity: sha512-1pgFdhK3J2LeM+dVf2Pd424yHx2ou338lC0ErNP2hPx4j8eW1Sp0XqSjNxtk6Tc4Kr5wlWtSvz8cn2yb7/SG/w==}
+     engines: {node: '>=20'}
+ 
++  globby@15.0.0:
++    resolution: {integrity: sha512-oB4vkQGqlMl682wL1IlWd02tXCbquGWM4voPEI85QmNKCaw8zGTm1f1rubFgkg3Eli2PtKlFgrnmUqasbQWlkw==}
++    engines: {node: '>=20'}
++
++  ignore@7.0.18:
++    resolution: {integrity: sha512-bI/oTzsM5+A0ZoAToYlhqkGAsbmxf8P2umUxhZXW12h2OzBYmy5BqRITFzd7FIzbS7fK15X4t6JmyzXgzdel+g==}
++    engines: {node: '>= 4'}
++
+   import-fresh@3.3.1:
+     resolution: {integrity: sha512-TR3KfrTZTYLPB6jUjfx6MF9WcWrHL9su5TObK4ZkYgBdWKPOFoSoQIdEuTuR82pmtxH2spWG9h6etwfr1pLBqQ==}
+     engines: {node: '>=6'}
+@@ -514,9 +678,33 @@ packages:
+     resolution: {integrity: sha512-IBTdIkzZNOpqm7q3dRqJvMaldXjDHWkEDfrwGEQTs5eaQMWV+djAhR+wahyNNMAa+qpbDUhBMVt4ZKNwpPm7xQ==}
+     engines: {node: ^20.17.0 || >=22.9.0}
+ 
++  is-alphabetical@2.0.1:
++    resolution: {integrity: sha512-FWyyY60MeTNyeSRpkM2Iry0G9hpr7/9kD40mD/cGQEuilcZYS4okz8SN2Q6rLCJ8gbCt6fN+rC+6tMGS99LaxQ==}
++
++  is-alphanumerical@2.0.1:
++    resolution: {integrity: sha512-hmbYhX/9MUMF5uh7tOXyK/n0ZvWpad5caBA17GsC6vyuCqaWliRG5K1qS9inmUhEMaOBIW7/whAnSwveW/LtZw==}
++
+   is-arrayish@0.2.1:
+     resolution: {integrity: sha512-zz06S8t0ozoDXMG+ube26zeCTNXcKIPJZJi8hBrF4idCLms4CG9QtK7qBl1boi5ODzFpjswb5JPmHCbMpjaYzg==}
+ 
++  is-decimal@2.0.1:
++    resolution: {integrity: sha512-AAB9hiomQs5DXWcRB1rqsxGUstbRroFOPPVAomNk/3XHR5JyEZChOyTWe2oayKnsSsr/kcGqF+z6yuH6HHpN0A==}
++
++  is-extglob@2.1.1:
++    resolution: {integrity: sha512-SbKbANkN603Vi4jEZv49LeVJMn4yGwsbzZworEoyEiutsN3nJYdbO36zfhGJ6QEDpOZIFkDtnq5JRxmvl3jsoQ==}
++    engines: {node: '>=0.10.0'}
++
++  is-glob@4.0.3:
++    resolution: {integrity: sha512-xelSayHH36ZgE7ZWhli7pW34hNbNl8Ojv5KVmkJD4hBdD3th8Tfk9vYasLM+mXWOZhFkgZfxhLSnrwRr4elSSg==}
++    engines: {node: '>=0.10.0'}
++
++  is-hexadecimal@2.0.1:
++    resolution: {integrity: sha512-DgZQp241c8oO6cA1SbTEWiXeoxV42vlcJxgH+B3hi1AiqqKruZR3ZGF8In3fj4+/y/7rHvlOZLZtgJ/4ttYGZg==}
++
++  is-number@7.0.0:
++    resolution: {integrity: sha512-41Cifkg6e8TylSpdtTpeLVMqvSBEVzTttHvERD741+pnZ8ANv0004MRL43QKPDlK9cGvNp6NZWZUBlbGXYxxng==}
++    engines: {node: '>=0.12.0'}
++
+   is-plain-obj@4.1.0:
+     resolution: {integrity: sha512-+Pgi+vMuUNkJyExiMBt5IlFoMyKnr5zhJ4Uspz58WOhBF5QoIZkFyNHIbBAtHwzVAgk5RtndVNsDRN61/mmDqg==}
+     engines: {node: '>=12'}
+@@ -531,6 +719,10 @@ packages:
+   js-tokens@4.0.0:
+     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
+ 
++  js-yaml@4.1.1:
++    resolution: {integrity: sha512-qQKT4zQxXl8lLwBtHMWwaTcGfFOZviOJet3Oy/xmGk2gZH677CJM9EvtfdSkgWcATZhj/55JZ0rmy3myCT5lsA==}
++    hasBin: true
++
+   js-yaml@4.3.2:
+     resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+     hasBin: true
+@@ -541,6 +733,13 @@ packages:
+   json-schema-traverse@1.0.0:
+     resolution: {integrity: sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug==}
+ 
++  jsonc-parser@3.3.1:
++    resolution: {integrity: sha512-HUgH65KyejrUFPvHFPbqOY0rsFip3Bo5wb4ngvdi1EpCYWUQDC5V+Y7mZws+DLkr4M//zQJoanu1SP+87Dv1oQ==}
++
++  katex@0.16.47:
++    resolution: {integrity: sha512-Eeo8Ys1doU1z+x8AZsPpQu+p/QcZBI5PeOo7QGQdy2x2m0MU/hYagBbGOmXwr5KVbEfVuWv9LpnQWeehogurjg==}
++    hasBin: true
++
+   lightningcss-android-arm64@1.33.0:
+     resolution: {integrity: sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==}
+     engines: {node: '>= 12.0.0'}
+@@ -618,12 +817,122 @@ packages:
+   lines-and-columns@1.2.4:
+     resolution: {integrity: sha512-7ylylesZQ/PV29jhEDl3Ufjo6ZX7gCqJr5F7PKrqc93v7fzSymt1BpwEU8nAUXs8qzzvqhbjhK5QZg6Mt/HkBg==}
+ 
++  linkify-it@5.0.4:
++    resolution: {integrity: sha512-LQa75vMl41qm+x6IfNJ36KR9eQwd+aKPJXe7CD1o2OWJvcWdSgN82g6uIO9JA4Z0z6jn5OLe70tcWUP/5OaLlg==}
++
+   magic-string@1.4.5:
+     resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
+ 
+   magicast@0.5.5:
+     resolution: {integrity: sha512-UicdXN8zQ3JHlxVq+28afMXPr1z7WNY6+7EJnzTdQWkTAlMLF5fNCCKxJHBQwGaNGR11581EiQmQzx73+MvszA==}
+ 
++  markdown-it@14.1.0:
++    resolution: {integrity: sha512-a54IwgWPaeBCAAsv13YgmALOF1elABB08FxO9i+r4VFk5Vl4pKokRPeX8u5TCgSsPi6ec1otfLjdOpVcgbpshg==}
++    hasBin: true
++
++  markdownlint-cli2-formatter-default@0.0.6:
++    resolution: {integrity: sha512-VVDGKsq9sgzu378swJ0fcHfSicUnMxnL8gnLm/Q4J/xsNJ4e5bA6lvAz7PCzIl0/No0lHyaWdqVD2jotxOSFMQ==}
++    peerDependencies:
++      markdownlint-cli2: '>=0.0.4'
++
++  markdownlint-cli2@0.20.0:
++    resolution: {integrity: sha512-esPk+8Qvx/f0bzI7YelUeZp+jCtFOk3KjZ7s9iBQZ6HlymSXoTtWGiIRZP05/9Oy2ehIoIjenVwndxGtxOIJYQ==}
++    engines: {node: '>=20'}
++    hasBin: true
++
++  markdownlint@0.40.0:
++    resolution: {integrity: sha512-UKybllYNheWac61Ia7T6fzuQNDZimFIpCg2w6hHjgV1Qu0w1TV0LlSgryUGzM0bkKQCBhy2FDhEELB73Kb0kAg==}
++    engines: {node: '>=20'}
++
++  mdurl@2.1.0:
++    resolution: {integrity: sha512-1+HBaOx0zi/dQWht8rNv9MYf9qqpqL/kxI0hXImU6Y547zM6Sni8BQibt7ifgMcYtQg41ao3Ivd6cnSM86inpg==}
++
++  merge2@1.4.1:
++    resolution: {integrity: sha512-8q7VEgMJW4J8tcfVPy8g09NcQwZdbwFEqhe/WZkoIzjn/3TGDwtOCYtXGxA3O8tPzpczCCDgv+P2P5y00ZJOOg==}
++    engines: {node: '>= 8'}
++
++  micromark-core-commonmark@2.0.3:
++    resolution: {integrity: sha512-RDBrHEMSxVFLg6xvnXmb1Ayr2WzLAWjeSATAoxwKYJV94TeNavgoIdA0a9ytzDSVzBy2YKFK+emCPOEibLeCrg==}
++
++  micromark-extension-directive@4.0.0:
++    resolution: {integrity: sha512-/C2nqVmXXmiseSSuCdItCMho7ybwwop6RrrRPk0KbOHW21JKoCldC+8rFOaundDoRBUWBnJJcxeA/Kvi34WQXg==}
++
++  micromark-extension-gfm-autolink-literal@2.1.0:
++    resolution: {integrity: sha512-oOg7knzhicgQ3t4QCjCWgTmfNhvQbDDnJeVu9v81r7NltNCVmhPy1fJRX27pISafdjL+SVc4d3l48Gb6pbRypw==}
++
++  micromark-extension-gfm-footnote@2.1.0:
++    resolution: {integrity: sha512-/yPhxI1ntnDNsiHtzLKYnE3vf9JZ6cAisqVDauhp4CEHxlb4uoOTxOCJ+9s51bIB8U1N1FJ1RXOKTIlD5B/gqw==}
++
++  micromark-extension-gfm-table@2.1.1:
++    resolution: {integrity: sha512-t2OU/dXXioARrC6yWfJ4hqB7rct14e8f7m0cbI5hUmDyyIlwv5vEtooptH8INkbLzOatzKuVbQmAYcbWoyz6Dg==}
++
++  micromark-extension-math@3.1.0:
++    resolution: {integrity: sha512-lvEqd+fHjATVs+2v/8kg9i5Q0AP2k85H0WUOwpIVvUML8BapsMvh1XAogmQjOCsLpoKRCVQqEkQBB3NhVBcsOg==}
++
++  micromark-factory-destination@2.0.1:
++    resolution: {integrity: sha512-Xe6rDdJlkmbFRExpTOmRj9N3MaWmbAgdpSrBQvCFqhezUn4AHqJHbaEnfbVYYiexVSs//tqOdY/DxhjdCiJnIA==}
++
++  micromark-factory-label@2.0.1:
++    resolution: {integrity: sha512-VFMekyQExqIW7xIChcXn4ok29YE3rnuyveW3wZQWWqF4Nv9Wk5rgJ99KzPvHjkmPXF93FXIbBp6YdW3t71/7Vg==}
++
++  micromark-factory-space@2.1.0:
++    resolution: {integrity: sha512-fS8hnLIjnjvdQIj39Geug8wWsR0HrYZ43KShKxNfwT7t2LOHo/LbWZEzEaSOjwtjdCsjoE6syHhonEzW0zv0+Q==}
++
++  micromark-factory-title@2.0.1:
++    resolution: {integrity: sha512-5bZ+3CjhAd9eChYTHsjy6TGxpOFSKgKKJPJxr293jTbfry2KDoWkhBb6TcPVB4NmzaPhMs1Frm9AZH7OD4Cjzw==}
++
++  micromark-factory-whitespace@2.0.1:
++    resolution: {integrity: sha512-Ob0nuZ3PKt/n0hORHyvoD9uZhr+Za8sFoP+OnMcnWK5lngSzALgQYKMr9RJVOWLqQYuyn6ulqGWSXdwf6F80lQ==}
++
++  micromark-util-character@2.1.1:
++    resolution: {integrity: sha512-wv8tdUTJ3thSFFFJKtpYKOYiGP2+v96Hvk4Tu8KpCAsTMs6yi+nVmGh1syvSCsaxz45J6Jbw+9DD6g97+NV67Q==}
++
++  micromark-util-chunked@2.0.1:
++    resolution: {integrity: sha512-QUNFEOPELfmvv+4xiNg2sRYeS/P84pTW0TCgP5zc9FpXetHY0ab7SxKyAQCNCc1eK0459uoLI1y5oO5Vc1dbhA==}
++
++  micromark-util-classify-character@2.0.1:
++    resolution: {integrity: sha512-K0kHzM6afW/MbeWYWLjoHQv1sgg2Q9EccHEDzSkxiP/EaagNzCm7T/WMKZ3rjMbvIpvBiZgwR3dKMygtA4mG1Q==}
++
++  micromark-util-combine-extensions@2.0.1:
++    resolution: {integrity: sha512-OnAnH8Ujmy59JcyZw8JSbK9cGpdVY44NKgSM7E9Eh7DiLS2E9RNQf0dONaGDzEG9yjEl5hcqeIsj4hfRkLH/Bg==}
++
++  micromark-util-decode-numeric-character-reference@2.0.2:
++    resolution: {integrity: sha512-ccUbYk6CwVdkmCQMyr64dXz42EfHGkPQlBj5p7YVGzq8I7CtjXZJrubAYezf7Rp+bjPseiROqe7G6foFd+lEuw==}
++
++  micromark-util-encode@2.0.1:
++    resolution: {integrity: sha512-c3cVx2y4KqUnwopcO9b/SCdo2O67LwJJ/UyqGfbigahfegL9myoEFoDYZgkT7f36T0bLrM9hZTAaAyH+PCAXjw==}
++
++  micromark-util-html-tag-name@2.0.1:
++    resolution: {integrity: sha512-2cNEiYDhCWKI+Gs9T0Tiysk136SnR13hhO8yW6BGNyhOC4qYFnwF1nKfD3HFAIXA5c45RrIG1ub11GiXeYd1xA==}
++
++  micromark-util-normalize-identifier@2.0.1:
++    resolution: {integrity: sha512-sxPqmo70LyARJs0w2UclACPUUEqltCkJ6PhKdMIDuJ3gSf/Q+/GIe3WKl0Ijb/GyH9lOpUkRAO2wp0GVkLvS9Q==}
++
++  micromark-util-resolve-all@2.0.1:
++    resolution: {integrity: sha512-VdQyxFWFT2/FGJgwQnJYbe1jjQoNTS4RjglmSjTUlpUMa95Htx9NHeYW4rGDJzbjvCsl9eLjMQwGeElsqmzcHg==}
++
++  micromark-util-sanitize-uri@2.0.1:
++    resolution: {integrity: sha512-9N9IomZ/YuGGZZmQec1MbgxtlgougxTodVwDzzEouPKo3qFWvymFHWcnDi2vzV1ff6kas9ucW+o3yzJK9YB1AQ==}
++
++  micromark-util-subtokenize@2.1.0:
++    resolution: {integrity: sha512-XQLu552iSctvnEcgXw6+Sx75GflAPNED1qx7eBJ+wydBb2KCbRZe+NwvIEEMM83uml1+2WSXpBAcp9IUCgCYWA==}
++
++  micromark-util-symbol@2.0.1:
++    resolution: {integrity: sha512-vs5t8Apaud9N28kgCrRUdEed4UJ+wWNvicHLPxCa9ENlYuAY31M0ETy5y1vA33YoNPDFTghEbnh6efaE8h4x0Q==}
++
++  micromark-util-types@2.0.2:
++    resolution: {integrity: sha512-Yw0ECSpJoViF1qTU4DC6NwtC4aWGt1EkzaQB8KPPyCRR8z9TWeV0HbEFGTO+ZY1wB22zmxnJqhPyTpOVCpeHTA==}
++
++  micromark@4.0.2:
++    resolution: {integrity: sha512-zpe98Q6kvavpCr1NPVSCMebCKfD7CA2NqZ+rykeNhONIJBpc1tFKt9hucLGwha3jNTNI8lHpctWJWoimVF4PfA==}
++
++  micromatch@4.0.8:
++    resolution: {integrity: sha512-PXwfBhYu0hBCPw8Dn0E+WDYb7af3dSLVWKi3HGv84IdF4TyFoC0ysxFd0Goxw7nSv4T/PzEJQxsYsEiFCKo2BA==}
++    engines: {node: '>=8.6'}
++
++  ms@2.1.3:
++    resolution: {integrity: sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==}
++
+   nanoid@3.3.20:
+     resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==}
+     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
+@@ -643,13 +952,24 @@ packages:
+     resolution: {integrity: sha512-GQ2EWRpQV8/o+Aw8YqtfZZPfNRWZYkbidE9k5rpl/hC3vtHHBfGm2Ifi6qWV+coDGkrUKZAxE3Lot5kcsRlh+g==}
+     engines: {node: '>=6'}
+ 
++  parse-entities@4.0.2:
++    resolution: {integrity: sha512-GG2AQYWoLgL877gQIKeRPGO1xF9+eG1ujIb5soS5gPvLQ1y2o8FL90w2QWNdf9I361Mpp7726c+lj3U0qK1uGw==}
++
+   parse-json@5.2.0:
+     resolution: {integrity: sha512-ayCKvm/phCGxOkYRSCM82iDwct8/EonSEgCSxWxD7ve6jHggsFl4fZVQBPRNgQoKiuV/odhFrGzQXZwbifC8Rg==}
+     engines: {node: '>=8'}
+ 
++  path-type@6.0.0:
++    resolution: {integrity: sha512-Vj7sf++t5pBD637NSfkxpHSMfWaeig5+DKWLhcqIYx6mWQz5hdJTGDVMQiJcw1ZYkhs7AazKDGpRVji1LJCZUQ==}
++    engines: {node: '>=18'}
++
+   picocolors@1.1.1:
+     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
+ 
++  picomatch@2.3.2:
++    resolution: {integrity: sha512-V7+vQEJ06Z+c5tSye8S+nHUfI51xoXIXjHQ99cQtKUkQqqO1kO/KCJUfZXuB47h/YBlDhah2H3hdUGXn8ie0oA==}
++    engines: {node: '>=8.6'}
++
+   picomatch@4.0.7:
+     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
+     engines: {node: '>=12'}
+@@ -668,6 +988,18 @@ packages:
+     resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
+     engines: {node: ^10 || ^12 || >=14}
+ 
++  prettier@3.9.6:
++    resolution: {integrity: sha512-OpN0zzVdiaiAhxpuuj5efpIS4sY9j7bY6uR5mnj5yPzGkdkjNKSJeUThPb60Jw29QuAZgA4o+/iB49kFiaBX6g==}
++    engines: {node: '>=14'}
++    hasBin: true
++
++  punycode.js@2.3.1:
++    resolution: {integrity: sha512-uxFIHU0YlHYhDQtV4R9J6a52SLx28BCjT+4ieh7IGbgwVJWO+km431c4yRlREUAsAmt/uMjQUyQHNEPf0M39CA==}
++    engines: {node: '>=6'}
++
++  queue-microtask@1.2.3:
++    resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
++
+   require-from-string@2.0.2:
+     resolution: {integrity: sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw==}
+     engines: {node: '>=0.10.0'}
+@@ -680,16 +1012,27 @@ packages:
+     resolution: {integrity: sha512-qYg9KP24dD5qka9J47d0aVky0N+b4fTU89LN9iDnjB5waksiC49rvMB0PrUJQGoTmH50XPiqOvAjDfaijGxYZw==}
+     engines: {node: '>=8'}
+ 
++  reusify@1.1.0:
++    resolution: {integrity: sha512-g6QUff04oZpHs0eG5p83rFLhHeV00ug/Yf9nZM6fLeUrPguBTkTQOdpAWWspMh55TZfVQDPaN3NQJfbVRAxdIw==}
++    engines: {iojs: '>=1.0.0', node: '>=0.10.0'}
++
+   rolldown@1.4.0:
+     resolution: {integrity: sha512-Ta8smLdthVphb6Zmlyv4YisqDiIYDEbBq1YredOKKeZ2BiA20iQNdXH2Ox6k8y0g+sqH3JOu46rvnaU2MmO8nQ==}
+     engines: {node: ^20.19.0 || >=22.12.0}
+     hasBin: true
+ 
++  run-parallel@1.2.0:
++    resolution: {integrity: sha512-5l4VyZR86LZ/lDxZTR6jqL8AFE2S0IFLMP26AbjsLVADxHdhB/c0GUsH+y39UfCi3dzz8OlQuPmnaJOMoDHQBA==}
++
+   semver@7.8.5:
+     resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
+     engines: {node: '>=10'}
+     hasBin: true
+ 
++  slash@5.1.0:
++    resolution: {integrity: sha512-ZA6oR3T/pEyuqwMgAKT0/hAv8oAXckzbkmR0UkUosQ+Mc4RxGoJkRmwHgHufaenlyAgE1Mxgpdcrf75y6XcnDg==}
++    engines: {node: '>=14.16'}
++
+   source-map-js@1.3.0:
+     resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
+     engines: {node: '>=6.0.0'}
+@@ -697,6 +1040,22 @@ packages:
+   std-env@4.3.0:
+     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
+ 
++  string-width@7.2.0:
++    resolution: {integrity: sha512-tsaTIkKW9b4N+AEj+SVA+WhJzV7/zMhcSu78mLKWSk7cXMOSHsBKFWUs0fWwq8QyK3MgJBQRX6Gbi4kYbdvGkQ==}
++    engines: {node: '>=18'}
++
++  string-width@8.1.0:
++    resolution: {integrity: sha512-Kxl3KJGb/gxkaUMOjRsQ8IrXiGW75O4E3RPjFIINOVH8AMl2SQ/yWdTzWwF3FevIX9LcMAjJW+GRwAlAbTSXdg==}
++    engines: {node: '>=20'}
++
++  string-width@8.3.0:
++    resolution: {integrity: sha512-ZbmZM0JCihQN91dWnxoipT2KOEyHqEyfRXUyjuRhW8b/xnqPDoq4gWEVApTVa9db2wN8mmoikgFBbjh71+cGeQ==}
++    engines: {node: '>=20'}
++
++  strip-ansi@7.2.0:
++    resolution: {integrity: sha512-yDPMNjp4WyfYBkHnjIRLfca1i6KMyGCtsVgoKe/z1+6vukgaENdgGBZt+ZmKPc4gavvEZ5OgHfHdrazhgNyG7w==}
++    engines: {node: '>=12'}
++
+   tinybench@6.2.5:
+     resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
+     engines: {node: '>=20.0.0'}
+@@ -713,14 +1072,29 @@ packages:
+     resolution: {integrity: sha512-r3yUlyWK2Y942xGPwo7OOb0Qsb6/XtFfcyZxbCbvHjhg5BsyjbWwaWIrubnOprzT22aJQo5JgC4ChRlg6AscgA==}
+     engines: {node: '>=14.0.0'}
+ 
++  to-regex-range@5.0.1:
++    resolution: {integrity: sha512-65P7iz6X5yEr1cwcgvQxbbIw7Uk3gOy5dIdtZ4rDveLqhrdJP+Li/Hx6tyK0NEb+2GCyneCMJiGqrADCSNk8sQ==}
++    engines: {node: '>=8.0'}
++
+   typescript@7.0.2:
+     resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
+     engines: {node: '>=16.20.0'}
+     hasBin: true
+ 
++  uc.micro@2.1.0:
++    resolution: {integrity: sha512-ARDJmphmdvUk6Glw7y9DQ2bFkKBHwQHLi2lsaH6PPmz/Ka9sFOBsBluozhDltWmnv9u/cF6Rt87znRTPV+yp/A==}
++
+   undici-types@8.9.0:
+     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
+ 
++  unicorn-magic@0.3.0:
++    resolution: {integrity: sha512-+QBBXBCvifc56fsbuxZQ6Sic3wqqc3WWaqxs58gvJrcOuN83HGTCwz3oS5phzU9LthRNE9VrJCFCLUgHeeFnfA==}
++    engines: {node: '>=18'}
++
++  verkit@0.5.0:
++    resolution: {integrity: sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==}
++    engines: {node: '>=18.12.0'}
++
+   vite@8.4.2:
+     resolution: {integrity: sha512-d4dCHvfwICKgIMhjM/z7jeDck0b8i/Wx+gXXKNPeJ/kWiwssd8b0euHVSV1AXPJfnT/WcTIaxsueWBemexUpzw==}
+     engines: {node: ^20.19.0 || >=22.12.0}
+@@ -810,6 +1184,22 @@ packages:
+     engines: {node: '>=20.11'}
+     hasBin: true
+ 
++  wrap-ansi@9.0.2:
++    resolution: {integrity: sha512-42AtmgqjV+X1VpdOfyTGOYRi0/zsoLqtXQckTmqTeybT+BDIbM/Guxo7x3pE2vtpr1ok6xRqM9OpBe+Jyoqyww==}
++    engines: {node: '>=18'}
++
++  y18n@5.0.8:
++    resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
++    engines: {node: '>=10'}
++
++  yargs-parser@22.0.1:
++    resolution: {integrity: sha512-gkUDz4TQOR0uDZku22nSnyeaCEpfoKlTKLGH1T5dpNU25rDX185GjC0y2xupfLAX0V+cxwjAoqREmh9XWqv5vQ==}
++    engines: {node: ^20.19.0 || ^22.12.0 || >=23}
++
++  yargs@18.2.1:
++    resolution: {integrity: sha512-0jkW1G4tKoGBS83KX29iv8yjnnfWi2mpl/llURSvX+ldzzowcb7yfhGNWtoInymcYjRSqh1n/ZfcuJZoc/fZfQ==}
++    engines: {node: ^20.19.0 || ^22.12.0 || >=23}
++
+ snapshots:
+ 
+   '@babel/code-frame@7.29.7':
+@@ -833,6 +1223,21 @@ snapshots:
+ 
+   '@bcoe/v8-coverage@1.0.2': {}
+ 
++  '@commitlint/cli@21.3.0(typescript@7.0.2)':
++    dependencies:
++      '@commitlint/config-conventional': 21.3.0
++      '@commitlint/format': 21.3.0
++      '@commitlint/lint': 21.3.0
++      '@commitlint/load': 21.3.0(typescript@7.0.2)
++      '@commitlint/read': 21.3.0
++      '@commitlint/types': 21.3.0
++      tinyexec: 1.5.1
++      yargs: 18.2.1
++    transitivePeerDependencies:
++      - conventional-commits-filter
++      - conventional-commits-parser
++      - typescript
++
+   '@commitlint/config-conventional@21.3.0':
+     dependencies:
+       '@commitlint/types': 21.3.0
+@@ -850,6 +1255,11 @@ snapshots:
+ 
+   '@commitlint/execute-rule@21.0.1': {}
+ 
++  '@commitlint/format@21.3.0':
++    dependencies:
++      '@commitlint/types': 21.3.0
++      picocolors: 1.1.1
++
+   '@commitlint/is-ignored@21.3.0':
+     dependencies:
+       '@commitlint/types': 21.3.0
+@@ -884,6 +1294,16 @@ snapshots:
+       conventional-changelog-angular: 9.4.0
+       conventional-commits-parser: 7.1.2
+ 
++  '@commitlint/read@21.3.0':
++    dependencies:
++      '@commitlint/top-level': 21.2.0
++      '@commitlint/types': 21.3.0
++      '@conventional-changelog/git-client': 3.2.1
++      tinyexec: 1.5.1
++    transitivePeerDependencies:
++      - conventional-commits-filter
++      - conventional-commits-parser
++
+   '@commitlint/resolve-extends@21.3.0':
+     dependencies:
+       '@commitlint/config-validator': 21.3.0
+@@ -901,11 +1321,21 @@ snapshots:
+ 
+   '@commitlint/to-lines@21.0.1': {}
+ 
++  '@commitlint/top-level@21.2.0':
++    dependencies:
++      escalade: 3.2.0
++
+   '@commitlint/types@21.3.0':
+     dependencies:
+       conventional-commits-parser: 7.1.2
+       picocolors: 1.1.1
+ 
++  '@conventional-changelog/git-client@3.2.1':
++    dependencies:
++      '@simple-libs/child-process-utils': 2.0.0
++      '@simple-libs/stream-utils': 2.0.1
++      verkit: 0.5.0
++
+   '@conventional-changelog/template@1.4.0': {}
+ 
+   '@jridgewell/resolve-uri@3.1.2': {}
+@@ -919,6 +1349,18 @@ snapshots:
+       '@jridgewell/resolve-uri': 3.1.2
+       '@jridgewell/sourcemap-codec': 1.5.5
+ 
++  '@nodelib/fs.scandir@2.1.5':
++    dependencies:
++      '@nodelib/fs.stat': 2.0.5
++      run-parallel: 1.2.0
++
++  '@nodelib/fs.stat@2.0.5': {}
++
++  '@nodelib/fs.walk@1.2.8':
++    dependencies:
++      '@nodelib/fs.scandir': 2.1.5
++      fastq: 1.20.5
++
+   '@oxc-project/types@0.161.0': {}
+ 
+   '@playwright/test@1.66.0':
+@@ -977,21 +1419,39 @@ snapshots:
+ 
+   '@rolldown/pluginutils@1.0.1': {}
+ 
++  '@simple-libs/child-process-utils@2.0.0':
++    dependencies:
++      '@simple-libs/stream-utils': 2.0.0
++
+   '@simple-libs/stream-utils@2.0.0': {}
+ 
++  '@simple-libs/stream-utils@2.0.1': {}
++
++  '@sindresorhus/merge-streams@4.0.0': {}
++
+   '@types/chai@5.2.3':
+     dependencies:
+       '@types/deep-eql': 4.0.2
+       assertion-error: 2.0.1
+ 
++  '@types/debug@4.1.13':
++    dependencies:
++      '@types/ms': 2.1.0
++
+   '@types/deep-eql@4.0.2': {}
+ 
+   '@types/estree@1.0.9': {}
+ 
++  '@types/katex@0.16.8': {}
++
++  '@types/ms@2.1.0': {}
++
+   '@types/node@26.6.12':
+     dependencies:
+       undici-types: 8.9.0
+ 
++  '@types/unist@2.0.11': {}
++
+   '@typescript/typescript-aix-ppc64@7.0.2':
+     optional: true
+ 
+@@ -1088,6 +1548,10 @@ snapshots:
+       json-schema-traverse: 1.0.0
+       require-from-string: 2.0.2
+ 
++  ansi-regex@6.6.0: {}
++
++  ansi-styles@6.2.3: {}
++
+   argparse@2.0.1: {}
+ 
+   argue-cli@3.1.0: {}
+@@ -1100,10 +1564,28 @@ snapshots:
+       estree-walker: 3.0.3
+       js-tokens: 10.0.0
+ 
++  braces@3.0.3:
++    dependencies:
++      fill-range: 7.1.1
++
+   callsites@3.1.0: {}
+ 
+   chai@6.3.0: {}
+ 
++  character-entities-legacy@3.0.0: {}
++
++  character-entities@2.0.2: {}
++
++  character-reference-invalid@2.0.1: {}
++
++  cliui@9.0.1:
++    dependencies:
++      string-width: 7.2.0
++      strip-ansi: 7.2.0
++      wrap-ansi: 9.0.2
++
++  commander@8.3.0: {}
++
+   conventional-changelog-angular@9.4.0:
+     dependencies:
+       '@conventional-changelog/template': 1.4.0
+@@ -1126,8 +1608,26 @@ snapshots:
+     optionalDependencies:
+       typescript: 7.0.2
+ 
++  debug@4.4.3:
++    dependencies:
++      ms: 2.1.3
++
++  decode-named-character-reference@1.3.0:
++    dependencies:
++      character-entities: 2.0.2
++
++  dequal@2.0.3: {}
++
+   detect-libc@2.1.2: {}
+ 
++  devlop@1.1.0:
++    dependencies:
++      dequal: 2.0.3
++
++  emoji-regex@10.6.0: {}
++
++  entities@4.5.0: {}
++
+   env-paths@2.2.1: {}
+ 
+   error-ex@1.3.4:
+@@ -1138,6 +1638,8 @@ snapshots:
+ 
+   es-toolkit@1.51.0: {}
+ 
++  escalade@3.2.0: {}
++
+   estree-walker@3.0.3:
+     dependencies:
+       '@types/estree': 1.0.9
+@@ -1146,19 +1648,54 @@ snapshots:
+ 
+   fast-deep-equal@3.1.3: {}
+ 
++  fast-glob@3.3.3:
++    dependencies:
++      '@nodelib/fs.stat': 2.0.5
++      '@nodelib/fs.walk': 1.2.8
++      glob-parent: 5.1.2
++      merge2: 1.4.1
++      micromatch: 4.0.8
++
+   fast-uri@3.1.9: {}
+ 
++  fastq@1.20.5:
++    dependencies:
++      reusify: 1.1.0
++
+   fdir@6.5.0(picomatch@4.0.7):
+     optionalDependencies:
+       picomatch: 4.0.7
+ 
++  fill-range@7.1.1:
++    dependencies:
++      to-regex-range: 5.0.1
++
+   fsevents@2.3.3:
+     optional: true
+ 
++  get-caller-file@2.0.5: {}
++
++  get-east-asian-width@1.7.0: {}
++
++  glob-parent@5.1.2:
++    dependencies:
++      is-glob: 4.0.3
++
+   global-directory@5.0.0:
+     dependencies:
+       ini: 6.0.0
+ 
++  globby@15.0.0:
++    dependencies:
++      '@sindresorhus/merge-streams': 4.0.0
++      fast-glob: 3.3.3
++      ignore: 7.0.18
++      path-type: 6.0.0
++      slash: 5.1.0
++      unicorn-magic: 0.3.0
++
++  ignore@7.0.18: {}
++
+   import-fresh@3.3.1:
+     dependencies:
+       parent-module: 1.0.1
+@@ -1166,8 +1703,27 @@ snapshots:
+ 
+   ini@6.0.0: {}
+ 
++  is-alphabetical@2.0.1: {}
++
++  is-alphanumerical@2.0.1:
++    dependencies:
++      is-alphabetical: 2.0.1
++      is-decimal: 2.0.1
++
+   is-arrayish@0.2.1: {}
+ 
++  is-decimal@2.0.1: {}
++
++  is-extglob@2.1.1: {}
++
++  is-glob@4.0.3:
++    dependencies:
++      is-extglob: 2.1.1
++
++  is-hexadecimal@2.0.1: {}
++
++  is-number@7.0.0: {}
++
+   is-plain-obj@4.1.0: {}
+ 
+   jiti@2.6.1: {}
+@@ -1176,6 +1732,10 @@ snapshots:
+ 
+   js-tokens@4.0.0: {}
+ 
++  js-yaml@4.1.1:
++    dependencies:
++      argparse: 2.0.1
++
+   js-yaml@4.3.2:
+     dependencies:
+       argparse: 2.0.1
+@@ -1184,6 +1744,12 @@ snapshots:
+ 
+   json-schema-traverse@1.0.0: {}
+ 
++  jsonc-parser@3.3.1: {}
++
++  katex@0.16.47:
++    dependencies:
++      commander: 8.3.0
++
+   lightningcss-android-arm64@1.33.0:
+     optional: true
+ 
+@@ -1235,6 +1801,10 @@ snapshots:
+ 
+   lines-and-columns@1.2.4: {}
+ 
++  linkify-it@5.0.4:
++    dependencies:
++      uc.micro: 2.1.0
++
+   magic-string@1.4.5:
+     dependencies:
+       '@jridgewell/sourcemap-codec': 1.6.0
+@@ -1245,6 +1815,228 @@ snapshots:
+       '@babel/types': 7.29.8
+       source-map-js: 1.3.0
+ 
++  markdown-it@14.1.0:
++    dependencies:
++      argparse: 2.0.1
++      entities: 4.5.0
++      linkify-it: 5.0.4
++      mdurl: 2.1.0
++      punycode.js: 2.3.1
++      uc.micro: 2.1.0
++
++  markdownlint-cli2-formatter-default@0.0.6(markdownlint-cli2@0.20.0):
++    dependencies:
++      markdownlint-cli2: 0.20.0
++
++  markdownlint-cli2@0.20.0:
++    dependencies:
++      globby: 15.0.0
++      js-yaml: 4.1.1
++      jsonc-parser: 3.3.1
++      markdown-it: 14.1.0
++      markdownlint: 0.40.0
++      markdownlint-cli2-formatter-default: 0.0.6(markdownlint-cli2@0.20.0)
++      micromatch: 4.0.8
++    transitivePeerDependencies:
++      - supports-color
++
++  markdownlint@0.40.0:
++    dependencies:
++      micromark: 4.0.2
++      micromark-core-commonmark: 2.0.3
++      micromark-extension-directive: 4.0.0
++      micromark-extension-gfm-autolink-literal: 2.1.0
++      micromark-extension-gfm-footnote: 2.1.0
++      micromark-extension-gfm-table: 2.1.1
++      micromark-extension-math: 3.1.0
++      micromark-util-types: 2.0.2
++      string-width: 8.1.0
++    transitivePeerDependencies:
++      - supports-color
++
++  mdurl@2.1.0: {}
++
++  merge2@1.4.1: {}
++
++  micromark-core-commonmark@2.0.3:
++    dependencies:
++      decode-named-character-reference: 1.3.0
++      devlop: 1.1.0
++      micromark-factory-destination: 2.0.1
++      micromark-factory-label: 2.0.1
++      micromark-factory-space: 2.1.0
++      micromark-factory-title: 2.0.1
++      micromark-factory-whitespace: 2.0.1
++      micromark-util-character: 2.1.1
++      micromark-util-chunked: 2.0.1
++      micromark-util-classify-character: 2.0.1
++      micromark-util-html-tag-name: 2.0.1
++      micromark-util-normalize-identifier: 2.0.1
++      micromark-util-resolve-all: 2.0.1
++      micromark-util-subtokenize: 2.1.0
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-extension-directive@4.0.0:
++    dependencies:
++      devlop: 1.1.0
++      micromark-factory-space: 2.1.0
++      micromark-factory-whitespace: 2.0.1
++      micromark-util-character: 2.1.1
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++      parse-entities: 4.0.2
++
++  micromark-extension-gfm-autolink-literal@2.1.0:
++    dependencies:
++      micromark-util-character: 2.1.1
++      micromark-util-sanitize-uri: 2.0.1
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-extension-gfm-footnote@2.1.0:
++    dependencies:
++      devlop: 1.1.0
++      micromark-core-commonmark: 2.0.3
++      micromark-factory-space: 2.1.0
++      micromark-util-character: 2.1.1
++      micromark-util-normalize-identifier: 2.0.1
++      micromark-util-sanitize-uri: 2.0.1
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-extension-gfm-table@2.1.1:
++    dependencies:
++      devlop: 1.1.0
++      micromark-factory-space: 2.1.0
++      micromark-util-character: 2.1.1
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-extension-math@3.1.0:
++    dependencies:
++      '@types/katex': 0.16.8
++      devlop: 1.1.0
++      katex: 0.16.47
++      micromark-factory-space: 2.1.0
++      micromark-util-character: 2.1.1
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-factory-destination@2.0.1:
++    dependencies:
++      micromark-util-character: 2.1.1
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-factory-label@2.0.1:
++    dependencies:
++      devlop: 1.1.0
++      micromark-util-character: 2.1.1
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-factory-space@2.1.0:
++    dependencies:
++      micromark-util-character: 2.1.1
++      micromark-util-types: 2.0.2
++
++  micromark-factory-title@2.0.1:
++    dependencies:
++      micromark-factory-space: 2.1.0
++      micromark-util-character: 2.1.1
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-factory-whitespace@2.0.1:
++    dependencies:
++      micromark-factory-space: 2.1.0
++      micromark-util-character: 2.1.1
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-util-character@2.1.1:
++    dependencies:
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-util-chunked@2.0.1:
++    dependencies:
++      micromark-util-symbol: 2.0.1
++
++  micromark-util-classify-character@2.0.1:
++    dependencies:
++      micromark-util-character: 2.1.1
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-util-combine-extensions@2.0.1:
++    dependencies:
++      micromark-util-chunked: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-util-decode-numeric-character-reference@2.0.2:
++    dependencies:
++      micromark-util-symbol: 2.0.1
++
++  micromark-util-encode@2.0.1: {}
++
++  micromark-util-html-tag-name@2.0.1: {}
++
++  micromark-util-normalize-identifier@2.0.1:
++    dependencies:
++      micromark-util-symbol: 2.0.1
++
++  micromark-util-resolve-all@2.0.1:
++    dependencies:
++      micromark-util-types: 2.0.2
++
++  micromark-util-sanitize-uri@2.0.1:
++    dependencies:
++      micromark-util-character: 2.1.1
++      micromark-util-encode: 2.0.1
++      micromark-util-symbol: 2.0.1
++
++  micromark-util-subtokenize@2.1.0:
++    dependencies:
++      devlop: 1.1.0
++      micromark-util-chunked: 2.0.1
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++
++  micromark-util-symbol@2.0.1: {}
++
++  micromark-util-types@2.0.2: {}
++
++  micromark@4.0.2:
++    dependencies:
++      '@types/debug': 4.1.13
++      debug: 4.4.3
++      decode-named-character-reference: 1.3.0
++      devlop: 1.1.0
++      micromark-core-commonmark: 2.0.3
++      micromark-factory-space: 2.1.0
++      micromark-util-character: 2.1.1
++      micromark-util-chunked: 2.0.1
++      micromark-util-combine-extensions: 2.0.1
++      micromark-util-decode-numeric-character-reference: 2.0.2
++      micromark-util-encode: 2.0.1
++      micromark-util-normalize-identifier: 2.0.1
++      micromark-util-resolve-all: 2.0.1
++      micromark-util-sanitize-uri: 2.0.1
++      micromark-util-subtokenize: 2.1.0
++      micromark-util-symbol: 2.0.1
++      micromark-util-types: 2.0.2
++    transitivePeerDependencies:
++      - supports-color
++
++  micromatch@4.0.8:
++    dependencies:
++      braces: 3.0.3
++      picomatch: 2.3.2
++
++  ms@2.1.3: {}
++
+   nanoid@3.3.20: {}
+ 
+   napi-windows-process-start-time@0.1.0:
+@@ -1256,6 +2048,16 @@ snapshots:
+     dependencies:
+       callsites: 3.1.0
+ 
++  parse-entities@4.0.2:
++    dependencies:
++      '@types/unist': 2.0.11
++      character-entities-legacy: 3.0.0
++      character-reference-invalid: 2.0.1
++      decode-named-character-reference: 1.3.0
++      is-alphanumerical: 2.0.1
++      is-decimal: 2.0.1
++      is-hexadecimal: 2.0.1
++
+   parse-json@5.2.0:
+     dependencies:
+       '@babel/code-frame': 7.29.7
+@@ -1263,8 +2065,12 @@ snapshots:
+       json-parse-even-better-errors: 2.3.1
+       lines-and-columns: 1.2.4
+ 
++  path-type@6.0.0: {}
++
+   picocolors@1.1.1: {}
+ 
++  picomatch@2.3.2: {}
++
+   picomatch@4.0.7: {}
+ 
+   playwright-core@1.66.0: {}
+@@ -1279,12 +2085,20 @@ snapshots:
+       picocolors: 1.1.1
+       source-map-js: 1.3.0
+ 
++  prettier@3.9.6: {}
++
++  punycode.js@2.3.1: {}
++
++  queue-microtask@1.2.3: {}
++
+   require-from-string@2.0.2: {}
+ 
+   resolve-from@4.0.0: {}
+ 
+   resolve-from@5.0.0: {}
+ 
++  reusify@1.1.0: {}
++
+   rolldown@1.4.0:
+     dependencies:
+       '@oxc-project/types': 0.161.0
+@@ -1307,12 +2121,38 @@ snapshots:
+       '@rolldown/binding-win32-arm64-msvc': 1.4.0
+       '@rolldown/binding-win32-x64-msvc': 1.4.0
+ 
++  run-parallel@1.2.0:
++    dependencies:
++      queue-microtask: 1.2.3
++
+   semver@7.8.5: {}
+ 
++  slash@5.1.0: {}
++
+   source-map-js@1.3.0: {}
+ 
+   std-env@4.3.0: {}
+ 
++  string-width@7.2.0:
++    dependencies:
++      emoji-regex: 10.6.0
++      get-east-asian-width: 1.7.0
++      strip-ansi: 7.2.0
++
++  string-width@8.1.0:
++    dependencies:
++      get-east-asian-width: 1.7.0
++      strip-ansi: 7.2.0
++
++  string-width@8.3.0:
++    dependencies:
++      get-east-asian-width: 1.7.0
++      strip-ansi: 7.2.0
++
++  strip-ansi@7.2.0:
++    dependencies:
++      ansi-regex: 6.6.0
++
+   tinybench@6.2.5: {}
+ 
+   tinyexec@1.5.1: {}
+@@ -1324,6 +2164,10 @@ snapshots:
+ 
+   tinyrainbow@3.2.1: {}
+ 
++  to-regex-range@5.0.1:
++    dependencies:
++      is-number: 7.0.0
++
+   typescript@7.0.2:
+     optionalDependencies:
+       '@typescript/typescript-aix-ppc64': 7.0.2
+@@ -1347,8 +2191,14 @@ snapshots:
+       '@typescript/typescript-win32-arm64': 7.0.2
+       '@typescript/typescript-win32-x64': 7.0.2
+ 
++  uc.micro@2.1.0: {}
++
+   undici-types@8.9.0: {}
+ 
++  unicorn-magic@0.3.0: {}
++
++  verkit@0.5.0: {}
++
+   vite@8.4.2(@types/node@26.6.12)(jiti@2.6.1):
+     dependencies:
+       lightningcss: 1.33.0
+@@ -1385,3 +2235,22 @@ snapshots:
+       - msw
+ 
+   why-is-node-running@3.2.1: {}
++
++  wrap-ansi@9.0.2:
++    dependencies:
++      ansi-styles: 6.2.3
++      string-width: 7.2.0
++      strip-ansi: 7.2.0
++
++  y18n@5.0.8: {}
++
++  yargs-parser@22.0.1: {}
++
++  yargs@18.2.1:
++    dependencies:
++      cliui: 9.0.1
++      escalade: 3.2.0
++      get-caller-file: 2.0.5
++      string-width: 8.3.0
++      y18n: 5.0.8
++      yargs-parser: 22.0.1
+diff --git a/policy/conftest/rules/format_lane_go/format_lane_go.rego b/policy/conftest/rules/format_lane_go/format_lane_go.rego
+index 7fbb5cb0..f6352f79 100644
+--- a/policy/conftest/rules/format_lane_go/format_lane_go.rego
++++ b/policy/conftest/rules/format_lane_go/format_lane_go.rego
+@@ -1,6 +1,6 @@
+ # The Format lane sets up Go on the toolchain the estate pins: by reading
+-# GO_VERSION itself, or through the shared setup action, which takes no version
+-# of its own and reads the pin. A lane on a toolchain of its own validates
++# GO_VERSION itself, through the shared setup action, which takes no version
++# of its own and reads the pin, or by running in the checks image on its Go. A lane on a toolchain of its own validates
+ # against a Go the estate does not run. That it runs the supplier gate before
+ # it installs anything is rules.format_lane.
+ package rules.format_lane_go
+@@ -37,6 +37,17 @@ reads_the_pin(job) if {
+ 	v == "${{ env.GO_VERSION }}"
+ }
+ 
++# Or with no network, in the checks image (#877): its Go is the one the image
++# was built with, which the image's own build holds to GO_VERSION, so long as
++# the check runs that Go and does not choose a toolchain of its own.
++reads_the_pin(job) if {
++	some step in job.steps
++	lib.same_repo_action(object.get(step, "uses", "")) == ".github/workflows/offline"
++	some check in lib.actions[".github/workflows/offline"].runs.steps
++	check.id == "check"
++	contains(check.run, "-e GOTOOLCHAIN=local ")
++}
++
+ deny contains msg if {
+ 	count(lib.actions) == 0
+ 	msg := "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
+diff --git a/policy/conftest/rules/format_lane_go/format_lane_go_test.rego b/policy/conftest/rules/format_lane_go/format_lane_go_test.rego
+index 39405565..5258984d 100644
+--- a/policy/conftest/rules/format_lane_go/format_lane_go_test.rego
++++ b/policy/conftest/rules/format_lane_go/format_lane_go_test.rego
+@@ -48,3 +48,28 @@ test_reading_nothing_through_actions_is_refused if {
+ 	some msg in format_lane_go.deny with input as [taskfile, lane([go, run])]
+ 	msg == "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
+ }
++
++offline(toolchain) := {"path": ".github/workflows/offline/action.yml", "contents": {"runs": {"using": "composite", "steps": [{"id": "check", "run": $"docker run --rm --network none -e GOTOOLCHAIN={toolchain} -e GOPROXY=off \"$IMAGE\""}]}}}
++
++in_the_image := {"uses": "$/.github/workflows/offline", "with": {"run": "task lint:format"}}
++
++test_a_lane_in_the_checks_image_on_its_go_passes if {
++	count(format_lane_go.deny) == 0 with input as [setup_go, offline("local"), taskfile, lane([in_the_image])]
++}
++
++test_a_lane_in_the_checks_image_on_a_toolchain_of_its_own_is_refused if {
++	denies(format_lane_go.deny, "sets up Go without reading GO_VERSION") with input as [setup_go, offline("go1.26.7"), taskfile, lane([in_the_image])]
++}
++
++test_a_lane_handed_to_another_wrapper_is_refused if {
++	masked := {"uses": "$/.github/workflows/masked", "with": {"run": "task lint:format"}}
++	denies(format_lane_go.deny, "sets up Go without reading GO_VERSION") with input as [setup_go, offline("local"), taskfile, lane([masked])]
++}
++
++test_the_fetch_on_the_images_go_does_not_stand_for_the_check if {
++	both := {"path": ".github/workflows/offline/action.yml", "contents": {"runs": {"using": "composite", "steps": [
++		{"id": "fetch", "run": "docker run --rm -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \"$IMAGE\""},
++		{"id": "check", "run": "docker run --rm --network none -e GOTOOLCHAIN=go1.26.7 -e GOPROXY=off \"$IMAGE\""},
++	]}}}
++	denies(format_lane_go.deny, "sets up Go without reading GO_VERSION") with input as [setup_go, both, taskfile, lane([in_the_image])]
++}
+diff --git a/policy/conftest/rules/one_task_per_job/one_task_per_job.rego b/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
+index dc013275..21a9e0a8 100644
+--- a/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
++++ b/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
+@@ -39,9 +39,6 @@ setup := {
+ 	".github/workflows/upload-sarif",
+ }
+ 
+-# Setup the JavaScript tier takes from its publishers.
+-setup_from_publishers := {"actions/setup-node"}
+-
+ # Ours, that run the command they are handed.
+ wrappers := {".github/workflows/masked", ".github/workflows/offline", ".github/workflows/main-gate"}
+ 
+@@ -51,12 +48,6 @@ repository_of(uses) := concat("/", array.slice(split(split(uses, "@")[0], "/"),
+ 
+ is_setup(step) if lib.same_repo_action(object.get(step, "uses", "")) in setup
+ 
+-is_setup(step) if {
+-	uses := object.get(step, "uses", "")
+-	not lib.same_repo_action(uses)
+-	repository_of(uses) in setup_from_publishers
+-}
+-
+ # GitHub's analysis, in a job that also runs a task, sets up what the task
+ # reads.
+ is_setup(step) if githubs_own_step(step)
+diff --git a/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego b/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego
+index 5c117741..325509d7 100644
+--- a/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego
++++ b/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego
+@@ -22,9 +22,11 @@ test_a_task_handed_to_a_wrapper_passes if {
+ 	count(one_task_per_job.deny) == 0 with input as workflow({"j": {"steps": steps}})
+ }
+ 
+-test_node_setup_from_its_publishers_passes if {
+-	steps := [mobilize, {"uses": "actions/setup-node@0123"}, {"run": "task test:frontend"}]
+-	count(one_task_per_job.deny) == 0 with input as workflow({"j": {"steps": steps}})
++# Node and pnpm are the checks image's, as every tool is (#877): a
++# publisher's setup action in a job is work of its own beside the task.
++test_node_setup_from_its_publishers_is_refused if {
++	steps := [mobilize, {"name": "Setup Node", "uses": "actions/setup-node@0123"}, {"run": "task test:frontend"}]
++	says(one_task_per_job.deny, `("Setup Node", actions/setup-node@0123)`) with input as workflow({"j": {"steps": steps}})
+ }
+ 
+ test_a_script_in_the_job_is_refused if {
+diff --git a/policy/conftest/rules/supplier_hooks/supplier_hooks.rego b/policy/conftest/rules/supplier_hooks/supplier_hooks.rego
+index f1268670..4d3eade4 100644
+--- a/policy/conftest/rules/supplier_hooks/supplier_hooks.rego
++++ b/policy/conftest/rules/supplier_hooks/supplier_hooks.rego
+@@ -10,6 +10,12 @@
+ # generated names like `repornkulz89`. An eighth repository appearing there
+ # would look exactly like the seven that belong; the only reason this was ever
+ # looked at is that somebody saw a strange directory and asked.
++#
++# Since #877 there are none: every hook is local, over a tool delivered by
++# hash or a package pnpm-lock.yaml pins. The rule stays, so a hook repository
++# added later is refused until the list approves it, and an empty set is
++# what it holds now: what it refuses as reading nothing is the shape gone,
++# a config with no repositories at all or a list with no hooks section.
+ package rules.supplier_hooks
+ 
+ import data.lib
+@@ -17,20 +23,22 @@ import rego.v1
+ 
+ list := [f.contents | some f in lib.at("scripts/approved-suppliers.yml")][0]
+ 
+-hook_repos := [r | some f in lib.at(".pre-commit-config.yaml"); some r in object.get(f.contents, "repos", []); r.repo != "local"]
++repos := [r | some f in lib.at(".pre-commit-config.yaml"); some r in object.get(f.contents, "repos", [])]
++
++hook_repos := [r | some r in repos; r.repo != "local"]
+ 
+ declared_hooks[h.repo] := object.get(h, "reason", "") if {
+ 	some h in object.get(list, "hooks", [])
+ }
+ 
+ deny contains msg if {
+-	count(declared_hooks) == 0
+-	msg := "no commit hooks are declared as suppliers, so nothing checks what runs on every commit"
++	not is_array(object.get(list, "hooks", null))
++	msg := "scripts/approved-suppliers.yml has no hooks: section, so nothing checks what runs on every commit"
+ }
+ 
+ deny contains msg if {
+-	count(hook_repos) == 0
+-	msg := "no hook repositories were found in .pre-commit-config.yaml. Either the file changed shape or this rule now guards nothing, and passing on an empty set is how a check stops mattering."
++	count(repos) == 0
++	msg := "no repositories were found in .pre-commit-config.yaml. Either the file changed shape or this rule now guards nothing, and passing on an empty set is how a check stops mattering."
+ }
+ 
+ deny contains msg if {
+@@ -56,9 +64,10 @@ deny contains msg if {
+ 	msg := $"{r.repo} is pinned to \"{rev}\", which moves. The code that runs on the next commit would not be the code anybody reviewed."
+ }
+ 
++# Declared or used, a supplier with no reason is one nobody said why the
++# estate takes delivery from.
+ deny contains msg if {
+-	some r in hook_repos
+-	reason := declared_hooks[r.repo]
++	some repo, reason in declared_hooks
+ 	trim_space(reason) == ""
+-	msg := $"{r.repo} is declared with no reason. The reason is what a reviewer reads when deciding whether this supplier still belongs."
++	msg := $"{repo} is declared with no reason. The reason is what a reviewer reads when deciding whether this supplier still belongs."
+ }
+diff --git a/policy/conftest/rules/supplier_hooks/supplier_hooks_test.rego b/policy/conftest/rules/supplier_hooks/supplier_hooks_test.rego
+index 8d29feba..49fedd36 100644
+--- a/policy/conftest/rules/supplier_hooks/supplier_hooks_test.rego
++++ b/policy/conftest/rules/supplier_hooks/supplier_hooks_test.rego
+@@ -66,6 +66,15 @@ test_a_hook_declared_with_no_reason_is_refused if {
+ 	denies(supplier_hooks.deny, "is declared with no reason") with input as swap(0, silent)
+ }
+ 
+-test_no_hook_declared_is_refused if {
+-	denies(supplier_hooks.deny, "no commit hooks are declared as suppliers") with input as swap(0, list({"hooks": []}))
++test_every_hook_local_and_none_declared_passes if {
++	local := [list({"hooks": []}), own, deployment(pinned), source("https://charts.example.org"), workflow("github.com:443\n"), hooks([{"repo": "local"}]), tf("hashicorp/kubernetes")]
++	count(supplier_hooks.deny) == 0 with input as local
++}
++
++test_no_hooks_section_is_refused if {
++	denies(supplier_hooks.deny, "has no hooks: section") with input as swap(0, {"path": "scripts/approved-suppliers.yml", "contents": object.remove(list({}).contents, ["hooks"])})
++}
++
++test_a_config_with_no_repositories_is_refused if {
++	denies(supplier_hooks.deny, "no repositories were found in .pre-commit-config.yaml") with input as swap(5, hooks([]))
+ }
+diff --git a/policy/conftest/rules/version_pins/version_pins.rego b/policy/conftest/rules/version_pins/version_pins.rego
+index 5d2a9a70..c12800e5 100644
+--- a/policy/conftest/rules/version_pins/version_pins.rego
++++ b/policy/conftest/rules/version_pins/version_pins.rego
+@@ -94,7 +94,9 @@ deny contains msg if {
+ 	msg := $"{file} restates a pinned version: {key}: {v}. Read it from scripts/versions.env instead: add the step `uses: ./.github/actions/versions` after the checkout, and write {key}: ${open}{open} env.<KEY> {close}{close}. A literal agrees with the pin only until the pin moves, and nothing says when it stops agreeing."
+ }
+ 
++# One is what there is since #877: Go's, in the shared setup action. Node
++# comes in the checks image, as every other tool does.
+ deny contains msg if {
+-	count(inputs) < 2
++	count(inputs) == 0
+ 	msg := $"found only {count(inputs)} version input(s) - the pattern has stopped matching, so this rule proves nothing"
+ }
+diff --git a/policy/conftest/rules/version_pins/version_pins_test.rego b/policy/conftest/rules/version_pins/version_pins_test.rego
+index 317e4bf4..97176d5a 100644
+--- a/policy/conftest/rules/version_pins/version_pins_test.rego
++++ b/policy/conftest/rules/version_pins/version_pins_test.rego
+@@ -50,8 +50,12 @@ test_a_restated_setup_version_is_refused if {
+ 	denies(version_pins.deny, "restates a pinned version: go-version: 1.26.7") with input as [pins, wf({"jobs": setup("1.26.7", "${{ env.NODE_VERSION }}")})]
+ }
+ 
+-test_too_few_setup_inputs_is_refused if {
+-	denies(version_pins.deny, "found only 1 version input(s)") with input as [pins, wf({"jobs": {"j": {"steps": [{"with": {"go-version": "${{ env.GO_VERSION }}"}}]}}})]
++test_no_setup_input_is_refused if {
++	denies(version_pins.deny, "found only 0 version input(s)") with input as [pins, wf({"jobs": {"j": {"steps": [{"with": {"go": "${{ env.GO_VERSION }}"}}]}}})]
++}
++
++test_one_setup_input_is_enough if {
++	not denies(version_pins.deny, "version input(s)") with input as [pins, wf({"jobs": {"j": {"steps": [{"with": {"go-version": "${{ env.GO_VERSION }}"}}]}}})]
+ }
+ 
+ test_reading_nothing_through_workflows_is_refused if {
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index 1d6cee3e..8912f6ec 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -1182,24 +1182,17 @@ egress:
+       - release-assets.githubusercontent.com:443
+ 
+   - job: pr-validation.yml/format
+-    pool: packages
+-    policy: block
++    policy: offline
+     hosts:
+       - api.github.com:443
+-      - codeload.github.com:443
+-      - dl.google.com:443
+-      - files.pythonhosted.org:443
++      - ghcr.io:443
+       - github.com:443
+-      - go.dev:443
+-      - nodejs.org:443
+       - objects.githubusercontent.com:443
++      - pkg-containers.githubusercontent.com:443
+       - proxy.golang.org:443
+-      - pypi.org:443
+-      - raw.githubusercontent.com:443
+       - registry.npmjs.org:443
+       - release-assets.githubusercontent.com:443
+       - storage.googleapis.com:443
+-      - sum.golang.org:443
+ 
+   - job: pr-validation.yml/shellcheck
+     policy: offline
+@@ -1309,15 +1302,17 @@ egress:
+       - storage.googleapis.com:443
+ 
+   - job: pr-validation.yml/test-js
+-    pool: packages
+-    policy: block
++    policy: offline
+     hosts:
+       - api.github.com:443
++      - ghcr.io:443
+       - github.com:443
+-      - nodejs.org:443
+       - objects.githubusercontent.com:443
++      - pkg-containers.githubusercontent.com:443
++      - proxy.golang.org:443
+       - registry.npmjs.org:443
+       - release-assets.githubusercontent.com:443
++      - storage.googleapis.com:443
+ 
+   - job: pr-validation.yml/tests-passed
+     policy: block
+@@ -2007,19 +2002,12 @@ tools:
+ #   for d in ~/.cache/pre-commit/repo*/; do git -C "$d" remote get-url origin; done
+ # Several directories per repository is normal - pre-commit keeps one clone per
+ # rev, so a repository whose pin has moved appears more than once.
+-hooks:
+-  - repo: https://github.com/rbubley/mirrors-prettier
+-    reason: >-
+-      Prettier, from the mirror that is still maintained - pre-commit's own is
+-      archived at prettier 3.1. Formats JSON, YAML and Markdown.
+-  - repo: https://github.com/DavidAnson/markdownlint-cli2
+-    reason: >-
+-      markdownlint, by its author. The same tool the Super-Linter image bundles,
+-      moved here so it can be run by a person rather than only in CI.
+-  - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
+-    reason: >-
+-      The commit-msg hook that enforces conventional commits, and with them the
+-      rule that refuses a Claude co-authorship trailer.
++#
++# None now (#877): every hook is local, over a tool delivered by hash from
++# scripts/deliveries.lock or a package pinned in pnpm-lock.yaml, so
++# pre-commit clones nothing. The section stays, so a hook repository added
++# later is refused until it is approved here.
++hooks: []
+ 
+ # GitHub Actions: code that runs inside a job, with the job's token and
+ # whatever the job can reach.
+@@ -2065,8 +2053,6 @@ actions:
+       request, a check or an issue.
+   - action: actions/setup-go
+     reason: Installs the pinned Go for the jobs that build or test Go.
+-  - action: actions/setup-node
+-    reason: Installs the pinned Node for the jobs that run the TypeScript tests.
+   - action: actions/upload-artifact
+     reason: Keeps a file a job made, for a later job or for a person to read.
+   - action: github/codeql-action
+@@ -2178,18 +2164,10 @@ work:
+     kind: cannot-wait
+     takes: 1m
+ 
+-  - job: pr-validation.yml/format
+-    kind: cannot-wait
+-    takes: 2m
+-
+   # The heavy lanes, on the pools since #800. Each says what it took on
+   # GitHub's runners on 2026-10-15, rounded up, until tests/go/api reads what
+   # it takes on the pools and says where the two have parted.
+ 
+-  - job: pr-validation.yml/test-js
+-    kind: cannot-wait
+-    takes: 1m
+-
+   - job: inspector.yml/tally
+     kind: cannot-wait
+     takes: 1m
+diff --git a/scripts/install-dependencies.sh b/scripts/install-dependencies.sh
+index a9895b01..b9d67e35 100755
+--- a/scripts/install-dependencies.sh
++++ b/scripts/install-dependencies.sh
+@@ -127,6 +127,12 @@ step "pnpm (pinned)"
+ info "taking delivery of pnpm ${PNPM_VERSION}"
+ "$(dirname "$0")/take-delivery.sh" pnpm
+ ok "pnpm installed into ~/.local/bin"
++# The Node packages pnpm-lock.yaml pins, by their hashes: the test tier's, and
++# prettier, markdownlint-cli2 and commitlint, which the commit hooks run
++# through `pnpm exec` (#877). Without them a commit fails at its first hook.
++info "installing the Node packages pnpm-lock.yaml pins"
++(cd "$(dirname "$0")/.." && pnpm install --frozen-lockfile)
++ok "Node packages installed"
+ 
+ step "OpenTofu (pinned)"
+ # Through the installer script scripts/deliveries.lock pins by hash, rather
+diff --git a/scripts/security/guard-deliveries.go b/scripts/security/guard-deliveries.go
+index cd3125cc..046820e5 100644
+--- a/scripts/security/guard-deliveries.go
++++ b/scripts/security/guard-deliveries.go
+@@ -192,12 +192,18 @@ func guardDeliveries(args []string) int {
+ 	if err != nil {
+ 		return refuse("reading " + suppliersPath + ": " + err.Error())
+ 	}
+-	if len(approved) == 0 {
+-		// An empty approved list would make every hook a finding, which reads
+-		// as the guard being broken rather than as an empty list - and the
+-		// person reading it would switch the guard off.
+-		return refuse("no suppliers are declared under 'hooks:' in " + suppliersPath +
+-			", so this cannot tell an approved repository from an unapproved one")
++	// Every hook is local since #877, so nothing is configured from outside
++	// and nothing is approved, and that is a state this passes. What it
++	// cannot pass is a configuration it could not read: one that names no
++	// repository at all, local or not, has changed shape, and judging it
++	// would look exactly like approval.
++	body, err := os.ReadFile(filepath.Join(root, hookConfigPath))
++	if err != nil {
++		return refuse("reading " + hookConfigPath + ": " + err.Error())
++	}
++	if repoLines(string(body)) == 0 {
++		return refuse(hookConfigPath + " names no repository, not even its local hooks, " +
++			"so it has changed shape and what runs on every commit cannot be read from it")
+ 	}
+ 
+ 	var cached []string
+@@ -270,6 +276,18 @@ func reposIn(path string) ([]string, error) {
+ 	return out, nil
+ }
+ 
++// repoLines counts the `- repo:` entries of a configuration, local ones
++// included: how many repositories it names at all.
++func repoLines(body string) int {
++	n := 0
++	for _, line := range strings.Split(body, "\n") {
++		if strings.HasPrefix(strings.TrimSpace(line), "- repo:") {
++			n++
++		}
++	}
++	return n
++}
++
+ // cachedRepos asks each clone in the pre-commit cache where it came from.
+ //
+ // This is the question that could not be answered by inspection. An absent
+diff --git a/scripts/security/guard-deliveries_test.go b/scripts/security/guard-deliveries_test.go
+index 1b772b49..b8d46347 100644
+--- a/scripts/security/guard-deliveries_test.go
++++ b/scripts/security/guard-deliveries_test.go
+@@ -181,3 +181,22 @@ func TestAskingAnotherRepositoryDropsWhatLocatesThisOne(t *testing.T) {
+ 		t.Fatalf("got %v, want %v", got, want)
+ 	}
+ }
++
++// Every hook local is a configuration this passes: nothing configured from
++// outside and nothing approved is no finding (#877).
++func TestOnlyLocalHooksAndNothingApprovedPass(t *testing.T) {
++	if findings := Check(nil, nil, nil); len(findings) != 0 {
++		t.Errorf("nothing configured and nothing approved was refused: %+v", findings)
++	}
++	if n := repoLines("repos:\n  - repo: local\n    hooks: []\n  - repo: local\n"); n != 2 {
++		t.Errorf("a configuration of local hooks names %d repositories, want 2", n)
++	}
++}
++
++// A configuration that names no repository at all has changed shape; read as
++// none configured it would pass every commit unexamined.
++func TestAConfigurationNamingNoRepositoryIsUnread(t *testing.T) {
++	if n := repoLines("repositories:\n  - name: local\n"); n != 0 {
++		t.Errorf("a configuration with no repo entries was read as naming %d", n)
++	}
++}
+diff --git a/taskfile.yml b/taskfile.yml
+index 9fe8dc48..079e5479 100644
+--- a/taskfile.yml
++++ b/taskfile.yml
+@@ -752,8 +752,11 @@ tasks:
+       # pre-commit, and pre-commit-hooks whose checks run as local system
+       # hooks, from scripts/deliveries.lock by hash (#416); actionlint,
+       # shfmt and gitleaks, the binaries their system hooks run, and
+-      # shellcheck, which actionlint runs over a workflow's shell (#877).
+-      - scripts/take-delivery.sh pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck
++      # shellcheck, which actionlint runs over a workflow's shell, and pnpm,
++      # which installs the Node packages prettier, markdownlint-cli2 and
++      # commitlint come in, from pnpm-lock.yaml by their hashes (#877).
++      - scripts/take-delivery.sh pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck pnpm
++      - pnpm install --frozen-lockfile
+       # Every other `language: system` hook is skipped, each owned by a check
+       # that has what it needs: tofu-fmt and go-fmt by validate:infrastructure,
+       # with the pinned toolchains; delivery-guard ran above, where it could
+diff --git a/tests/mutations/TestEveryJobOnTheEstatesRunnersIsOnTheRunnersItsKindAllows.near-its-limit.yml b/tests/mutations/TestEveryJobOnTheEstatesRunnersIsOnTheRunnersItsKindAllows.near-its-limit.yml
+index d63e8d19..1271110c 100644
+--- a/tests/mutations/TestEveryJobOnTheEstatesRunnersIsOnTheRunnersItsKindAllows.near-its-limit.yml
++++ b/tests/mutations/TestEveryJobOnTheEstatesRunnersIsOnTheRunnersItsKindAllows.near-its-limit.yml
+@@ -1,7 +1,7 @@
+ guard: TestEveryJobOnTheEstatesRunnersIsOnTheRunnersItsKindAllows
+ file: scripts/approved-suppliers.yml
+-find: "  - job: pr-validation.yml/test-js\n    kind: cannot-wait\n    takes: 1m\n"
+-replace: "  - job: pr-validation.yml/test-js\n    kind: cannot-wait\n    takes: 13m\n"
++find: "  - job: inspector.yml/tally\n    kind: cannot-wait\n    takes: 1m\n"
++replace: "  - job: inspector.yml/tally\n    kind: cannot-wait\n    takes: 13m\n"
+ mentions: "within a fifth of its limit"
+ why: >
+   A job that ordinarily lands near its limit passes or fails by seconds. The
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-supplier-nobody-uses.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-supplier-nobody-uses.yml
+index 124473b1..aca903a9 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-supplier-nobody-uses.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-supplier-nobody-uses.yml
+@@ -1,10 +1,10 @@
+ guard: TestTheConfigurationRulesHold
+ rule: supplier_hooks
+ file: scripts/approved-suppliers.yml
+-find: "\nhooks:\n  - repo:"
+-replace: "\nhooks:\n  - repo: https://github.com/example/unused\n    reason: planted\n  - repo:"
++find: "\nhooks: []\n"
++replace: "\nhooks:\n  - repo: https://github.com/example/unused\n    reason: planted\n"
+ mentions: "scripts/approved-suppliers.yml declares https://github.com/example/unused and .pre-commit-config.yaml does not use it"
+ why: >
+-  A supplier nobody takes delivery from makes the list look longer than
+-  the exposure is. Planted, because an entry the list gets wrong is the
+-  case, and no real one is wrong.
++  A supplier nobody takes delivery from makes the list look longer than the
++  exposure is. Planted, because an entry the list gets wrong is the case,
++  and no real one is wrong.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-with-no-reason.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-with-no-reason.yml
+index 9f68bb7d..c3ccc0f2 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-with-no-reason.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.a-hook-with-no-reason.yml
+@@ -1,9 +1,9 @@
+ guard: TestTheConfigurationRulesHold
+ rule: supplier_hooks
+ file: scripts/approved-suppliers.yml
+-find: "  - repo: https://github.com/rbubley/mirrors-prettier\n    reason: >-\n      Prettier, from the mirror that is still maintained - pre-commit's own is\n      archived at prettier 3.1. Formats JSON, YAML and Markdown.\n"
+-replace: "  - repo: https://github.com/rbubley/mirrors-prettier\n    reason: \"\"\n"
+-mentions: "https://github.com/rbubley/mirrors-prettier is declared with no reason. The reason is what a reviewer reads"
++find: "\nhooks: []\n"
++replace: "\nhooks:\n  - repo: https://github.com/example/silent\n    reason: \"\"\n"
++mentions: "https://github.com/example/silent is declared with no reason. The reason is what a reviewer reads"
+ why: >
+-  An entry with no reason is the supply chain widened without anybody
+-  saying why.
++  An entry with no reason is the supply chain widened without anybody saying
++  why.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.hooks-under-another-key.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.hooks-under-another-key.yml
+index 9d958832..1f476cd8 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.hooks-under-another-key.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.hooks-under-another-key.yml
+@@ -1,9 +1,10 @@
+ guard: TestTheConfigurationRulesHold
+ rule: supplier_hooks
+ file: scripts/approved-suppliers.yml
+-find: "\nhooks:\n  - repo:"
+-replace: "\nhook:\n  - repo:"
+-mentions: "no commit hooks are declared as suppliers, so nothing checks what runs on every commit"
++find: "\nhooks: []\n"
++replace: "\nhook: []\n"
++mentions: "scripts/approved-suppliers.yml has no hooks: section, so nothing checks what runs on every commit"
+ why: >
+   A name written wrong, or a file that renamed it, leaves the rule reading
+-  nothing, and a rule reading nothing passes as if it held.
++  nothing, and a rule reading nothing passes as if it held. With every hook
++  local the section is empty, which is not the same as gone.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.reads-nothing-at-a-misspelt-config.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.reads-nothing-at-a-misspelt-config.yml
+index 9aaa0246..bd3d651f 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.reads-nothing-at-a-misspelt-config.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryCommitHookIsAnApprovedSupplier.reads-nothing-at-a-misspelt-config.yml
+@@ -3,7 +3,7 @@ rule: supplier_hooks
+ file: policy/conftest/rules/supplier_hooks/supplier_hooks.rego
+ find: 'lib.at(".pre-commit-config.yaml")'
+ replace: 'lib.at(".pre-commit-config.yml")'
+-mentions: "no hook repositories were found in .pre-commit-config.yaml. Either the file changed shape"
++mentions: "no repositories were found in .pre-commit-config.yaml. Either the file changed shape"
+ why: >
+   A name written wrong, or a file that renamed it, leaves the rule reading
+   nothing, and a rule reading nothing passes as if it held.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.9898596c.yml b/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.9898596c.yml
+index 3384060e..4fff3e8f 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.9898596c.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.NoWorkflowRestatesAPinnedVersion.9898596c.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: version_pins
+-file: .github/workflows/pr-validation.yml
+-find: "node-version: ${{ env.NODE_VERSION }}"
+-replace: 'node-version: "24.19.0"'
++file: .github/workflows/setup-go/action.yml
++find: "go-version: ${{ env.GO_VERSION }}"
++replace: 'go-version: "1.26.7"'
+ mentions: "restates a pinned version"
+ why: >
+   The literal agrees with scripts/versions.env on the day it is written,
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.7f819d4f.yml b/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.7f819d4f.yml
+index 380c25ba..43cce8e8 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.7f819d4f.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.7f819d4f.yml
+@@ -1,12 +1,11 @@
+ guard: TestTheConfigurationRulesHold
+ rule: format_lane_go
+-file: .github/workflows/setup-go/action.yml
+-find: "go-version: ${{ env.GO_VERSION }}"
+-replace: 'go-version: "1.26.7"'
++file: .github/workflows/offline/action.yml
++find: "-e GOCACHE=\"$OFFLINE/cache/go-build\" -e GOTOOLCHAIN=local \\\n"
++replace: "-e GOCACHE=\"$OFFLINE/cache/go-build\" -e GOTOOLCHAIN=go1.26.7 \\\n"
+ mentions: "sets up Go without reading GO_VERSION"
+ why: >
+-  The Format lane no longer writes a Go version at all; it trusts the
+-  shared setup-go to read the pin. That trust is only safe while the
+-  shared action actually does, and a literal there agrees with
+-  scripts/versions.env exactly until the pin moves - on the lane that runs
+-  the supplier gate before anything is installed.
++  The Format lane writes no Go version at all: it runs in the checks image,
++  on the Go the image was built with at GO_VERSION (#877). That holds only
++  while the check runs that Go. Told to take a toolchain of its own, the
++  lane validates on a Go the estate does not pin.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.a-delivery-before-the-gate.yml b/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.a-delivery-before-the-gate.yml
+index c0f00715..0086e04a 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.a-delivery-before-the-gate.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheFormatLaneRefusesASupplierBeforeInstallingAnything.a-delivery-before-the-gate.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: format_lane
+ file: taskfile.yml
+-find: "      - go run -C scripts/security . guard-deliveries -before-install\n      # pre-commit, and pre-commit-hooks whose checks run as local system\n      # hooks, from scripts/deliveries.lock by hash (#416); actionlint,\n      # shfmt and gitleaks, the binaries their system hooks run, and\n      # shellcheck, which actionlint runs over a workflow's shell (#877).\n      - scripts/take-delivery.sh pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck\n"
+-replace: "      # pre-commit, and pre-commit-hooks whose checks run as local system\n      # hooks, from scripts/deliveries.lock by hash (#416); actionlint,\n      # shfmt and gitleaks, the binaries their system hooks run, and\n      # shellcheck, which actionlint runs over a workflow's shell (#877).\n      - scripts/take-delivery.sh pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck\n      - go run -C scripts/security . guard-deliveries -before-install\n"
++find: "      - go run -C scripts/security . guard-deliveries -before-install\n      # pre-commit, and pre-commit-hooks whose checks run as local system\n      # hooks, from scripts/deliveries.lock by hash (#416); actionlint,\n      # shfmt and gitleaks, the binaries their system hooks run, and\n      # shellcheck, which actionlint runs over a workflow's shell, and pnpm,\n      # which installs the Node packages prettier, markdownlint-cli2 and\n      # commitlint come in, from pnpm-lock.yaml by their hashes (#877).\n      - scripts/take-delivery.sh pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck pnpm\n"
++replace: "      # pre-commit, and pre-commit-hooks whose checks run as local system\n      # hooks, from scripts/deliveries.lock by hash (#416); actionlint,\n      # shfmt and gitleaks, the binaries their system hooks run, and\n      # shellcheck, which actionlint runs over a workflow's shell, and pnpm,\n      # which installs the Node packages prettier, markdownlint-cli2 and\n      # commitlint come in, from pnpm-lock.yaml by their hashes (#877).\n      - scripts/take-delivery.sh pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck pnpm\n      - go run -C scripts/security . guard-deliveries -before-install\n"
+ mentions: 'runs "scripts/take-delivery.sh" before the supplier gate. The gate then reports on code that has already been downloaded'
+ why: >
+   Ordering is the whole property. A gate after the delivery reports on
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.a-commit-hook-on-a-moving-rev.yml b/tests/mutations/TestTheConfigurationRulesHold.a-commit-hook-on-a-moving-rev.yml
+index 92ae38e4..28c9dfde 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.a-commit-hook-on-a-moving-rev.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.a-commit-hook-on-a-moving-rev.yml
+@@ -1,10 +1,10 @@
+ guard: TestTheConfigurationRulesHold
+ rule: supplier_hooks
+ file: .pre-commit-config.yaml
+-find: "  - repo: https://github.com/rbubley/mirrors-prettier\n    rev: v3.9.6\n"
+-replace: "  - repo: https://github.com/rbubley/mirrors-prettier\n    rev: main\n"
++find: "\nrepos:\n"
++replace: "\nrepos:\n  - repo: https://github.com/example/moving\n    rev: main\n    hooks:\n      - id: whatever\n"
+ mentions: "which moves"
+ why: >
+   A hook runs on every commit with the developer's own privileges. On a
+-  branch name, the code that runs next is whatever was pushed there last, not
+-  the code anybody reviewed.
++  branch name, the code that runs next is whatever was pushed there last,
++  not the code anybody reviewed.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.a-format-lane-with-go-of-its-own.yml b/tests/mutations/TestTheConfigurationRulesHold.a-format-lane-with-go-of-its-own.yml
+index 9342ff36..f8707cf0 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.a-format-lane-with-go-of-its-own.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.a-format-lane-with-go-of-its-own.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: format_lane_go
+ file: .github/workflows/pr-validation.yml
+-find: "      - name: Setup Go\n        uses: $/.github/workflows/setup-go\n\n      # The supplier gate, then the delivery"
+-replace: "      # The supplier gate, then the delivery"
++find: "        uses: $/.github/workflows/offline\n        with:\n          run: task lint:format\n"
++replace: "        uses: $/.github/workflows/masked\n        with:\n          run: task lint:format\n"
+ mentions: "sets up Go without reading GO_VERSION"
+ why: >
+   A lane that takes whatever Go the runner has validates on a toolchain the
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.a-hook-repository-taken-off-the-list.yml b/tests/mutations/TestTheConfigurationRulesHold.a-hook-repository-taken-off-the-list.yml
+index 20cb7076..1a69b437 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.a-hook-repository-taken-off-the-list.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.a-hook-repository-taken-off-the-list.yml
+@@ -1,9 +1,10 @@
+ guard: TestTheConfigurationRulesHold
+ rule: supplier_hooks
+-file: scripts/approved-suppliers.yml
+-find: "  - repo: https://github.com/rbubley/mirrors-prettier\n"
+-replace: "  - repo: https://github.com/rbubley/mirrors-prettier-gone\n"
++file: .pre-commit-config.yaml
++find: "\nrepos:\n"
++replace: "\nrepos:\n  - repo: https://github.com/rbubley/mirrors-prettier\n    rev: v3.9.6\n    hooks:\n      - id: prettier\n"
+ mentions: "runs https://github.com/rbubley/mirrors-prettier and scripts/approved-suppliers.yml does not declare it"
+ why: >
+-  Every repository pre-commit clones runs on every commit. One the list no
+-  longer declares is code nobody approved running with the developer's rights.
++  A hook repository the list no longer approves, prettier's as it was before
++  #877, is code nobody approved running with the developer's rights on every
++  commit. Retired from the list, it comes back only through it.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.a-workflow-checkout-that-keeps-its-token.yml b/tests/mutations/TestTheConfigurationRulesHold.a-workflow-checkout-that-keeps-its-token.yml
+index 88557fbf..77c388e8 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.a-workflow-checkout-that-keeps-its-token.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.a-workflow-checkout-that-keeps-its-token.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: job_checkouts
+ file: .github/workflows/pr-validation.yml
+-find: "      - name: Setup Go\n        uses: $/.github/workflows/setup-go\n\n      # The supplier gate, then the delivery"
+-replace: "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n      - name: Setup Go\n        uses: $/.github/workflows/setup-go\n\n      # The supplier gate, then the delivery"
++find: "      # With no network, in the image the pull-request pools run, which holds\n      # shellcheck at the version the lock orders.\n"
++replace: "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n      # With no network, in the image the pull-request pools run, which holds\n      # shellcheck at the version the lock orders.\n"
+ mentions: "checks out without persist-credentials: false"
+ why: >
+   A checkout written straight into a workflow's job keeps the job's token on
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.an-action-the-list-does-not-name.yml b/tests/mutations/TestTheConfigurationRulesHold.an-action-the-list-does-not-name.yml
+index 1946cf81..48c493c6 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.an-action-the-list-does-not-name.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.an-action-the-list-does-not-name.yml
+@@ -1,9 +1,9 @@
+ guard: TestTheConfigurationRulesHold
+ rule: supplier_actions
+ file: scripts/approved-suppliers.yml
+-find: "action: actions/setup-node"
+-replace: "action: actions/setup-nodes"
+-mentions: "uses actions/setup-node, which is not in the approved suppliers list. Declare it under actions: with a reason"
++find: "action: actions/setup-go"
++replace: "action: actions/setup-gos"
++mentions: "uses actions/setup-go, which is not in the approved suppliers list. Declare it under actions: with a reason"
+ why: >
+   An action a workflow uses and the list does not name is refused by GitHub
+   only once a job asks for it, after the merge. The rule refuses it in the
+diff --git a/tests/silencers.yml b/tests/silencers.yml
+index 27d2440c..1ceb4ee6 100644
+--- a/tests/silencers.yml
++++ b/tests/silencers.yml
+@@ -131,7 +131,7 @@ tools:
+         lines: true
+ 
+   typescript:
+-    arrives_as: [NODE_VERSION, actions/setup-node]
++    arrives_as: [NODE_VERSION]
+     marks: ["eslint-disable", "@ts-ignore", "@ts-expect-error", "@ts-nocheck"]
+ 
+   ansible:
