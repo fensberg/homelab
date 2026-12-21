@@ -49,10 +49,14 @@ func StartTrial(programs ...string) (Trial, error) {
 	components := append([]string{TrialStore}, programs...)
 	// The API server is told the address it serves on. Left to choose, it
 	// takes the machine's default route's, and a check run with no network
-	// has none: it refuses to start, and the cluster is never served.
+	// has none: it refuses to start, and the cluster is never served. From
+	// Kubernetes 1.37 it also refuses a loopback address while it reconciles
+	// the endpoints of its own Service, which a cluster of one API server
+	// that lives for one test has no use for, so that is off.
 	start := []string{"create", "cluster", "--name", name, "--runtime", "binary",
 		"--components", strings.Join(components, ","), "--kubeconfig", t.Kubeconfig,
-		"--extra-args", "kube-apiserver=advertise-address=127.0.0.1"}
+		"--extra-args", "kube-apiserver=advertise-address=127.0.0.1",
+		"--extra-args", "kube-apiserver=endpoint-reconciler-type=none"}
 	for _, program := range components {
 		if path, err := exec.LookPath(program); err == nil {
 			start = append(start, "--"+program+"-binary", path)

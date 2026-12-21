@@ -66,6 +66,15 @@ test_a_hook_declared_with_no_reason_is_refused if {
 	denies(supplier_hooks.deny, "is declared with no reason") with input as swap(0, silent)
 }
 
-test_no_hook_declared_is_refused if {
-	denies(supplier_hooks.deny, "no commit hooks are declared as suppliers") with input as swap(0, list({"hooks": []}))
+test_every_hook_local_and_none_declared_passes if {
+	local := [list({"hooks": []}), own, deployment(pinned), source("https://charts.example.org"), workflow("github.com:443\n"), hooks([{"repo": "local"}]), tf("hashicorp/kubernetes")]
+	count(supplier_hooks.deny) == 0 with input as local
+}
+
+test_no_hooks_section_is_refused if {
+	denies(supplier_hooks.deny, "has no hooks: section") with input as swap(0, {"path": "scripts/approved-suppliers.yml", "contents": object.remove(list({}).contents, ["hooks"])})
+}
+
+test_a_config_with_no_repositories_is_refused if {
+	denies(supplier_hooks.deny, "no repositories were found in .pre-commit-config.yaml") with input as swap(5, hooks([]))
 }

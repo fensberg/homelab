@@ -102,6 +102,7 @@ readonly RETRYABLE=(
 	"curl"           # a fetch, by definition
 	"npm ci"         # a registry install
 	"pnpm install"   # a registry install
+	"pnpm fetch"     # the packages pnpm-lock.yaml names, by their hashes, into a store; nothing runs
 	"go mod download"
 	"tofu providers mirror" # the providers a lock pins, by hash; idempotent, and the failure is the registry's
 	"--download-db-only"    # Trivy's database and nothing else: a download, no scan

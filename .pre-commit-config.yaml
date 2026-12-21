@@ -144,29 +144,27 @@ repos:
         stages: [pre-commit, pre-push, manual]
         exclude: '\.patch$'
 
-  # rbubley's mirror rather than pre-commit's, which is archived on prettier
-  # 3.1. The rev pins prettier exactly; nothing else in the project runs it.
-  - repo: https://github.com/rbubley/mirrors-prettier
-    rev: v3.9.6
+  # prettier and markdownlint-cli2 run as local system hooks over the
+  # packages pnpm-lock.yaml pins, by version and integrity hash, through
+  # `pnpm exec` (#877): one lock for every Node package, which Dependabot
+  # keeps current, and nothing for pre-commit to clone or build, so the Format
+  # lane runs them with no network. Each keeps the types its upstream hook
+  # gave it.
+  #
+  # markdownlint moved here from Super-Linter, whose image the agent account
+  # could not run, so it could only ever fail in CI.
+  - repo: local
     hooks:
       - id: prettier
+        name: prettier
+        entry: pnpm exec prettier --write --ignore-unknown
+        language: system
         types_or: [json, yaml, markdown]
-
-  # markdownlint, moved here from Super-Linter.
-  #
-  # Not a new supplier: this is the same tool the Super-Linter image already
-  # bundles, run where a person can reach it. Super-Linter is a Docker image and
-  # the agent account is deliberately not in the `docker` group, so markdownlint
-  # was the one check in this repository that could only ever fail in CI - a
-  # missing space after a `#` cost a full push, wait and read cycle to find.
-  #
-  # So markdownlint is owned here and nowhere else: one owner and one pinned
-  # version, with the Format job running this same file, so the CI backstop
-  # survives without a second copy on a second version.
-  - repo: https://github.com/DavidAnson/markdownlint-cli2
-    rev: v0.20.0
-    hooks:
       - id: markdownlint-cli2
+        name: markdownlint-cli2
+        entry: pnpm exec markdownlint-cli2
+        language: system
+        types: [markdown]
 
   # actionlint is not a formatter here: it is what decides which workflow syntax
   # this repository is permitted to use. So the pin is a decision, and this one
@@ -378,19 +376,17 @@ repos:
         pass_filenames: false
 
   # Conventional Commits - see commitlint.config.js at the repo root, the one
-  # copy of the rule both this hook and Super-Linter's GIT_COMMITLINT
-  # validator read. The standard preset plus one local rule, which forbids a
+  # copy of the rule. The standard preset plus one local rule, which forbids a
   # `Co-Authored-By: Claude` trailer on a commit Claude authored; that file
-  # says why.
-  - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
-    rev: v9.26.0
+  # says why. The CLI and the preset are package.json's, pinned exactly in
+  # pnpm-lock.yaml beside what the JS/TS tier's commitlint test loads, so the
+  # hook and the test read one version (#877).
+  - repo: local
     hooks:
       - id: commitlint
+        name: commitlint
+        entry: pnpm exec commitlint --edit
+        language: system
         stages: [commit-msg]
-        # Pinned exactly, like every other version in this file. Unpinned, a
-        # commit-msg hook silently resolves whatever the latest preset is on
-        # the day the hook environment is built - so two developers, and CI,
-        # can end up enforcing three different conventions. Kept in step with
-        # the same package in package.json, which is what the JS/TS tier's
-        # commitlint test loads.
-        additional_dependencies: ["@commitlint/config-conventional@21.2.2"]
+        pass_filenames: false
+        always_run: true

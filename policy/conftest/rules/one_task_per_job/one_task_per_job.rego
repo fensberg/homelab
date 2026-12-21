@@ -39,9 +39,6 @@ setup := {
 	".github/workflows/upload-sarif",
 }
 
-# Setup the JavaScript tier takes from its publishers.
-setup_from_publishers := {"actions/setup-node"}
-
 # Ours, that run the command they are handed.
 wrappers := {".github/workflows/masked", ".github/workflows/offline", ".github/workflows/main-gate"}
 
@@ -50,12 +47,6 @@ githubs_own := {"github/codeql-action", "ossf/scorecard-action", "actions/depend
 repository_of(uses) := concat("/", array.slice(split(split(uses, "@")[0], "/"), 0, 2))
 
 is_setup(step) if lib.same_repo_action(object.get(step, "uses", "")) in setup
-
-is_setup(step) if {
-	uses := object.get(step, "uses", "")
-	not lib.same_repo_action(uses)
-	repository_of(uses) in setup_from_publishers
-}
 
 # GitHub's analysis, in a job that also runs a task, sets up what the task
 # reads.

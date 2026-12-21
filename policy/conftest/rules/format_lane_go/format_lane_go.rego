@@ -1,6 +1,6 @@
 # The Format lane sets up Go on the toolchain the estate pins: by reading
-# GO_VERSION itself, or through the shared setup action, which takes no version
-# of its own and reads the pin. A lane on a toolchain of its own validates
+# GO_VERSION itself, through the shared setup action, which takes no version
+# of its own and reads the pin, or by running in the checks image on its Go. A lane on a toolchain of its own validates
 # against a Go the estate does not run. That it runs the supplier gate before
 # it installs anything is rules.format_lane.
 package rules.format_lane_go
@@ -35,6 +35,17 @@ reads_the_pin(job) if {
 	lib.same_repo_action(object.get(step, "uses", "")) == ".github/workflows/setup-go"
 	walk(shared, [_, v])
 	v == "${{ env.GO_VERSION }}"
+}
+
+# Or with no network, in the checks image (#877): its Go is the one the image
+# was built with, which the image's own build holds to GO_VERSION, so long as
+# the check runs that Go and does not choose a toolchain of its own.
+reads_the_pin(job) if {
+	some step in job.steps
+	lib.same_repo_action(object.get(step, "uses", "")) == ".github/workflows/offline"
+	some check in lib.actions[".github/workflows/offline"].runs.steps
+	check.id == "check"
+	contains(check.run, "-e GOTOOLCHAIN=local ")
 }
 
 deny contains msg if {

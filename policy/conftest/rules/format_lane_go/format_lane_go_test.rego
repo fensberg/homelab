@@ -48,3 +48,28 @@ test_reading_nothing_through_actions_is_refused if {
 	some msg in format_lane_go.deny with input as [taskfile, lane([go, run])]
 	msg == "none of this repository's own actions was read, so the Go the Format lane sets up was not checked"
 }
+
+offline(toolchain) := {"path": ".github/workflows/offline/action.yml", "contents": {"runs": {"using": "composite", "steps": [{"id": "check", "run": $"docker run --rm --network none -e GOTOOLCHAIN={toolchain} -e GOPROXY=off \"$IMAGE\""}]}}}
+
+in_the_image := {"uses": "$/.github/workflows/offline", "with": {"run": "task lint:format"}}
+
+test_a_lane_in_the_checks_image_on_its_go_passes if {
+	count(format_lane_go.deny) == 0 with input as [setup_go, offline("local"), taskfile, lane([in_the_image])]
+}
+
+test_a_lane_in_the_checks_image_on_a_toolchain_of_its_own_is_refused if {
+	denies(format_lane_go.deny, "sets up Go without reading GO_VERSION") with input as [setup_go, offline("go1.26.7"), taskfile, lane([in_the_image])]
+}
+
+test_a_lane_handed_to_another_wrapper_is_refused if {
+	masked := {"uses": "$/.github/workflows/masked", "with": {"run": "task lint:format"}}
+	denies(format_lane_go.deny, "sets up Go without reading GO_VERSION") with input as [setup_go, offline("local"), taskfile, lane([masked])]
+}
+
+test_the_fetch_on_the_images_go_does_not_stand_for_the_check if {
+	both := {"path": ".github/workflows/offline/action.yml", "contents": {"runs": {"using": "composite", "steps": [
+		{"id": "fetch", "run": "docker run --rm -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \"$IMAGE\""},
+		{"id": "check", "run": "docker run --rm --network none -e GOTOOLCHAIN=go1.26.7 -e GOPROXY=off \"$IMAGE\""},
+	]}}}
+	denies(format_lane_go.deny, "sets up Go without reading GO_VERSION") with input as [setup_go, both, taskfile, lane([in_the_image])]
+}

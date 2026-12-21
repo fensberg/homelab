@@ -22,9 +22,11 @@ test_a_task_handed_to_a_wrapper_passes if {
 	count(one_task_per_job.deny) == 0 with input as workflow({"j": {"steps": steps}})
 }
 
-test_node_setup_from_its_publishers_passes if {
-	steps := [mobilize, {"uses": "actions/setup-node@0123"}, {"run": "task test:frontend"}]
-	count(one_task_per_job.deny) == 0 with input as workflow({"j": {"steps": steps}})
+# Node and pnpm are the checks image's, as every tool is (#877): a
+# publisher's setup action in a job is work of its own beside the task.
+test_node_setup_from_its_publishers_is_refused if {
+	steps := [mobilize, {"name": "Setup Node", "uses": "actions/setup-node@0123"}, {"run": "task test:frontend"}]
+	says(one_task_per_job.deny, `("Setup Node", actions/setup-node@0123)`) with input as workflow({"j": {"steps": steps}})
 }
 
 test_a_script_in_the_job_is_refused if {

@@ -101,7 +101,7 @@ spec:
             type: RuntimeDefault
         containers:
           - name: runner
-            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:5a8f43486861e06a4ff9f94f541bfe982aa9914de3cea92ede4b6ed4dc3088ea
+            image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:b64bf4121f4f7ea8c0e599e10c156fde352a62714f7c7a15431875438277664b
             command: ["/home/runner/run.sh"]
             securityContext:
               allowPrivilegeEscalation: false
@@ -142,19 +142,10 @@ spec:
               - matchName: api.github.com
               - matchName: api.securityscorecards.dev
               - matchName: codeload.github.com
-              - matchName: dl.google.com
-              - matchName: files.pythonhosted.org
               - matchName: github.com
-              - matchName: go.dev
-              - matchName: nodejs.org
               - matchName: objects.githubusercontent.com
-              - matchName: proxy.golang.org
-              - matchName: pypi.org
-              - matchName: raw.githubusercontent.com
               - matchName: registry.npmjs.org
               - matchName: release-assets.githubusercontent.com
-              - matchName: storage.googleapis.com
-              - matchName: sum.golang.org
     - toFQDNs:
         - matchPattern: "*.actions.githubusercontent.com"
         - matchPattern: "*.blob.core.windows.net"
@@ -162,19 +153,10 @@ spec:
         - matchName: api.github.com
         - matchName: api.securityscorecards.dev
         - matchName: codeload.github.com
-        - matchName: dl.google.com
-        - matchName: files.pythonhosted.org
         - matchName: github.com
-        - matchName: go.dev
-        - matchName: nodejs.org
         - matchName: objects.githubusercontent.com
-        - matchName: proxy.golang.org
-        - matchName: pypi.org
-        - matchName: raw.githubusercontent.com
         - matchName: registry.npmjs.org
         - matchName: release-assets.githubusercontent.com
-        - matchName: storage.googleapis.com
-        - matchName: sum.golang.org
       toPorts:
         - ports:
             - port: "443"

@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: version_pins
-file: .github/workflows/pr-validation.yml
-find: "node-version: ${{ env.NODE_VERSION }}"
-replace: 'node-version: "24.19.0"'
+file: .github/workflows/setup-go/action.yml
+find: "go-version: ${{ env.GO_VERSION }}"
+replace: 'go-version: "1.26.7"'
 mentions: "restates a pinned version"
 why: >
   The literal agrees with scripts/versions.env on the day it is written,

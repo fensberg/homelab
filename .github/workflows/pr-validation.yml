@@ -154,7 +154,9 @@ jobs:
     needs: already-tested
     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
     name: "lint / format"
-    runs-on: pr-packages-${{ vars.pull_request_runners_site }}
+    # GitHub's runner: the check runs with no network, in the image the
+    # pull-request pools run (offline, below; epoch 16, decision 16).
+    runs-on: ubuntu-24.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 15
@@ -164,17 +166,17 @@ jobs:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
 
-      - name: Read pinned versions
-        uses: $/.github/actions/versions
-
-      - name: Setup Go
-        uses: $/.github/workflows/setup-go
-
-      # The supplier gate, then the delivery of pre-commit, then the hooks:
-      # the order is the property, and it is task lint:format's.
-
+      # The supplier gate, then the deliveries, then the hooks: the order is
+      # the property, and it is task lint:format's. With no network, in the
+      # image the pull-request pools run, which holds every tool the hooks
+      # run; the Node packages come from the store the fetch filled from
+      # pnpm-lock.yaml (#877).
       - name: Run pre-commit
-        run: task lint:format
+        uses: $/.github/workflows/offline
+        with:
+          run: task lint:format
+          working-directory: .
+          tools: pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck pnpm
 
   # -----------------------------------------------------------------
   # LANE 2: Shell scripts - the sole owner of ShellCheck. A dedicated lane
@@ -529,7 +531,9 @@ jobs:
     needs: already-tested
     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
     name: "test / frontend"
-    runs-on: pr-packages-${{ vars.pull_request_runners_site }}
+    # GitHub's runner: the check runs with no network, in the image the
+    # pull-request pools run (offline, below; epoch 16, decision 16).
+    runs-on: ubuntu-24.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 15
@@ -539,17 +543,15 @@ jobs:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
 
-      - name: Read pinned versions
-        uses: $/.github/actions/versions
-
-      # pnpm is taken by task test:frontend, by hash (#877).
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
+      # With no network, in the image the pull-request pools run, which holds
+      # Node and pnpm at the versions the lock orders; the packages come from
+      # the store the fetch filled from pnpm-lock.yaml (#877).
       - name: Typecheck and unit tests
-        run: task test:frontend
+        uses: $/.github/workflows/offline
+        with:
+          run: task test:frontend
+          working-directory: .
+          tools: pnpm
 
   # The one check a merge is held to from this workflow. It waits on every
   # lane, so a lane can be added, renamed or moved without touching the

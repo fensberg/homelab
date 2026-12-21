@@ -1,12 +1,11 @@
 guard: TestTheConfigurationRulesHold
 rule: format_lane_go
-file: .github/workflows/setup-go/action.yml
-find: "go-version: ${{ env.GO_VERSION }}"
-replace: 'go-version: "1.26.7"'
+file: .github/workflows/offline/action.yml
+find: "-e GOCACHE=\"$OFFLINE/cache/go-build\" -e GOTOOLCHAIN=local \\\n"
+replace: "-e GOCACHE=\"$OFFLINE/cache/go-build\" -e GOTOOLCHAIN=go1.26.7 \\\n"
 mentions: "sets up Go without reading GO_VERSION"
 why: >
-  The Format lane no longer writes a Go version at all; it trusts the
-  shared setup-go to read the pin. That trust is only safe while the
-  shared action actually does, and a literal there agrees with
-  scripts/versions.env exactly until the pin moves - on the lane that runs
-  the supplier gate before anything is installed.
+  The Format lane writes no Go version at all: it runs in the checks image,
+  on the Go the image was built with at GO_VERSION (#877). That holds only
+  while the check runs that Go. Told to take a toolchain of its own, the
+  lane validates on a Go the estate does not pin.

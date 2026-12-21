@@ -1,7 +1,7 @@
 guard: TestEveryJobOnTheEstatesRunnersIsOnTheRunnersItsKindAllows
 file: scripts/approved-suppliers.yml
-find: "  - job: pr-validation.yml/test-js\n    kind: cannot-wait\n    takes: 1m\n"
-replace: "  - job: pr-validation.yml/test-js\n    kind: cannot-wait\n    takes: 13m\n"
+find: "  - job: inspector.yml/tally\n    kind: cannot-wait\n    takes: 1m\n"
+replace: "  - job: inspector.yml/tally\n    kind: cannot-wait\n    takes: 13m\n"
 mentions: "within a fifth of its limit"
 why: >
   A job that ordinarily lands near its limit passes or fails by seconds. The

@@ -94,7 +94,9 @@ deny contains msg if {
 	msg := $"{file} restates a pinned version: {key}: {v}. Read it from scripts/versions.env instead: add the step `uses: ./.github/actions/versions` after the checkout, and write {key}: ${open}{open} env.<KEY> {close}{close}. A literal agrees with the pin only until the pin moves, and nothing says when it stops agreeing."
 }
 
+# One is what there is since #877: Go's, in the shared setup action. Node
+# comes in the checks image, as every other tool does.
 deny contains msg if {
-	count(inputs) < 2
+	count(inputs) == 0
 	msg := $"found only {count(inputs)} version input(s) - the pattern has stopped matching, so this rule proves nothing"
 }

@@ -181,3 +181,22 @@ func TestAskingAnotherRepositoryDropsWhatLocatesThisOne(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+// Every hook local is a configuration this passes: nothing configured from
+// outside and nothing approved is no finding (#877).
+func TestOnlyLocalHooksAndNothingApprovedPass(t *testing.T) {
+	if findings := Check(nil, nil, nil); len(findings) != 0 {
+		t.Errorf("nothing configured and nothing approved was refused: %+v", findings)
+	}
+	if n := repoLines("repos:\n  - repo: local\n    hooks: []\n  - repo: local\n"); n != 2 {
+		t.Errorf("a configuration of local hooks names %d repositories, want 2", n)
+	}
+}
+
+// A configuration that names no repository at all has changed shape; read as
+// none configured it would pass every commit unexamined.
+func TestAConfigurationNamingNoRepositoryIsUnread(t *testing.T) {
+	if n := repoLines("repositories:\n  - name: local\n"); n != 0 {
+		t.Errorf("a configuration with no repo entries was read as naming %d", n)
+	}
+}

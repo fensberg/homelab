@@ -189,7 +189,10 @@ for name in "${fetches[@]}"; do
 	version="${version%]}"
 	file="$work/${url##*/}"
 
-	curl --proto '=https' --tlsv1.2 -fsSL -o "$file" "$url"
+	# Asked again, up to three times, by curl itself: a supplier that drops
+	# one connection is not a broken change (#1155). Each attempt is said,
+	# and what lands is still held to the hash below.
+	curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-delay 15 --retry-all-errors -o "$file" "$url"
 	# The whole point. A file that is not the one ordered is refused before
 	# anything reads it, let alone runs it.
 	if ! echo "${sha}  ${file}" | sha256sum -c --quiet -; then
@@ -278,7 +281,7 @@ for name in "${schemas[@]}"; do
 			fi
 		done
 		mkdir -p "$work/$name.d/$dir"
-		curl --proto '=https' --tlsv1.2 -fsSL -o "$work/$name.d/$dir/$file" "$url"
+		curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-delay 15 --retry-all-errors -o "$work/$name.d/$dir/$file" "$url"
 		if ! echo "${sha}  $work/$name.d/$dir/$file" | sha256sum -c --quiet -; then
 			echo "refusing $name: ${url} is not the file scripts/deliveries.lock was ordered with. If the publisher changed it on purpose, order again: task order-deliveries" >&2
 			exit 1

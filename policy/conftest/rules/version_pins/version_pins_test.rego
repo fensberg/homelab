@@ -50,8 +50,12 @@ test_a_restated_setup_version_is_refused if {
 	denies(version_pins.deny, "restates a pinned version: go-version: 1.26.7") with input as [pins, wf({"jobs": setup("1.26.7", "${{ env.NODE_VERSION }}")})]
 }
 
-test_too_few_setup_inputs_is_refused if {
-	denies(version_pins.deny, "found only 1 version input(s)") with input as [pins, wf({"jobs": {"j": {"steps": [{"with": {"go-version": "${{ env.GO_VERSION }}"}}]}}})]
+test_no_setup_input_is_refused if {
+	denies(version_pins.deny, "found only 0 version input(s)") with input as [pins, wf({"jobs": {"j": {"steps": [{"with": {"go": "${{ env.GO_VERSION }}"}}]}}})]
+}
+
+test_one_setup_input_is_enough if {
+	not denies(version_pins.deny, "version input(s)") with input as [pins, wf({"jobs": {"j": {"steps": [{"with": {"go-version": "${{ env.GO_VERSION }}"}}]}}})]
 }
 
 test_reading_nothing_through_workflows_is_refused if {
