@@ -1,0 +1,27 @@
+diff --git a/.github/workflows/offline/action.yml b/.github/workflows/offline/action.yml
+index 00d64199..16f03b71 100644
+--- a/.github/workflows/offline/action.yml
++++ b/.github/workflows/offline/action.yml
+@@ -240,7 +240,7 @@ runs:
+             # The Node packages the lockfile names, into a store of this
+             # run, each checked against its integrity hash as it lands.
+             if [ -n "$PNPM" ]; then
+-              (cd "$OFFLINE/pnpm/project" && CI=true pnpm_config_store_dir="$OFFLINE/pnpm/store" "$retry" 3 15 pnpm fetch --frozen-lockfile)
++              (cd "$OFFLINE/pnpm/project" && CI=true pnpm_config_store_dir="$OFFLINE/pnpm/store" pnpm_config_cache_dir="$OFFLINE/pnpm/cache" "$retry" 3 15 pnpm fetch --frozen-lockfile)
+             fi
+             # The database, and the checks bundle a scan of an empty
+             # directory downloads: without it, a scan with no network falls
+@@ -297,8 +297,12 @@ runs:
+         if [ -d "$OFFLINE/schemas" ]; then
+           fetched+=(-e DELIVERED_SCHEMAS="$OFFLINE/schemas")
+         fi
++        # And the metadata the fetch read: pnpm holds the lockfile to the
++        # release age and trust settings before it installs, from each
++        # package's registry entry, and with no network it asks again until
++        # the job times out.
+         if [ -d "$OFFLINE/pnpm/store" ]; then
+-          fetched+=(-e pnpm_config_store_dir="$OFFLINE/pnpm/store")
++          fetched+=(-e pnpm_config_store_dir="$OFFLINE/pnpm/store" -e pnpm_config_cache_dir="$OFFLINE/pnpm/cache")
+         fi
+         said=()
+         if [ -n "${GITHUB_OUTPUT:-}" ]; then
