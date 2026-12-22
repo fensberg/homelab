@@ -1,0 +1,58 @@
+diff --git a/.github/workflows/security-patrol.yml b/.github/workflows/security-patrol.yml
+index 855ac90f..e9a2529c 100644
+--- a/.github/workflows/security-patrol.yml
++++ b/.github/workflows/security-patrol.yml
+@@ -132,7 +132,7 @@ jobs:
+       # The least a token can be asked for: to read this repository, which
+       # the job could do anyway. The action revokes it when the job ends.
+       - name: Procurement's App gives a token
+-        id: token
++        id: procurement
+         uses: $/.github/workflows/app-token
+         with:
+           client-id: ${{ vars.PROCUREMENT_BOT_CLIENT_ID }}
+@@ -140,11 +140,6 @@ jobs:
+           owner: ${{ github.repository_owner }}
+           repositories: ${{ github.event.repository.name }}
+ 
+-      - name: Procurement's token works
+-        env:
+-          GH_TOKEN: ${{ steps.token.outputs.token }}
+-        run: task audit:keys
+-
+       - name: Renovate's App gives a token
+         id: renovate
+         uses: $/.github/workflows/app-token
+@@ -154,7 +149,8 @@ jobs:
+           owner: ${{ github.repository_owner }}
+           repositories: ${{ github.event.repository.name }}
+ 
+-      - name: Renovate's token works
++      - name: Each token works
+         env:
+-          GH_TOKEN: ${{ steps.renovate.outputs.token }}
++          PROCUREMENT_TOKEN: ${{ steps.procurement.outputs.token }}
++          RENOVATE_TOKEN: ${{ steps.renovate.outputs.token }}
+         run: task audit:keys
+diff --git a/taskfile.yml b/taskfile.yml
+index 820978d1..4c5a0af5 100644
+--- a/taskfile.yml
++++ b/taskfile.yml
+@@ -1004,13 +1004,14 @@ tasks:
+       - ./toolshed/security patrol | tee "${GITHUB_STEP_SUMMARY:-/dev/null}"
+ 
+   audit:keys:
+-    desc: "Prove a token an App gave works (GH_TOKEN)"
++    desc: "Prove the token each App gave works (PROCUREMENT_TOKEN, RENOVATE_TOKEN)"
+     # The least a token can be asked for: to read this repository, which the
+     # job could do anyway. Minting it proves the way in; reading with it
+     # proves the token.
+     cmds:
+-      - gh api "repos/${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}" --silent
+-      - echo "the App gave a token, and the token reads the repository"
++      - GH_TOKEN="${PROCUREMENT_TOKEN:?}" gh api "repos/${GITHUB_REPOSITORY:?}" --silent
++      - GH_TOKEN="${RENOVATE_TOKEN:?}" gh api "repos/${GITHUB_REPOSITORY:?}" --silent
++      - echo "each App gave a token, and each token reads the repository"
+ 
+   # ---------------------------------------------------------------------
+   # What a site's jobs run after a merge and on the timer
