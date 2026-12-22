@@ -86,8 +86,10 @@ estate_types := {
 	# What a workflow reads that is the estate's to say: which site a pull
 	# request's jobs are sent to.
 	"github_actions_variable": "read back",
-	# Where a job is handed the estate's own credential, and on which branch
-	# it may be.
+	# What GitHub watches a repository for, and mends.
+	"github_repository_vulnerability_alerts": "read back",
+	"github_repository_dependabot_security_updates": "read back",
+	# Where a job is handed a credential, and on which branch it may be.
 	"github_repository_environment": "read back",
 	"github_repository_environment_deployment_policy": "read back",
 }

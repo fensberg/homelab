@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_environments
+file: policy/conftest/lib/lib.rego
+find: "\tsome name, job in doc.jobs\n}"
+replace: "\tsome name, job in doc.job\n}"
+mentions: "no environment one names was found to be declared"
+why: >
+  If a workflow's jobs are read from a key no workflow has, a job naming an
+  environment nobody declared passes a rule that never read it.

@@ -170,6 +170,13 @@ tasks:
     cmds:
       - go run -C scripts/lawyer . plan-estate
 
+  plan-estate:drift:
+    desc: "Fail, and say what, when the estate is not as it is declared"
+    # What the night asks (#535, #894). It changes nothing, and nothing is put
+    # back by itself: what differs may have been changed on purpose.
+    cmds:
+      - go run -C scripts/lawyer . plan-estate -drift
+
   converge:estate:
     desc: "Apply management/estate/ to the estate that stands"
     cmds:
@@ -1080,6 +1087,11 @@ tasks:
     desc: "Open, or add to, the issue a roll that stopped needs"
     cmds:
       - bash scripts/tasks/report/upgrade.sh
+
+  report:estate-drift:
+    desc: "Open, add to, or close the one issue the estate's drift keeps open"
+    cmds:
+      - bash scripts/tasks/report/estate-drift.sh
 
   report:mutation-night:
     desc: "Open, add to, or close the one issue a night's surviving mutant keeps open"

@@ -142,7 +142,7 @@ type estate struct {
 	published bool
 }
 
-func execute(verb string) error {
+func execute(verb string, drift bool) error {
 	root, err := repopath.Root()
 	if err != nil {
 		return err
@@ -208,6 +208,9 @@ func execute(verb string) error {
 		console.Phase("Plan", "Show what a converge would change, and change nothing.")
 		if err := e.adoptSourceControl(source); err != nil {
 			return err
+		}
+		if drift {
+			return e.drift(source)
 		}
 		return e.plan()
 	}

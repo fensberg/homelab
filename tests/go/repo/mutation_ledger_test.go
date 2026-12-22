@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"homelab/details/console"
 	"homelab/tests/parsed"
 )
 
@@ -232,22 +233,13 @@ func lanesCounted(t *testing.T, mutation int) map[string]int {
 // terminal, with none to write to, the log above is the answer.
 func sayShards(t *testing.T, lanes map[string]int) {
 	t.Helper()
-	out := os.Getenv("GITHUB_OUTPUT")
-	if out == "" {
-		return
-	}
-	f, err := os.OpenFile(out, os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatalf("the shards could not be said to the matrices: %v", err)
-	}
-	defer f.Close()
 	names := make([]string, 0, len(lanes))
 	for name := range lanes {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		if _, err := fmt.Fprintf(f, "%s=%s\n", name, shardsSaid(lanes[name])); err != nil {
+		if err := console.HandOn(name, shardsSaid(lanes[name])); err != nil {
 			t.Fatalf("the shards could not be said to the matrices: %v", err)
 		}
 	}

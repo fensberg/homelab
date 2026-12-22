@@ -5,6 +5,7 @@
 package console
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -90,6 +91,29 @@ func InActions() bool {
 // ActionsVariable is the variable the platform sets to "true" on every job,
 // named once so a test that sets it and the code that reads it cannot part.
 const ActionsVariable = "GITHUB_ACTIONS"
+
+// OutputVariable names the file a step of GitHub Actions writes its outputs
+// to, one name=value a line. It is not set anywhere else.
+const OutputVariable = "GITHUB_OUTPUT"
+
+// HandOn writes one output of the step this runs in, for a later step or job
+// to read. At a terminal there is nobody to hand it to, and it does nothing.
+// The value is one line: a second would be read as another output.
+func HandOn(name, value string) error {
+	path := os.Getenv(OutputVariable)
+	if path == "" {
+		return nil
+	}
+	if strings.ContainsAny(value, "\r\n") {
+		return fmt.Errorf("the output %s is more than one line", name)
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(f, "%s=%s\n", name, value)
+	return errors.Join(err, f.Close())
+}
 
 func Info(msg string) { fmt.Printf("  -> %s\n", msg) }
 func Ok(msg string)   { fmt.Printf("  %s %s\n", paint(colorGreen, "[ok]"), msg) }

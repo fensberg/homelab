@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_environments
+file: management/estate/repository/environments.tf
+find: "    \"integration\",\n"
+replace: "    # it was here\n"
+mentions: "names the environment integration, which the estate does not declare"
+why: >
+  GitHub makes an environment the first time a job names it, open to every
+  branch. One a workflow names and the estate does not declare is one nobody
+  holds to main.

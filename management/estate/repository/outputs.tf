@@ -10,13 +10,23 @@ output "walls" {
   }
 }
 
-output "the_estates_credential_is_handed_to" {
-  description = "The only branch a job may be handed the estate's credential on, and whether it is held to it: for the root's tests."
+output "credentials_are_handed_to" {
+  description = "For each environment, the only branch a job may be handed its credential on, and whether it is held to it: for the root's tests."
   value = {
-    branch         = github_repository_environment_deployment_policy.estate.branch_pattern
-    environment    = github_repository_environment_deployment_policy.estate.environment
-    held_to_it     = one(github_repository_environment.estate.deployment_branch_policy).custom_branch_policies && !one(github_repository_environment.estate.deployment_branch_policy).protected_branches
-    admins_pass_by = github_repository_environment.estate.can_admins_bypass
+    for name, environment in github_repository_environment.this : name => {
+      branch         = github_repository_environment_deployment_policy.this[name].branch_pattern
+      held_to_it     = one(environment.deployment_branch_policy).custom_branch_policies && !one(environment.deployment_branch_policy).protected_branches
+      admins_pass_by = environment.can_admins_bypass
+    }
+  }
+}
+
+output "watched_for" {
+  description = "What GitHub watches the repository for, as switches: for the root's tests."
+  value = {
+    a_known_vulnerability = github_repository_vulnerability_alerts.this.enabled
+    and_mends_it          = github_repository_dependabot_security_updates.this.enabled
+    in                    = github_repository_vulnerability_alerts.this.repository
   }
 }
 

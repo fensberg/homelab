@@ -38,6 +38,13 @@ const OrganisationSettingsType = "github_organization_settings"
 // estate, and read by the guard on which workflows a group admits.
 const RunnerGroupType = "github_actions_runner_group"
 
+// EnvironmentType and EnvironmentBranchType are the OpenTofu resources an
+// environment is, and a branch it hands its credential to.
+const (
+	EnvironmentType       = "github_repository_environment"
+	EnvironmentBranchType = "github_repository_environment_deployment_policy"
+)
+
 // RunnerScaleSetChart is the chart a set of self-hosted runners is
 // installed with: what makes a release a set of runners.
 const RunnerScaleSetChart = "gha-runner-scale-set"
