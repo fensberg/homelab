@@ -48,9 +48,7 @@ func newRetryFixture(t *testing.T, failFirst int) *retryFixture {
 		"echo \"$n\" > \"$COUNTER\"\n" +
 		"[ \"$n\" -le " + strconv.Itoa(failFirst) + " ] && exit 7\n" +
 		"exit 0\n"
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatalf("writing the flaky command: %v", err)
-	}
+	parsed.WriteProgram(t, script, body)
 	return &retryFixture{
 		dir:     dir,
 		counter: counter,

@@ -97,7 +97,7 @@ func registryToken() (string, error) {
 			return token, nil
 		}
 	}
-	return "", fmt.Errorf("no GitHub token to fetch the platform's release with: %s is not set. In a workflow, hand the step the job's token. At a workstation, run this through task, which reads the one your GitHub sign-in holds, or export it yourself", tokenVariables[0])
+	return "", fmt.Errorf("no GitHub token to fetch the platform's release with: %s is not set. In a workflow, hand the step the job's token. At a workstation, give it the one your GitHub sign-in holds: GH_TOKEN=$(gh auth token) ./toolshed/contractor ...", tokenVariables[0])
 }
 
 // tokenVariables is where a GitHub token is looked for, in order.

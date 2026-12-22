@@ -364,9 +364,7 @@ func fakeTools(t *testing.T, tools map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
 	for name, body := range tools {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/bash\n"+body), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		parsed.WriteProgram(t, filepath.Join(dir, name), "#!/bin/bash\n"+body)
 	}
 	return dir + string(os.PathListSeparator) + os.Getenv("PATH")
 }

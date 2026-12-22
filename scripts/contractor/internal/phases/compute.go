@@ -178,7 +178,10 @@ maintenance-mode banner:
   - A different IP -> cloud-init did not apply your static address.
   - The correct IP -> the VM is fine and this is a routing problem.`, node)
 		}
-		run.Ok(node + " is up in maintenance mode")
+		// Not that it is in maintenance mode: a machine that is configured and
+		// running answers here as well, and every converge said so of all of
+		// them (#1116).
+		run.Ok(node + " answers on the Talos API")
 	}
 	return nil
 }

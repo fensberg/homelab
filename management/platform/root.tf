@@ -89,11 +89,6 @@ module "platform" {
   site        = var.site
   config_path = var.config_path
   kubeconfig  = var.kubeconfig
-
-  # Read by nothing now: each site's own sync names its path (#963). Passed
-  # because the release a site runs before the one that defaults it requires
-  # it; it goes, here and in the module, once every site runs that release.
-  site_directory = true
 }
 
 output "state_db_endpoint" {

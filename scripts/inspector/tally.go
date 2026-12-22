@@ -157,7 +157,17 @@ func assertionsIn(source string) int {
 }
 
 // take compares two commits and reports what the later one no longer has.
+//
+// From where head left base, not from base as it is now: what was merged into
+// base since is not head's to remove, and read against base's tip every pull
+// request behind it was said to take away other people's work (#1015).
 func take(root, base, head string) (*report, error) {
+	left, err := gitOut(root, "merge-base", base, head)
+	if err != nil {
+		return nil, err
+	}
+	base = strings.TrimSpace(left)
+
 	files, err := changed(root, base, head)
 	if err != nil {
 		return nil, err

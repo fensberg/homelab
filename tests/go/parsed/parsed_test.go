@@ -2,9 +2,12 @@ package parsed
 
 import (
 	"fmt"
+	"os/exec"
 	"path"
+	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"homelab/tests/harness"
@@ -180,5 +183,34 @@ func TestAScratchTreeIsReadAsItIsNow(t *testing.T) {
 	}
 	if len(flux) != 1 {
 		t.Errorf("the object a changed manifest declares was found in %v", flux)
+	}
+}
+
+// A program a test wrote runs, whatever other tests are starting meanwhile
+// (#1137).
+func TestAProgramJustWrittenRuns(t *testing.T) {
+	done := make(chan struct{})
+	var others sync.WaitGroup
+	for range 8 {
+		others.Go(func() {
+			for {
+				select {
+				case <-done:
+					return
+				default:
+					_ = exec.Command("true").Run()
+				}
+			}
+		})
+	}
+	defer others.Wait()
+	defer close(done)
+	dir := t.TempDir()
+	for i := range 300 {
+		program := filepath.Join(dir, fmt.Sprintf("program-%d", i))
+		WriteProgram(t, program, "#!/bin/sh\nexit 0\n")
+		if out, err := exec.Command(program).CombinedOutput(); err != nil {
+			t.Fatalf("program %d, just written: %v\n%s", i, err, out)
+		}
 	}
 }

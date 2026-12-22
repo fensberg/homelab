@@ -33,6 +33,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/hashicorp/hcl/v2"
@@ -645,9 +646,34 @@ func (r *Tree) Write(t testing.TB, rel, body string) {
 // WriteExecutable writes a file into a scratch tree that may be run.
 func (r *Tree) WriteExecutable(t testing.TB, rel, body string) {
 	t.Helper()
-	r.Write(t, rel, body)
-	if err := os.Chmod(r.path(rel), 0o755); err != nil {
-		t.Fatalf("making %s executable: %v", rel, err)
+	r.mustBeScratch(t, "write into")
+	if err := os.MkdirAll(filepath.Dir(r.path(rel)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	WriteProgram(t, r.path(rel), body)
+	delete(r.copied, filepath.ToSlash(rel))
+}
+
+// WriteProgram writes a file a test is about to run.
+//
+// With no child started while it is open for writing. One started then holds
+// the file open too until it runs its own program, and the kernel refuses to
+// run a file anybody has open to write: "Text file busy", in whichever test
+// was unlucky (#1137, golang/go#22315). ForkLock is what Go takes to start a
+// child, and is exported for this.
+func WriteProgram(t testing.TB, path, body string) {
+	t.Helper()
+	// An existing file keeps its mode when written over, so it is set too.
+	write := func() error {
+		syscall.ForkLock.RLock()
+		defer syscall.ForkLock.RUnlock()
+		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+			return err
+		}
+		return os.Chmod(path, 0o755)
+	}
+	if err := write(); err != nil {
+		t.Fatalf("writing the program %s: %v", path, err)
 	}
 }
 

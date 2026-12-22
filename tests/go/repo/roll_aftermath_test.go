@@ -42,9 +42,7 @@ esac
 func stoppedRollIssue(t *testing.T, env ...string) (title, body string) {
 	t.Helper()
 	scratch, bin, out := t.TempDir(), t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fakeIssues), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "gh"), fakeIssues)
 	run := parsed.Run{In: scratch, Bare: true, Env: append(env,
 		"PATH="+bin+":"+os.Getenv("PATH"), "HOME="+scratch, "OUT="+out,
 		"GH_TOKEN=x", "VERSION=v1.13.11", "RUN_URL=https://example.invalid/run")}

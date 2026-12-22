@@ -53,9 +53,7 @@ func TestTheNightKeepsOneIssueOpenWhileAMutantSurvives(t *testing.T) {
 	root.Commit(t, "a merge since")
 
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fakeNightIssues), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "gh"), fakeNightIssues)
 	night := func(env ...string) map[string]string {
 		t.Helper()
 		out := t.TempDir()

@@ -77,9 +77,7 @@ func newDeliveryFixture(t *testing.T, lock string) *deliveryFixture {
 			"exit 1\n",
 	}
 	for name, body := range stubs {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		parsed.WriteProgram(t, filepath.Join(bin, name), body)
 	}
 	f.env = []string{
 		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),

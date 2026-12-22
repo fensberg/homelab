@@ -23,9 +23,7 @@ esac
 [ -n "$answer" ] || exit 22
 printf '%s' "$answer"
 `
-	if err := os.WriteFile(filepath.Join(bin, "curl"), []byte(fake), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "curl"), fake)
 	out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{
 		"PATH=" + bin + ":" + os.Getenv("PATH"),
 		"EVENT=" + event, "REPO=o/r", "GITHUB_TOKEN=t", "RUNS=" + runs, "JOBS=" + jobs,

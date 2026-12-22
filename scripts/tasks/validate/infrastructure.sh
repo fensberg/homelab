@@ -21,7 +21,7 @@ trap 'rm -rf "$scratch" config/management.placeholder.json' EXIT
 # the Render phase's, so nothing here can collide with a real run.
 bash .github/scripts/placeholder-config.sh
 
-tofu fmt -check -recursive management/
+tofu fmt -check -recursive
 
 # A site is two roots: the cluster, and what is put on it. `tofu validate`
 # takes no -var flag, hence the environment. A root fetches its modules from

@@ -1,8 +1,8 @@
 guard: TestEverySystemHookIsSkippedInTheFormatLane
 file: taskfile.yml
-find: SKIP=tofu-fmt,go-fmt,delivery-guard pre-commit
-replace: SKIP=tofu-fmt,go-fmt pre-commit
-mentions: "the Format lane does not take delivery of task"
+find: actionlint shfmt gitleaks shellcheck pnpm
+replace: actionlint gitleaks shellcheck pnpm
+mentions: "the Format lane does not take delivery of shfmt"
 why: >
   A system hook whose program is a fetched delivery runs in the Format lane
   only if the lane took delivery of that program. One it did not take

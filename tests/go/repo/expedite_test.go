@@ -199,9 +199,7 @@ func steam(t *testing.T, builds map[string]string) string {
 	}
 	steamcmd := "#!/bin/bash\ncase \"$* \" in\n" + cases.String() + "  *) : ;;\nesac\n"
 	script := filepath.Join(t.TempDir(), "steamcmd.sh")
-	if err := os.WriteFile(script, []byte(steamcmd), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, script, steamcmd)
 	return fakeTools(t, map[string]string{
 		"sudo": `exit 0`,
 		"curl": `exit 0`,

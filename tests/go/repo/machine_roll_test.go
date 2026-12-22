@@ -504,9 +504,7 @@ esac
 `,
 	}
 	for name, body := range stubs {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		parsed.WriteProgram(t, filepath.Join(bin, name), body)
 	}
 	output := filepath.Join(scratch, "github-output")
 	access := base64.StdEncoding.EncodeToString([]byte("context: north\ncontexts:\n  north:\n    endpoints: [10.0.0.100]\n    nodes: [10.0.0.100]\n"))

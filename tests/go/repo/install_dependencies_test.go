@@ -82,9 +82,7 @@ func newSetupFixture(t *testing.T, ghBehaviour string) *setupFixture {
 	// A stub that answers any version query and otherwise succeeds quietly.
 	stub := "#!/usr/bin/env bash\ncase \"$1\" in\n  --version|-version|version) echo \"stub 0.0.0\" ;;\nesac\nexit 0\n"
 	for _, tool := range setupTools {
-		if wErr := os.WriteFile(filepath.Join(bin, tool), []byte(stub), 0o755); wErr != nil {
-			t.Fatalf("writing the %s stub: %v", tool, wErr)
-		}
+		parsed.WriteProgram(t, filepath.Join(bin, tool), stub)
 	}
 
 	// rclone is checked by VERSION rather than by presence, so a generic stub
@@ -112,9 +110,7 @@ func newSetupFixture(t *testing.T, ghBehaviour string) *setupFixture {
 				"impersonate the pinned %s and the script would try to install one", key, tool)
 		}
 		body := "#!/usr/bin/env bash\nprintf '" + strings.ReplaceAll(format, "%s", version) + "'\nexit 0\n"
-		if wErr := os.WriteFile(filepath.Join(bin, tool), []byte(body), 0o755); wErr != nil {
-			t.Fatalf("writing the %s stub: %v", tool, wErr)
-		}
+		parsed.WriteProgram(t, filepath.Join(bin, tool), body)
 	}
 	// gh is always stubbed, like every other tool the script looks for. Left
 	// out, the script found whatever gh the machine had: a real one, signed
@@ -125,9 +121,7 @@ func newSetupFixture(t *testing.T, ghBehaviour string) *setupFixture {
 	if ghBehaviour == "" {
 		ghBehaviour = noAccount
 	}
-	if wErr := os.WriteFile(filepath.Join(bin, "gh"), []byte(ghBehaviour), 0o755); wErr != nil {
-		t.Fatalf("writing the gh stub: %v", wErr)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "gh"), ghBehaviour)
 
 	env := []string{
 		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"homelab/details/privatenet"
+
+	"homelab/tests/parsed"
 )
 
 // An untrusted zone cannot reach the house LAN, or anything else private.
@@ -103,9 +105,7 @@ func runDMZ(t *testing.T, existing []string) (after []string, stdout string) {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bin, "iptables"), []byte(stubFilterIptables), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "iptables"), stubFilterIptables)
 
 	state := filepath.Join(dir, "rules")
 	body := ""
@@ -117,9 +117,7 @@ func runDMZ(t *testing.T, existing []string) (after []string, stdout string) {
 	}
 
 	script := filepath.Join(dir, "task.sh")
-	if err := os.WriteFile(script, []byte(shippedDMZScript(t, subnet, gateway)), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, script, shippedDMZScript(t, subnet, gateway))
 
 	cmd := exec.Command("/bin/bash", script)
 	cmd.Env = append(os.Environ(),

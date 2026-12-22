@@ -1,8 +1,10 @@
 package phases
 
 import (
+	"errors"
 	"fmt"
 	"homelab/details/tcp"
+	"io/fs"
 	"os"
 	"time"
 
@@ -130,10 +132,17 @@ func tearDown(ctx *run.Context) teardownResult {
 		run.Ok("state migrated back to local")
 	}
 
-	if _, err := os.Stat(ctx.LocalState); err != nil {
+	_, err := os.Stat(ctx.LocalState)
+	if errors.Is(err, fs.ErrNotExist) {
 		run.Warn("No local state file - nothing for tofu to destroy.")
 		run.Warn("Check Proxmox by hand for " + vmIDHint(ctx) + ".")
 		return teardownResult{SafeToSterilize: true}
+	}
+	// There and unreadable is not absent: it may be the only record of what is
+	// still running, so nothing is destroyed and nothing is wiped.
+	if err != nil {
+		run.Warn("Could not read the local state file, so nothing was destroyed: " + err.Error())
+		return teardownResult{}
 	}
 
 	// Only the cluster root is destroyed. What the platform root created
