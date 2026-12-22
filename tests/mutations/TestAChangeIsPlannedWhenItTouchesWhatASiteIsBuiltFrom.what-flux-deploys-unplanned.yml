@@ -1,8 +1,8 @@
 guard: TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom
-file: scripts/tasks/changes.sh
-find: "|clusters/|infrastructure/|modules/applications/)"
-replace: "|infrastructure/)"
-mentions: 'was to say "touched=true"'
+file: scripts/tasks/gate/sites-to-plan.sh
+find: "\tclusters/\n"
+replace: "\tclusters/nowhere\n"
+mentions: 'was to say "sites=[\"site0\",\"site1\"]"'
 why: >
   A change Flux deploys plans as no change to any root, and is planned all
   the same: the plan is where a change is held to what the site can hold,

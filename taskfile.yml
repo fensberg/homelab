@@ -933,6 +933,11 @@ tasks:
     cmds:
       - bash scripts/tasks/gate/workflows.sh
 
+  gate:sites-to-plan:
+    desc: "Which sites a change is planned for, as sites=<JSON list>, [] for none (BASE=, default HEAD^1)"
+    cmds:
+      - bash scripts/tasks/gate/sites-to-plan.sh
+
   gate:main-failing:
     desc: "What main is failing, which every pull request then owes"
     cmds:

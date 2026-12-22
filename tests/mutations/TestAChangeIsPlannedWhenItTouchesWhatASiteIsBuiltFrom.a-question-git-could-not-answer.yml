@@ -1,0 +1,9 @@
+guard: TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom
+file: scripts/tasks/gate/sites-to-plan.sh
+find: '0) sites="[]" ;;'
+replace: '0 | 128) sites="[]" ;;'
+mentions: "a commit with nothing before it was answered"
+why: >
+  A checkout too shallow to hold the commit before is one git cannot compare
+  with anything. Read as no difference, every change is passed by the
+  required check with nothing planned, and nothing says so.
