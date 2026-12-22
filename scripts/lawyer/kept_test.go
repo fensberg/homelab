@@ -40,7 +40,7 @@ const (
 	theRepository   = "/repos/example/homelab"
 	theForkApproval = theRepository + "/actions/permissions/fork-pr-contributor-approval"
 
-	asItIsKept = `{"visibility":"public","archived":false,"default_branch":"main","pull_request_creation_policy":"all",
+	asItIsKept = `{"visibility":"public","archived":false,"default_branch":"main","pull_request_creation_policy":"collaborators_only",
 		"has_issues":true,"has_projects":true,"has_wiki":true,"has_discussions":true,"has_pages":false,
 		"allow_merge_commit":true,"allow_squash_merge":true,"allow_rebase_merge":true,"allow_auto_merge":false,
 		"allow_update_branch":false,"delete_branch_on_merge":true,"web_commit_signoff_required":false,
