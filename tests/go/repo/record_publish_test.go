@@ -80,7 +80,13 @@ func TestAConvergeInAWorkflowPublishesItsRecordAndNoOtherDoes(t *testing.T) {
 		t.Helper()
 		logs := t.TempDir()
 		path := fakeTools(t, map[string]string{
-			"oras": `echo "oras $1" >> "` + logs + `/ran"; [ "$1" != push ] || exit "${ORAS_EXIT:-0}"` + "\n",
+			// It reads the password, as oras does: one that ended without
+			// reading it now and then broke the pipe it was written to, and
+			// failed the login.
+			"oras": `echo "oras $1" >> "` + logs + `/ran"
+[ "$1" != login ] || cat >/dev/null
+[ "$1" != push ] || exit "${ORAS_EXIT:-0}"
+`,
 		})
 		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + t.TempDir(),
 			"SITE=site0", "GH_TOKEN=t", "GITHUB_REPOSITORY=o/r", "GITHUB_SHA=c0ffee"}, env...)},

@@ -20,11 +20,36 @@ import (
 // #158 - deployment records accumulating on a lane that never deploys -
 // closes with it.
 
-// Whether a change touches what a site is built from is a list of places,
-// asked of the change and not of the commit: a change under one of them
-// plans, and a change beside them, even one sharing a prefix, does not.
+// Which sites a change is planned for is asked of a list of places, and of the
+// change and not of the commit: a change under one of them plans every site
+// the change's own config declares, and a change beside them, even one sharing
+// a prefix, plans none. A file that leaves one of them is a change to it, and
+// so is one whose name git would quote. What cannot be read is not "none":
+// a base that is not there, or a config with no site, fails. task changes
+// says the same answer as touched=, until the plan's workflow asks the gate.
 func TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom(t *testing.T) {
 	light(t)
+	const sites = `{"sites": {"site1": {}, "site0": {}}}`
+	fixture := func() *parsed.Tree {
+		root := repository(t).CopyOf(t, "scripts/tasks/gate/sites-to-plan.sh", "scripts/tasks/changes.sh")
+		root.Write(t, config.TemplateRel, sites)
+		root.Write(t, fluxCore+"leaving.yaml", "a file long enough to be found again\nunder another name\n")
+		root.Commit(t, "base")
+		return root
+	}
+	with := func(base string) parsed.Run {
+		return parsed.Run{Bare: true, Env: []string{"PATH=" + os.Getenv("PATH"), base,
+			"GITHUB_OUTPUT=/dev/stdout", "GIT_CONFIG_GLOBAL=/dev/null"}}
+	}
+	said := func(out, errs []byte, err error) (string, error) {
+		if err != nil {
+			return string(errs), err
+		}
+		return strings.TrimSpace(string(out)), nil
+	}
+	say := func(root *parsed.Tree, base string) (string, error) {
+		return said(root.Invoke(with(base), "bash", "scripts/tasks/gate/sites-to-plan.sh"))
+	}
 	for _, c := range []struct {
 		file    string
 		touched bool
@@ -33,28 +58,50 @@ func TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom(t *testing.T) {
 		{"modules/infrastructure/a-module/a-fixture.tf", true},
 		{"modules/applications/thing/application.json", true},
 		{fluxTree + "/site0/applications.yaml", true},
+		{fluxTree + "/site0/\u00e9.yaml", true},
 		{fluxCore + "controllers/x.yaml", true},
 		{"environments/staging/infrastructure/main.tf", true},
 		{config.TemplateRel, true},
 		{"config/management.tpl.json.bak", false},
 		{"config/estate.tpl.json", false},
+		{"environments/staging/notes.md", false},
 		{"docs/managing.md", false},
+		{"docs/clusters/x.md", false},
 		{"scripts/contractor/main.go", false},
 	} {
-		root := repository(t).CopyOf(t, "scripts/tasks/changes.sh")
-		root.Commit(t, "base")
-		root.Write(t, c.file, "changed\n")
+		root := fixture()
+		root.Write(t, c.file, sites+"\n")
 		root.Commit(t, "the change")
 		for _, base := range []string{"BASE=HEAD~1", "UNSET=1"} {
-			out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + os.Getenv("PATH"), base,
-				"GITHUB_OUTPUT=/dev/stdout", "GIT_CONFIG_GLOBAL=/dev/null"}}, "bash", "scripts/tasks/changes.sh")
-			if err != nil {
-				t.Fatalf("%s (%s): %v\n%s", c.file, base, err, errs)
+			want := "sites=" + map[bool]string{true: `["site0","site1"]`, false: "[]"}[c.touched]
+			if got, err := say(root, base); err != nil || got != want {
+				t.Errorf("a change to %s (%s) said %q (%v), and was to say %q", c.file, base, got, err, want)
 			}
-			if got, want := strings.TrimSpace(string(out)), "touched="+map[bool]string{true: "true", false: "false"}[c.touched]; got != want {
-				t.Errorf("a change to %s (%s) said %q, and was to say %q", c.file, base, got, want)
+			want = "touched=" + map[bool]string{true: "true", false: "false"}[c.touched]
+			if got, err := said(root.Invoke(with(base), "bash", "scripts/tasks/changes.sh")); err != nil || got != want {
+				t.Errorf("a change to %s (%s): task changes said %q (%v), and was to say %q", c.file, base, got, err, want)
 			}
 		}
+	}
+
+	left := fixture()
+	left.Write(t, "docs/leaving.yaml", left.OwnText(t, fluxCore+"leaving.yaml"))
+	left.Remove(t, fluxCore+"leaving.yaml")
+	left.Commit(t, "the change")
+	if got, err := say(left, "UNSET=1"); err != nil || got != `sites=["site0","site1"]` {
+		t.Errorf("a file moved out of what a site is built from said %q (%v), and was to be planned", got, err)
+	}
+
+	alone := fixture()
+	if got, err := say(alone, "UNSET=1"); err == nil {
+		t.Errorf("a commit with nothing before it was answered %q, and was to fail: what it changes cannot be read", got)
+	}
+
+	none := fixture()
+	none.Write(t, config.TemplateRel, `{"sites": {}, "organization": {}}`)
+	none.Commit(t, "the change")
+	if got, err := say(none, "UNSET=1"); err == nil || !strings.Contains(got, "the config declares no site") {
+		t.Errorf("a config that declares no site was answered %q (%v), and was to be refused", got, err)
 	}
 }
 

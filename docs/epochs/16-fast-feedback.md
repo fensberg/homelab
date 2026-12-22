@@ -969,6 +969,27 @@ layer, unverified and with no network.
    (a healthy pool idles at no runners, so the two cannot be told apart)
    were both refused.
 
+   **The plan's three small jobs, 2026-12-22 (operator).** `sites`,
+   `changes` and `held` stayed on the source pool when the plan was sealed
+   (#1055), and `held` is the required check, so a merge still waited on the
+   DMZ machine: 55 to 82 s for a runner, for 6 to 10 s of work.
+   - `sites` and `changes` decide what is planned, and ran the change's own
+     scripts to do it, so a change could say it needed no plan and pass
+     (#1171). They become one gate, `task gate:sites-to-plan`, run as main
+     has it through main-gate. `[]` is nothing to plan.
+   - Refused: the offline action, which leaves the decision with the
+     change, and a new `runs-on` alone, which would run the change's code on
+     GitHub's runner with a network.
+   - `held` changes its runner and nothing else. It is a few lines of the
+     workflow, checks nothing out and holds no token.
+   - Two pull requests, because main-gate runs main's scripts: the gate
+     first, then the workflow that asks it, which also drops `task changes`.
+     Until then `task changes` asks the gate, so the places a site is built
+     from are listed once. Every later pull request is one, as now.
+   - The gate asks git by path. The script before it read the names git
+     prints, and a file moved out of `clusters/` is printed only by its new
+     name, so removing something from a site that way was not planned.
+
    **The tripwire is remade as `weakening`, 2026-12-18 (#1067).** The
    guards guard the code; nothing guarded the guards, because a weakened
    guard passes by construction. The tripwire asked a person to look
