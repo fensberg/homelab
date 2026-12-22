@@ -38,6 +38,34 @@ case "$1 $2" in
 esac
 `
 
+// whatANightDid runs a nightly report against the stand-in gh, and is each
+// thing it did there, by the file fakeNightIssues writes it to.
+func whatANightDid(t *testing.T, root *parsed.Tree, task string, env ...string) map[string]string {
+	t.Helper()
+	bin, out := t.TempDir(), t.TempDir()
+	parsed.WriteProgram(t, filepath.Join(bin, "gh"), fakeNightIssues)
+	run := parsed.Run{Bare: true, Env: append([]string{
+		"PATH=" + bin + ":" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "OUT=" + out,
+		"GIT_CONFIG_GLOBAL=/dev/null", "GH_TOKEN=x", "RUN_URL=https://example.invalid/run",
+	}, env...)}
+	if stdout, stderr, err := root.Invoke(run, "bash", "scripts/tasks/"+task); err != nil {
+		t.Fatalf("the step failed with %v: %v\n%s%s", env, err, stdout, stderr)
+	}
+	did := map[string]string{}
+	entries, err := os.ReadDir(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		b, err := os.ReadFile(filepath.Join(out, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		did[e.Name()] = string(b)
+	}
+	return did
+}
+
 // A night that kills every mutant closes the open issue; one a mutant
 // survives opens it, or comments on the one open, naming the merges since
 // the last green night; one that did not finish says nothing.
@@ -52,31 +80,9 @@ func TestTheNightKeepsOneIssueOpenWhileAMutantSurvives(t *testing.T) {
 	root.Write(t, "x", "y\n")
 	root.Commit(t, "a merge since")
 
-	bin := t.TempDir()
-	parsed.WriteProgram(t, filepath.Join(bin, "gh"), fakeNightIssues)
 	night := func(env ...string) map[string]string {
 		t.Helper()
-		out := t.TempDir()
-		run := parsed.Run{Bare: true, Env: append([]string{
-			"PATH=" + bin + ":" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "OUT=" + out,
-			"GIT_CONFIG_GLOBAL=/dev/null", "GH_TOKEN=x", "RUN_URL=https://example.invalid/run",
-		}, env...)}
-		if stdout, stderr, err := root.Invoke(run, "bash", "scripts/tasks/"+mutationNightTask); err != nil {
-			t.Fatalf("the step failed with %v: %v\n%s%s", env, err, stdout, stderr)
-		}
-		did := map[string]string{}
-		entries, err := os.ReadDir(out)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, e := range entries {
-			b, err := os.ReadFile(filepath.Join(out, e.Name()))
-			if err != nil {
-				t.Fatal(err)
-			}
-			did[e.Name()] = string(b)
-		}
-		return did
+		return whatANightDid(t, root, mutationNightTask, env...)
 	}
 
 	if did := night("RESULT=success"); len(did) != 0 {

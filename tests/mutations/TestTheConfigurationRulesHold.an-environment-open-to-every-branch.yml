@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_environments
+file: management/estate/repository/environments.tf
+find: "    custom_branch_policies = true"
+replace: "    custom_branch_policies = false"
+mentions: "does not hold its credential to branches it names"
+why: >
+  Two environments admitted every branch until they were locked by hand. A
+  job on any branch that named one was handed a token that writes a site's
+  vault.

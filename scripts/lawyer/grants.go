@@ -86,7 +86,11 @@ func (e *estate) shownPlan(name string) (string, error) {
 // planTo plans the estate into a file and returns the plan as tofu shows
 // it. The file holds every value and is the caller's to remove.
 func (e *estate) planTo(saved string) (string, error) {
-	if _, err := e.tofuOutput("plan", "-input=false", "-out="+saved); err != nil {
+	args := []string{"plan", "-input=false", "-out=" + saved}
+	if e.unlocked {
+		args = append(args, "-lock=false")
+	}
+	if _, err := e.tofuOutput(args...); err != nil {
 		return "", err
 	}
 	return e.tofuOutput("show", "-json", saved)

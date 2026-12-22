@@ -173,6 +173,31 @@ to be applied on every merge; applying them again on a timer, and the alert
 for an apply that had to change something, are put off (#535, #549). Until
 the merge-time apply is built a converge of the estate is run by hand.
 
+### Between merges the settings are read every night and set by nobody (decided 2026-12-22)
+
+This settles the timer deferred above. **Chose** a nightly check that only
+reports, **over** applying the settings again on a timer as first decided.
+A merge still applies them. Each night the estate is planned, nothing is
+changed, and one issue names whatever stands otherwise than declared: the
+thing and its attributes, never a value. The issue closes itself on the
+first night that finds nothing.
+
+- **Every environment is declared**, not only the estate's: `estate`,
+  `management` and `integration` each hand their credential to a job on the
+  default branch and to no other, and no administrator passes that by. A rule
+  refuses an environment declared any wider, and a workflow naming one
+  nobody declared (#829, #428).
+- **Alerts for a vulnerable dependency, and the pull request that mends
+  one, are declared** (#864).
+- **The repository itself is read back and not declared.** A resource that
+  owns the repository can also delete it, by a mistake in one line. So its
+  settings are a list in the lawyer (`scripts/lawyer/kept.go`), compared
+  every night with what stands. With them is the one setting the provider has
+  no word for: that a workflow of an outside contributor's waits for
+  approval.
+- **What each App was granted is not compared yet.** It waits on the
+  manifests below (#729).
+
 ### The estate's Apps are declared, and made by one click (decided 2026-10-13, not built)
 
 The estate acts at its source control as five parties, each an App or a

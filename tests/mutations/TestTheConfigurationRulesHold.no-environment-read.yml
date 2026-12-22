@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_environments
+file: management/estate/repository/environments.tf
+find: "  environments = toset([\n"
+replace: "  environments = toset([])\n\n  once = toset([\n"
+mentions: "the estate's plan makes no environment"
+why: >
+  A rule that found no environment to judge would pass, saying every one is
+  held to main.

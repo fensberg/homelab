@@ -80,21 +80,23 @@ wrong the moment a production workload lands on the same cluster - a job
 labelled `staging` would be the one restarting a control plane that production
 depends on.
 
-### The five GitHub environments
+### The three GitHub environments
 
 Each holds the credential for one thing, and none overlaps another:
 
 | Environment   | Holds the credential for                         | Triggered by                 |
 | ------------- | ------------------------------------------------ | ---------------------------- |
 | `management`  | the platform itself - `contractor converge-site` | merge touching `management/` |
-| `staging`     | workload deploys                                 | merge to `main`              |
-| `production`  | nothing yet: its dormant apply went (#561)       | nothing                      |
 | `integration` | the test tiers that need a real estate           | nightly, or dispatch         |
 | `estate`      | the estate itself - `lawyer converge-estate`     | merge touching the estate    |
 
-`management` is a fourth environment rather than a reuse of `staging`
-deliberately. Reusing one would look leaner and would mislabel the job with the
-largest blast radius in the repository. The secret it holds is scoped to match:
+Each is declared in `management/estate/repository/environments.tf` and handed
+to a job on `main` and on no other branch;
+`policy/conftest/rules/plan_environments` refuses one that is not, and a
+workflow that names one nobody declared (#829).
+
+`management` is an environment of its own deliberately: it holds the job with
+the largest blast radius in the repository. Its secret is scoped to match:
 the site's own service account, with read and write on `site0` and read on
 `site0-shared` and `estate-shared`, and nothing else. The contractor refuses a
 token that can see more (`scripts/details/vaults`).

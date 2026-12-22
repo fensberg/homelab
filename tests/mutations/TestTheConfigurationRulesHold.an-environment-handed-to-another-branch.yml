@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_environments
+file: management/estate/repository/environments.tf
+find: "  branch_pattern = var.default_branch"
+replace: '  branch_pattern = "release/*"'
+mentions: "and may only on main"
+why: >
+  A branch other than main holds what nobody has reviewed, and a job on it
+  would be handed the token all the same.

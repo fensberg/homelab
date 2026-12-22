@@ -99,6 +99,7 @@ func TestEveryIssueARunOpensIsTheOneItsFormAsksFor(t *testing.T) {
 		"a roll stopped on a machine":           {stoppedRollTask, []string{"TOUCHED=true", "MACHINE=wk-200", "CORDONED=true"}},
 		"a roll that has not started":           {stoppedRollTask, []string{"TOUCHED=false"}},
 		"a night a mutant survives":             {mutationNightTask, []string{"RESULT=failure"}},
+		"an estate that has drifted":            {estateDriftTask, []string{"RESULT=failure", `DRIFT=["Wikis: not as declared"]`}},
 	} {
 		out := t.TempDir()
 		root := repository(t).CopyOf(t, "scripts/tasks/"+c.task)

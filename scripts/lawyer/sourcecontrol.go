@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -25,8 +26,8 @@ var sourceControlBase = ""
 // sourceControl is the estate's organisation at its source control, asked
 // with the estate's own App.
 type sourceControl struct {
-	owner string
-	app   ghapi.App
+	owner, repository string
+	app               ghapi.App
 }
 
 // sourceControl reads who to ask and as whom out of the config. The key is
@@ -40,7 +41,7 @@ func (c config) sourceControl() (sourceControl, error) {
 	if err != nil {
 		return sourceControl{}, fmt.Errorf("source-control/private_key in the estate vault: %w", err)
 	}
-	return sourceControl{owner: parts[3], app: app}, nil
+	return sourceControl{owner: parts[3], repository: parts[4], app: app}, nil
 }
 
 // rulesets is the number of every ruleset a repository holds, by its name.
@@ -90,6 +91,41 @@ func (s sourceControl) runnerGroups() (map[string]int64, error) {
 	return out, nil
 }
 
+// environments is every environment a repository holds, by its name, and for
+// each the number of every branch it hands its credential to, by its pattern.
+func (s sourceControl) environments(repository string) (map[string]map[string]int64, error) {
+	token, err := s.app.Token(time.Now())
+	if err != nil {
+		return nil, fmt.Errorf("signing in as the estate's App: %w", err)
+	}
+	at := fmt.Sprintf("/repos/%s/%s/environments", s.owner, repository)
+	listed, err := ghapi.Get[struct {
+		Environments []struct {
+			Name string `json:"name"`
+		} `json:"environments"`
+	}](sourceControlBase, token, at+"?per_page=100")
+	if err != nil {
+		return nil, fmt.Errorf("listing the environments of %s: %w. The estate's App may lack the permission to read them", repository, err)
+	}
+	out := map[string]map[string]int64{}
+	for _, e := range listed.Environments {
+		held, err := ghapi.Get[struct {
+			Policies []struct {
+				ID   int64  `json:"id"`
+				Name string `json:"name"`
+			} `json:"branch_policies"`
+		}](sourceControlBase, token, at+"/"+url.PathEscape(e.Name)+"/deployment-branch-policies?per_page=100")
+		if err != nil {
+			return nil, fmt.Errorf("listing the branches the environment %s is handed to: %w", e.Name, err)
+		}
+		out[e.Name] = map[string]int64{}
+		for _, p := range held.Policies {
+			out[e.Name][p.Name] = p.ID
+		}
+	}
+	return out, nil
+}
+
 // organisation is the platform's number for the estate's organisation.
 func (s sourceControl) organisation() (int64, error) {
 	token, err := s.app.Token(time.Now())
@@ -113,6 +149,7 @@ func (s sourceControl) organisation() (int64, error) {
 type standing interface {
 	rulesets(repository string) (map[string]int64, error)
 	runnerGroups() (map[string]int64, error)
+	environments(repository string) (map[string]map[string]int64, error)
 	organisation() (int64, error)
 }
 
@@ -160,10 +197,63 @@ func plannedOrganisations(showJSON []byte) ([]string, error) {
 	return out, nil
 }
 
+// adoption is one thing that stands: where the estate declares it, and what
+// the provider imports it by.
+type adoption struct {
+	address, id string
+}
+
+// standingEnvironments is every environment, and every branch one hands its
+// credential to, that the plan would create and the repository already
+// holds, sorted by address. Making a branch's again is refused by the
+// platform, so an environment made by hand is taken whole or not at all.
+func standingEnvironments(showJSON []byte, there standing) ([]adoption, error) {
+	p, err := tofustate.ParsePlan(showJSON)
+	if err != nil {
+		return nil, fmt.Errorf("reading the plan: %w", err)
+	}
+	held := map[string]map[string]map[string]int64{}
+	var out []adoption
+	for _, rc := range p.ResourceChanges {
+		branch := rc.Type == ghapi.EnvironmentBranchType
+		if !rc.Creates() || !branch && rc.Type != ghapi.EnvironmentType {
+			continue
+		}
+		repository, placed := rc.AfterString("repository")
+		name, named := rc.AfterString("environment")
+		if !placed || !named || repository == "" || name == "" {
+			return nil, fmt.Errorf("the plan creates %s without a known environment and repository, so it cannot be matched to one that already stands", rc.Address)
+		}
+		if _, asked := held[repository]; !asked {
+			if held[repository], err = there.environments(repository); err != nil {
+				return nil, err
+			}
+		}
+		branches, stands := held[repository][name]
+		if !stands {
+			continue
+		}
+		// The provider's own way of writing a colon in a name.
+		id := repository + ":" + strings.ReplaceAll(name, ":", "??")
+		if branch {
+			pattern, _ := rc.AfterString("branch_pattern")
+			number, stands := branches[pattern]
+			if !stands {
+				continue
+			}
+			id += ":" + strconv.FormatInt(number, 10)
+		}
+		out = append(out, adoption{rc.Address, id})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].address < out[j].address })
+	return out, nil
+}
+
 // adoptSourceControl has the estate take as its own what it declares at its
 // source control that already stands there: every ruleset the repository
-// holds under the same name, every group of runners the organisation holds
-// under the same name, and the organisation's settings.
+// holds under the same name, every environment with the branches it is held
+// to, every group of runners the organisation holds under the same name, and
+// the organisation's settings.
 //
 // THE ORGANISATION'S SETTINGS ARE ALWAYS ADOPTED AND NEVER MADE. They exist
 // for as long as the organisation does, and making them writes every field
@@ -230,6 +320,14 @@ func (e *estate) adoptSourceControl(there standing) error {
 			console.Info("adopting a group of runners that already stands: " + groups[name])
 			fmt.Fprintf(&blocks, "import {\n  to = %s\n  id = %s\n}\n", groups[name], strconv.Quote(strconv.FormatInt(id, 10)))
 		}
+	}
+	environments, err := standingEnvironments([]byte(shown), there)
+	if err != nil {
+		return err
+	}
+	for _, a := range environments {
+		console.Info("adopting what an environment that already stands is set to: " + a.address)
+		fmt.Fprintf(&blocks, "import {\n  to = %s\n  id = %s\n}\n", a.address, strconv.Quote(a.id))
 	}
 	for _, address := range organisations {
 		id, err := there.organisation()

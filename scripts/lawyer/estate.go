@@ -140,9 +140,14 @@ type estate struct {
 	// published is whether this run's log is world-readable, where nothing
 	// tofu prints may reach it.
 	published bool
+
+	// unlocked is whether this run plans without taking the state's lock. A
+	// check for drift does: it writes nothing, and one stopped part-way would
+	// leave a lock behind that refuses the next converge.
+	unlocked bool
 }
 
-func execute(verb string) error {
+func execute(verb string, drift bool) error {
 	root, err := repopath.Root()
 	if err != nil {
 		return err
@@ -151,6 +156,7 @@ func execute(verb string) error {
 		dir:      filepath.Join(root, "management", "estate"),
 		tpl:      filepath.Join(root, "config", "estate.tpl.json"),
 		rendered: filepath.Join(root, "config", "estate.rendered.json"),
+		unlocked: drift,
 	}
 	e.run = e.tofu
 	// Where the log is public, nothing tofu prints reaches it.
@@ -208,6 +214,9 @@ func execute(verb string) error {
 		console.Phase("Plan", "Show what a converge would change, and change nothing.")
 		if err := e.adoptSourceControl(source); err != nil {
 			return err
+		}
+		if drift {
+			return e.drift(source)
 		}
 		return e.plan()
 	}

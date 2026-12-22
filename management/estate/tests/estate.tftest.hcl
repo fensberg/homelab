@@ -499,8 +499,8 @@ run "the_estates_runners_take_only_named_workflows_from_the_default_branch" {
   }
 }
 
-# The estate's own credential is handed to a job on the default branch and
-# on no other, and nobody passes that by.
+# Every credential is handed to a job on the default branch and on no other,
+# and nobody passes that by.
 run "the_estates_credential_is_handed_out_on_the_default_branch_only" {
   command = plan
 
@@ -514,12 +514,24 @@ run "the_estates_credential_is_handed_out_on_the_default_branch_only" {
 
   assert {
     condition = (
-      module.repository["homelab"].the_estates_credential_is_handed_to.branch == "trunk" &&
-      module.repository["homelab"].the_estates_credential_is_handed_to.environment == "estate" &&
-      module.repository["homelab"].the_estates_credential_is_handed_to.held_to_it &&
-      !module.repository["homelab"].the_estates_credential_is_handed_to.admins_pass_by
+      keys(module.repository["homelab"].credentials_are_handed_to) == ["estate", "integration", "management"] &&
+      alltrue([for to in values(module.repository["homelab"].credentials_are_handed_to) : to.branch == "trunk" && to.held_to_it && !to.admins_pass_by])
     )
-    error_message = "the estate's credential may be handed to a job on a branch that is not the default one, or somebody may pass that by"
+    error_message = "a credential may be handed to a job on a branch that is not the default one, or somebody may pass that by"
+  }
+}
+
+# The estate's own repository is watched for a vulnerable dependency.
+run "the_repository_is_watched" {
+  command = plan
+
+  assert {
+    condition = module.repository["homelab"].watched_for == {
+      a_known_vulnerability = true
+      and_mends_it          = true
+      in                    = "homelab"
+    }
+    error_message = "a vulnerable dependency in the estate's repository would raise nothing"
   }
 }
 

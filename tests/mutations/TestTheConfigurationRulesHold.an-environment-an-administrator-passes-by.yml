@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_environments
+file: management/estate/repository/environments.tf
+find: "  can_admins_bypass = false"
+replace: "  can_admins_bypass = true"
+mentions: "an administrator may pass by the rules of the environment"
+why: >
+  The branch rule is the only thing between a job and a vault's token, and a
+  switch lets an administrator's job past it.

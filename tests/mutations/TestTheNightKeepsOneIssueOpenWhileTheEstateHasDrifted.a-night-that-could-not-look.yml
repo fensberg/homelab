@@ -1,0 +1,8 @@
+guard: TestTheNightKeepsOneIssueOpenWhileTheEstateHasDrifted
+file: scripts/tasks/report/estate-drift.sh
+find: 'if [ -n "${list}" ]; then'
+replace: "if true; then"
+mentions: "does not say so"
+why: >
+  A check that stopped before it looked found nothing, and an issue that lists
+  nothing reads as an estate with nothing wrong.

@@ -38,6 +38,8 @@ verbs:
   plan-estate      Show what converge-estate would change, and change
                    nothing: each thing by its address and what would be done
                    to it, and never a value. Refuses when there is no estate.
+                   With -drift, fails when there is anything to change, and
+                   reads back the settings no declaration can set.
   converge-estate  Apply the estate's declarations to the estate that stands.
                    Refuses when there is no estate to converge.
   demolish-estate  Tear the estate down. Refuses while any site stands, and
@@ -67,6 +69,10 @@ func main() {
 	if verb == "demolish-estate" {
 		fs.BoolVar(&confirm, "confirm", false, "required: this removes who may enroll a device, for every site")
 	}
+	drift := false
+	if verb == "plan-estate" {
+		fs.BoolVar(&drift, "drift", false, "fail when the estate is not as it is declared, and say each thing that is not")
+	}
 	_ = fs.Parse(os.Args[2:])
 	if verb == "demolish-estate" && !confirm {
 		fmt.Fprintln(os.Stderr, "error: demolish-estate removes the enrollment application, its policy and the split tunnel for the whole account. Pass -confirm.")
@@ -85,7 +91,7 @@ func main() {
 		}
 	}()
 
-	if err := execute(verb); err != nil {
+	if err := execute(verb, drift); err != nil {
 		console.Fail(err.Error())
 		os.Exit(1)
 	}

@@ -91,6 +91,7 @@ func TestRulesetsAreReadByNameAndARefusalIsNeverNone(t *testing.T) {
 type whatStands struct {
 	held    map[string]int64
 	groups  map[string]int64
+	envs    map[string]map[string]int64
 	org     int64
 	err     error
 	lookups int
@@ -104,6 +105,11 @@ func (w *whatStands) rulesets(string) (map[string]int64, error) {
 func (w *whatStands) runnerGroups() (map[string]int64, error) {
 	w.lookups++
 	return w.groups, w.err
+}
+
+func (w *whatStands) environments(string) (map[string]map[string]int64, error) {
+	w.lookups++
+	return w.envs, w.err
 }
 
 func (w *whatStands) organisation() (int64, error) {
