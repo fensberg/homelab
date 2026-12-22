@@ -1025,11 +1025,6 @@ tasks:
   # What a site's jobs run after a merge and on the timer
   # (deploy-infrastructure.yml), each the one command a person runs for it.
   # ---------------------------------------------------------------------
-  changes:
-    desc: "Say whether a change touches what a site is built from, as touched=true|false (BASE=, default HEAD^1)"
-    cmds:
-      - BASE="{{.BASE}}" bash scripts/tasks/changes.sh
-
   plan:as-built:
     desc: "Plan a change against the site's as-built record, holding no estate credential (SITE=)"
     # What a pull request's plan runs. `task plan` is the same question asked

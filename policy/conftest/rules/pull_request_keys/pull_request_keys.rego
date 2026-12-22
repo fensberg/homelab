@@ -42,24 +42,6 @@ condition(job) := c if {
 	is_string(c)
 } else := ""
 
-event_pin := `github\.event_name\s*(==|!=)\s*'([a-z_]+)'`
-
-# kept_from: the job's own condition keeps it from the event, by naming
-# another event it runs on or this one it does not.
-kept_from(cond, e) if {
-	not contains(cond, "||")
-	some m in regex.find_all_string_submatch_n(event_pin, cond, -1)
-	m[1] == "=="
-	m[2] != e
-}
-
-kept_from(cond, e) if {
-	not contains(cond, "||")
-	some m in regex.find_all_string_submatch_n(event_pin, cond, -1)
-	m[1] == "!="
-	m[2] == e
-}
-
 node(file, name) := $"{file}#{name}"
 
 needs_of(job) := [job.needs] if is_string(job.needs)
@@ -87,7 +69,7 @@ waiting[node(file, name)] := {node(file, other) |
 # on one that is.
 kept(e) := graph.reachable(waiting, {node(file, name) |
 	some [file, name, job] in lib.jobs
-	kept_from(condition(job), e)
+	lib.kept_from(condition(job), e)
 })
 
 # reached is every job a pull request or the merge queue runs, with the

@@ -1,0 +1,9 @@
+guard: TestTheRequiredPlanPassesOnlyWhatWasPlannedOrNeedsNone
+file: .github/workflows/plan-infrastructure.yml
+find: 'if [ "${TO_PLAN}" = "[]" ]; then'
+replace: 'if [ "${TO_PLAN:-[]}" = "[]" ]; then'
+mentions: 'the gate success with "" and the plan skipped: passed is true'
+why: >
+  A gate that said nothing has not said there is nothing to plan. Read as
+  though it had, an output renamed on one side of the workflow passes every
+  change with no plan, and the required check stays green.

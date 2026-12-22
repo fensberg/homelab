@@ -46,30 +46,15 @@ pull_request_safe(runs_on) if {
 	}
 }
 
-# reachable is whether a job's if lets a pull request run it. The first pin
-# on a pull-request event decides; pins only on other events keep it out;
-# no pin at all lets it in.
-event_pin := `github\.event_name\s*(==|!=)\s*'([a-z_]+)'`
-
 pull_request_event(e) if e in {"pull_request", "pull_request_target"}
 
-reachable(cond) if count(regex.find_all_string_submatch_n(event_pin, cond, -1)) == 0
-
-reachable(cond) if {
-	pins := [m | some m in regex.find_all_string_submatch_n(event_pin, cond, -1); pull_request_event(m[2])]
-	count(pins) > 0
-	pins[0][1] == "=="
-}
-
-on_pull_request(doc) if {
-	some e in lib.triggers(doc)
-	pull_request_event(e)
-}
-
+# examined is every job a pull request runs: each one of a workflow it
+# starts, but those whose condition keeps them from it.
 examined contains [file, name, job] if {
 	some [file, name, job] in lib.jobs
-	on_pull_request(lib.workflows[file])
-	reachable(object.get(job, "if", ""))
+	some e in lib.triggers(lib.workflows[file])
+	pull_request_event(e)
+	not lib.kept_from(object.get(job, "if", ""), e)
 }
 
 shown(runs_on) := runs_on if {

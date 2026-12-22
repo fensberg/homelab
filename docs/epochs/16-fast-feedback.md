@@ -1013,7 +1013,16 @@ layer, unverified and with no network.
    - Two pull requests, because main-gate runs main's scripts: the gate
      first, then the workflow that asks it, which also drops `task changes`.
      Until then `task changes` asks the gate, so the places a site is built
-     from are listed once. Every later pull request is one, as now.
+     from are listed once. Every later pull request is one, as now. Both
+     landed 2026-12-22, and with them no check a merge is held to waits on
+     the DMZ machine (#1104). Tally and the pools' own proofs are what is
+     left on it.
+   - Moving them showed that `pull_request_runners` read "not a push" as
+     "not a pull request", so it looked at almost none of the lanes a pull
+     request runs. Its proof had passed on these jobs, which name no event.
+     `pull_request_keys` asked the same question and read it right, so both
+     now ask one reading in the rules' library (`lib.kept_from`). No lane
+     was found on a runner it should not be on.
    - The gate asks git by path. The script before it read the names git
      prints, and a file moved out of `clusters/` is printed only by its new
      name, so removing something from a site that way was not planned.

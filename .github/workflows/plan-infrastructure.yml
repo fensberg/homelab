@@ -11,8 +11,8 @@ name: Plan Infrastructure
 # converge, with main left declaring what could not be built (#732).
 #
 # So this runs on every pull request and in the merge queue, and not only
-# when the paths `task changes` names are touched: a check a change has to pass has to
-# answer for every change, and one that only answered for some would leave
+# when what `task gate:sites-to-plan` names is touched: a check a change has
+# to pass has to answer for every change, and one that only answered for some would leave
 # every other pull request waiting on it for ever. A change that touches
 # none of those paths is passed at once, with nothing planned.
 #
@@ -55,38 +55,21 @@ defaults:
     shell: bash
 
 jobs:
-  # The sites the config declares. The template, not the rendered config:
-  # this job holds no vault credential, and site keys are plaintext structure.
+  # Which sites the change is planned for: every one its config declares when
+  # it touches what a site is built from, and none, [], when it does not. A
+  # gate, so main's script says it and never the change's: a change that
+  # could say what is planned could say nothing is (#1171).
   sites:
     name: Sites
     # Nothing to plan for a pull request that has closed; that run exists only
     # to cancel the plan before it.
     if: github.event.action != 'closed'
-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     timeout-minutes: 5
     outputs:
-      sites: ${{ steps.sites.outputs.sites }}
-    steps:
-      - name: Mobilize
-        uses: $/.github/workflows/mobilize
-
-      - name: List the sites the config declares
-        id: sites
-        run: task sites
-
-  # Whether the change touches what a site is built from. A change that
-  # touches none of it is answered by held with nothing planned.
-  changes:
-    name: Changes
-    if: github.event.action != 'closed'
-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
-    permissions:
-      contents: read
-    timeout-minutes: 5
-    outputs:
-      touched: ${{ steps.touched.outputs.touched }}
+      sites: ${{ steps.gate.outputs.sites }}
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
@@ -96,9 +79,11 @@ jobs:
           # and either way its first parent is what it would land on.
           fetch-depth: "2"
 
-      - name: Whether the change touches what a site is built from
-        id: touched
-        run: task changes
+      - name: Which sites the change is planned for
+        id: gate
+        uses: $/.github/workflows/main-gate
+        with:
+          run: task gate:sites-to-plan
 
   # ---------------------------------------------------------------------
   # PLAN EACH SITE - on a pull request touching what a site is built from.
@@ -115,7 +100,7 @@ jobs:
   # ---------------------------------------------------------------------
   plan:
     name: Plan ${{ matrix.site }}
-    needs: [sites, changes]
+    needs: sites
     # A fork's branch plans nothing: the record and the comment are this
     # repository's. Nor does a change that touches nothing a site is built
     # from. In the queue there is no pull request to be a fork's.
@@ -125,7 +110,7 @@ jobs:
     # request's code off the estate's runner, as this job being some other
     # event's and none of a pull request's; and it stopped looking at it.
     if: >-
-      needs.changes.outputs.touched == 'true'
+      needs.sites.outputs.sites != '[]'
       && (github.event.merge_group.head_sha != ''
           || github.event.pull_request.head.repo.full_name == github.repository)
     # GitHub's runner, and never the estate's own, the one that converges:
@@ -197,9 +182,9 @@ jobs:
   # ---------------------------------------------------------------------
   held:
     name: Plan
-    needs: [sites, changes, plan]
+    needs: [sites, plan]
     if: always() && github.event.action != 'closed'
-    runs-on: pr-source-${{ vars.pull_request_runners_site }}
+    runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 5
     steps:
@@ -211,16 +196,15 @@ jobs:
       - name: Whether this change may land
         env:
           SITES: ${{ needs.sites.result }}
-          CHANGES: ${{ needs.changes.result }}
-          TOUCHED: ${{ needs.changes.outputs.touched }}
+          TO_PLAN: ${{ needs.sites.outputs.sites }}
           PLAN: ${{ needs.plan.result }}
         run: |
           set -euo pipefail
-          if [ "${SITES}" != "success" ] || [ "${CHANGES}" != "success" ]; then
-            echo "::error::it could not be worked out whether this change needs a plan (sites ${SITES}, changes ${CHANGES}), so it is not passed"
+          if [ "${SITES}" != "success" ]; then
+            echo "::error::it could not be worked out whether this change needs a plan (${SITES}), so it is not passed"
             exit 1
           fi
-          if [ "${TOUCHED}" != "true" ]; then
+          if [ "${TO_PLAN}" = "[]" ]; then
             echo "this change touches nothing a site is built from: nothing to plan"
             exit 0
           fi
@@ -228,5 +212,5 @@ jobs:
             echo "every site's plan was made and none refused the change"
             exit 0
           fi
-          echo "::error::this change touches what a site is built from and its plan was ${PLAN}. The plan's comment on the pull request leads with why"
+          echo "::error::this change touches what a site is built from and its plan was ${PLAN}. The plan is in this run's summary, and leads with why"
           exit 1
