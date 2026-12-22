@@ -33,6 +33,7 @@ case "$1 $2" in
       esac
       shift 2
     done ;;
+  "issue edit") printf '%s' "$*" > "$OUT/edit" ;;
   *) echo "the stand-in gh does not answer: $*" >&2; exit 1 ;;
 esac
 `

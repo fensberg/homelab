@@ -1,7 +1,7 @@
 guard: TestAConvergeThatCannotBeReturnedOpensTheIssueItsVerdictNames
 file: scripts/tasks/report/converge.sh
-find: '--label "priority:P1,type:correctness,epoch:01"'
-replace: '--label "priority:P2,type:correctness,epoch:01"'
+find: '"severity:high,reach:site,priority:P1,epoch:01"'
+replace: '"severity:high,reach:site,priority:P2,epoch:01"'
 mentions: "EXACT=false: gh was asked"
 why: >
   A converge that may have applied something leaves the estate somewhere

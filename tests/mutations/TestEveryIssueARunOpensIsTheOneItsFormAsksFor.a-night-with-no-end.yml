@@ -1,0 +1,9 @@
+guard: TestEveryIssueARunOpensIsTheOneItsFormAsksFor
+file: scripts/tasks/report/mutation-night.sh
+find: '"### When is it resolved"'
+replace: '"### Done"'
+mentions: "a night a mutant survives"
+why: >
+  The forms bind only the web page, and a run opens its issue with gh. An
+  issue that does not say when it is resolved is filed by a script on every
+  bad night, and nothing on GitHub's side refuses it (#991).
