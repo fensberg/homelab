@@ -134,10 +134,10 @@ index 5913f199..626d169d 100644
    # through every action the approved suppliers list allows (#882).
    #
 diff --git a/CLAUDE.md b/CLAUDE.md
-index 650080d9..0a609d24 100644
+index 650080d9..44129a6b 100644
 --- a/CLAUDE.md
 +++ b/CLAUDE.md
-@@ -679,10 +679,11 @@ lives beside its reader (#962).
+@@ -679,11 +679,13 @@ lives beside its reader (#962).
    itself and `scripts/details/**`, which it is built from. After it applies,
    it plans again and fails if anything is left to change, and a job
    referencing every allowed action proves the allowed-actions setting; either
@@ -145,14 +145,17 @@ index 650080d9..0a609d24 100644
 -  own credential, from the `estate` environment, which the estate holds to
 -  the default branch. The
 -  lawyer shows nothing tofu prints there, because the log is public: each
+-  thing by its address and what is done to it. Not on a timer yet (#535).
 +  failing offers the merge's revert. Started by hand it applies nothing: it
 +  asks whether the estate is as it is declared, and keeps one issue open
 +  while it is not. Its jobs are the only ones handed the estate's own
 +  credential, from the `estate` environment, which the estate holds to the
-+  default branch. The lawyer shows nothing tofu prints there, because the log is public: each
-   thing by its address and what is done to it. Not on a timer yet (#535).
++  default branch. The lawyer shows nothing tofu prints there, because the
++  log is public: each thing by its address and what is done to it. Not on a
++  timer yet (#535).
  
  - `fabricator.yml` — builds every image the repository defines, and
+   publishes the platform: the modules a site runs and the files they read, as
 diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
 index c6d1bc64..c64b68ad 100644
 --- a/scripts/approved-suppliers.yml
