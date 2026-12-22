@@ -1004,13 +1004,14 @@ tasks:
       - ./toolshed/security patrol | tee "${GITHUB_STEP_SUMMARY:-/dev/null}"
 
   audit:keys:
-    desc: "Prove a token an App gave works (GH_TOKEN)"
+    desc: "Prove the token each App gave works (PROCUREMENT_TOKEN, RENOVATE_TOKEN)"
     # The least a token can be asked for: to read this repository, which the
     # job could do anyway. Minting it proves the way in; reading with it
     # proves the token.
     cmds:
-      - gh api "repos/${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}" --silent
-      - echo "the App gave a token, and the token reads the repository"
+      - GH_TOKEN="${PROCUREMENT_TOKEN:?}" gh api "repos/${GITHUB_REPOSITORY:?}" --silent
+      - GH_TOKEN="${RENOVATE_TOKEN:?}" gh api "repos/${GITHUB_REPOSITORY:?}" --silent
+      - echo "each App gave a token, and each token reads the repository"
 
   # ---------------------------------------------------------------------
   # What a site's jobs run after a merge and on the timer
