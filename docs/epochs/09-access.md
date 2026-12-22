@@ -195,6 +195,10 @@ first night that finds nothing.
   every night with what stands. With them is the one setting the provider has
   no word for: that a workflow of an outside contributor's waits for
   approval.
+- **Only who can write here may open a pull request** (decided 2026-12-22).
+  The repository is public, and an approval was all that stood between an
+  outsider's pull request and the runners. GitHub's own setting closes that.
+  The estate's Apps and Dependabot write here, so they still open theirs.
 - **What each App was granted is not compared yet.** It waits on the
   manifests below (#729).
 

@@ -37,7 +37,7 @@ var keptByHand = []kept{
 	{"Visibility", "", "visibility", "public"},
 	{"Archived", "", "archived", false},
 	{"Default branch", "", "default_branch", "main"},
-	{"Who may open a pull request", "", "pull_request_creation_policy", "all"},
+	{"Who may open a pull request", "", "pull_request_creation_policy", "collaborators_only"},
 	{"Issues", "", "has_issues", true},
 	{"Projects", "", "has_projects", true},
 	{"Wikis", "", "has_wiki", true},
