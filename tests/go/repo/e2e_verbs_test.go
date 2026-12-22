@@ -134,7 +134,7 @@ fi
 		backup     = "contractor build-site -site site0 -phase backup -keep-on-failure\n"
 		api        = "go test -C tests/go -tags=api -timeout 10m -v ./api/... (site site0)\n"
 		cluster    = "contractor kubeconfig -site site0 -- go test -C tests/go -tags=integration -timeout 20m -v ./integration/...\ngo test -C tests/go -tags=integration -timeout 20m -v ./integration/... (site site0)\n"
-		record     = "contractor record-as-built -site site0 -record-out as-built/site0\n"
+		record     = "contractor record-as-built -site site0\n"
 		sterilized = "contractor build-site -site site0 -phase sterilize\n"
 	)
 	for _, c := range []struct {
