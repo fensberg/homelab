@@ -27,13 +27,12 @@ import (
 // the change's own config declares, and a change beside them, even one sharing
 // a prefix, plans none. A file that leaves one of them is a change to it, and
 // so is one whose name git would quote. What cannot be read is not "none":
-// a base that is not there, or a config with no site, fails. task changes
-// says the same answer as touched=, until the plan's workflow asks the gate.
+// a base that is not there, or a config with no site, fails.
 func TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom(t *testing.T) {
 	light(t)
 	const sites = `{"sites": {"site1": {}, "site0": {}}}`
 	fixture := func() *parsed.Tree {
-		root := repository(t).CopyOf(t, "scripts/tasks/gate/sites-to-plan.sh", "scripts/tasks/changes.sh")
+		root := repository(t).CopyOf(t, "scripts/tasks/gate/sites-to-plan.sh")
 		root.Write(t, config.TemplateRel, sites)
 		root.Write(t, fluxCore+"leaving.yaml", "a file long enough to be found again\nunder another name\n")
 		root.Commit(t, "base")
@@ -79,10 +78,6 @@ func TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom(t *testing.T) {
 			if got, err := say(root, base); err != nil || got != want {
 				t.Errorf("a change to %s (%s) said %q (%v), and was to say %q", c.file, base, got, err, want)
 			}
-			want = "touched=" + map[bool]string{true: "true", false: "false"}[c.touched]
-			if got, err := said(root.Invoke(with(base), "bash", "scripts/tasks/changes.sh")); err != nil || got != want {
-				t.Errorf("a change to %s (%s): task changes said %q (%v), and was to say %q", c.file, base, got, err, want)
-			}
 		}
 	}
 
@@ -104,6 +99,48 @@ func TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom(t *testing.T) {
 	none.Commit(t, "the change")
 	if got, err := say(none, "UNSET=1"); err == nil || !strings.Contains(got, "the config declares no site") {
 		t.Errorf("a config that declares no site was answered %q (%v), and was to be refused", got, err)
+	}
+}
+
+// The required plan answers for every change, and passes only what it knows
+// needs no plan or was planned: the gate's own [], or a plan that came out
+// well. A gate that failed, one that said nothing, and a plan refused or
+// skipped are each not that. And what is planned is main's to say: the
+// workflow asks main's gate, and nothing of the change's own.
+func TestTheRequiredPlanPassesOnlyWhatWasPlannedOrNeedsNone(t *testing.T) {
+	light(t)
+	jobs := jobsOf(t, "plan-infrastructure.yml")
+	asked := false
+	for _, s := range jobs["sites"].Steps {
+		if s.Uses == "$/.github/workflows/main-gate" {
+			asked = s.With["run"] == "task gate:sites-to-plan"
+		}
+	}
+	if !asked {
+		t.Error("the plan's sites are not asked of main's gate, so the change says itself whether it is planned (#1171)")
+	}
+	script := ""
+	for _, s := range jobs["held"].Steps {
+		script += s.Run
+	}
+	for _, c := range []struct {
+		gate, toPlan, plan string
+		passes             bool
+	}{
+		{"success", "[]", "skipped", true},
+		{"success", `["site0"]`, "success", true},
+		{"success", `["site0"]`, "failure", false},
+		{"success", `["site0"]`, "skipped", false},
+		{"success", `["site0"]`, "cancelled", false},
+		{"success", "", "skipped", false},
+		{"failure", "", "skipped", false},
+		{"failure", "[]", "skipped", false},
+	} {
+		out, errs, err := repository(t).Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + os.Getenv("PATH"),
+			"SITES=" + c.gate, "TO_PLAN=" + c.toPlan, "PLAN=" + c.plan}}, "bash", "-c", script)
+		if (err == nil) != c.passes {
+			t.Errorf("the gate %s with %q and the plan %s: passed is %v, and was to be %v\n%s%s", c.gate, c.toPlan, c.plan, err == nil, c.passes, out, errs)
+		}
 	}
 }
 

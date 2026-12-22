@@ -51,6 +51,9 @@ outputs:
   tree:
     description: The tree this run tested, said as tree=.
     value: ${{ steps.gate.outputs.tree }}
+  sites:
+    description: The sites a change is planned for, a JSON list, said as sites=.
+    value: ${{ steps.gate.outputs.sites }}
 
 runs:
   using: composite
