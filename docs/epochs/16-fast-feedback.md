@@ -768,6 +768,82 @@ layer, unverified and with no network.
      `plan-as-built` is a task script on standard tools, out of the
      contractor; criterion 19.
 
+     _How it seals, 2026-12-22 (operator): it fetches nothing, and stays
+     in the contractor._ The offline action's fetch half does three things
+     before the seal, with none of the change's code run and no token:
+     - merges the change onto its base with git;
+     - pulls the release with `oras pull`, by the digest the merged
+       `management/versions.json` names;
+     - pulls the site's newest record the same way.
+
+     `plan-as-built` then reads the pulled release tree, writes no
+     registry credential, and plans with the offline provider mirror.
+
+     _The record is a public package, 2026-12-22 (operator)._ Main's
+     converge publishes it as `<repository>-as-built`, tagged by the
+     site's key (`scripts/tasks/record/publish.sh`, a step of
+     `task converge`), beside the platform's releases.
+     - Why a package: an Actions artifact cannot be downloaded without a
+       token, and the fetch half holds none. An offline job runs no
+       step of its own (`policy/conftest/rules/offline_jobs`), so every
+       fetch is the offline action's.
+     - What a token in the fetch would have done: let the fetch half get
+       around that rule rather than meet it. It reaches only public
+       things, named by a pin or main's newest, as Trivy's database is.
+     - What enforces "only main's record": it moved from a jq filter over
+       artifacts to permissions. Only main's jobs hold `packages: write`,
+       and `pull_request_keys` refuses one to any job a pull request runs.
+     - Where it is pushed from: inside `task converge`, in the converge's
+       job, which moves from `packages: read` to `packages: write`. That
+       adds nothing to a job already holding the site's vault, and a
+       release is pinned by digest, so a tag pushed over one moves no site.
+       A job of its own would hold less, and its new hosts would be a
+       weakening beside the script it runs. A converge run from a
+       workstation publishes nothing.
+     - Not from the nightly, though it takes a record too. A workflow that
+       takes inputs may not write packages, since whoever dispatches it
+       would choose what is published (`dispatch_inputs`). Only a converge
+       or a build changes the state, so the nightly's record is the last
+       converge's. A site built from a workstation has no record until its
+       first converge, and its plan says so.
+     - A new package starts private, and GitHub has no API to change that.
+       So the first record's package is made public once, by hand, as the
+       release's was.
+     - It lands first. The plan reads the package only after a converge
+       has published one, so a pull request's plan never looks for a
+       record that is not there.
+
+     We changed course several times on the way, and why is the lesson:
+     - _2026-12-13:_ no change to the contractor. The plan was to leave it
+       for a task script on standard tools, so changing it first was
+       wasted work. Criterion 19 was written to match.
+     - _2026-12-21, proposed:_ a `-release` flag on `plan-as-built`,
+       about twenty lines, against that decision.
+     - _2026-12-22, decided then withdrawn:_ the 12-13 direction worked
+       out in full. A script would run tofu itself, and the custom parts
+       would move to `scripts/details`, guarded by a test that held the
+       script's steps to the converge's. Taken because less custom code
+       is the aim.
+     - _2026-12-22, decided:_ back to the flag. Epoch 06 already holds
+       this work. Its criterion 8 replaces the steps list and per-step
+       plans with Terragrunt, criterion 13 the hardware budget with an
+       OpenTofu precondition, and criterion 15 names planning against the
+       record as a piece of the contractor that stays. So the script
+       would have rebuilt in shell what 06 deletes, and criterion 19 had
+       contradicted 06 since it was written. The seal takes the smallest
+       change that seals, and `plan-as-built` shrinks as 06 lands.
+
+     - _2026-12-22, the fetch:_ F1, inline steps in the plan job, was
+       agreed and then could not be built: `offline_jobs` refuses any step
+       of an offline job's own. Putting the fetch in the offline action
+       would have handed it a token for the record. That would have kept
+       the rule's wording and broken its reason, so the record moved
+       instead (above).
+
+     The proposals were written without reading 06, and a past decision
+     there is read before a design, not after it. Criterion 19 is reworded
+     to agree with 06.
+
    **Unit moves, 2026-12-13.** test / unit runs offline on GitHub's
    runners, in main's image, which already held every program it runs:
    tofu for the contractor's address plan and the roots' own tests, and
@@ -1737,9 +1813,10 @@ repository's own.
 18. A release that changes the core reaches no site until it has been taken,
     as an upgrade, by a smallest-shape site built from nothing (Decision 17).
 19. The pull request's plan runs with no network, like every other check:
-    `plan-as-built` is a task script on standard tools, out of the
-    contractor, and the plan job has left the builds pool. Until then it is
-    tech debt (#1055).
+    `plan-as-built` fetches nothing, every fetch is a standard tool before
+    the seal, and the plan job has left the builds pool. Until then it is
+    tech debt (#1055). Where `plan-as-built` lives is epoch 06's question,
+    not this one's (its criterion 15).
 
 ## What stays ours
 
