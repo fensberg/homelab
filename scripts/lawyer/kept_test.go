@@ -189,3 +189,19 @@ func TestAStandingEnvironmentIsAdoptedWithItsBranch(t *testing.T) {
 		t.Errorf("a sign-in that cannot be made: %v", err)
 	}
 }
+
+// A check that writes nothing takes no lock, so one stopped part-way leaves
+// none behind to refuse the next converge. Anything else that plans takes it.
+func TestOnlyACheckForDriftPlansWithoutTheStatesLock(t *testing.T) {
+	for _, unlocked := range []bool{true, false} {
+		asked := tofuStandIn(t, aPlanThatChangesNothing)
+		e, _ := fakeEstate(t)
+		e.dir, e.unlocked = t.TempDir(), unlocked
+		if _, err := e.shownPlan("estate.tfplan"); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(asked(), "-lock=false"); got != unlocked {
+			t.Errorf("unlocked is %v, and tofu was asked\n%s", unlocked, asked())
+		}
+	}
+}
