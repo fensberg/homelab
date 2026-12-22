@@ -153,7 +153,6 @@ updates:
       - /scripts/details
       - /scripts/drafter
       - /scripts/engineer
-      - /scripts/inspector
       - /scripts/lawyer
       - /scripts/procurement
       - /scripts/safety-officer

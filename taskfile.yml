@@ -980,15 +980,6 @@ tasks:
     cmds:
       - bash scripts/tasks/revert/withdraw.sh
 
-  report:removals:
-    desc: "Say what a change takes away (BASE and HEAD name the change)"
-    # The inspector's tally, on the run's summary. It costs nothing and its
-    # value is being current, so it runs on every push to a pull request. It
-    # holds no token, so it comments on nothing (#1104).
-    cmds:
-      - go build -C scripts/inspector -o ../../toolshed/inspector .
-      - ./toolshed/inspector tally -base "$BASE" -head "$HEAD" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-
   clean:queue:
     desc: "Sweep away queued runs that can never produce a result"
     cmds:
