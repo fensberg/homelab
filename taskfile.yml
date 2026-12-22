@@ -1022,14 +1022,12 @@ tasks:
     desc: "Plan a change against the site's as-built record, holding no estate credential (SITE=)"
     # What a pull request's plan runs. `task plan` is the same question asked
     # of the estate's real state, from a workstation that holds its vault.
-    env: *registry-token
+    # What it reads is public, so it is handed no token.
     requires:
       vars: [SITE]
     cmds:
-      # It builds the contractor and the engineer itself, after it has
-      # brought the change onto BASE: built before, they would be the old
-      # base's.
-      - SITE="{{.SITE}}" BASE="{{.BASE}}" bash scripts/tasks/plan/as-built.sh
+      # It builds the contractor and the engineer itself.
+      - SITE="{{.SITE}}" bash scripts/tasks/plan/as-built.sh
 
   sites:
     desc: "List the sites the config declares, as sites=<JSON list> (or SITE= alone)"

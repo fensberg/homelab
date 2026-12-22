@@ -8,7 +8,8 @@
 # account token the masked runner gives it); runs the API contract tests when
 # asked; and for the integration tier takes a fresh backup, runs the tests
 # with a kubeconfig that lasts as long as they do, and takes the as-built
-# record into as-built/<site>. The workspace is sterilized on every exit.
+# record, to prove one can be taken: it saves nothing, since the one plans
+# read is the converge's. The workspace is sterilized on every exit.
 set -euo pipefail
 : "${SITE:?SITE names the site to test}"
 tier="${TIER:-integration}"
@@ -28,5 +29,5 @@ if [ "$tier" = integration ] || [ "$tier" = both ]; then
 	./toolshed/contractor build-site -site "$SITE" -phase backup -keep-on-failure
 	HOMELAB_TEST_SITE="$SITE" ./toolshed/contractor kubeconfig -site "$SITE" -- \
 		go test -C tests/go -tags=integration -timeout 20m -v ./integration/...
-	./toolshed/contractor record-as-built -site "$SITE" -record-out "as-built/$SITE"
+	./toolshed/contractor record-as-built -site "$SITE"
 fi

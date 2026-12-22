@@ -1,0 +1,10 @@
+guard: TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished
+file: .github/workflows/offline/action.yml
+find: merge --quiet --no-ff --no-edit
+replace: merge --quiet --no-edit
+mentions: "-base HEAD^1 onto=base"
+why: >
+  A change that already holds main merges by moving main's pointer, and the
+  commit before it is then the change's own last but one. The engineer reads
+  that commit as main, so it is asked about the last commit alone and stamps
+  whatever the ones before it added.
