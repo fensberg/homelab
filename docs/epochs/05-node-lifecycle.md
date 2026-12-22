@@ -149,14 +149,24 @@ and 06:00 on the site's own clock, its `timezone` in the config template.
   Ready; an etcd member not voting or missing; a database under two
   instances or not all ready; a version Talos does not move between (a minor
   skipped, crossed without `talos_upgrades_from` saying so, or moved
-  backwards); a canary that is not well. A workload whose backup cannot be
+  backwards). A workload whose backup cannot be
   taken stops it as well.
-- **The canaries.** The untrusted worker is rebuilt on the new version at
-  merge, so it is the first: Ready on the new version, nothing alerted about
-  it since it was built, and a pull-request job passed on it since. The first
-  trusted worker is the second: fifteen minutes' soak, the site's health held
-  three times, and the integration tier run against the site, which must
-  pass.
+- **The canary** is the first worker: once it has its work back, the
+  integration tier is run against the site and must pass, and the site's
+  health is asked again, before the next machine. A tier that fails stops
+  the roll with that worker cordoned.
+
+  _Amended 2026-12-22 (operator, #1104)._ There were two canaries. The first
+  was the untrusted worker, rebuilt at merge, which had to be Ready with no
+  alert and a pull-request job passed on it since. That machine is being
+  turned off, and keeping 8 GiB for it alone was refused. The cost, accepted:
+  a bad version first shows on one of the site's workers, drained and one at
+  a time. The first trusted worker was the second, and soaked for fifteen
+  minutes. The operator asked whether that was needed, and it was not: each
+  round asked the same health the roll had just asked, read no alert, and
+  found nothing the integration tier does not. The tier takes about five
+  minutes, and is now what the roll waits for.
+
 - **Each machine:** an event; its alerts silenced by name and address for 45
   minutes at most; drained through the eviction API; `talosctl upgrade` to the
   installer image; back Ready on the new version; the site's health (Talos,
@@ -213,7 +223,7 @@ Each is a piece of its own, not a debt of this one.
 - **A compliance check after the roll.** `kube-bench`, the CIS benchmark of
   the running site, a new supplier.
 - **The game server joined from outside** (epoch 04, criterion 23). When it
-  exists it belongs in the soak: it is the one check a player would notice.
+  exists it belongs on the canary: it is the one check a player would notice.
 - **A "go" before a roll.** Decided against for now: the roll runs inside the
   window with nobody involved, to be revisited if rolls fail too often.
 - **A queue that never drops a converge.** GitHub keeps one run waiting per
@@ -223,10 +233,6 @@ Each is a piece of its own, not a debt of this one.
   whether its window is open; outside a window the run is over in a minute,
   but it still takes the lock. A queue that holds every converge is not
   built.
-- **The roll waits on a pull-request job.** The canary's last check needs a
-  job to have passed on the untrusted worker since it was rebuilt, and the
-  nightly checks are what usually provide one. A bump merged after them waits
-  a night.
 - **Cluster API**, adopted when the conditions in "Cluster API evaluated,
   and not adopted yet" below hold. The roll is a stand-in until then, and
   frozen at what it does (same decision).

@@ -717,6 +717,25 @@ layer, unverified and with no network.
    #411. Measured for it: over 33 runs to 2026-12-12 a pool's job ran for
    a median of 9 to 34 s and waited 24 to 145 s for a runner.
 
+   **Amended 2026-12-22 (operator, #1104): the pools are deleted, and the
+   zone is kept empty.** Every job has moved, and the pools run only their
+   own proofs. They are in the core every site runs, with no switch per
+   site, so turning them off and keeping them meant building one, for code
+   nobody runs; git keeps it either way. The sweeper's wipe and the clean
+   snapshot exist only for the pools, and go with them. The zone, its
+   network and its machine's definition stay as code, for an untrusted
+   workload that wants one (03). In order:
+
+   1. The machine roll takes the first worker as its canary, and no longer
+      needs the untrusted one (05).
+   2. The checks image's version, read until now from the builds pool's
+      file, gets a small file of its own beside the offline action.
+   3. The pools, their proofs and the sweeper's wipe go.
+   4. site0's line moves to the release without them and its zone goes, in
+      one pull request, since a machine that stands is changed only with its
+      release (#1103).
+   5. What Ansible made on the hypervisor is cleared by hand (03).
+
    **Vet and validate move, 2026-12-13.** Both run offline on GitHub's
    runners, and the builds pool no longer reaches
    `raw.githubusercontent.com`, which only validate's schema lookups used.
