@@ -1,0 +1,11 @@
+guard: TestRunnerImageCarriesEveryBinaryTheContractorInvokes
+file: scripts/contractor/internal/phases/health_etcd.go
+find: '"talosctl", "--nodes", net.NodeIPs[0], "etcd", "members")'
+replace: '"etcdctl", "--nodes", net.NodeIPs[0], "etcd", "members")'
+mentions: 'runs "etcdctl"'
+reads_source: true
+why: >
+  A phase starts running a program the image has never had. The name is a
+  constant, so the guard on names is content, and the unit tests put a
+  stand-in of that name on PATH. This is how the list kept by hand was
+  wrong: the code changed and nobody told it.

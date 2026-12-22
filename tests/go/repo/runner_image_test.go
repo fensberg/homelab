@@ -3,6 +3,7 @@ package repo
 import (
 	"homelab/tests/parsed"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -96,41 +97,79 @@ func TestVersionsAreDeclaredOnceAndSharedByBoth(t *testing.T) {
 	}
 }
 
-// contractor shells out to these. A missing one fails at the phase that needs it,
-// on the runner, minutes into a converge - which is how the image came to
-// exist in the first place.
+// A program the contractor runs and the image lacks fails at the phase that
+// needs it, on the runner, minutes into a converge - which is how the image
+// came to exist in the first place.
+//
+// What it runs is read from its own code, and from every module it is built
+// from. It was a list kept by hand here, and the list drifted: the Health
+// phase started running talosctl and nobody added it.
+//
+// What the image has is what it checks for as it is built, so a name in that
+// check is a program proved to be there and not a word in an address.
 func TestRunnerImageCarriesEveryBinaryTheContractorInvokes(t *testing.T) {
 	light(t)
 	installs := runs(dockerfile(t, runnerImageDockerfile))
-
-	// Hand-maintained, and it drifted: the Health phase started shelling out
-	// to talosctl in the same merge that added talosctl to the Dockerfile, and
-	// this list - whose name promises EVERY binary - was not updated either
-	// time. It happened to be harmless because the Dockerfile was right; a
-	// list that has to be remembered will not stay right. Deriving it from the
-	// source is filed separately.
-	for _, bin := range contractorInvokes {
-		// gh is deliberately absent: the contractor no longer invokes it, and
-		// policy/semgrep/contractor-tools.yml keeps it that way. Adding it
-		// here would be adding a supplier to fix a dependency that is gone.
-		if !strings.Contains(installs, bin) {
-			t.Errorf("the runner image does not install %q, which contractor shells out to", bin)
+	checked := map[string]bool{}
+	for _, m := range checksForPrograms.FindAllStringSubmatch(installs, -1) {
+		for _, program := range strings.Fields(m[1]) {
+			checked[program] = true
 		}
 	}
-
-	// The image checks itself at build time. Without that, a missing binary is
-	// found by a failing job rather than by a failing build.
-	if !strings.Contains(installs, "command -v") {
-		t.Error("the Dockerfile does not verify its own toolchain before publishing; a missing binary would surface as a failed job instead of a failed build")
+	if len(checked) == 0 {
+		t.Fatal("the Dockerfile does not verify its own toolchain before publishing; a missing binary would surface as a failed job instead of a failed build")
+	}
+	for program, where := range contractorInvokes(t) {
+		if !checked[program] {
+			t.Errorf("%s runs %q, and the runner image does not check that it has it.\n\n"+
+				"Install it in %s and name it in the check that ends the build. If a converge never "+
+				"runs it, or something else puts it on the runner, say so in notFromTheRunnerImage.", where, program, runnerImageDockerfile)
+		}
 	}
 }
+
+// checksForPrograms is the image's check of its own programs, with their names.
+var checksForPrograms = regexp.MustCompile(`for b in ([^;]+);\s*do\s+command -v "\$b"`)
 
 // runnerImageDockerfile is the estate runner's image.
 var runnerImageDockerfile = filepath.ToSlash(filepath.Join(".github", "runner-image", "Dockerfile"))
 
-// contractorInvokes is what the contractor shells out to: the vault's
-// client, OpenTofu, the backups' key and copier, and the cluster's and the
-// machines' clients. The converge's image carries every one; a pull
-// request's carries only those its own jobs take
+// notFromTheRunnerImage is what the contractor runs that its image need not
+// check for, and why.
+var notFromTheRunnerImage = map[string]string{
+	"git":              "the runner's own base image has it, and the job's checkout has already run it",
+	"go":               "the job sets it up at the version go.mod names, before it builds the contractor",
+	"conftest":         "a pull request's plan judges with it, in the checks image; a converge does not",
+	"ssh":              "only preparing a hypervisor runs it, which is ignition's and local",
+	"ansible-playbook": "only preparing a hypervisor runs it, which is ignition's and local",
+	"ping":             "only an ignition asks the gateway; a converge's pod may not send ICMP, and knocks on a node",
+	"tailscale":        "the survey runs it, on a member of the overlay, which the runner is not",
+	"kwokctl":          "the engineer starts a trial cluster with it; the contractor shares the package and starts none",
+}
+
+// contractorInvokes is every program the contractor's code runs that the
+// converge's image has to carry, and a place that runs it. A pull request's
+// image carries only those its own jobs take
 // (TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake).
-var contractorInvokes = []string{"op", "tofu", "age", "rclone", "kubectl", "talosctl"}
+func contractorInvokes(t *testing.T) map[string]string {
+	t.Helper()
+	built := repository(t).BuiltFrom(t, "scripts/contractor")
+	s := readGoSource(t)
+	s.within = func(f *goFunc) bool {
+		return !f.isTest() && slices.ContainsFunc(built, func(dir string) bool { return strings.HasPrefix(f.dir+"/", dir+"/") })
+	}
+	places, failures := s.follow()
+	if places == 0 || len(s.programs) == 0 {
+		t.Fatalf("read %d place(s) where the contractor runs a program and %d name(s), so nothing was checked", places, len(s.programs))
+	}
+	for _, f := range failures {
+		t.Error(f)
+	}
+	for program, why := range notFromTheRunnerImage {
+		if _, run := s.programs[program]; !run {
+			t.Errorf("notFromTheRunnerImage excuses %q (%s), and the contractor does not run it. Take the entry out.", program, why)
+		}
+		delete(s.programs, program)
+	}
+	return s.programs
+}

@@ -1,0 +1,9 @@
+guard: TestRunnerImageCarriesEveryBinaryTheContractorInvokes
+file: .github/runner-image/Dockerfile
+find: "for b in op tofu age rclone kubectl talosctl jq python3"
+replace: "for b in op tofu age rclone kubectl jq python3"
+mentions: 'runs "talosctl"'
+why: >
+  The build stops proving it has talosctl, and an install that goes later
+  goes unnoticed. The Health phase asks etcd for its members with it, so the
+  first to find out is a converge, after it has applied.

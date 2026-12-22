@@ -1,0 +1,10 @@
+guard: TestRunnerImageCarriesEveryBinaryTheContractorInvokes
+file: scripts/contractor/internal/run/net.go
+find: 'exec.Command("ping", "-c"'
+replace: 'exec.Command("tofu", "-c"'
+mentions: 'excuses "ping"'
+reads_source: true
+why: >
+  The contractor stops running ping and its excuse stays. An excuse nothing
+  needs is one the next use of that program walks through, on the converge's
+  path or not.

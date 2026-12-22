@@ -997,6 +997,26 @@ layer, unverified and with no network.
    check. All three are on the source pool, so a merge still waits on the
    DMZ machine until they move too (#1104).
 
+   **Tally is retired, 2026-12-22 (operator, #1069).** The operator does
+   not read it, and what it reports is refused elsewhere: a check that goes
+   by the weakening rule, a proof without its reason by the ledger, a
+   supplier or host by `security`. Of its last 40 successful runs, 36 said
+   "Nothing", two named the same deleted script, one blamed a pull request
+   for a test it had not touched (#1015), and one found assertions gone that
+   the weakening check had reported too. Moving it was the other option, and
+   would have kept 860 lines and a lane for that.
+
+   One thing only it said: a change that makes the contractor run a program
+   its image lacks. That becomes a refusal first, in a pull request of its
+   own. `TestRunnerImageCarriesEveryBinaryTheContractorInvokes` read a list
+   kept by hand, which had drifted once; it now reads the programs from the
+   contractor's code, following each name to its constant as
+   `TestEveryProgramRunIsNamedByAConstantOrIsTheOperators` already did, and
+   holds them to the check that ends the image's build. The first reading
+   found eight programs the list had never named. None is missing from a
+   converge, and each is declared with its reason. The workflow and its
+   program go next.
+
    **The plan's three small jobs, 2026-12-22 (operator).** `sites`,
    `changes` and `held` stayed on the source pool when the plan was sealed
    (#1055), and `held` is the required check, so a merge still waited on the

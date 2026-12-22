@@ -248,7 +248,7 @@ func TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake(t *testing.T) {
 	if took["opentofu"] {
 		takenPrograms["tofu"] = true
 	}
-	for _, program := range contractorInvokes {
+	for program := range contractorInvokes(t) {
 		if takenPrograms[program] {
 			continue
 		}
