@@ -28,8 +28,6 @@ package rules.plan_takes_no_machine_down_undrained
 import data.lib
 import rego.v1
 
-machine := "proxmox_virtual_environment_vm"
-
 # Attributes the provider changes on a running machine without stopping it.
 applied_in_place := {"description", "tags"}
 
@@ -46,7 +44,7 @@ restarted contains c.address if {
 	# proved by TestTheConfigurationRulesHold.APlanTakesNoMachineDownUndrained.reads-nothing-through-change-plans
 	# regal ignore:refuses-reading-nothing
 	some [_, c] in lib.plan_changes
-	running_machine(c)
+	lib.running_machine(c)
 	c.change.actions == ["update"]
 	some k in changed(c)
 	not k in applied_in_place
@@ -54,7 +52,7 @@ restarted contains c.address if {
 
 replaced contains c.address if {
 	some [_, c] in lib.plan_changes
-	running_machine(c)
+	lib.running_machine(c)
 	"delete" in c.change.actions
 	"create" in c.change.actions
 	not c.name in nothing_to_drain
@@ -62,16 +60,10 @@ replaced contains c.address if {
 
 deleted contains c.address if {
 	some [_, c] in lib.plan_changes
-	running_machine(c)
+	lib.running_machine(c)
 	c.change.actions == ["delete"]
 	not c.name in retired_by_the_roll
 	not c.name in nothing_to_drain
-}
-
-running_machine(c) if {
-	c.type == machine
-	not object.get(c.change, ["before", "template"], false)
-	not object.get(c.change, ["after", "template"], false)
 }
 
 changed(c) := {k |

@@ -362,7 +362,7 @@ func TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished(t *testing.T) 
 			t.Errorf("onto %q, main %s: the plan failed, or did not leave its comment (%q):\n%s", c.onto, c.main, comment, out)
 			continue
 		}
-		for _, want := range []string{"contractor plan-as-built -site site0 -record /", " -comment-out plan-comment.md g=the change h=" + c.h + "\n",
+		for _, want := range []string{"contractor plan-as-built -site site0 -record /", " -base HEAD^1 -comment-out plan-comment.md g=the change h=" + c.h + "\n",
 			"-record holds record.json\n", "-release holds a-module.tf\n", "ghcr.io/o/r-as-built:site0\n",
 			"ghcr.io/o/r-platform-release@sha256:" + strings.Repeat(c.release, 64), " -base HEAD^1 onto=" + c.base + "\n"} {
 			if !strings.Contains(ran, want) {

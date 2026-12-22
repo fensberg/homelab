@@ -13,7 +13,7 @@ import (
 )
 
 // judgedFine is a judge that refuses nothing.
-func judgedFine([]byte) (string, error) { return "", nil }
+func judgedFine([]byte, bool) (string, error) { return "", nil }
 
 // restartedWorkers is a plan against a state that restarts the named
 // workers, as tofu shows one: their memory changes.
@@ -44,7 +44,7 @@ func TestAPlanTheRulesRefuseIsRefusedAndSaysWhy(t *testing.T) {
 		return restartedWorkers("a", "b"), nil, nil
 	}
 	var judged [][]byte
-	refuses := func(plan []byte) (string, error) {
+	refuses := func(plan []byte, _ bool) (string, error) {
 		judged = append(judged, plan)
 		return "this plan takes 2 machines down at once", nil
 	}
@@ -82,7 +82,7 @@ func TestWhatTheChangesModulesWouldDoIsJudgedOnItsOwn(t *testing.T) {
 		return nothingPlanned(), nil, nil
 	}
 	var judged int
-	refusesRestarts := func(plan []byte) (string, error) {
+	refusesRestarts := func(plan []byte, _ bool) (string, error) {
 		judged++
 		if strings.Contains(string(plan), "virtual_environment_vm.machine") {
 			return "this plan takes 2 machines down at once", nil
@@ -119,7 +119,7 @@ func TestAPlanThatCannotBeJudgedIsNotPassed(t *testing.T) {
 	broken := errors.New("no engine")
 	for _, at := range []int{1, 2} {
 		calls := 0
-		fails := func([]byte) (string, error) {
+		fails := func([]byte, bool) (string, error) {
 			calls++
 			if calls == at {
 				return "", broken
@@ -142,26 +142,53 @@ func TestTheRealJudgeRefusesAMachineRestartedWhereItStands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	judged := judgeRestarts(repo)
-	refused, err := judged(restartedWorkers("a"))
+	judged := judgeMachines(repo, false)
+	refused, err := judged(restartedWorkers("a"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(refused, "where it stands") || !strings.Contains(refused, `machine["a"]`) {
 		t.Errorf("a machine restarted where it stands was not refused by name: %q", refused)
 	}
-	if refused, err := judged([]byte(`{"resource_changes": [], "format_version": "1.2"}`)); err != nil || refused != "" {
+	if refused, err := judged([]byte(`{"resource_changes": [], "format_version": "1.2"}`), false); err != nil || refused != "" {
 		t.Errorf("a plan that takes nothing down was refused: %q, %v", refused, err)
 	}
-	if _, err := judged([]byte("not a plan")); err == nil {
+	if _, err := judged([]byte("not a plan"), false); err == nil {
 		t.Error("what is not a plan was judged as passing")
+	}
+}
+
+// The real judge again: another configuration sent to a machine that stands
+// is refused on the plan of what merging does, unless the change moves the
+// site to a release; and never on the plan of the site once it has moved.
+func TestTheRealJudgeHoldsAMachinesConfigurationToTheRelease(t *testing.T) {
+	if _, err := exec.LookPath("conftest"); err != nil {
+		t.Skip("conftest is not installed: take delivery of it with scripts/take-delivery.sh conftest")
+	}
+	repo, err := repopath.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := []byte(`{"format_version": "1.2", "resource_changes": [{"address": "talos_machine_configuration_apply.control_plane[\"a\"]",
+	  "mode": "managed", "type": "talos_machine_configuration_apply", "name": "control_plane",
+	  "change": {"actions": ["update"], "before": {}, "after": {}, "after_unknown": {}}}]}`)
+	for _, c := range []struct{ moves, adopted, refused bool }{
+		{false, false, true}, {true, false, false}, {false, true, false},
+	} {
+		refused, err := judgeMachines(repo, c.moves)(plan, c.adopted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(refused, "leaves the site on the release it runs"); got != c.refused || !c.refused && refused != "" {
+			t.Errorf("moves %v, adopted %v: refused %q", c.moves, c.adopted, refused)
+		}
 	}
 }
 
 // With no Conftest to ask, the judge refuses and says how to get one.
 func TestTheJudgeRefusesWhenItHasNoEngine(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	_, err := judgeRestarts(t.TempDir())(restartedWorkers("a"))
+	_, err := judgeMachines(t.TempDir(), false)(restartedWorkers("a"), false)
 	if err == nil || !strings.Contains(err.Error(), "take-delivery.sh conftest") {
 		t.Errorf("a judge with no conftest did not refuse as that: %v", err)
 	}

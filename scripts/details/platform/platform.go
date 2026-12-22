@@ -219,6 +219,11 @@ func Pins(repoRoot string) (map[string]Pin, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading which version of the platform each site runs: %w", err)
 	}
+	return pinsIn(raw)
+}
+
+// pinsIn is every site's line in the text of the versions file.
+func pinsIn(raw []byte) (map[string]Pin, error) {
 	var sites map[string]Line
 	dec := json.NewDecoder(strings.NewReader(string(raw)))
 	dec.DisallowUnknownFields()
@@ -249,6 +254,25 @@ func Pinned(repoRoot, site string) (Pin, error) {
 		return Pin{}, fmt.Errorf("%s says nothing of %s, so there is no version of the platform for it to run. Give it a line", VersionsFile, site)
 	}
 	return pin, nil
+}
+
+// Moves is whether the change in this checkout, since the commit it is a
+// change from, moves a site to another release: by its digest, which is what
+// runs. A site that had no line is moved to its first.
+func Moves(repoRoot, base, site string) (bool, error) {
+	now, err := Pinned(repoRoot, site)
+	if err != nil {
+		return false, err
+	}
+	raw, err := gitShow(repoRoot, base, VersionsFile)
+	if err != nil {
+		return false, fmt.Errorf("reading which release %s ran before this change: %w", site, err)
+	}
+	before, err := pinsIn(raw)
+	if err != nil {
+		return false, fmt.Errorf("before this change, %w", err)
+	}
+	return before[site].Digest != now.Digest, nil
 }
 
 // Registry is where the platform's releases are published for a repository

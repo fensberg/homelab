@@ -179,3 +179,9 @@ test_what_flux_applies_is_picked_by_the_list_the_harness_hands_in if {
 test_nothing_handed_in_is_nothing_flux_applies if {
 	count(lib.flux) == 0 with input as [{"path": "a/b.yaml", "contents": {"kind": "x"}}]
 }
+
+test_site_line_moves_is_only_what_was_said if {
+	said := {"path": "line.json", "contents": {"site_line": {"moves": false}}}
+	lib.site_line_moves == {false} with input as [said, {"path": "a.json", "contents": {"site_line": {"moves": "no"}}}]
+	count(lib.site_line_moves) == 0 with input as [{"path": "plan.json", "contents": {"resource_changes": []}}]
+}

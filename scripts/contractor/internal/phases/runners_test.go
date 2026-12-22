@@ -2,10 +2,12 @@ package phases
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"homelab/contractor/internal/run"
 	"homelab/details/platform"
 )
 
@@ -83,13 +85,20 @@ func TestThePhasesRunTofuAndCleanUpAfterIt(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(ctx.RegistryCredential), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := PlanAsBuilt(ctx, t.TempDir(), ""); err == nil || !strings.Contains(err.Error(), "-release") {
+	if err := PlanAsBuilt(ctx, t.TempDir(), "", "HEAD"); err == nil || !strings.Contains(err.Error(), "-release") {
 		t.Errorf("a plan with no release to read: %v", err)
 	}
-	if err := PlanAsBuilt(ctx, t.TempDir(), filepath.Join(t.TempDir(), "absent")); err == nil || !strings.Contains(err.Error(), "-release") {
+	if err := PlanAsBuilt(ctx, t.TempDir(), filepath.Join(t.TempDir(), "absent"), "HEAD"); err == nil || !strings.Contains(err.Error(), "-release") {
 		t.Errorf("a plan given a release that is not there: %v", err)
 	}
-	if err := PlanAsBuilt(ctx, t.TempDir(), t.TempDir()); err == nil || !strings.Contains(err.Error(), "record") {
+	if err := PlanAsBuilt(ctx, t.TempDir(), t.TempDir(), ""); err == nil || !strings.Contains(err.Error(), "-base") {
+		t.Errorf("a plan not told what the change is a change from: %v", err)
+	}
+	if err := PlanAsBuilt(ctx, t.TempDir(), t.TempDir(), "HEAD"); err == nil || !strings.Contains(err.Error(), platform.VersionsFile) {
+		t.Errorf("a plan that could not read which release the site ran: %v", err)
+	}
+	commitTheSitesLine(t, ctx)
+	if err := PlanAsBuilt(ctx, t.TempDir(), t.TempDir(), "HEAD"); err == nil || !strings.Contains(err.Error(), "record") {
 		t.Errorf("an empty directory was planned against as a record: %v", err)
 	}
 	if _, err := os.Stat(ctx.RegistryCredential); err == nil {
@@ -97,5 +106,24 @@ func TestThePhasesRunTofuAndCleanUpAfterIt(t *testing.T) {
 	}
 	if got := os.Getenv(platform.CLIConfigVariable); got != mirror {
 		t.Errorf("the plan pointed tofu at %q, not the provider mirror it was handed", got)
+	}
+}
+
+// commitTheSitesLine makes the context's repository one commit that holds
+// the release its site runs.
+func commitTheSitesLine(t *testing.T, ctx *run.Context) {
+	t.Helper()
+	line := `{"` + ctx.Site + `": {"platform": "v2026.10.1@sha256:` + strings.Repeat("a", 64) + `"}}`
+	file := filepath.Join(ctx.RepoRoot, filepath.FromSlash(platform.VersionsFile))
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", platform.VersionsFile}, {"-c", "user.name=a site", "-c", "user.email=site@example.invalid", "commit", "-qm", "its line"}} {
+		if out, err := exec.Command("git", append([]string{"-C", ctx.RepoRoot}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
 	}
 }

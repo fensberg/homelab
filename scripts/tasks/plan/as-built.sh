@@ -54,7 +54,7 @@ if [ -z "${DELIVERED_RECORD:-}" ] || [ -z "${DELIVERED_RELEASE:-}" ]; then
 fi
 
 plan=0
-./toolshed/contractor plan-as-built -site "$SITE" -record "${DELIVERED_RECORD}" -release "${DELIVERED_RELEASE}" -comment-out plan-comment.md || plan=$?
+./toolshed/contractor plan-as-built -site "$SITE" -record "${DELIVERED_RECORD}" -release "${DELIVERED_RELEASE}" -base 'HEAD^1' -comment-out plan-comment.md || plan=$?
 if [ "${plan}" != "0" ] && [ ! -s plan-comment.md ]; then
 	echo "::error::the plan failed before it had anything to report" >&2
 	exit "${plan}"
