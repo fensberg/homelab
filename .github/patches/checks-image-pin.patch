@@ -1,0 +1,265 @@
+diff --git a/.github/workflows/deploy-infrastructure.yml b/.github/workflows/deploy-infrastructure.yml
+index 47d7ef53..70798452 100644
+--- a/.github/workflows/deploy-infrastructure.yml
++++ b/.github/workflows/deploy-infrastructure.yml
+@@ -321,12 +321,11 @@ jobs:
+     environment: management
+     permissions:
+       contents: read
+-      # To start the integration tier against the site and read how it went,
+-      # and to read which jobs passed on the canary.
++      # To start the integration tier against the site and read how it went.
+       actions: write
+       # The contractor fetches the release of the platform the site runs.
+       packages: read
+-    # Three machines, a soak and two runs of the integration tier, with room.
++    # Three machines and two runs of the integration tier, with room.
+     timeout-minutes: 180
+     strategy:
+       fail-fast: false
+diff --git a/.github/workflows/offline/action.yml b/.github/workflows/offline/action.yml
+index 4ced57ab..fb947b78 100644
+--- a/.github/workflows/offline/action.yml
++++ b/.github/workflows/offline/action.yml
+@@ -52,9 +52,9 @@
+ # reach anything. It reads the checkout, the modules and the providers, and
+ # writes only into the checkout and this run's own directories.
+ #
+-# THE IMAGE is the one the pull-request pools run, by the digest the builds
+-# pool is pinned to: built by the fabricator from main, and named in git, so
+-# what a check ran in is what a reviewer read. A pull request never builds
++# THE IMAGE is the one image.yml, beside this file, pins by its digest: built
++# by the fabricator from main, and named in git, so what a check ran in is
++# what a reviewer read. A pull request never builds
+ # the environment it is judged in; one that changes the image is checked in
+ # main's until #877. It is public, so pulling it needs no credential.
+ #
+@@ -75,7 +75,7 @@
+ name: "Offline"
+ description: >-
+   Fetch what the lockfiles name, then run a check with no network, in the
+-  image the pull-request pools run.
++  image pinned beside this action.
+ 
+ inputs:
+   run:
+@@ -158,20 +158,20 @@ runs:
+           exit 1
+         fi
+ 
+-    - name: Find the image the pull-request pools run
++    - name: Read which image the checks run in
+       id: image
+       shell: bash
+       run: |
+         set -euo pipefail
+-        # Every HelmRelease of the builds pool the Flux tree holds, by what
+-        # it is, wherever it is; exactly one, and one image in it.
+-        mapfile -t found < <(git ls-files -z -- 'clusters/*.yaml' 'infrastructure/*.yaml' | xargs -0 yq ea -N \
+-          'select(.kind == "HelmRelease" and .metadata.name == "pull-requests-builds") | .spec.values.template.spec.containers[] | select(.name == "runner") | .image')
+-        if [ "${#found[@]}" -ne 1 ] || [[ ! "${found[0]}" =~ ^ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}$ ]]; then
+-          echo "::error::offline found ${#found[@]} runner image(s) for the builds pool where it needs exactly one, pinned by digest: ${found[*]:-none}"
++        # From the checkout, after the merge above, so it is the merged
++        # tree's.
++        pin=.github/workflows/offline/image.yml
++        image="$(yq '.image' "$pin")"
++        if [[ ! "$image" =~ ^ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}$ ]]; then
++          echo "::error::$pin names no image pinned by digest, and the checks need one: $image"
+           exit 1
+         fi
+-        echo "ref=${found[0]}" >> "$GITHUB_OUTPUT"
++        echo "ref=$image" >> "$GITHUB_OUTPUT"
+ 
+     - name: Take delivery of the image
+       shell: bash
+diff --git a/.github/workflows/offline/image.yml b/.github/workflows/offline/image.yml
+new file mode 100644
+index 00000000..4cdeea22
+--- /dev/null
++++ b/.github/workflows/offline/image.yml
+@@ -0,0 +1,6 @@
++# The checks image: what every check with no network runs in, by digest. Read
++# from git by the offline action beside this file, and by the gates that judge
++# with main's tools (scripts/tasks/gate/checks-image.sh). Built by the
++# fabricator from .github/pull-request-runner-image on main. Moving to a newer
++# one is a change to this line, and is reviewed as one.
++image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:eef135e867d00dc649888fd9e97d8821f8f9dd0ad67176cf88cdcc397fd21fa9
+diff --git a/scripts/tasks/gate/checks-image.sh b/scripts/tasks/gate/checks-image.sh
+index 740c56e0..e7af03cd 100755
+--- a/scripts/tasks/gate/checks-image.sh
++++ b/scripts/tasks/gate/checks-image.sh
+@@ -1,18 +1,21 @@
+ #!/usr/bin/env bash
+ #
+-# The image the checks run in, as a commit pins it for the builds pool: one
+-# image, by digest, in the file declaring that pool. Printed; anything but
+-# exactly one is refused. Read from git, so a gate asks it of main and of the
+-# change alike without checking either out.
++# The image the checks run in, as a commit pins it: one image, by digest, in
++# the file beside the offline action. Printed; anything but exactly one is
++# refused. Read from git, so a gate asks it of main and of the change alike
++# without checking either out.
+ #
+ # Usage: checks-image.sh REV
+ set -euo pipefail
+ rev="${1:?checks-image.sh REV}"
+-mapfile -t declaring < <(git grep -l -e 'name: pull-requests-builds' "$rev" -- 'infrastructure/*.yaml' 'clusters/*.yaml' | sed "s|^$rev:||")
+-mapfile -t images < <(for f in "${declaring[@]}"; do git show "$rev:$f"; done |
+-	sed -n 's/^[[:space:]]*image:[[:space:]]*\(ghcr\.io\/[a-z0-9./-]*@sha256:[0-9a-f]\{64\}\)[[:space:]]*$/\1/p' | sort -u)
++pin=.github/workflows/offline/image.yml
++if ! body="$(git show "$rev:$pin")"; then
++	echo "::error::$rev has no $pin, which pins the image the checks run in. A branch from before that file needs main merged into it." >&2
++	exit 1
++fi
++mapfile -t images < <(sed -n 's/^image:[[:space:]]*\(ghcr\.io\/[a-z0-9./-]*@sha256:[0-9a-f]\{64\}\)[[:space:]]*$/\1/p' <<<"$body")
+ if [ "${#images[@]}" -ne 1 ]; then
+-	echo "::error::$rev pins ${#images[@]} image(s) for the builds pool where the checks need exactly one: ${images[*]:-none}" >&2
++	echo "::error::$rev pins ${#images[@]} image(s) in $pin where the checks need exactly one: ${images[*]:-none}" >&2
+ 	exit 1
+ fi
+ echo "${images[0]}"
+diff --git a/scripts/tasks/gate/weakening.sh b/scripts/tasks/gate/weakening.sh
+index 3143806f..1a215cfa 100755
+--- a/scripts/tasks/gate/weakening.sh
++++ b/scripts/tasks/gate/weakening.sh
+@@ -23,7 +23,7 @@ fi
+ git fetch --no-tags --quiet origin "+refs/heads/$main:refs/remotes/origin/$main"
+ rules="$(git rev-parse "origin/$main")"
+ 
+-# The image the checks run in, as main pins it for the builds pool.
++# The image the checks run in, as main pins it.
+ image="$(bash scripts/tasks/gate/checks-image.sh "$rules")"
+ docker pull --quiet "$image" >/dev/null
+ 
+diff --git a/tests/go/repo/pull_request_runner_image_test.go b/tests/go/repo/pull_request_runner_image_test.go
+index 49f0698d..c2d9b531 100644
+--- a/tests/go/repo/pull_request_runner_image_test.go
++++ b/tests/go/repo/pull_request_runner_image_test.go
+@@ -34,8 +34,8 @@ const takeDelivery = "scripts/take-delivery.sh"
+ // the operator agreed on 2026-10-15 to hold the image to what its jobs take
+ // instead, so that it can be neither more nor less than they need.
+ //
+-// FOUND BY WHAT IT IS. The image is whichever one the pools' releases run,
+-// and its Dockerfile is the one the work order of that name builds. The jobs
++// FOUND BY WHAT IT IS. The image is the one the checks are pinned to, which
++// the pools' releases run too, and its Dockerfile is the one the work order of that name builds. The jobs
+ // are the ones the suppliers list says are of a pool.
+ 
+ // takes is every delivery a script asks take-delivery.sh for: the words
+@@ -156,12 +156,24 @@ func runs(instructions []dockerInstruction) string {
+ 	return b.String()
+ }
+ 
+-// pullRequestRunnerOrder is the work order that builds the image the pools
+-// of pull-request runners run: one image for all of them, built here.
++// checksImagePin is the file pinning the image every offline check runs in.
++const checksImagePin = ".github/workflows/offline/image.yml"
++
++// pullRequestRunnerOrder is the work order that builds the image the checks
++// are pinned to, and the pools of pull-request runners run: one image for all
++// of them, built here.
+ func pullRequestRunnerOrder(t *testing.T) workorders.Order {
+ 	t.Helper()
+ 	orders := workOrders(t)
+-	images := map[string]bool{}
++	var pin struct {
++		Image string `yaml:"image"`
++	}
++	repository(t).YAMLInto(t, checksImagePin, &pin)
++	if pin.Image == "" {
++		t.Fatalf("%s names no image, so the offline checks have nothing to run in", checksImagePin)
++	}
++	checks, _, _ := strings.Cut(pin.Image, "@")
++	images := map[string]bool{checks: true}
+ 	for _, release := range runnerSets(t) {
+ 		_, manifest := fluxObject(t, kindHelmRelease, release)
+ 		set, ok := scalarAt(manifest, "runnerScaleSetName")
+@@ -176,7 +188,7 @@ func pullRequestRunnerOrder(t *testing.T) workorders.Order {
+ 		images[image] = true
+ 	}
+ 	if len(images) != 1 {
+-		t.Fatalf("the pools of pull-request runners run %d image(s) (%v). One image is what every pool's jobs are held to; a second is a set of tools nothing here reads.", len(images), images)
++		t.Fatalf("the offline checks and the pools of pull-request runners run %d image(s) (%v). One image is what all their jobs are held to; a second is a set of tools nothing here reads.", len(images), images)
+ 	}
+ 	var found workorders.Order
+ 	for image := range images {
+@@ -187,7 +199,7 @@ func pullRequestRunnerOrder(t *testing.T) workorders.Order {
+ 			}
+ 		}
+ 		if found.Name == "" {
+-			t.Fatalf("the pools run %s, which no work order here builds, so what is in it is not this repository's to say", image)
++			t.Fatalf("the checks run in %s, which no work order here builds, so what is in it is not this repository's to say", image)
+ 		}
+ 	}
+ 	return found
+diff --git a/tests/go/repo/workflow_scan_test.go b/tests/go/repo/workflow_scan_test.go
+index 258624f5..012ceb8a 100644
+--- a/tests/go/repo/workflow_scan_test.go
++++ b/tests/go/repo/workflow_scan_test.go
+@@ -41,14 +41,14 @@ func TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds(t *testing.T) {
+ 		}
+ 		return strings.TrimSpace(string(out))
+ 	}
+-	pool := func(digests ...string) string {
+-		body := "kind: HelmRelease\nmetadata:\n  name: pull-requests-builds\n"
++	pins := func(digests ...string) string {
++		body := ""
+ 		for _, d := range digests {
+-			body += "      image: ghcr.io/o/checks@sha256:" + strings.Repeat(d, 64) + "\n"
++			body += "image: ghcr.io/o/checks@sha256:" + strings.Repeat(d, 64) + "\n"
+ 		}
+ 		return body
+ 	}
+-	root.Write(t, fluxTree+"/site0/pools.yaml", pool("a"))
++	root.Write(t, checksImagePin, pins("a"))
+ 	root.Write(t, ".github/workflows/w.yml", "on: push\n")
+ 	root.Commit(t, "main")
+ 	branch := git("branch", "--show-current")
+@@ -61,7 +61,7 @@ func TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds(t *testing.T) {
+ 		return strings.TrimSpace(string(out) + string(errs)), err
+ 	}
+ 	if got, err := image("HEAD"); err != nil || got != "ghcr.io/o/checks@sha256:"+strings.Repeat("a", 64) {
+-		t.Errorf("the image the builds pool is pinned to was not found, alone: %v\n%s", err, got)
++		t.Errorf("the image the checks are pinned to was not found, alone: %v\n%s", err, got)
+ 	}
+ 
+ 	bin := t.TempDir()
+@@ -146,7 +146,7 @@ esac
+ 	}
+ 
+ 	git("checkout", "-q", "-B", "moved", branch)
+-	root.Write(t, fluxTree+"/site0/pools.yaml", pool("b"))
++	root.Write(t, checksImagePin, pins("b"))
+ 	root.Commit(t, "the change moves the pin")
+ 	out, _, err = scan("moved-scan", "moved", "["+hidden+"]", "[]")
+ 	if err != nil || !strings.Contains(out, "template-injection .github/workflows/w.yml:3") {
+@@ -154,14 +154,14 @@ esac
+ 	}
+ 
+ 	git("checkout", "-q", "-B", "two", branch)
+-	root.Write(t, fluxTree+"/site0/pools.yaml", pool("b", "c"))
++	root.Write(t, checksImagePin, pins("b", "c"))
+ 	root.Commit(t, "the change pins two")
+ 	if got, err := image("HEAD"); err == nil || !strings.Contains(got, "2 image(s)") {
+-		t.Errorf("a commit pinning two images for the builds pool was taken to pin one: %v\n%s", err, got)
++		t.Errorf("a commit pinning two images was taken to pin one: %v\n%s", err, got)
+ 	}
+ 	out, _, err = scan("two-scan", "two", "[]", "[]")
+ 	if err == nil || !strings.Contains(out, "2 image(s)") {
+-		t.Errorf("a change pinning two images for the builds pool was scanned anyway: %v\n%s", err, out)
++		t.Errorf("a change pinning two images was scanned anyway: %v\n%s", err, out)
+ 	}
+ }
+ 
+diff --git a/tests/mutations/TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds.two-images-taken.yml b/tests/mutations/TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds.two-images-taken.yml
+index 1fa9d97f..81883a08 100644
+--- a/tests/mutations/TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds.two-images-taken.yml
++++ b/tests/mutations/TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds.two-images-taken.yml
+@@ -3,5 +3,5 @@ file: scripts/tasks/gate/checks-image.sh
+ find: if [ "${#images[@]}" -ne 1 ]; then
+ replace: if [ "${#images[@]}" -lt 1 ]; then
+ mentions: pinning two images
+-why: The checks run in one image; a commit pinning two for the builds pool names
+-  no image a gate can run.
++why: The checks run in one image; a commit pinning two names no image a
++  gate can run.
