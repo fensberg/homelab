@@ -1,0 +1,9 @@
+guard: TestAConvergeInAWorkflowPublishesItsRecordAndNoOtherDoes
+file: scripts/tasks/converge/site.sh
+find: 'if [ "$code" = 0 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then'
+replace: 'if [ -n "${GITHUB_ACTIONS:-}" ]; then'
+mentions: "a failed converge published a record, or did not fail"
+why: >
+  A converge that failed took no record of the estate as main has it, and
+  whatever it left in as-built/ is not one. Published, every pull request's
+  plan would be weighed against it.
