@@ -89,12 +89,12 @@ test_no_declared_pool_is_refused if {
 	contains(msg, "declares no pull-request pool")
 }
 
-test_reachable_from_a_pull_request if {
-	pull_request_runners.reachable("")
-	not pull_request_runners.reachable("github.event_name == 'push'")
-	pull_request_runners.reachable("github.event_name == 'pull_request'")
-	not pull_request_runners.reachable("github.event_name != 'pull_request'")
-	pull_request_runners.reachable("github.event_name == 'push' || github.event_name == 'pull_request'")
-	pull_request_runners.reachable("github.event.pull_request.head.repo.full_name == github.repository")
-	pull_request_runners.reachable("inputs.run_it == 'yes'")
+test_a_job_kept_from_a_push_alone_is_a_pull_requests if {
+	i := with_workflow({"on": {"pull_request": null, "push": null}, "jobs": {"lint": {"runs-on": pool, "if": "${{ !cancelled() && github.event_name != 'push' }}"}}})
+	count(refusals(pull_request_runners.deny)) == 1 with input as i
+}
+
+test_a_job_kept_from_a_pull_request_is_not_its if {
+	i := with_workflow({"on": {"pull_request": null, "push": null}, "jobs": {"upload": {"runs-on": pool, "if": "github.event_name != 'pull_request'"}}})
+	count(refusals(pull_request_runners.deny)) == 0 with input as i
 }

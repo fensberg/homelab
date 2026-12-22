@@ -19,6 +19,17 @@ test_triggers_are_read_in_every_form_github_takes if {
 	lib.triggers({}) == set()
 }
 
+test_a_condition_keeps_a_job_from_the_events_it_names_away if {
+	lib.kept_from("github.event_name == 'push'", "pull_request")
+	lib.kept_from("github.event_name != 'pull_request'", "pull_request")
+	not lib.kept_from("", "pull_request")
+	not lib.kept_from("github.event_name == 'pull_request'", "pull_request")
+	not lib.kept_from("github.event_name != 'push'", "pull_request")
+	not lib.kept_from("github.event_name == 'push' || github.event_name == 'pull_request'", "pull_request")
+	not lib.kept_from("github.event.pull_request.head.repo.full_name == github.repository", "pull_request")
+	not lib.kept_from("inputs.run_it == 'yes'", "pull_request")
+}
+
 test_an_actions_steps_are_read_with_their_environment if {
 	action := {"path": ".github/actions/a/action.yml", "contents": {"env": {"A": "1"}, "runs": {"using": "composite", "steps": [{"run": "x", "env": {"B": "2"}}]}}}
 	some [file, where, step, envs] in lib.steps_with_env with input as [action]

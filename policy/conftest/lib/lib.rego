@@ -327,6 +327,29 @@ jobs contains [file, name, job] if {
 	some name, job in doc.jobs
 }
 
+# event_pin is where a job's condition names the event it is run by.
+event_pin := `github\.event_name\s*(==|!=)\s*'([a-z_]+)'`
+
+# kept_from is whether a job's condition keeps it from an event, by naming
+# another event it runs on, or this one as the event it does not. A condition
+# with an alternative in it, or one that names no event, keeps it from none:
+# what cannot be read here is taken to run. Two rules ask this, and while
+# each read it for itself one took "not a push" to mean "not a pull request",
+# and looked at almost none of the lanes a pull request runs.
+kept_from(cond, e) if {
+	not contains(cond, "||")
+	some m in regex.find_all_string_submatch_n(event_pin, cond, -1)
+	m[1] == "=="
+	m[2] != e
+}
+
+kept_from(cond, e) if {
+	not contains(cond, "||")
+	some m in regex.find_all_string_submatch_n(event_pin, cond, -1)
+	m[1] == "!="
+	m[2] == e
+}
+
 # steps_of is a composite action's steps, or nothing when it is not one.
 steps_of(dir) := steps if {
 	actions[dir].runs.using == "composite"
