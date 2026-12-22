@@ -127,6 +127,29 @@ registries:
       GitHub's registry. Holds both this estate's own runner image, built from
       a committed Dockerfile in this repository, and the upstream Flux and
       Actions Runner Controller images.
+
+      Also Renovate's own image, from the project that Mend maintains. It finds
+      a newer release of what this estate pins and opens the pull request that
+      moves to it. The registry was approved already; what is approved here is
+      the party.
+
+      What it would run with: a token that lasts an hour, for an App of its
+      own on this repository alone. It may push a branch, open a pull request,
+      write a commit status and read GitHub's vulnerability alerts. It may not
+      change a workflow, and it cannot merge: the review ruleset asks for the
+      code owner, and the required checks count only from GitHub Actions. No
+      key is stored. It runs on GitHub's runner, which has no route to a site.
+
+      What it replaces: Dependabot, one kind of dependency at a time, until
+      `.github/dependabot.yml` is gone (#1098). Dependabot cannot read a Helm
+      chart's version, the tools in `scripts/versions.env` or OpenTofu's lock,
+      so those moved only when somebody remembered.
+
+      Considered and rejected: Mend's hosted Renovate App, which is the same
+      program with a third party holding write access here; and Renovate's own
+      GitHub Action, which runs this image with `docker run` and adds a second
+      party to trust with the token. Pinned by digest at its point of use like
+      every other image here.
   - host: registry.k8s.io
     reason: >-
       The Kubernetes project's own registry, run by the same people who publish
