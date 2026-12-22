@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: scheduled_workflows
-file: .github/workflows/converge-estate.yml
+file: .github/workflows/fabricator.yml
 find: "on:\n  push:\n"
 replace: "on:\n  schedule:\n    - cron: \"0 3 * * *\"\n  push:\n"
 mentions: "runs on a schedule and the cluster is not asked about it"

@@ -6,10 +6,11 @@ run-name: "${{ github.event_name == 'push' && format('Converge the estate: {0}',
 # else here. Until this it was applied when somebody remembered to: a wall
 # written in git and merged stood nowhere until a person ran the lawyer.
 #
-# Started by hand it applies nothing. It asks whether the estate is as it is
-# declared, and keeps one issue open while it is not (#894). Whoever changed
-# a setting may have meant to, so what is put right, the setting or the code,
-# is a person's to say (docs/epochs/09-access.md).
+# Every night, and when started by hand, it applies nothing. It asks whether
+# the estate is as it is declared, fails when it is not, and keeps one issue
+# open until it is (#894). Whoever changed a setting may have meant to, so
+# what is put right, the setting or the code, is a person's to say
+# (docs/epochs/09-access.md).
 #
 # NEVER FROM A PULL REQUEST. These are the jobs handed the estate's own
 # credential, which can take every wall of the repository down. Three things
@@ -20,9 +21,6 @@ run-name: "${{ github.event_name == 'push' && format('Converge the estate: {0}',
 #   - the estate's runners take this workflow only as it is on the default
 #     branch (management/estate/source-control.tf);
 #   - tests/go/repo refuses a pull request's job on the estate's runner.
-#
-# Not on a timer yet: the cluster watches every scheduled workflow, and that
-# comes with the timer (#535).
 on:
   push:
     branches: [main]
@@ -33,6 +31,10 @@ on:
       # What the lawyer is built from (its go.mod's replace): a change there
       # is a change to the lawyer.
       - "scripts/details/**"
+  schedule:
+    # 03:13 UTC, between the night's other work, and off the hour, when
+    # GitHub is busiest and starts schedules late.
+    - cron: "13 3 * * *"
   workflow_dispatch:
 
 permissions:

@@ -88,7 +88,7 @@ Each holds the credential for one thing, and none overlaps another:
 | ------------- | ------------------------------------------------ | ---------------------------- |
 | `management`  | the platform itself - `contractor converge-site` | merge touching `management/` |
 | `integration` | the test tiers that need a real estate           | nightly, or dispatch         |
-| `estate`      | the estate itself - `lawyer converge-estate`     | merge touching the estate    |
+| `estate`      | the estate itself - `lawyer converge-estate`     | merge touching it, nightly   |
 
 Each is declared in `management/estate/repository/environments.tf` and handed
 to a job on `main` and on no other branch;
@@ -685,13 +685,13 @@ lives beside its reader (#962).
   itself and `scripts/details/**`, which it is built from. After it applies,
   it plans again and fails if anything is left to change, and a job
   referencing every allowed action proves the allowed-actions setting; either
-  failing offers the merge's revert. Started by hand it applies nothing: it
-  asks whether the estate is as it is declared, and keeps one issue open
-  while it is not. Its jobs are the only ones handed the estate's own
-  credential, from the `estate` environment, which the estate holds to the
-  default branch. The lawyer shows nothing tofu prints there, because the
-  log is public: each thing by its address and what is done to it. Not on a
-  timer yet (#535).
+  failing offers the merge's revert. Every night, and when started by hand,
+  it applies nothing: it asks whether the estate is as it is declared, fails
+  when it is not, and keeps one issue open until it is. Its jobs are the only
+  ones handed the estate's own credential, from the `estate` environment,
+  which the estate holds to the default branch. The lawyer shows nothing tofu
+  prints there, because the log is public: each thing by its address and what
+  is done to it.
 
 - `fabricator.yml` — builds every image the repository defines, and
   publishes the platform: the modules a site runs and the files they read, as
