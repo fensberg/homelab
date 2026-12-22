@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"homelab/contractor/config"
+	"homelab/details/platform"
 	"homelab/tests/parsed"
 )
 
@@ -85,10 +86,17 @@ func TestTheSitesAreTheOnesTheConfigDeclares(t *testing.T) {
 	}
 }
 
+// sitePinnedTo is a site's line, naming the release it runs by a digest of one
+// character repeated.
+func sitePinnedTo(of string) string {
+	return `{"site0": {"platform": "v2026.1.1@sha256:` + strings.Repeat(of, 64) + `"}}` + "\n"
+}
+
 // planFixture is a pull request as its plan sees it: a merge commit whose
 // second parent is the change, which added g, and main moved on since,
 // adding h - or adding a g of its own, which the change no longer merges
-// with. origin is the repository itself.
+// with. Main also moved the site to another release. origin is the repository
+// itself.
 func planFixture(t *testing.T, conflicting bool) *parsed.Tree {
 	t.Helper()
 	root := repository(t).CopyOf(t, "scripts/tasks/plan/as-built.sh")
@@ -99,6 +107,8 @@ func planFixture(t *testing.T, conflicting bool) *parsed.Tree {
 			t.Fatalf("git %v: %v\n%s", args, err, errs)
 		}
 	}
+	root.WriteExecutable(t, "scripts/take-delivery.sh", "exit 0\n")
+	root.Write(t, platform.VersionsFile, sitePinnedTo("b"))
 	root.Write(t, "f", "base\n")
 	root.Commit(t, "base")
 	git("branch", "-M", "main")
@@ -113,6 +123,7 @@ func planFixture(t *testing.T, conflicting bool) *parsed.Tree {
 	} else {
 		root.Write(t, "h", "main moved on\n")
 	}
+	root.Write(t, platform.VersionsFile, sitePinnedTo("c"))
 	root.Commit(t, "main moves on")
 	git("checkout", "-q", "pr")
 	git("remote", "add", "origin", ".")
@@ -144,6 +155,12 @@ func TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished(t *testing.T) 
 	if err := os.WriteFile(archive, zipped.Bytes(), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// The release, as the fabricator packs one: a zip of the repository's
+	// files at their own paths.
+	release := filepath.Join(t.TempDir(), "package.zip")
+	if err := os.WriteFile(release, zipped.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	const listed = `{"artifacts":[
 {"id":1,"expired":true,"created_at":"2026-03-01","workflow_run":{"head_branch":"main","head_repository_id":7}},
 {"id":2,"expired":false,"created_at":"2026-03-01","workflow_run":{"head_branch":"feature","head_repository_id":7}},
@@ -161,10 +178,14 @@ case "$*" in
 *) printf '%s' "$LISTED" ;;
 esac
 `,
+			"oras": `echo "oras $* token=${GH_TOKEN:-none}" >> "` + logs + `/ran"
+[ -z "$ORAS_EXIT" ] || exit "$ORAS_EXIT"
+while [ $# -gt 0 ]; do [ "$1" = -o ] && mkdir -p "$2" && cp "` + release + `" "$2/package.zip"; shift; done
+`,
 			"go": `while [ $# -gt 0 ]; do case "$1" in -C) dir="$2" ;; -o) out="$2" ;; esac; shift; done
 bin="$dir/$out"; mkdir -p "$(dirname "$bin")"
 case "$bin" in
-*contractor) printf '%s\n' '#!/usr/bin/env bash' 'echo "contractor $* g=$(cat g 2>/dev/null) h=$(cat h 2>/dev/null) record=$(ls as-built-record)" >> "` + logs + `/ran"' '[ -z "$COMMENT" ] || echo "$COMMENT" > plan-comment.md' 'exit "${PLAN_EXIT:-0}"' > "$bin" ;;
+*contractor) printf '%s\n' '#!/usr/bin/env bash' 'echo "contractor $* g=$(cat g 2>/dev/null) h=$(cat h 2>/dev/null) record=$(ls as-built-record)" >> "` + logs + `/ran"' 'while [ $# -gt 0 ]; do [ "$1" = -release ] && echo "release holds $(ls "$2")" >> "` + logs + `/ran"; shift; done' '[ -z "$COMMENT" ] || echo "$COMMENT" > plan-comment.md' 'exit "${PLAN_EXIT:-0}"' > "$bin" ;;
 *engineer) printf '%s\n' '#!/usr/bin/env bash' 'echo "engineer $*" >> "` + logs + `/ran"' 'echo "$STAMP_SAYS"' 'exit "${STAMP_EXIT:-0}"' > "$bin" ;;
 esac
 chmod +x "$bin"
@@ -191,15 +212,16 @@ chmod +x "$bin"
 	if !ok || comment != "the plan\n" {
 		t.Fatalf("the plan failed, or did not leave its comment (%q):\n%s", comment, out)
 	}
-	for _, want := range []string{"contractor plan-as-built -site site0 -record as-built-record -comment-out plan-comment.md g=the change h= record=record.json",
+	for _, want := range []string{"contractor plan-as-built -site site0 -record as-built-record -release /", " -comment-out plan-comment.md g=the change h= record=record.json",
+		"release holds record.json", "oras pull ", "ghcr.io/o/r-platform-release@sha256:" + strings.Repeat("b", 64) + " token=none",
 		"engineer stamp -site site0 -record as-built-record -base HEAD^1", "/repos/o/r/actions/artifacts/5/zip"} {
 		if !strings.Contains(ran, want) {
 			t.Errorf("the plan did not run %q:\n%s", want, ran)
 		}
 	}
 
-	if ok, ran, _, out := plan(planFixture(t, false), "BASE=main"); !ok || !strings.Contains(ran, "g=the change h=main moved on") {
-		t.Errorf("the change was not planned merged onto its base as it is now: %v\n%s\n%s", ok, ran, out)
+	if ok, ran, _, out := plan(planFixture(t, false), "BASE=main"); !ok || !strings.Contains(ran, "g=the change h=main moved on") || !strings.Contains(ran, "@sha256:"+strings.Repeat("c", 64)) {
+		t.Errorf("the change was not planned merged onto its base as it is now, with the release that names: %v\n%s\n%s", ok, ran, out)
 	}
 	for name, c := range map[string]struct {
 		env           []string
@@ -207,6 +229,8 @@ chmod +x "$bin"
 		conflicting   bool
 	}{
 		"no record":                  {[]string{`LISTED={"artifacts":[]}`}, "no as-built record of site0", "", false},
+		"no release named":           {[]string{"SITE=site1"}, "names no release of site1 by its digest", "", false},
+		"a release not there":        {[]string{"ORAS_EXIT=1"}, "could not be pulled", "", false},
 		"a change that cannot merge": {[]string{"BASE=main"}, "no longer merges with main", "", true},
 		"a plan that said nothing":   {[]string{"PLAN_EXIT=1", "COMMENT="}, "failed before it had anything to report", "", false},
 		"a plan refused":             {[]string{"PLAN_EXIT=1"}, "the plan refused this change", "the plan\n", false},

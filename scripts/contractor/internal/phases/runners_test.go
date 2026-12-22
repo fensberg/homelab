@@ -73,18 +73,29 @@ func TestThePhasesRunTofuAndCleanUpAfterIt(t *testing.T) {
 	if _, err := os.Stat(ctx.AsBuiltDir); err == nil {
 		t.Error("the plan left its copy behind")
 	}
-	t.Setenv(tokenVariables[0], "a-token")
-	mustWriteFile(t, filepath.Join(ctx.RepoRoot, filepath.FromSlash(platform.VersionsFile)), `{"`+ctx.Site+`": {"platform": "v2026.10.1@sha256:`+strings.Repeat("ab", 32)+`"}}`)
+	// No token, and tofu told of the offline provider mirror: a pull
+	// request's plan has nothing to fetch with, and needs nothing (#1055).
+	for _, name := range tokenVariables {
+		t.Setenv(name, "")
+	}
+	const mirror = "/the-offline-mirror.tfrc"
+	t.Setenv(platform.CLIConfigVariable, mirror)
 	if err := os.MkdirAll(filepath.Dir(ctx.RegistryCredential), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := PlanAsBuilt(ctx, t.TempDir()); err == nil || !strings.Contains(err.Error(), "record") {
+	if err := PlanAsBuilt(ctx, t.TempDir(), ""); err == nil || !strings.Contains(err.Error(), "-release") {
+		t.Errorf("a plan with no release to read: %v", err)
+	}
+	if err := PlanAsBuilt(ctx, t.TempDir(), filepath.Join(t.TempDir(), "absent")); err == nil || !strings.Contains(err.Error(), "-release") {
+		t.Errorf("a plan given a release that is not there: %v", err)
+	}
+	if err := PlanAsBuilt(ctx, t.TempDir(), t.TempDir()); err == nil || !strings.Contains(err.Error(), "record") {
 		t.Errorf("an empty directory was planned against as a record: %v", err)
 	}
 	if _, err := os.Stat(ctx.RegistryCredential); err == nil {
-		t.Error("the plan left the registry credential behind")
+		t.Error("the plan wrote a registry credential, which it has no use for")
 	}
-	if got, set := os.LookupEnv(platform.CLIConfigVariable); set {
-		t.Errorf("the plan left tofu pointed at %q", got)
+	if got := os.Getenv(platform.CLIConfigVariable); got != mirror {
+		t.Errorf("the plan pointed tofu at %q, not the provider mirror it was handed", got)
 	}
 }

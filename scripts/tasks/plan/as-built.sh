@@ -17,7 +17,7 @@
 # (the merge queue, or a person's own run), the checkout is planned as it is.
 set -eo pipefail
 : "${SITE:?SITE names the site to plan}"
-: "${GH_TOKEN:?GH_TOKEN reads the record and the registry}"
+: "${GH_TOKEN:?GH_TOKEN reads the record}"
 REPO="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 REPO_ID="${GITHUB_REPOSITORY_ID:-$(gh repo view --json id --jq .id)}"
 api="https://api.github.com/repos/${REPO}"
@@ -67,11 +67,27 @@ curl -fsSL --proto '=https' -H "Authorization: Bearer ${GH_TOKEN}" \
 unzip -q as-built-record.zip -d as-built-record
 rm -f as-built-record.zip
 
-# The token is for the registry and nothing else: the roots fetch the release
-# the site's line names (management/versions.json), and the registry refuses
-# an anonymous fetch even of a public package.
+# The release the site's line names, by its digest, and read after the merge
+# above: a change that moves the site is planned with what it moves it to.
+# Pulled here because the plan itself fetches nothing (#1055), and with no
+# token, which oras needs none of for a public package. It is one zip of the
+# repository's files at their own paths (scripts/tasks/package/publish.sh).
+digest="$(jq -r --arg site "${SITE}" '.[$site].platform // "" | split("@") | last // ""' management/versions.json)"
+if [[ ! ${digest} =~ ^sha256:[0-9a-f]{64}$ ]]; then
+	echo "::error::management/versions.json names no release of ${SITE} by its digest, so there is nothing to plan it with" >&2
+	exit 1
+fi
+bash scripts/take-delivery.sh oras >/dev/null
+export PATH="${HOME}/.local/bin:${PATH}"
+pulled="$(mktemp -d)"
+trap 'rm -rf "${pulled}"' EXIT
+if ! env -u GH_TOKEN -u GITHUB_TOKEN oras pull --no-tty -o "${pulled}/package" "ghcr.io/${REPO,,}-platform-release@${digest}"; then
+	echo "::error::the release ${SITE} is pinned to, ${digest}, could not be pulled" >&2
+	exit 1
+fi
+unzip -q "${pulled}/package/package.zip" -d "${pulled}/release"
 plan=0
-./toolshed/contractor plan-as-built -site "$SITE" -record as-built-record -comment-out plan-comment.md || plan=$?
+./toolshed/contractor plan-as-built -site "$SITE" -record as-built-record -release "${pulled}/release" -comment-out plan-comment.md || plan=$?
 if [ "${plan}" != "0" ] && [ ! -s plan-comment.md ]; then
 	echo "::error::the plan failed before it had anything to report" >&2
 	exit "${plan}"

@@ -1,0 +1,9 @@
+guard: TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished
+file: scripts/tasks/plan/as-built.sh
+find: "-platform-release@${digest}"
+replace: "-platform-release:latest"
+mentions: 'the plan did not run "ghcr.io/o/r-platform-release@sha256:'
+why: >
+  What merging does to a site is planned with the release that site is
+  pinned to. Pulled by a name, it is whichever release was published last,
+  and the plan shows changes the merge does not make.

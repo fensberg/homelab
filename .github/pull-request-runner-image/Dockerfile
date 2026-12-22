@@ -122,16 +122,17 @@ ENV PATH=/home/runner/.local/bin:/opt/hostedtoolcache/go/${GO_VERSION}/x64/bin:/
 # the workflows. task is among them because every job runs one task, and
 # mobilize takes delivery of it for every job (epoch 16, decision 18).
 # kubectl is among them for the cluster the plan tries a
-# change in, which it starts itself and which holds nothing.
+# change in, which it starts itself and which holds nothing, and oras for the
+# platform's release it plans with (#1055).
 RUN --mount=type=bind,from=reads,target=/reads \
     bash /reads/scripts/take-delivery.sh \
         actionlint ansible ansible-core checkov codespell conftest etcd flux gitleaks hadolint kube-apiserver kube-scheduler \
-        kubeconform kubectl kubernetes kustomize kwokctl opa opentofu pnpm pre-commit pre-commit-hooks regal semgrep \
-        shellcheck shfmt task trivy zizmor
+        kubeconform kubectl kubernetes kustomize kwokctl opa opentofu oras pnpm pre-commit pre-commit-hooks regal \
+        semgrep shellcheck shfmt task trivy zizmor
 
 # Each one runs, as the account a job runs as, before the image is published.
 RUN for b in go node git envsubst tofu actionlint checkov codespell conftest etcd flux gitleaks hadolint kube-apiserver \
-        kube-scheduler kubeconform kubectl kustomize kwokctl opa pnpm pre-commit regal semgrep shellcheck shfmt task trivy \
-        zizmor; do \
+        kube-scheduler kubeconform kubectl kustomize kwokctl opa oras pnpm pre-commit regal semgrep shellcheck shfmt task \
+        trivy zizmor; do \
         command -v "$b" >/dev/null || { echo "missing: $b"; exit 1; }; \
     done

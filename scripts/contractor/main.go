@@ -89,8 +89,9 @@ verbs:
   record-as-built  Take the site's as-built record: its state with every real
                  value replaced, proven quiet against a plan that reaches
                  nothing. Reports names and counts only; -record-out saves it.
-  plan-as-built  Plan this checkout's change against a saved record. Needs
-                 no vault and no state: what a pull request's plan runs.
+  plan-as-built  Plan this checkout's change against a saved record, with the
+                 site's release already pulled. Needs no vault, no state and
+                 no network: what a pull request's plan runs.
   demolish-site  Tear a site down, then wipe the workspace. Requires -confirm.
   restore        Bring the age-encrypted state back from object storage.
   kubeconfig     Write this site's kubeconfig into the workspace and exit, or
@@ -240,7 +241,7 @@ Nothing has been touched. Re-run without -whatif to do it.
 	// against a record that holds nothing real, on a runner that holds no
 	// credential.
 	if verb == "plan-as-built" {
-		if err := phases.PlanAsBuilt(ctx, deref(o.record)); err != nil {
+		if err := phases.PlanAsBuilt(ctx, deref(o.record), deref(o.release)); err != nil {
 			fmt.Println()
 			run.Fail("HALTED: " + err.Error())
 			os.Exit(1)
@@ -798,7 +799,7 @@ type opts struct {
 	site *string
 
 	phase, from, confirm, commentOut  *string
-	recordOut, record                 *string
+	recordOut, record, release        *string
 	replaceWorker, behindOut          *string
 	upgrade, skipOverlay, skipUpgrade *bool
 	keepOnFailure, whatIf             *bool
@@ -849,6 +850,7 @@ func flagsFor(verb string) *opts {
 	}
 	if verb == "plan-as-built" {
 		o.record = fs.String("record", "", "The directory an as-built record was saved to.")
+		o.release = fs.String("release", "", "The directory the site's release was pulled into, by the digest its line names. The plan fetches nothing.")
 	}
 
 	if verb == "demolish-site" {
