@@ -145,6 +145,29 @@ In scope:
   Renovate groups packages released together on its own (its monorepo
   presets), which is one more reason in this entry.
 
+  **Designed 2026-12-22, and built one kind of dependency at a time (#1098).**
+  Renovate runs every day on GitHub's runner, as an App of its own whose key
+  nobody holds. One pull request holds every routine update and each run adds
+  to it; a major version and a security fix each get their own, and only the
+  security fix skips the seven days. There is no dashboard, because an issue
+  that never closes says nothing; a run that had a problem fails instead.
+  It runs from the project's own image and not its GitHub Action, which
+  writes the token on a command line.
+
+  - **What goes first:** the tools in `scripts/versions.env`, with their lock
+    ordered in the same commit; the providers of the estate and platform
+    roots; and the charts a bump of which is the whole change.
+  - **What waits, and why, is written beside each in
+    `.github/renovate.json`.** Machines and Kubernetes move with a release.
+    Five charts leave something behind when they move: the digests their
+    values pin, or a rendered schema. Ten tools are written down a second
+    time.
+  - **Renovate's own image waits too.** GitHub's registry gives no dates, so
+    the seven days cannot be held to it.
+  - **What is left:** Go and npm, the workflows' actions, what waits above,
+    and a site's pin (epoch 16, piece 14). Each leaves
+    `.github/dependabot.yml` in the pull request that brings it here.
+
 - **One set of pull-request pools for the estate, not one per site.** The
   pools (`clusters/core/infrastructure/configs/pull-requests-*.yaml`) are in
   the core every site applies, so each site would run and register three

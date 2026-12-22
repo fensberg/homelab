@@ -1,0 +1,113 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "What Renovate proposes, and how. What it runs with is scripts/tasks/update/versions.sh; the design is #1098.",
+    "One pull request holds every routine update: a run adds to it while it is open, and a new one starts once it is merged. A major version is never in it, and gets a pull request of its own.",
+    "Nothing newer than a week is proposed, and a version whose date cannot be read is not proposed at all. A security fix does not wait: Renovate drops the hold and the group for a version that mends one of GitHub's advisories.",
+    "One kind of dependency at a time moves here from .github/dependabot.yml. What includePaths and enabledManagers do not name is still Dependabot's, or a person's.",
+    "No dashboard, which is an issue that never closes: a run that had a problem fails. GitHub writes the commits, so they are signed as every commit here is."
+  ],
+  "extends": ["config:recommended", "group:allNonMajor"],
+  "dependencyDashboard": false,
+  "platformCommit": "enabled",
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
+  "minimumReleaseAge": "7 days",
+  "minimumReleaseAgeBehaviour": "timestamp-required",
+  "internalChecksFilter": "strict",
+  "prHourlyLimit": 0,
+  "prConcurrentLimit": 0,
+  "enabledManagers": ["custom.regex", "flux", "terraform"],
+  "includePaths": [
+    "scripts/versions.env",
+    "infrastructure/**",
+    "management/estate/**",
+    "management/platform/**"
+  ],
+  "flux": {
+    "managerFilePatterns": ["/^infrastructure/.+\\.yaml$/"]
+  },
+  "customManagers": [
+    {
+      "description": "A pin in versions.env, by the `# renovate:` line above it, which says where its releases are",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/versions\\.env$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\n(?:#[^\\n]*\\n)*[A-Z_]+=(?<currentValue>\\S+)"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The tools' lock moves in the commit that moves a version",
+      "matchFileNames": ["scripts/versions.env"],
+      "postUpgradeTasks": {
+        "commands": ["/procurement/procurement order"],
+        "fileFilters": ["scripts/deliveries.lock"],
+        "executionMode": "branch"
+      }
+    },
+    {
+      "description": "Machines, Kubernetes and what runs in them before Flux move with a release, not one at a time",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": [
+        "cilium/cilium",
+        "etcd-io/etcd",
+        "ghcr.io/sergelogvinov/charts/proxmox-cloud-controller-manager",
+        "ghcr.io/siderolabs/charts/talos-cloud-controller-manager",
+        "kubernetes/kubernetes",
+        "kubernetes-sigs/kustomize",
+        "siderolabs/talos"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Written down in a second place as well, a checksum or an image's digest, that a run does not move yet",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": [
+        "actions/runner",
+        "cloudflare/cloudflared",
+        "fluxcd/flux2",
+        "go",
+        "kubernetes-sigs/gateway-api",
+        "node",
+        "pnpm/pnpm",
+        "rclone/rclone",
+        "tailscale/tailscale",
+        "traefik-crds"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "A bump of one of these charts leaves something else behind that a run does not write yet: the digest of each image its values pin, or a schema task render-crds makes",
+      "matchManagers": ["flux"],
+      "matchDepNames": [
+        "cert-manager",
+        "cloudnative-pg",
+        "kube-prometheus-stack",
+        "proxmox-csi-plugin",
+        "traefik"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Flux writes its own components, and an image waits until every place that names it can move",
+      "matchManagers": ["flux"],
+      "matchDatasources": ["docker", "github-releases"],
+      "enabled": false
+    },
+    {
+      "description": "GitHub's registry gives no dates. The project's releases carry the same version",
+      "matchManagers": ["flux"],
+      "matchDepNames": [
+        "gha-runner-scale-set",
+        "gha-runner-scale-set-controller"
+      ],
+      "overrideDatasource": "github-releases",
+      "overridePackageName": "actions/actions-runner-controller",
+      "extractVersion": "^gha-runner-scale-set-(?<version>.+)$",
+      "enabled": true
+    }
+  ]
+}

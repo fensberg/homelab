@@ -244,11 +244,10 @@ and the second is checks on checks.
     being proved. It is the same Renovate that 06's criteria 1 and 2 want for
     dependency bumps, so it is set up once: Dependabot leaving stays on hold,
     but nothing here should stand in its way.
-    Until it is, nothing proposes a new Talos, Kubernetes or provider version:
-    Dependabot's `terraform` updater fails on OpenTofu's lock, and nothing
-    reads `scripts/versions.env` (#1098, parked 2026-12-17). Its `opentofu`
-    ecosystem would fix the providers, but it would open the cluster root's
-    provider bump on its own, which is how #1101 happened.
+    Until it is, nothing proposes a new Talos or Kubernetes version, or one of
+    the cluster root's providers: they move with a release, and Renovate's
+    configuration leaves them alone (#1098; epoch 06 has the design). One of
+    them bumped on its own is how #1101 happened.
 
 15. **The bake.** Decisions 9, 10 and 11: the post-merge stage, the required
     check, and Flux following the release.

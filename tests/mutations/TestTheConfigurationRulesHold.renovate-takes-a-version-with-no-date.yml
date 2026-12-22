@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: release_age
+file: .github/renovate.json
+find: '"minimumReleaseAgeBehaviour": "timestamp-required"'
+replace: '"minimumReleaseAgeBehaviour": "timestamp-optional"'
+mentions: "a version whose date cannot be read would be proposed"
+why: >
+  A registry that gives no dates, GitHub's own among them, would have every
+  version of its images and charts pass as if it had waited.

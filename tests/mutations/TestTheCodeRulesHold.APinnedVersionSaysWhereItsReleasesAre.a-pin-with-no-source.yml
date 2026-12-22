@@ -1,0 +1,9 @@
+guard: TestTheCodeRulesHold
+rule: a-pinned-version-says-where-its-releases-are
+file: scripts/versions.env
+find: "\n# renovate: datasource=pypi depName=codespell\n"
+replace: "\n# The spelling of prose.\n"
+mentions: "nothing would ever propose a newer one"
+why: >
+  Renovate says nothing of a key with no line above it. The version stays
+  where it is, and nobody is told that it has fallen behind.

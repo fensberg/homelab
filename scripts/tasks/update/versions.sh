@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+#
+# task update:versions: Renovate looks at what .github/renovate.json names,
+# and opens or adds to the pull request that moves it to a newer version.
+#
+# Reads RENOVATE_TOKEN, a token of Renovate's own App, and GITHUB_REPOSITORY.
+#
+# Fails when Renovate had any problem at all. It says one in its log and
+# carries on, and a version nobody could look up is one that stops moving
+# with nothing said.
+set -euo pipefail
+: "${RENOVATE_TOKEN:?}" "${GITHUB_REPOSITORY:?}"
+
+# From the project's own registry (scripts/approved-suppliers.yml). The full
+# image, because ordering the tools' lock asks pip.
+image="ghcr.io/renovatebot/renovate:45.49.3-full@sha256:6d3c511ed507bafd236e2386c4ebe26a0cdd3e0b116dfe0f2b5b66532621e298"
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/bin" "$work/out"
+# The image has a user of its own, which is not the one running this.
+chmod 0755 "$work" "$work/bin"
+chmod 0777 "$work/out"
+
+# Built here, from this checkout, and mounted read-only: a branch Renovate is
+# working on cannot change the one command it may run. Static, because it runs
+# in an image this did not build it for.
+CGO_ENABLED=0 go build -C scripts/procurement -o "$work/bin/procurement" .
+
+# The token is named and not written, so it is in no command line. Nothing
+# else of this environment is handed in: not the means to ask GitHub for
+# another token above all.
+status=0
+docker run --rm \
+	--env RENOVATE_TOKEN \
+	--env RENOVATE_PLATFORM=github \
+	--env RENOVATE_REPOSITORIES="$GITHUB_REPOSITORY" \
+	--env RENOVATE_ONBOARDING=false \
+	--env RENOVATE_REQUIRE_CONFIG=required \
+	--env RENOVATE_BINARY_SOURCE=global \
+	--env RENOVATE_ALLOWED_COMMANDS='["^/procurement/procurement order$"]' \
+	--env RENOVATE_REPORT_TYPE=file \
+	--env RENOVATE_REPORT_PATH=/out/report.json \
+	--volume "$work/bin:/procurement:ro" \
+	--volume "$work/out:/out" \
+	"$image" || status=$?
+
+report="$work/out/report.json"
+if [ ! -s "$report" ]; then
+	echo "::error::Renovate exited $status and wrote no report, so nothing says what it looked at."
+	exit 1
+fi
+problems="$(jq -r '[.problems[]?, .repositories[]?.problems[]?] | .[] | "\(.msg) \(del(.msg, .name, .level, .logContext, .hostname, .pid, .time, .v) | tostring | .[0:600])"' "$report")"
+if [ -n "$problems" ]; then
+	while IFS= read -r problem; do
+		echo "::error::Renovate: ${problem}"
+	done <<<"$problems"
+	exit 1
+fi
+# A configuration that matches no file finds nothing out of date, and passes.
+read_in="$(jq '[.repositories[]?.packageFiles[]?[]?.deps[]?] | length' "$report")"
+if [ "$read_in" -eq 0 ]; then
+	echo "::error::Renovate read no dependency at all, so it can propose nothing. Look at .github/renovate.json."
+	exit 1
+fi
+[ "$status" -eq 0 ] || exit "$status"
+echo "Renovate read ${read_in} dependencies and had no problem."

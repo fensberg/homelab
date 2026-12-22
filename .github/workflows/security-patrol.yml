@@ -132,7 +132,7 @@ jobs:
       # The least a token can be asked for: to read this repository, which
       # the job could do anyway. The action revokes it when the job ends.
       - name: Procurement's App gives a token
-        id: token
+        id: procurement
         uses: $/.github/workflows/app-token
         with:
           client-id: ${{ vars.PROCUREMENT_BOT_CLIENT_ID }}
@@ -140,7 +140,17 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
 
-      - name: The token works
+      - name: Renovate's App gives a token
+        id: renovate
+        uses: $/.github/workflows/app-token
+        with:
+          client-id: ${{ vars.RENOVATE_BOT_CLIENT_ID }}
+          permission-contents: read
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+
+      - name: Each token works
         env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
+          PROCUREMENT_TOKEN: ${{ steps.procurement.outputs.token }}
+          RENOVATE_TOKEN: ${{ steps.renovate.outputs.token }}
         run: task audit:keys

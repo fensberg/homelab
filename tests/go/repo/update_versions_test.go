@@ -1,0 +1,65 @@
+package repo
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"homelab/tests/parsed"
+)
+
+// Renovate says a problem in its log and carries on, and one that read
+// nothing proposes nothing and passes. Either way a version stops moving with
+// nobody told, so task update:versions fails for both - and for a run that
+// left no word of what it did. Its token is in no command line, where any
+// process on the machine could read it.
+//
+// Run as shipped, with a docker that leaves the report it is told to.
+func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
+	light(t)
+	const token = "a-token-of-this-test"
+	const read = `"packageFiles":{"flux":[{"deps":[{"depName":"a"},{"depName":"b"}]}]}`
+	for name, c := range map[string]struct {
+		report string
+		exit   string
+		passes bool
+		says   string
+	}{
+		"nothing wrong":            {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, "0", true, "read 2 dependencies"},
+		"a problem in the repo":    {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, "0", false, "artifactErrors"},
+		"a problem before any":     {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, "0", false, "no access"},
+		"a run that read nothing":  {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{}}}}`, "0", false, "read no dependency"},
+		"a run with no report":     {"", "0", false, "wrote no report"},
+		"a run that failed itself": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, "3", false, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			scratch := t.TempDir()
+			given := filepath.Join(scratch, "given")
+			path := fakeTools(t, map[string]string{
+				"go": `exit 0`,
+				"docker": `printf '%s\n' "$@" >"$GIVEN"
+for a in "$@"; do case "$a" in *:/out) out="${a%:/out}" ;; esac; done
+[ -z "$REPORT" ] || printf '%s' "$REPORT" >"$out/report.json"
+exit "$EXIT"`,
+			})
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "EXIT=" + c.exit,
+				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r"}}
+			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
+			said := string(out) + string(errs)
+			if passed := err == nil; passed != c.passes {
+				t.Errorf("passed is %v, want %v:\n%s", passed, c.passes, said)
+			}
+			if !strings.Contains(said, c.says) {
+				t.Errorf("does not say %q:\n%s", c.says, said)
+			}
+			args, err := os.ReadFile(given)
+			if err != nil {
+				t.Fatalf("docker was not run: %v\n%s", err, said)
+			}
+			if strings.Contains(string(args), token) {
+				t.Errorf("the token is written on docker's command line:\n%s", args)
+			}
+		})
+	}
+}
