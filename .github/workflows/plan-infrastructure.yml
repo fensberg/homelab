@@ -105,7 +105,7 @@ jobs:
   #
   # Against the as-built record, not the estate (#554). The record is the
   # state as last converged with every real value replaced, published by the
-  # converge and the nightly from main. So this job holds no credential of
+  # converge from main. So this job holds no credential of
   # the estate's, needs no environment, and runs on GitHub's runner: nothing a pull request
   # can run here reaches the estate, which is what lets the environments go
   # without a reviewer. It cannot see drift since the record was taken; the
@@ -128,50 +128,46 @@ jobs:
       needs.changes.outputs.touched == 'true'
       && (github.event.merge_group.head_sha != ''
           || github.event.pull_request.head.repo.full_name == github.repository)
-    # A pull request's code never runs on the estate's own runner, the one
-    # that converges. It runs in a pool on the untrusted worker.
-    runs-on: pr-builds-${{ vars.pull_request_runners_site }}
+    # GitHub's runner, and never the estate's own, the one that converges:
+    # the plan runs with no network, in the image the pull-request pools run
+    # (offline, below; epoch 16, decision 16).
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
-      # To find and download the record another run published.
-      actions: read
-      # To fetch the release of the platform the site runs. The package is
-      # public; the registry wants a token all the same.
-      packages: read
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         site: ${{ fromJSON(needs.sites.outputs.sites) }}
     steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+        with:
+          # All of it, so the change can be brought onto the current main.
+          fetch-depth: 0
+
+      # Fetched first, with no token, since both are public: the record main
+      # last published of the site, and the release the site runs. `onto` is
+      # empty in the queue, whose commit is already what would land.
+      #
       # Conftest judges the plan with the configuration rules a plan against
       # a state is held to: today, that it takes no running machine down
       # with its work still on it (#799). The rest is the scheduler the
       # engineer tries a change with - Kubernetes' store, API server and
       # scheduler, and the tool that starts them - and the renderer the
       # drafter builds an application's directory with.
-      - name: Mobilize
-        uses: $/.github/workflows/mobilize
-        with:
-          # All of it, so the change can be brought onto the current main.
-          fetch-depth: 0
-          deliveries: opentofu conftest kwokctl etcd kube-apiserver kube-scheduler kustomize kubectl
-
-      - name: Read pinned versions
-        uses: $/.github/actions/versions
-
-      - name: Setup Go
-        uses: $/.github/workflows/setup-go
-
-      # The token reads the record another run published, and the registry,
-      # for the release of the platform the site runs. BASE is empty in the
-      # queue, whose commit is already what would land.
       - name: Plan against the as-built record
+        uses: $/.github/workflows/offline
         env:
-          GH_TOKEN: ${{ github.token }}
           SITE: ${{ matrix.site }}
-          BASE: ${{ github.event.pull_request.base.ref }}
-        run: task plan:as-built
+        with:
+          run: task plan:as-built
+          working-directory: .
+          tools: opentofu conftest kwokctl etcd kube-apiserver kube-scheduler kustomize kubectl oras
+          env: SITE GITHUB_REPOSITORY
+          onto: ${{ github.event.pull_request.base.ref }}
+          record: ${{ matrix.site }}
+          release: ${{ matrix.site }}
 
       # The plan is this run's summary, refused or not: a refusal leads with
       # why. It was a comment on the pull request, posted by a job of its

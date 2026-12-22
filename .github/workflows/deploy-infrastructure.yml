@@ -265,19 +265,6 @@ jobs:
           record: converge-${{ matrix.site }}.log
           run: task converge
 
-      # The as-built record the converge took once the estate matched main
-      # (#554): what every pull request's plan is compared with. Taken only
-      # when it came out quiet and held nothing real; a converge that could
-      # not take one saves nothing, and plans read the previous record.
-      - name: Publish the as-built record
-        if: success()
-        uses: $/.github/workflows/upload-artifact
-        with:
-          name: as-built-${{ matrix.site }}
-          path: as-built/${{ matrix.site }}/
-          if-no-files-found: ignore
-          retention-days: 90
-
       # The workers still at a size their pool no longer says, which the
       # roll replaces straight after this converge (epoch 05, "Replacing a
       # worker that is behind its pool"). Per site, so a second site's list

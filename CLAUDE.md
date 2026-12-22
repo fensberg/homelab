@@ -608,8 +608,8 @@ lives beside its reader (#962).
   through `$/.github/workflows/offline`, in the image the pull-request pools
   run, with `docker run --network none`. The ledger, the removal check, the
   shard count, policy, unit, vet, validate, shell, spelling, containers,
-  misconfiguration, vulnerabilities, workflows (offline), format and
-  frontend run this way;
+  misconfiguration, vulnerabilities, workflows (offline), format,
+  frontend and the plan run this way;
   `policy/conftest/rules/offline_jobs` refuses a step of such a job's own,
   which would run on the runner with a network. The gates, which read
   GitHub's API to decide what runs and what merges, run main's script and

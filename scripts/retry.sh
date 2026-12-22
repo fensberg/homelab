@@ -105,6 +105,7 @@ readonly RETRYABLE=(
 	"pnpm fetch"     # the packages pnpm-lock.yaml names, by their hashes, into a store; nothing runs
 	"go mod download"
 	"tofu providers mirror" # the providers a lock pins, by hash; idempotent, and the failure is the registry's
+	"oras pull"             # a package by its digest, or a site's record by its tag; nothing in it runs
 	"--download-db-only"    # Trivy's database and nothing else: a download, no scan
 )
 

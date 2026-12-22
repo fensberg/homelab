@@ -843,35 +843,24 @@ egress:
       - release-assets.githubusercontent.com:443
 
   - job: plan-infrastructure.yml/plan
-    pool: builds
-    policy: block
+    policy: offline
     reason: >-
-      Plans a pull request's change against the as-built record (#554), on
-      GitHub's runner and with no credential of the estate's. The Go
-      toolchain and OpenTofu with its providers, fetched as the Validate lane
-      fetches them, GitHub's API to find the record, and the platform's storage it downloads from, and its
-      registry for the release of the platform the site runs. And Go's module
-      proxy and checksum database, for the one dependency in the estate's
-      programs: the drafter reads YAML with a library, which it may because
-      it holds no key, and the engineer reads what the drafter draws. And
-      Kubernetes' release server, for the API server and scheduler the
-      engineer tries a change with; the tool that starts them and their store
-      come from GitHub's releases, already reached, as does Conftest, which
-      judges the plan (#799).
+      Plans a pull request's change against the site's as-built record
+      (#554), with no network. Fetched first: the Go modules, the OpenTofu
+      providers, what the pinned actions run, since it takes Conftest to
+      judge the plan (#799), and, from the registry with no token, the image,
+      the record and the release of the platform the site runs (#1055).
     hosts:
       - api.github.com:443
-      - dl.k8s.io:443
-      - get.opentofu.org:443
       - ghcr.io:443
       - github.com:443
-      - go.dev:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
+      - raw.githubusercontent.com:443
       - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
-      - sum.golang.org:443
 
   - job: plan-infrastructure.yml/held
     pool: source
@@ -2155,10 +2144,6 @@ work:
   - job: plan-infrastructure.yml/changes
     kind: cannot-wait
     takes: 1m
-
-  - job: plan-infrastructure.yml/plan
-    kind: cannot-wait
-    takes: 3m
 
   - job: plan-infrastructure.yml/held
     kind: cannot-wait

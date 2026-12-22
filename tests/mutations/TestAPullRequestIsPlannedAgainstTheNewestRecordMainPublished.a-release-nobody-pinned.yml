@@ -1,5 +1,5 @@
 guard: TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished
-file: scripts/tasks/plan/as-built.sh
+file: .github/workflows/offline/action.yml
 find: "-platform-release@${digest}"
 replace: "-platform-release:latest"
 mentions: 'the plan did not run "ghcr.io/o/r-platform-release@sha256:'

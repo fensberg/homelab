@@ -31,7 +31,7 @@ import (
 // succeeded, and a failure here would read to the aftermath as a failed
 // converge and start a revert of a change that landed. So in a converge it
 // warns and saves nothing; plans keep reading the previous record, which says
-// when it was taken, and the nightly takes a fresh one.
+// when it was taken, until a converge publishes the next.
 //
 // The report is safe to paste anywhere: resource types, attribute names and
 // counts, the vocabulary summarisePlan already prints to a public log. No

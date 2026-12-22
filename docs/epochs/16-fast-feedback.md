@@ -806,9 +806,10 @@ layer, unverified and with no network.
        or a build changes the state, so the nightly's record is the last
        converge's. A site built from a workstation has no record until its
        first converge, and its plan says so.
-     - A new package starts private, and GitHub has no API to change that.
-       So the first record's package is made public once, by hand, as the
-       release's was.
+     - Whether it can be read with no token was checked before the plan
+       relied on it. A new package was expected to start private and to be
+       made public once, by hand; this one was public seconds after the
+       first converge pushed it, 2026-12-22. A second estate checks its own.
      - It lands first. The plan reads the package only after a converge
        has published one, so a pull request's plan never looks for a
        record that is not there.
@@ -818,6 +819,29 @@ layer, unverified and with no network.
        contractor, so its merge starts the converge that publishes the
        first record; the publishing's own merge touched nothing a converge
        starts on. The move offline lands third.
+
+     **The plan is sealed, 2026-12-22.** The offline action takes `onto`,
+     `record` and `release`: it brings the change onto its base, then pulls
+     the site's record and the release its line names, and hands the check
+     both as directories. The plan job holds `contents: read` and nothing
+     else, runs on GitHub's runner, and `task plan:as-built` fetches only
+     when a person runs it.
+     - The merge comes before the image is found and the locks are read, so
+       both are the merged tree's. It always makes a merge commit. A change
+       that already held main used to merge by moving main's pointer, and
+       the engineer, which reads the commit before as main, then judged the
+       change's last commit alone.
+     - The two uploads of the record as an Actions artifact are gone, since
+       nothing else read them. The nightly still takes a record, to prove
+       one can be taken, and saves nothing.
+     - The builds pool keeps only its own proof, and seven hosts left its
+       list. Tally is declared there and runs on the packages pool (#1051),
+       so the list still holds tally's hosts. The pools stay until tally
+       moves (#1069).
+     - Rehearsed with the action's own steps and no network, against the
+       published record: a change adding two control-plane nodes and editing
+       the CNI's manifest planned the same as main's job plans it, in 28 s
+       after 30 s of fetching.
 
      We changed course several times on the way, and why is the lesson:
      - _2026-12-13:_ no change to the contractor. The plan was to leave it
@@ -967,7 +991,11 @@ layer, unverified and with no network.
    last. Moving pull-request code to GitHub's runners as it is (a fall in
    posture, refused above) and falling back to them while a pool is down
    (a healthy pool idles at no runners, so the two cannot be told apart)
-   were both refused.
+   were both refused. The plan moved 2026-12-22, and three small
+   jobs of its workflow are what is left: `sites` and `changes`, which say
+   whether there is anything to plan, and `held`, which is the required
+   check. All three are on the source pool, so a merge still waits on the
+   DMZ machine until they move too (#1104).
 
    **The tripwire is remade as `weakening`, 2026-12-18 (#1067).** The
    guards guard the code; nothing guarded the guards, because a weakened
@@ -1820,8 +1848,8 @@ repository's own.
     as an upgrade, by a smallest-shape site built from nothing (Decision 17).
 19. The pull request's plan runs with no network, like every other check:
     `plan-as-built` fetches nothing, every fetch is a standard tool before
-    the seal, and the plan job has left the builds pool. Until then it is
-    tech debt (#1055). Where `plan-as-built` lives is epoch 06's question,
+    the seal, and the plan job has left the builds pool. Done 2026-12-22
+    (#1055). Where `plan-as-built` lives is epoch 06's question,
     not this one's (its criterion 15).
 
 ## What stays ours
