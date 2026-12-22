@@ -38,7 +38,7 @@ import (
 func PlanAsBuilt(ctx *run.Context, recordDir, releaseDir string) error {
 	run.WritePhase("Plan", "Show what this change would do, planned against the as-built record.")
 	defer func() { _ = run.RemoveTreeIfExists(ctx.AsBuiltDir) }()
-	released, err := pulledRelease(releaseDir)
+	released, err := pulledRelease(ctx.RepoRoot, releaseDir)
 	if err != nil {
 		return err
 	}
@@ -49,21 +49,31 @@ func PlanAsBuilt(ctx *run.Context, recordDir, releaseDir string) error {
 	return planAsBuilt(ctx, recordDir, released, asbuilt.Exec, placeUnreleased, judgeRestarts(ctx.RepoRoot))
 }
 
-// pulledRelease is the release a plan reads, as the absolute path tofu
-// copies a module from: the root is planned from a copy elsewhere, so a
-// relative path would name somewhere else by then.
-func pulledRelease(dir string) (string, error) {
+// pulledRelease is where a plan reads the release from, as a root names it:
+// relative, from a copy two directories down from the top of the repository,
+// as placeUnreleased says the checkout's own. tofu takes an absolute path for
+// a package of its own and copies only the module it names, and a module that
+// calls the one beside it is then refused for reaching outside.
+func pulledRelease(repoRoot, dir string) (string, error) {
 	if dir == "" {
 		return "", fmt.Errorf("plan-as-built needs -release: the directory the site's release was pulled into, by the digest its line in %s names", platform.VersionsFile)
+	}
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("plan-as-built was given -release %s, and there is no directory there to read the release from", dir)
+	}
+	top, err := filepath.Abs(repoRoot)
+	if err != nil {
+		return "", err
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return "", err
 	}
-	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
-		return "", fmt.Errorf("plan-as-built was given -release %s, and there is no directory there to read the release from", dir)
+	from, err := filepath.Rel(top, abs)
+	if err != nil {
+		return "", err
 	}
-	return abs, nil
+	return "../../" + filepath.ToSlash(from), nil
 }
 
 // placeUnreleased puts this checkout's own copy of what a release would hold

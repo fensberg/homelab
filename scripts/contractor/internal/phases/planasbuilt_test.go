@@ -113,7 +113,30 @@ const viaTheCheckout = "TF_VAR_unreleased=../../the-checkouts-own"
 
 // aRelease stands for the release the site's line names, pulled by its
 // digest before the plan began, at a path the stand-in tofu can recognise.
-const aRelease = "/the-pulled-release"
+const aRelease = "../../../the-pulled-release"
+
+// The release is named as a root reads it, relative to its copy two
+// directories down, wherever it was pulled. An absolute path is a package of
+// its own to tofu, and the cluster's module, which calls the ones beside it,
+// was refused for reaching outside it.
+func TestAPulledReleaseIsNamedFromWhereARootIsPlanned(t *testing.T) {
+	repo := t.TempDir()
+	for _, dir := range []string{t.TempDir(), filepath.Join(repo, "pulled")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		got, err := pulledRelease(repo, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(got, "../") {
+			t.Errorf("the release at %s is named %q, which tofu does not read as a local module", dir, got)
+		}
+		if at := filepath.Join(repo, ".as-built", "plan", got); at != dir {
+			t.Errorf("read from a root's copy, %q is %s, and the release is at %s", got, at, dir)
+		}
+	}
+}
 
 // A pull request's plan runs with no network (#1055), so it fetches nothing.
 // What merging does now is planned with the release pulled before it began,
