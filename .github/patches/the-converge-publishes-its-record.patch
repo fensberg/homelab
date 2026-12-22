@@ -1,0 +1,33 @@
+diff --git a/.github/workflows/deploy-infrastructure.yml b/.github/workflows/deploy-infrastructure.yml
+index 1ff986be..1be56b95 100644
+--- a/.github/workflows/deploy-infrastructure.yml
++++ b/.github/workflows/deploy-infrastructure.yml
+@@ -214,9 +214,13 @@ jobs:
+     environment: management
+     permissions:
+       contents: read
+-      # To fetch the release of the platform the site runs. The package is
+-      # public; the registry wants a token all the same.
+-      packages: read
++      # To fetch the release of the platform the site runs, which the
++      # registry wants a token for though the package is public; and to
++      # publish the record this converge takes, where a pull request's plan
++      # pulls it with none (#1055). It adds nothing to a job that holds the
++      # site's vault, and a release is pinned by digest, so a tag pushed over
++      # one moves no site.
++      packages: write
+       # To ask whether a newer converge is coming before standing down (#957).
+       actions: read
+     timeout-minutes: 60
+@@ -228,8 +232,11 @@ jobs:
+       matrix:
+         site: ${{ fromJSON(needs.sites.outputs.sites) }}
+     steps:
++      # oras, the registry client, publishes the record.
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
++        with:
++          deliveries: oras
+ 
+       - name: Read pinned versions
+         uses: $/.github/actions/versions
