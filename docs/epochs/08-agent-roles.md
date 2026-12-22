@@ -426,6 +426,11 @@ distinguished from a change in the code.
 
 ### The inspector owns attestation, and `scripts/attestation` is deprecated
 
+_Neither program is left. The sensitive-path gate retired on 2026-12-19 and
+the inspector, whose one verb was `tally`, on 2026-12-22: nobody read it, and
+the checks refuse what it listed (#1069; epoch 16, decision 16). Both are in
+the history, and an inspector that explains a change starts from this section._
+
 **Chose:** the sensitive-path gate moves into `scripts/inspector` as a verb.
 `scripts/attestation` is deprecated and removed once it has.
 **Because:** they are one role in two programs, which is the bloat this estate

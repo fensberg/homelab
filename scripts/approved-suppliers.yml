@@ -607,17 +607,6 @@ endpoints:
       - rekor.sigstore.dev:443
       - tuf-repo-cdn.sigstore.dev:443
 
-  - group: independent-review
-    reason: >-
-      Google's generative language API, reached by the inspector when it
-      explains a change. The
-      project has no billing account attached, so a runaway loop costs a rate
-      limit rather than an invoice. The group is
-      named for the job rather than the vendor, so changing which model answers
-      is this line plus the pins in versions.env.
-    hosts:
-      - generativelanguage.googleapis.com:443
-
 # Which job may call out, and to what.
 #
 # THE ONE PLACE THAT ANSWERS IT. The lists above say who this estate may take
@@ -970,16 +959,6 @@ egress:
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
       - sum.golang.org:443
-
-  - job: inspector.yml/tally
-    pool: builds
-    policy: block
-    hosts:
-      - api.github.com:443
-      - github.com:443
-      - objects.githubusercontent.com:443
-      - release-assets.githubusercontent.com:443
-      - storage.googleapis.com:443
 
   - job: converge-estate.yml/runner
     policy: block
@@ -2138,17 +2117,5 @@ work:
     takes: 1m
 
   - job: pr-validation.yml/pool-packages
-    kind: cannot-wait
-    takes: 1m
-
-  # The light checks: scans, lint, spelling and the plan, moved off GitHub's
-  # runners so that what holds them is the pool's network and not an agent
-  # that fails to start on one runner in eight (#725). Each takes what it
-  # took on GitHub's on 2026-10-15, rounded up.
-  # The heavy lanes, on the pools since #800. Each says what it took on
-  # GitHub's runners on 2026-10-15, rounded up, until tests/go/api reads what
-  # it takes on the pools and says where the two have parted.
-
-  - job: inspector.yml/tally
     kind: cannot-wait
     takes: 1m

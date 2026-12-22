@@ -810,20 +810,17 @@ floor a pull request may not drop below and is free to leave alone.
   which says nothing about a workload that does not, and it was left off the
   table for a day on the strength of the word "rejected" alone.
 
-- **One role, one program.** The inspector is the party that checks work before
-  it may be covered up, and it owns everything that does that: `tally`'s
-  reading of what a change takes away, and the per-file explanation when it
-  exists. Two programs doing one role's job is the bloat this repository
-  refuses everywhere else.
+- **One role, one program.** Two programs doing one role's job is the bloat
+  this repository refuses everywhere else.
 
-  The half that gates a merge holds **no key and calls no vendor**, and that is
-  a constraint rather than a coincidence. A gate that can be blocked by a
-  quota is not a gate. Only the verb that explains a change reaches a model,
-  and it degrades to the static reason when the model does not answer.
+- **What gates a merge holds no key and calls no vendor.** A gate that can be
+  blocked by a quota is not a gate.
 
-  The clerk, an AI reviewer that read each pull request once it was elevated
-  and could stop nothing, was shelved on 2026-11-11: its findings had not
-  earned the two keys it held. Its program is in the history.
+  Two programs that read a pull request and could stop nothing are in the
+  history. The clerk, an AI reviewer, was shelved on 2026-11-11: its findings
+  had not earned the two keys it held. The inspector, whose `tally` listed
+  what a change took away, was retired on 2026-12-22: nobody read it, and
+  what it listed is refused by the checks (#1069).
 
 - **Open every pull request as a draft, and let the operator elevate it.**
   Draft is the working state. Checks run on drafts exactly as they do on ready
@@ -839,10 +836,6 @@ floor a pull request may not drop below and is free to leave alone.
 
   So the sequence is: open a draft, iterate until every check but the human is
   green, the operator elevates, the operator approves, the operator merges.
-
-  The inspector's `tally` runs on every push regardless, because it costs
-  nothing and its value is being current. It says nothing unless the change
-  took something away.
 
 - **Every piece branches from `main` and opens its pull request against
   `main`.** Epoch branches are retired: in September 2026 one had fallen nine
