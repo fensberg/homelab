@@ -728,12 +728,24 @@ layer, unverified and with no network.
    1. The machine roll takes the first worker as its canary, and no longer
       needs the untrusted one (05).
    2. The checks image's version, read until now from the builds pool's
-      file, gets a small file of its own beside the offline action.
+      file, gets a small file of its own beside the offline action
+      (`.github/workflows/offline/image.yml`).
    3. The pools, their proofs and the sweeper's wipe go.
    4. site0's line moves to the release without them and its zone goes, in
       one pull request, since a machine that stands is changed only with its
       release (#1103).
    5. What Ansible made on the hypervisor is cleared by hand (03).
+
+   _The wipe is not kept for a later untrusted worker (operator,
+   2026-12-22)._ It cleans a machine between throwaway jobs. A zone's
+   workload is a service that runs all the time, so the machine is never
+   idle to be wiped, and a wipe would take its data; that machine is
+   rebuilt by the converge instead. The wipe also had a fault of its own:
+   the sweeper and the converge both change the machine and share no lock,
+   and on 2026-12-22 a converge met a wipe and stopped half applied
+   (#1192). If throwaway jobs ever run on the estate's hardware again, each
+   gets a new machine, or one program owns the machine and is the only one
+   to change it.
 
    **Vet and validate move, 2026-12-13.** Both run offline on GitHub's
    runners, and the builds pool no longer reaches
