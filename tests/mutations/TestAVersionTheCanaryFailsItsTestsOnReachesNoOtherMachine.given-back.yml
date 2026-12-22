@@ -1,0 +1,9 @@
+guard: TestAVersionTheCanaryFailsItsTestsOnReachesNoOtherMachine
+file: management/roll/talos-upgrade.yml
+find: "          when: drained | default(false)\n          kubernetes.core.k8s_drain:"
+replace: "          when: false\n          kubernetes.core.k8s_drain:"
+mentions: "want it cordoned"
+why: >
+  The canary has its work back when the integration tier runs. Without its
+  cordon put on again, the run reports a machine left cordoned that goes on
+  taking work, on the version that has just failed.

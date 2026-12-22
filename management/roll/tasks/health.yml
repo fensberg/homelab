@@ -1,7 +1,7 @@
 ---
 # The site's health, which each machine is held to before the next is
-# touched, and which the first trusted worker's soak holds for fifteen
-# minutes. `rolled` is the machine just moved: its own pods were stopped by
+# touched, and the canary again once the integration tier has passed.
+# `rolled` is the machine just moved: its own pods were stopped by
 # the move, so they are not counted against it.
 - name: Ask Talos whether the cluster is healthy
   ansible.builtin.command:

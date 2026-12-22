@@ -305,8 +305,9 @@ The operator's to answer. Each has a recommendation, and none is decided.
    Recommend not yet.
 4. **Is the inspector's tally read?** Answered 2026-12-22: no, and it is
    retired (#1069; 16, decision 16). So the test counts per tier stay.
-5. **Is the roll's canary the only reason left for the pools?** It is asked
-   again in 16, decision 16.
+5. **Is the roll's canary the only reason left for the pools?** Answered
+   2026-12-22: it was, and the roll no longer needs it, so the pools go (16,
+   decision 16; 05).
 6. **Is the ledger still wanted on `main`,** now that the queue proves it?
    16's decision 10 put it there. Recommend skipping it for a tree already
    proved.

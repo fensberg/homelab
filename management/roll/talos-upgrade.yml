@@ -21,9 +21,9 @@
 # -replace, and held to the site's health before the next (epoch 05,
 # "Replacing a worker that is behind its pool"). Run straight after the
 # converge that found them, so the window does not apply; the version's
-# refusals and canary apply only when something is being upgraded.
+# refusals and the canary apply only when something is being upgraded.
 #
-# WHAT IT REFUSES, before touching anything (#626's refusals, and the canary):
+# WHAT IT REFUSES, before touching anything (#626's refusals):
 #   - outside the window;
 #   - a node not Ready;
 #   - an etcd member that is not a voting member, or one missing;
@@ -31,17 +31,16 @@
 #   - a version Talos does not move between: a minor version skipped, a minor
 #     version moved without the bump saying so (talos_upgrades_from), or a
 #     minor version moved backwards;
-#   - a canary that is not well: the untrusted worker, which a version bump
-#     rebuilds at merge, must be Ready on the new version with no alert fired
-#     for it since, and a pull-request job must have passed on it since.
 #
 # HOW, for each machine (serial: 1): an event and a silence of its alerts;
 # drained through the eviction API, so disruption budgets hold; `talosctl
 # upgrade` to the installer image; back Ready on the new version with the
 # site's health held (tasks/health.yml); uncordoned; etcd defragmented after a
-# control plane; the silence lifted and an event to say so. The first trusted
-# worker is the second canary: fifteen minutes' soak with the integration tier
-# run against the site, which must pass, before anything else is touched.
+# control plane; the silence lifted and an event to say so. The first worker is
+# the canary: once it has its work back the integration tier is run against the
+# site and must pass, and the site's health is asked again, before anything
+# else is touched. An untrusted zone's machine is not the roll's: a version
+# bump rebuilds it at the converge.
 #
 # A FAILURE STOPS IT. Nothing is retried: the workflow opens an issue and
 # offers a revert, and a machine that will not come back is replaced rather
@@ -197,14 +196,14 @@
                 'ready': ready == ['True'],
                 'control_plane': 'node-role.kubernetes.io/control-plane' in labels,
                 'untrusted': 'untrusted-zone' in labels,
-                'created': n.metadata.creationTimestamp,
               }) -%}
           {%- endfor -%}
           {{ out }}
 
     # A worker the converge names is replaced; any other machine not on the
     # version is upgraded. A replaced worker is built at the version, so it
-    # is not upgraded as well.
+    # is not upgraded as well. An untrusted zone's machine is never the
+    # roll's: the converge rebuilds it.
     - name: Find the machines that are behind
       ansible.builtin.set_fact:
         behind: >-
@@ -217,7 +216,7 @@
           {%- elif retire_only -%}
           {%- elif not m.control_plane and not m.untrusted and (m.address.split('.') | last) in replace_keys -%}
           {%- set _ = out.append(m | combine({'action': 'replace'})) -%}
-          {%- elif m.version != want.talos_version -%}
+          {%- elif not m.untrusted and m.version != want.talos_version -%}
           {%- set _ = out.append(m | combine({'action': 'upgrade'})) -%}
           {%- endif -%}
           {%- endfor -%}
@@ -345,109 +344,6 @@
           Nothing has been touched.
         quiet: true
 
-    - name: Find the canary
-      when: upgrading | length > 0
-      ansible.builtin.set_fact:
-        canaries: "{{ machines | selectattr('untrusted') | list }}"
-
-    - name: Refuse a canary that is not on the new version
-      when: upgrading | length > 0
-      ansible.builtin.assert:
-        that:
-          - canaries | length > 0
-          - canaries | rejectattr('version', 'equalto', want.talos_version) | list | length == 0
-        fail_msg: >-
-          The untrusted worker is the first canary: a version bump rebuilds it
-          at merge, so it has run the new version before any trusted machine
-          does. {{ 'There is none.' if canaries | length == 0 else
-          (canaries | map(attribute='name') | join(', ')) ~ ' is not on ' ~ want.talos_version ~ '.' }}
-        quiet: true
-
-    - name: Ask what has alerted since the canary was built
-      when: upgrading | length > 0
-      ansible.builtin.command:
-        argv:
-          - kubectl
-          - get
-          - --raw
-          - "{{ prometheus }}/api/v1/query?query={{ query | urlencode }}"
-      environment:
-        KUBECONFIG: "{{ kubeconfig }}"
-      vars:
-        query: >-
-          max_over_time(ALERTS{alertstate="firing"}[{{ ((now(utc=true) - (item.created | to_datetime('%Y-%m-%dT%H:%M:%SZ'))).total_seconds() | int) + 60 }}s])
-      register: canary_alerts
-      changed_when: false
-      loop: "{{ canaries }}"
-      loop_control:
-        label: "{{ item.name }}"
-
-    # An alert names a machine by its name or by its address, so either one
-    # among an alert's labels counts.
-    - name: Work out which canaries something has alerted about
-      when: upgrading | length > 0
-      ansible.builtin.set_fact:
-        alerted: >-
-          {%- set out = [] -%}
-          {%- for r in canary_alerts.results -%}
-          {%- set seen = (r.stdout | from_json).data.result | map(attribute='metric') | map('dict2items') | flatten | map(attribute='value') | list -%}
-          {%- if r.item.name in seen or (seen | select('match', (r.item.address | regex_escape) ~ '(:|$)') | list | length > 0) -%}
-          {%- set _ = out.append(r.item.name) -%}
-          {%- endif -%}
-          {%- endfor -%}
-          {{ out }}
-
-    - name: Refuse a canary something has alerted about
-      when: upgrading | length > 0
-      ansible.builtin.assert:
-        that: alerted | length == 0
-        fail_msg: "An alert has fired for {{ alerted | join(', ') }} since it was built on the new version."
-        quiet: true
-
-    - name: Ask which runs have passed since the canary was built
-      when: upgrading | length > 0
-      ansible.builtin.uri:
-        url: "https://{{ github_host }}/repos/{{ repository }}/actions/runs?status=success&per_page=50&created=%3E%3D{{ canaries | map(attribute='created') | max }}"
-        ca_path: "{{ github_ca | default(omit) }}"
-        headers:
-          Authorization: "Bearer {{ lookup('ansible.builtin.env', 'GITHUB_TOKEN') }}"
-          Accept: application/vnd.github+json
-      register: runs_since
-
-    - name: Ask which runners their jobs ran on
-      when: upgrading | length > 0
-      ansible.builtin.uri:
-        url: "https://{{ github_host }}/repos/{{ repository }}/actions/runs/{{ item.id }}/jobs?per_page=100"
-        ca_path: "{{ github_ca | default(omit) }}"
-        headers:
-          Authorization: "Bearer {{ lookup('ansible.builtin.env', 'GITHUB_TOKEN') }}"
-          Accept: application/vnd.github+json
-      register: jobs_since
-      loop: "{{ runs_since.json.workflow_runs }}"
-      loop_control:
-        label: "{{ item.id }}"
-
-    # A pull request's jobs run on runners named for their pool, pr-<pool>-...,
-    # and those run on the untrusted worker and nowhere else.
-    - name: Count the pull-request jobs that have passed since
-      when: upgrading | length > 0
-      ansible.builtin.set_fact:
-        passed_on_canary: >-
-          {{ jobs_since.results | map(attribute='json.jobs') | flatten
-             | selectattr('conclusion', 'equalto', 'success')
-             | selectattr('runner_name', 'string')
-             | selectattr('runner_name', 'match', 'pr-') | list | length }}
-
-    - name: Refuse a canary no job has passed on
-      when: upgrading | length > 0
-      ansible.builtin.assert:
-        that: passed_on_canary | int > 0
-        fail_msg: >-
-          No pull-request job has passed on the untrusted worker since it was
-          built on {{ want.talos_version }}. The nightly checks run their heavy
-          lanes there; the roll waits for one to pass.
-        quiet: true
-
     # Every application's declaration, wherever the applications are kept:
     # one directory each, its declaration in it. A site may run no
     # application at all, so finding no declaration is not refused. Finding
@@ -538,7 +434,7 @@
           {{ out }}
         order: >-
           {%- set others = behind | rejectattr('name', 'equalto', runner_node) | list -%}
-          {%- set workers = others | rejectattr('control_plane') | rejectattr('untrusted') | list -%}
+          {%- set workers = others | rejectattr('control_plane') | list -%}
           {%- set planes = others | selectattr('control_plane') | list -%}
           {%- set own = behind | selectattr('name', 'equalto', runner_node) | list -%}
           {{ workers + planes + own }}
@@ -828,26 +724,25 @@
           changed_when: true
           when: control_plane
 
-        # The first trusted worker is the second canary: the integration
-        # tier runs against the site while it soaks, and nothing else is
-        # touched until both are through.
-        - name: Run the integration tier against the site while the canary soaks
+        # The first worker is the canary: with its work back on it, the
+        # integration tier runs against the site, and nothing else is touched
+        # until that has passed and the site's health has held through it.
+        - name: Run the integration tier against the site with the canary in it
           ansible.builtin.include_tasks: tasks/integration.yml
           vars:
             wait: false
-          when: canary
-
-        - name: Hold the site's health through the soak
-          ansible.builtin.include_tasks: tasks/soak-round.yml
-          loop: "{{ range(soak_rounds | int) | list }}"
-          loop_control:
-            loop_var: round
           when: canary
 
         - name: Wait for the integration tier to pass
           ansible.builtin.include_tasks: tasks/integration.yml
           vars:
             wait: true
+          when: canary
+
+        - name: Ask whether the site's health held through it
+          ansible.builtin.include_tasks: tasks/health.yml
+          vars:
+            rolled: "{{ inventory_hostname }}"
           when: canary
 
         - name: Lift the silence
@@ -894,6 +789,15 @@
             name: "{{ inventory_hostname }}"
             state: uncordon
           register: given_back
+          failed_when: false
+
+        # The canary has its work back when the integration tier fails, so
+        # its cordon is put on again. Cordoning one that is changes nothing.
+        - name: Leave it cordoned, since the roll had begun to change it
+          when: drained | default(false)
+          kubernetes.core.k8s_drain:
+            name: "{{ inventory_hostname }}"
+            state: cordon
           failed_when: false
 
         - name: Decide whether it is left cordoned

@@ -1,0 +1,9 @@
+guard: TestTheRollMovesEveryMachineInOrderAndHoldsTheSiteToItsHealth
+file: management/roll/talos-upgrade.yml
+find: "{%- elif not m.untrusted and m.version != want.talos_version -%}"
+replace: "{%- elif m.version != want.talos_version -%}"
+mentions: "the roll upgraded"
+why: >
+  An untrusted zone's machine is a worker by its labels, and the converge
+  rebuilds it from its own image. Upgraded in place it would run the trusted
+  machines' installer.

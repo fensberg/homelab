@@ -64,12 +64,12 @@ type rollCase struct {
 	etcd         string // what `talosctl etcd members` prints
 	instances    int    // the database's, all of them ready
 	alerts       string // Prometheus's result array
-	jobs         string // the jobs array of the run that passed
 	backup       bool   // a workload declares a backup and has a pod
 	noApps       bool   // nowhere the applications are kept is there to read
 	noneGiven    bool   // the applications are kept, and there are none
 	zone         string // the site's timezone in the config template
 	upgradeFails bool
+	tierFails    bool     // the integration tier does not pass
 	replace      []string // the workers a converge says to replace, by key
 	attached     string   // a node a volume stays attached to
 	guarded      string   // a node with a pod whose disruption budget refuses its eviction at first
@@ -86,7 +86,8 @@ func baseRollCase() rollCase {
 			{"wk-200", "10.0.0.200", "v1.13.9", true, false, false},
 			{"wk-201", "10.0.0.201", "v1.13.9", true, false, false},
 			{"wk-202", "10.0.0.202", "v1.13.11", true, false, false},
-			{"dmz-100", "10.0.10.100", "v1.13.11", true, false, true},
+			// The converge rebuilds a zone's machine, so the roll leaves it be.
+			{"dmz-100", "10.0.10.100", "v1.13.9", true, false, true},
 		},
 		want: map[string]string{
 			asbuilt.TalosVersionKey: "v1.13.11",
@@ -103,7 +104,6 @@ func baseRollCase() rollCase {
 			"10.0.0.100   0123456789abcdef   cp-100     https://10.0.0.100:2380   https://10.0.0.100:2379   false\n",
 		instances: 2,
 		alerts:    `[]`,
-		jobs:      `[{"conclusion": "success", "runner_name": "pr-source-north-abcde"}]`,
 	}
 }
 
@@ -124,7 +124,7 @@ func (w *rollWorld) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	// said to be JSON must be told so.
 	rw.Header().Set("Content-Type", "application/json")
 	// GitHub's paths are read by their last parts: the workflow's runs and
-	// dispatches, a run, and a run's jobs.
+	// dispatches, and a run.
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	last, before := parts[len(parts)-1], ""
 	if len(parts) > 1 {
@@ -146,14 +146,14 @@ func (w *rollWorld) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	case last == "dispatches":
 		w.dispatched++
 		rw.WriteHeader(http.StatusNoContent)
-	case last == "runs" && before != "actions":
-		fmt.Fprint(rw, `{"workflow_runs": [{"id": 9}]}`)
 	case last == "runs":
-		fmt.Fprint(rw, `{"workflow_runs": [{"id": 1}]}`)
-	case last == "jobs":
-		fmt.Fprintf(rw, `{"jobs": %s}`, w.c.jobs)
+		fmt.Fprint(rw, `{"workflow_runs": [{"id": 9}]}`)
 	case before == "runs":
-		fmt.Fprint(rw, `{"status": "completed", "conclusion": "success", "html_url": "https://example.invalid/run/9"}`)
+		conclusion := "success"
+		if w.c.tierFails {
+			conclusion = "failure"
+		}
+		fmt.Fprintf(rw, `{"status": "completed", "conclusion": "%s", "html_url": "https://example.invalid/run/9"}`, conclusion)
 	default:
 		http.NotFound(rw, r)
 	}
@@ -509,9 +509,7 @@ esac
 	output := filepath.Join(scratch, "github-output")
 	access := base64.StdEncoding.EncodeToString([]byte("context: north\ncontexts:\n  north:\n    endpoints: [10.0.0.100]\n    nodes: [10.0.0.100]\n"))
 
-	// Where the roll asks, which is this test's server; and a soak of
-	// rounds that do not wait between them, since nothing here changes
-	// with time. How many rounds there are is still the play's own.
+	// Where the roll asks, which is this test's server.
 	replace := "[]"
 	if len(c.replace) > 0 {
 		b, err := json.Marshal(c.replace)
@@ -539,7 +537,7 @@ esac
 		"ANSIBLE_INVENTORY_UNPARSED_WARNING=False",
 	}}, "ansible-playbook", append([]string{"talos-upgrade.yml",
 		"-e", "github_host=" + strings.TrimPrefix(github.URL, "https://"), "-e", "github_ca=" + ca,
-		"-e", "soak_round_minutes=0", "-e", "volume_detach_tries=2", "-e", "volume_detach_delay=0"}, drainTimeout(c)...)...)
+		"-e", "volume_detach_tries=2", "-e", "volume_detach_delay=0"}, drainTimeout(c)...)...)
 	out := append(stdout, stderr...)
 	body, _ := os.ReadFile(calls)
 	gh, _ := os.ReadFile(output)
@@ -627,7 +625,7 @@ func TestTheRollMovesEveryMachineInOrderAndHoldsTheSiteToItsHealth(t *testing.T)
 		t.Fatalf("the roll failed on a site fit to be rolled: %v\n%s", r.err, r.out)
 	}
 	// Workers before control planes, the first worker the canary; the
-	// untrusted worker and the runner's machine are already there.
+	// runner's machine is already there.
 	if got, want := strings.Join(r.upgraded(), " "), "10.0.0.200 10.0.0.201 10.0.0.100"; got != want {
 		t.Errorf("the roll upgraded %q, want %q", got, want)
 	}
@@ -644,13 +642,17 @@ func TestTheRollMovesEveryMachineInOrderAndHoldsTheSiteToItsHealth(t *testing.T)
 		t.Errorf("etcd was defragmented on %v, want only the control plane", defragged)
 	}
 	for name, state := range s.nodeState(t) {
-		if state != "Talos (v1.13.11)/" {
-			t.Errorf("%s ended as %q, want on v1.13.11 and uncordoned", name, state)
+		want := "Talos (v1.13.11)/"
+		if name == "dmz-100" {
+			want = "Talos (v1.13.9)/"
+		}
+		if state != want {
+			t.Errorf("%s ended as %q, want %q", name, state, want)
 		}
 	}
-	// The integration tier during the canary's soak, and once at the end.
+	// The integration tier with the canary in the site, and once at the end.
 	if r.world.dispatched != 2 {
-		t.Errorf("the integration tier was run %d times, want 2: during the soak and after the roll", r.world.dispatched)
+		t.Errorf("the integration tier was run %d times, want 2: on the canary and after the roll", r.world.dispatched)
 	}
 	// A roll past its last machine is on none, so a stop after it names
 	// none (#1001).
@@ -689,7 +691,7 @@ func TestTheRollHandsItsOwnMachineToTheNextJob(t *testing.T) {
 		t.Errorf("the run did not say it handed over, so no second job finishes it: %q", r.output)
 	}
 	if r.world.dispatched != 1 {
-		t.Errorf("the integration tier was run %d times, want once, in the soak: the site is not whole until the next job", r.world.dispatched)
+		t.Errorf("the integration tier was run %d times, want once, on the canary: the site is not whole until the next job", r.world.dispatched)
 	}
 }
 
@@ -713,6 +715,31 @@ func TestAMachineThatWillNotUpgradeStopsTheRollAndStaysCordoned(t *testing.T) {
 	}
 	if !strings.Contains(r.output, "cordoned=true") {
 		t.Errorf("the run did not say it left wk-200 cordoned, so the workflow would report a broken machine as given back: %q", r.output)
+	}
+}
+
+// The first worker is the only machine that meets a new version before the
+// rest do, so a version the integration tier fails on stops there.
+func TestAVersionTheCanaryFailsItsTestsOnReachesNoOtherMachine(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	c := baseRollCase()
+	c.tierFails = true
+	r := s.roll(t, c)
+	if r.err == nil {
+		t.Fatalf("the integration tier failed with the canary in the site and did not stop the roll:\n%s", r.out)
+	}
+	if got := strings.Join(r.upgraded(), " "); got != "10.0.0.200" {
+		t.Errorf("the roll upgraded %q, want the canary and nothing after it", got)
+	}
+	if !strings.Contains(r.out, "did not pass against the site") {
+		t.Errorf("the roll did not say the integration tier is what stopped it:\n%s", r.out)
+	}
+	if state := s.nodeState(t)["wk-200"]; !strings.HasSuffix(state, "/true") {
+		t.Errorf("the canary ended as %q, want it cordoned, which is what the run reports", state)
+	}
+	if !strings.Contains(r.output, "machine=wk-200") || !strings.Contains(r.output, "cordoned=true") {
+		t.Errorf("the run did not say it left wk-200 cordoned: %q", r.output)
 	}
 }
 
@@ -775,12 +802,7 @@ func TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing(t *testing.T) {
 		"an etcd member missing": {func(c *rollCase) {
 			c.machines = append(c.machines, rollMachine{"cp-101", "10.0.0.101", "v1.13.11", true, true, false})
 		}, "for 2 control planes"},
-		"a database of one instance":      {func(c *rollCase) { c.instances = 1 }, "fewer than two"},
-		"a canary not on the new version": {func(c *rollCase) { c.machines[4].version = "v1.13.9" }, "is not on v1.13.11"},
-		"a canary something alerted about": {func(c *rollCase) {
-			c.alerts = `[{"metric": {"alertname": "NodeNotReady", "node": "dmz-100"}, "value": [0, "1"]}]`
-		}, "An alert has fired for dmz-100"},
-		"a canary no job has passed on":                 {func(c *rollCase) { c.jobs = `[{"conclusion": "failure", "runner_name": "pr-source-north-abcde"}]` }, "No pull-request job has passed"},
+		"a database of one instance":                    {func(c *rollCase) { c.instances = 1 }, "fewer than two"},
 		"a site that does not say which clock it keeps": {func(c *rollCase) { c.zone = "" }, "has no timezone"},
 		"nowhere the applications are kept":             {func(c *rollCase) { c.noApps = true }, "modules/applications was not found"},
 		"a backup that cannot be taken":                 {func(c *rollCase) { c.backup = true }, "Have every workload take a backup before the first machine goes"},
@@ -824,7 +846,11 @@ func TestTheRollDoesNothingOutsideTheWindowOrWithNothingBehind(t *testing.T) {
 
 	current := baseRollCase()
 	for i := range current.machines {
-		current.machines[i].version = "v1.13.11"
+		// A zone's machine behind is the converge's to rebuild, and is
+		// nothing for the roll to do.
+		if !current.machines[i].untrusted {
+			current.machines[i].version = "v1.13.11"
+		}
 	}
 	r = s.roll(t, current)
 	if r.err != nil || len(r.upgraded()) != 0 || r.world.dispatched != 0 {
