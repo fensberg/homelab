@@ -11,19 +11,10 @@ import (
 
 // The ways to start a subprocess are declared, and there are too many.
 //
-// Two reasons, and the second is the one that bites.
-//
 // The estate keeps a small vetted toolbelt on purpose. Eight exported ways to
 // do one thing is the same bloat an approved-suppliers list exists to refuse,
 // pointed inward: every variant is another shape to maintain, another thing to
 // read before writing a caller, and another place a bug can live.
-//
-// And `scripts/inspector` reads new binary dependencies off a change by
-// recognising these calls. Its rule works because every one of them takes the
-// executable as a plain string - `name string` immediately before a variadic
-// `args ...string`. A NEW shape that does not follow that convention would be
-// invisible to it, silently, and the report would still say it found nothing.
-// A check that quietly stops covering something is worse than no check.
 //
 // So the set is written down. Adding one fails here, which is the moment to
 // ask whether a ninth variant is needed or whether an existing one would do.
@@ -90,9 +81,8 @@ func TestTheWaysToStartASubprocessAreDeclared(t *testing.T) {
 			"Before declaring it, ask whether one of the %d that already exist would do - this "+
 			"number is meant to go down, not up.\n\n"+
 			"If it genuinely must exist and it takes an executable, that executable has to be a "+
-			"`name string` parameter immediately before `args ...string`. scripts/inspector reads "+
-			"new binary dependencies off exactly that shape, so a helper breaking the convention "+
-			"becomes invisible to it silently, and the report would still say it found nothing.", n, len(declared))
+			"`name string` parameter immediately before `args ...string`: that shape is how this "+
+			"test knows one, so a helper breaking it would be counted by nothing.", n, len(declared))
 	}
 	for _, n := range gone {
 		t.Errorf("internal/run.%s is declared here and no longer exists. Remove the entry - "+

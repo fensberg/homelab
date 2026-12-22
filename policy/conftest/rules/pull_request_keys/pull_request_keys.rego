@@ -16,7 +16,7 @@
 # it. Keys on jobs that run from main are the review's and zizmor's.
 #
 # What a job reports to a person goes in its run's summary and annotations,
-# which need no token: tally's list and the plan both do. A result that
+# which need no token, as the plan's is. A result that
 # has to be a comment is a process of its own, designed when one is needed;
 # a workflow_run that posts was set aside because zizmor refuses that
 # trigger, and the suppression would have been permanent.

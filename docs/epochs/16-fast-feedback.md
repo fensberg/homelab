@@ -1014,8 +1014,10 @@ layer, unverified and with no network.
    `TestEveryProgramRunIsNamedByAConstantOrIsTheOperators` already did, and
    holds them to the check that ends the image's build. The first reading
    found eight programs the list had never named. None is missing from a
-   converge, and each is declared with its reason. The workflow and its
-   program go next.
+   converge, and each is declared with its reason (#1178). The workflow, its
+   program, its model's pin and the model's host then went in one change that
+   only removes, and `storage.googleapis.com` left the builds pool with them.
+   No job is left on the pools but their own three proofs.
 
    **The plan's three small jobs, 2026-12-22 (operator).** `sites`,
    `changes` and `held` stayed on the source pool when the plan was sealed
