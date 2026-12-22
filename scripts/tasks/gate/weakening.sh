@@ -23,7 +23,7 @@ fi
 git fetch --no-tags --quiet origin "+refs/heads/$main:refs/remotes/origin/$main"
 rules="$(git rev-parse "origin/$main")"
 
-# The image the checks run in, as main pins it for the builds pool.
+# The image the checks run in, as main pins it.
 image="$(bash scripts/tasks/gate/checks-image.sh "$rules")"
 docker pull --quiet "$image" >/dev/null
 
