@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "\tdone <<<\"$problems\"\n\texit 1\n"
+replace: "\tdone <<<\"$problems\"\n"
+mentions: "a_problem_in_the_repo"
+why: >
+  A version nobody could look up is one that stops moving. Printed in the log
+  of a green run, it is read by nobody.

@@ -55,9 +55,6 @@ spec:
   chart:
     spec:
       chart: openebs
-      # Manual bump, same as the chart this replaced: Dependabot has no
-      # ecosystem for a Flux HelmRelease chart version - only Renovate does,
-      # and that is deferred until there is a cluster to run it in.
       version: "4.6.0"
       sourceRef:
         kind: HelmRepository

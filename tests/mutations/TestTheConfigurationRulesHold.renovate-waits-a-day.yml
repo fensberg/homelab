@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: release_age
+file: .github/renovate.json
+find: "  \"minimumReleaseAge\": \"7 days\",\n"
+replace: "  \"minimumReleaseAge\": \"1 day\",\n"
+mentions: 'want at least "7 days"'
+why: >
+  Renovate proposes what Dependabot cannot see, and this wait is all that
+  keeps a version published this morning out of its pull request.

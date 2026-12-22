@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "\t--env RENOVATE_TOKEN \\\n"
+replace: "\t--env RENOVATE_TOKEN=\"$RENOVATE_TOKEN\" \\\n"
+mentions: "the token is written on docker's command line"
+why: >
+  A command line is read by any process on the machine, and by a log that
+  prints what it ran. The token can push a branch.

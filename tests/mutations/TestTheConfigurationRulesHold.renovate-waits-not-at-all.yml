@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: release_age
+file: .github/renovate.json
+find: "  \"minimumReleaseAge\": \"7 days\",\n"
+replace: "  \"automerge\": false,\n"
+mentions: "sets no minimumReleaseAge"
+why: >
+  Renovate's default is no wait at all, so a line lost in an edit is every
+  version proposed the hour it is published.

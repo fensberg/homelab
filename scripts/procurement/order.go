@@ -11,7 +11,9 @@
 // NOT UNDER THE EXPEDITE CREDENTIAL. Expediting is the one duty in this
 // program that holds a bypass, and ordering is not it. tests/go/repo refuses
 // any workflow running this verb, and any expedite workflow running a verb
-// that is not expedite-*.
+// that is not expedite-*. Renovate runs it after it moves a version
+// (.github/renovate.json), in the pull request that moves it: it holds no
+// bypass and merges nothing, so the lock is reviewed as one a person ordered.
 //
 // WHY A LOCK. A delivery pinned only by version fixes the thing named and lets
 // everything it pulls in float. `checkov==3.3.17` resolves to over a hundred

@@ -140,7 +140,21 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
 
-      - name: The token works
+      - name: Procurement's token works
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: task audit:keys
+
+      - name: Renovate's App gives a token
+        id: renovate
+        uses: $/.github/workflows/app-token
+        with:
+          client-id: ${{ vars.RENOVATE_BOT_CLIENT_ID }}
+          permission-contents: read
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+
+      - name: Renovate's token works
+        env:
+          GH_TOKEN: ${{ steps.renovate.outputs.token }}
         run: task audit:keys
