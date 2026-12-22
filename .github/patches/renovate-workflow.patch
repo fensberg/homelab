@@ -1,0 +1,161 @@
+diff --git a/.github/workflows/renovate.yml b/.github/workflows/renovate.yml
+new file mode 100644
+index 00000000..f4cf5e00
+--- /dev/null
++++ b/.github/workflows/renovate.yml
+@@ -0,0 +1,79 @@
++name: "Renovate"
++
++# Renovate, proposing newer versions of what this repository pins.
++#
++# What it proposes, and what it leaves alone and why, is
++# .github/renovate.json. How it is run is `task update:versions`. The design
++# is epoch 06's, under "Retire Dependabot for self-hosted Renovate" (#1098).
++#
++# ON GITHUB'S RUNNER, because that is where it can sign in with no key: the
++# job says which workflow and branch it is, signed by GitHub, and Renovate's
++# own App trusts this file on main. It holds nothing that reaches a site.
++#
++# IT PROPOSES AND NEVER MERGES. Its token can push a branch and open a pull
++# request. The review and the required checks are what let one in, and the
++# token can neither approve nor pass them.
++
++on:
++  # By hand only, until a run has been read. The daily timer follows it, with
++  # the cluster's watch on whether it ran.
++  workflow_dispatch:
++
++permissions:
++  contents: read
++
++concurrency:
++  group: renovate
++  # Two runs would write the same branch, and one stopped halfway leaves it
++  # half written. The later one waits.
++  cancel-in-progress: false
++
++defaults:
++  run:
++    shell: bash
++
++jobs:
++  propose:
++    name: "Propose newer versions"
++    runs-on: ubuntu-24.04
++    # Bounded so a stuck job cannot bill a metered vendor for six hours, which
++    # is what GitHub's default timeout allows. Most of it is the image, 2.7 GB,
++    # and ordering the tools' lock once for each branch that moves one.
++    timeout-minutes: 30
++    permissions:
++      contents: read
++      # To say which workflow and branch this is, which is how it signs in
++      # to the App: no key is stored.
++      id-token: write
++    steps:
++      - name: Mobilize
++        uses: $/.github/workflows/mobilize
++
++      - name: Read pinned versions
++        uses: $/.github/actions/versions
++
++      # No module cache: one build a run is not worth a cache shared with
++      # every other branch.
++      - name: Setup Go
++        uses: $/.github/workflows/setup-go
++
++      - name: Mint Renovate's token
++        id: token
++        uses: $/.github/workflows/app-token
++        with:
++          client-id: ${{ vars.RENOVATE_BOT_CLIENT_ID }}
++          # Contents for its branches and the signed commits on them; pull
++          # requests to open them; statuses for its own mark on a version
++          # still waiting out its week; the alerts to know which update mends
++          # an advisory. Not workflows: it cannot change one of these files.
++          permission-contents: write
++          permission-pull-requests: write
++          permission-statuses: write
++          permission-vulnerability-alerts: read
++          owner: ${{ github.repository_owner }}
++          repositories: ${{ github.event.repository.name }}
++
++      - name: Propose newer versions
++        env:
++          RENOVATE_TOKEN: ${{ steps.token.outputs.token }}
++        run: task update:versions
+diff --git a/docs/epochs/06-consolidation.md b/docs/epochs/06-consolidation.md
+index c18795fa..02b10395 100644
+--- a/docs/epochs/06-consolidation.md
++++ b/docs/epochs/06-consolidation.md
+@@ -154,6 +154,9 @@ In scope:
+   It runs from the project's own image and not its GitHub Action, which
+   writes the token on a command line.
+ 
++  - **It starts by hand.** `renovate.yml` runs when somebody starts it, until
++    a run has been read. The daily timer comes after, with the cluster's
++    watch on it and Dependabot's `terraform` entries leaving.
+   - **What goes first:** the tools in `scripts/versions.env`, with their lock
+     ordered in the same commit; the providers of the estate and platform
+     roots; and the charts a bump of which is the whole change.
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index 42cf8614..e44e4de3 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -630,6 +630,20 @@ endpoints:
+       - rekor.sigstore.dev:443
+       - tuf-repo-cdn.sigstore.dev:443
+ 
++  - group: version-lookup
++    reason: >-
++      Asking what the newest version of something is, where the publisher's own
++      list is not on GitHub or PyPI: Docker Hub for Trivy, and a chart's own
++      repository. Renovate reads names, versions and dates here and takes no
++      code. get.helm.sh is Helm's own download site, asked for the file whose
++      hash the tools' lock then holds.
++    hosts:
++      - auth.docker.io:443
++      - hub.docker.com:443
++      - index.docker.io:443
++      - openebs.github.io:443
++      - get.helm.sh:443
++
+ # Which job may call out, and to what.
+ #
+ # THE ONE PLACE THAT ANSWERS IT. The lists above say who this estate may take
+@@ -1488,6 +1502,36 @@ egress:
+       - tuf-repo-cdn.sigstore.dev:443
+       - www.bestpractices.dev:443
+ 
++  - job: renovate.yml/propose
++    policy: block
++    reason: >-
++      Renovate (#1098). Its image from ghcr; each publisher's list of versions;
++      and, to order the tools' lock again, the files the new versions are.
++      Nothing on GitHub's runners holds it to these (#795): what bounds it is
++      a token that can propose and not merge.
++    hosts:
++      - api.github.com:443
++      - auth.docker.io:443
++      - dl.k8s.io:443
++      - files.pythonhosted.org:443
++      - get.helm.sh:443
++      - get.opentofu.org:443
++      - ghcr.io:443
++      - github.com:443
++      - go.dev:443
++      - hub.docker.com:443
++      - index.docker.io:443
++      - objects.githubusercontent.com:443
++      - openebs.github.io:443
++      - pkg-containers.githubusercontent.com:443
++      - proxy.golang.org:443
++      - pypi.org:443
++      - raw.githubusercontent.com:443
++      - registry.opentofu.org:443
++      - release-assets.githubusercontent.com:443
++      - storage.googleapis.com:443
++      - sum.golang.org:443
++
+   - job: security-patrol.yml/patrol
+     policy: block
+     hosts:
