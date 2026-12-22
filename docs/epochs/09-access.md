@@ -202,6 +202,25 @@ first night that finds nothing.
 - **What each App was granted is not compared yet.** It waits on the
   manifests below (#729).
 
+### No App's key is stored where a workflow can read it (decided 2026-12-22)
+
+The pull-request App's key was a secret of the repository's, which any
+workflow on any branch may read (#889). **Chose** no stored key, by GitHub's
+own workload federation, **over** an environment holding the key and over
+Octo STS, which was planned before GitHub had this. A job says which
+workflow, branch and event it is, signed by GitHub, and the App's policies
+say which of those it trusts: six workflows, each on the default branch.
+
+- **A trusted workflow can sign in from any job of it that may say who it
+  is.** So only the jobs that sign in may, and a rule refuses any other
+  (`policy/conftest/rules/app_keys`).
+- **A stored secret is read only in an environment**
+  (`policy/conftest/rules/secrets_in_environments`).
+- **The policies are set by hand**, because GitHub documents no other way.
+  The patrol signs in every hour, so one that is missing or wrong is heard.
+- **It is a public preview.** If GitHub withdraws it, the key comes back in
+  an environment of its own.
+
 ### The estate's Apps are declared, and made by one click (decided 2026-10-13, not built)
 
 The estate acts at its source control as five parties, each an App or a

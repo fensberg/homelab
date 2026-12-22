@@ -181,7 +181,8 @@ Explicitly out of scope (and which epoch owns it instead):
 ## Acceptance tests
 
 1. **Dependabot is gone**, not merely joined. `.github/dependabot.yml` is
-   deleted, Renovate runs in-cluster, and it has opened and landed at least
+   deleted, Renovate runs (on GitHub's runner, decided 2026-12-22: it signs in
+   with no stored key only from there), and it has opened and landed at least
    one update in an ecosystem Dependabot could not reach at all - a
    `HelmRelease` chart version or a workflow `container:` digest. Both
    running at once is the state this epoch exists to end, so "Renovate is

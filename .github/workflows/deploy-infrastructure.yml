@@ -502,6 +502,9 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      # To say which workflow and branch this is, which is how it signs in
+      # to the App: no key is stored.
+      id-token: write
     timeout-minutes: 10
     outputs:
       url: ${{ steps.revert.outputs.url }}
@@ -513,8 +516,7 @@ jobs:
         id: revert-token
         uses: $/.github/workflows/app-token
         with:
-          client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.PROCUREMENT_BOT_PRIVATE_KEY }}
+          client-id: ${{ vars.PROCUREMENT_BOT_CLIENT_ID }}
           permission-contents: write
           permission-pull-requests: write
           owner: ${{ github.repository_owner }}
@@ -629,6 +631,9 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      # To say which workflow and branch this is, which is how it signs in
+      # to the App: no key is stored.
+      id-token: write
     timeout-minutes: 10
     steps:
       - name: Mobilize
@@ -644,8 +649,7 @@ jobs:
         id: revert-token
         uses: $/.github/workflows/app-token
         with:
-          client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.PROCUREMENT_BOT_PRIVATE_KEY }}
+          client-id: ${{ vars.PROCUREMENT_BOT_CLIENT_ID }}
           # Contents to make the commit and branch; pull requests to open one.
           permission-contents: write
           permission-pull-requests: write

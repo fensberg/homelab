@@ -669,6 +669,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      # To say which workflow and branch this is, which is how it signs in
+      # to the App: no key is stored.
+      id-token: write
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
@@ -677,8 +680,7 @@ jobs:
         id: token
         uses: $/.github/workflows/app-token
         with:
-          client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.PROCUREMENT_BOT_PRIVATE_KEY }}
+          client-id: ${{ vars.PROCUREMENT_BOT_CLIENT_ID }}
           # Contents for the branch GitHub's revert makes; pull requests to
           # open it.
           permission-contents: write
@@ -730,6 +732,9 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      # To say which workflow and branch this is, which is how it signs in
+      # to the App: no key is stored.
+      id-token: write
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
@@ -738,8 +743,7 @@ jobs:
         id: token
         uses: $/.github/workflows/app-token
         with:
-          client-id: ${{ secrets.PROCUREMENT_BOT_CLIENT_ID }}
-          private-key: ${{ secrets.PROCUREMENT_BOT_PRIVATE_KEY }}
+          client-id: ${{ vars.PROCUREMENT_BOT_CLIENT_ID }}
           # Contents to delete the branch; pull requests to close it.
           permission-contents: write
           permission-pull-requests: write

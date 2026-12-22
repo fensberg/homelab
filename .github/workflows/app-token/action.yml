@@ -12,6 +12,11 @@
 # needs another has to add it here, in a reviewed change, rather than reaching
 # for it through the wrapper.
 #
+# NO KEY. The job says which workflow, branch and event it is, signed by
+# GitHub, and the App's own policies say which of those it trusts (#889). So
+# the job needs `id-token: write`, and a workflow that is not trusted, or a
+# trusted one changed on a branch, is refused by GitHub.
+#
 # The token is revoked in the action's post-step, which runs for an action
 # nested under `$/` - shown, while Mobilize ran harden-runner, by "Post
 # Mobilize" running its post-step.
@@ -20,10 +25,7 @@ description: Mint a GitHub App installation token with explicitly named permissi
 
 inputs:
   client-id:
-    description: The App's ID or client ID.
-    required: true
-  private-key:
-    description: The App's private key.
+    description: The App's client ID.
     required: true
   owner:
     description: The installation's owner.
@@ -69,10 +71,9 @@ runs:
 
     - name: Mint the token
       id: mint
-      uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
       with:
         client-id: ${{ inputs.client-id }}
-        private-key: ${{ inputs.private-key }}
         owner: ${{ inputs.owner }}
         repositories: ${{ inputs.repositories }}
         permission-contents: ${{ inputs.permission-contents }}

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: app_keys
+file: .github/workflows/expedite.yml
+find: "  deliver:\n    name: \"Take delivery\"\n    needs: check\n    if: needs.check.outputs.look == 'true'\n    runs-on: ubuntu-24.04\n    # Bounded so a stuck run cannot bill forever. It asks SteamCMD one\n    # question per application; the image is the fabricator's to build.\n    timeout-minutes: 20\n    permissions:\n      contents: read\n"
+replace: "  deliver:\n    name: \"Take delivery\"\n    needs: check\n    if: needs.check.outputs.look == 'true'\n    runs-on: ubuntu-24.04\n    # Bounded so a stuck run cannot bill forever. It asks SteamCMD one\n    # question per application; the image is the fabricator's to build.\n    timeout-minutes: 20\n    permissions:\n      contents: read\n      id-token: write\n"
+mentions: 'job "deliver" may say who it is and signs in to nothing'
+why: >
+  The App trusts a whole workflow and not one job of it. Another job allowed
+  to say who it is could take a token with everything the App holds.

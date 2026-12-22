@@ -1,9 +1,15 @@
-# Every App key a workflow is handed is proved by the patrol (#527).
+# Every App a workflow signs in to is proved by the patrol (#527), and only
+# the job that signs in can.
 #
-# A key is used only when there is something to do with it, so one that has
-# stopped working is found on the day it is needed. The patrol's keys job
-# mints a token with each and throws it away - which holds only for the keys
-# it is handed. And it watches; it changes nothing.
+# No App's key is stored: a job says which workflow and branch it is, and the
+# App's own policies say which of those it trusts (#889). A policy trusts a
+# whole workflow, so any job of it that may say who it is can sign in too,
+# past the action that asks for the least. So only the signing-in jobs may.
+#
+# An App is signed in to only when there is something to do, so a way in that
+# has stopped working is found on the day it is needed. The patrol's keys job
+# signs in to each and throws the token away - which holds only for the Apps
+# it is given. And it watches; it changes nothing.
 package rules.app_keys
 
 import data.lib
@@ -11,48 +17,75 @@ import rego.v1
 
 patrol := ".github/workflows/security-patrol.yml"
 
-key_pattern := `secrets\.([A-Z][A-Z0-9_]*_PRIVATE_KEY)\b`
+app_token := ".github/workflows/app-token"
 
-keys_in(value) := {m[1] | some m in regex.find_all_string_submatch_n(key_pattern, value, -1)}
+app_pattern := `vars\.([A-Z][A-Z0-9_]*)_CLIENT_ID\b`
 
-proved contains key if {
-	some step in lib.workflows[patrol].jobs.keys.steps
-	some part in ["env", "with"]
-	some v in object.get(step, part, {})
-	is_string(v)
-	some key in keys_in(v)
+apps_in(value) := {m[1] | some m in regex.find_all_string_submatch_n(app_pattern, value, -1)}
+
+# signs_in is every job that signs in to an App, and which.
+signs_in contains [file, name, app] if {
+	some [file, name, job] in lib.jobs
+	some step in job.steps
+	lib.same_repo_action(step.uses) == app_token
+	some app in apps_in(step["with"]["client-id"])
 }
 
-held contains [key, file] if {
-	some file, doc in lib.workflows
-	walk(doc, [_, v])
-	is_string(v)
-	some key in keys_in(v)
+proved contains app if {
+	some [file, "keys", app] in signs_in
+	file == patrol
 }
+
+signers contains [file, name] if some [file, name, _] in signs_in
+
+says_who_it_is(permissions) if permissions["id-token"] == "write"
+
+says_who_it_is("write-all")
 
 deny contains msg if {
 	not lib.workflows[patrol].jobs.keys
-	msg := $"{patrol} has no \"keys\" job, so no App key is proved to still work"
+	msg := $"{patrol} has no \"keys\" job, so no App is proved to still let us in"
 }
 
 deny contains msg if {
 	lib.workflows[patrol].jobs.keys
 	count(proved) == 0
-	msg := $"the keys job of {patrol} is handed no App key, so it proves nothing"
+	msg := $"the keys job of {patrol} signs in to no App, so it proves nothing"
 }
 
 deny contains msg if {
-	some key in {k | some [k, _] in held}
-	not key in proved
-	where := concat(", ", sort({basename(f) | some [k, f] in held; k == key}))
-	msg := $"{key} is handed to {where} and the patrol's keys job does not prove it still mints a token, so it can stop working unseen until the day it is needed. Add a step there that signs in with it the way its own consumer does."
+	some app in {a | some [_, _, a] in signs_in}
+	not app in proved
+	where := concat(", ", sort({basename(f) | some [f, _, a] in signs_in; a == app}))
+	msg := $"{app} is signed in to by {where} and the patrol's keys job does not prove it still answers, so it can stop working unseen until the day it is needed. Add a step there that signs in to it the way its own consumer does."
 }
 
 deny contains msg if {
 	some name, job in lib.workflows[patrol].jobs
 	some scope, level in object.get(job, "permissions", {})
 	level == "write"
-	msg := $"the patrol's {name} job can write {scope}. It watches, and proves keys by minting tokens it throws away; it changes nothing."
+	scope != "id-token"
+	msg := $"the patrol's {name} job can write {scope}. It watches, and proves each App by a token it throws away; it changes nothing."
+}
+
+deny contains msg if {
+	some [file, name, app] in signs_in
+	not says_who_it_is(object.get(lib.workflows[file].jobs[name], "permissions", {}))
+	msg := $"{file}: job \"{name}\" signs in to {app} and may not say who it is, so GitHub refuses it. Give the job `id-token: write`."
+}
+
+deny contains msg if {
+	some file in {f | some [f, _, _] in signs_in}
+	some name, job in lib.workflows[file].jobs
+	says_who_it_is(job.permissions)
+	not [file, name] in signers
+	msg := $"{file}: job \"{name}\" may say who it is and signs in to nothing. The App trusts this whole workflow, so this job could take a token with everything the App holds. Take its `id-token: write` away."
+}
+
+deny contains msg if {
+	some file in {f | some [f, _, _] in signs_in}
+	says_who_it_is(lib.workflows[file].permissions)
+	msg := $"{file} lets every job of it say who it is, and an App trusts this workflow. Give `id-token: write` to the job that signs in, and to no other."
 }
 
 basename(path) := parts[count(parts) - 1] if parts := split(path, "/")

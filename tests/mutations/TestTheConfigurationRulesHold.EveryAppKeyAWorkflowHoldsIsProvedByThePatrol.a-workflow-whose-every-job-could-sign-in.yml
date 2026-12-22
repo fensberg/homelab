@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: app_keys
+file: .github/workflows/expedite.yml
+find: "\npermissions:\n  contents: read\n"
+replace: "\npermissions:\n  contents: read\n  id-token: write\n"
+mentions: "lets every job of it say who it is"
+why: >
+  A permission on the workflow reaches every job that states none of its own,
+  and the App trusts them all.

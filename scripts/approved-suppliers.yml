@@ -1478,8 +1478,8 @@ egress:
   - job: security-patrol.yml/keys
     policy: block
     reason: >-
-      Mints a token with each App key the workflows hold and throws it away,
-      so a key that has stopped working is found within the hour (#527).
+      Signs in to each App the workflows use and throws the token away, so a
+      way in that has stopped working is found within the hour (#527).
       GitHub's API for the tokens.
     hosts:
       - api.github.com:443
@@ -2010,9 +2010,9 @@ actions:
       Mobilize.
   - action: actions/create-github-app-token
     reason: >-
-      Turns an App's key into a token that lasts an hour, for the few jobs
-      that write to the repository. Octo STS is to replace it, along with
-      the stored keys.
+      Signs a job in to an App by which workflow and branch it is, for a
+      token that lasts an hour, in the few jobs that write to the
+      repository. No key is stored (#889).
   - action: actions/dependency-review-action
     reason: >-
       Refuses a pull request that brings in a dependency with a known

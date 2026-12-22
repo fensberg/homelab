@@ -1021,7 +1021,9 @@ and committed through review.
 The App was later named for the role - Fensberg Procurement - because it is
 procurement doing the expediting, and the secrets and variable became
 `PROCUREMENT_BOT_*`. The bound did not move: only `expedite-*` verbs run under
-the credential, and the guard now finds workflows by `PROCUREMENT_BOT_`.
+the credential, and the guard now finds workflows by `PROCUREMENT_BOT_`. Since
+2026-12-22 there is no key: the workflows sign in to the App as themselves
+(epoch 09), and the guard finds them by that.
 
 The first delivery to reach the release job (#444) found three defects at once.
 `gh pr merge` refuses a blocked pull request on its own side unless given

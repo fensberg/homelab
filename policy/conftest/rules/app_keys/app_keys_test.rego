@@ -3,38 +3,62 @@ package rules.app_keys_test
 import data.rules.app_keys
 import rego.v1
 
-patrol(steps) := {"path": ".github/workflows/security-patrol.yml", "contents": {"jobs": {"keys": {"permissions": {"contents": "read"}, "steps": steps}}}}
+trusted := {"contents": "read", "id-token": "write"}
 
-wf(path, values) := {"path": path, "contents": {"jobs": {"j": {"steps": [{"env": values}]}}}}
+mint(app) := {"uses": "$/.github/workflows/app-token", "with": {"client-id": $"$\{\{ vars.{app}_CLIENT_ID }}"}}
+
+patrol_with(permissions, steps) := {"path": ".github/workflows/security-patrol.yml", "contents": {"jobs": {"keys": {"permissions": permissions, "steps": steps}}}}
+
+proving(apps) := patrol_with(trusted, [mint(a) | some a in apps])
+
+wf(name, doc) := {"path": $".github/workflows/{name}.yml", "contents": doc}
+
+job(apps) := {"permissions": trusted, "steps": array.concat([{"run": "true"}], [mint(a) | some a in apps])}
 
 holders := [
-	wf(".github/workflows/a.yml", {"KEY": "${{ secrets.ALPHA_BOT_PRIVATE_KEY }}"}),
-	wf(".github/workflows/b.yml", {"KEY": "${{ secrets.BETA_BOT_PRIVATE_KEY }}", "OTHER": "${{ secrets.ALPHA_BOT_PRIVATE_KEY }}", "NOT_ONE": "${{ secrets.SOME_TOKEN }}"}),
+	wf("a", {"jobs": {"j": job(["ALPHA_BOT"]), "other": {"steps": [{"uses": "x/y@v1"}]}}}),
+	wf("b", {"jobs": {"j": job(["BETA_BOT", "ALPHA_BOT"])}}),
+	wf("signs-in-to-none", {"permissions": {"id-token": "write"}, "jobs": {"j": {"permissions": {"id-token": "write"}, "steps": [{"run": "true"}]}}}),
 ]
 
-proving(keys) := patrol([{"with": {"private-key": $"$\{\{ secrets.{k} }}"}} | some k in keys])
+both := proving(["ALPHA_BOT", "BETA_BOT"])
 
-test_every_key_proved_passes if {
-	count(app_keys.deny) == 0 with input as array.concat(holders, [proving(["ALPHA_BOT_PRIVATE_KEY", "BETA_BOT_PRIVATE_KEY"])])
+denies(msgs, words) if {
+	some msg in msgs
+	contains(msg, words)
 }
 
-test_a_key_the_patrol_does_not_prove_is_named_with_who_holds_it if {
-	some msg in app_keys.deny with input as array.concat(holders, [proving(["ALPHA_BOT_PRIVATE_KEY"])])
-	startswith(msg, "BETA_BOT_PRIVATE_KEY is handed to b.yml")
+test_every_app_proved_passes if {
+	count(app_keys.deny) == 0 with input as array.concat(holders, [both])
+}
+
+test_an_app_the_patrol_does_not_prove_is_named_with_who_signs_in if {
+	some msg in app_keys.deny with input as array.concat(holders, [proving(["ALPHA_BOT"])])
+	startswith(msg, "BETA_BOT is signed in to by b.yml")
 }
 
 test_a_patrol_that_writes_is_refused if {
-	writing := {"path": ".github/workflows/security-patrol.yml", "contents": {"jobs": {"keys": {"permissions": {"issues": "write"}, "steps": [{"with": {"k": "${{ secrets.ALPHA_BOT_PRIVATE_KEY }}"}}]}}}}
-	some msg in app_keys.deny with input as [writing]
-	contains(msg, "can write issues")
+	denies(app_keys.deny, "can write issues") with input as [patrol_with(object.union(trusted, {"issues": "write"}), [mint("ALPHA_BOT")])]
 }
 
 test_no_keys_job_is_refused if {
-	some msg in app_keys.deny with input as holders
-	contains(msg, "has no \"keys\" job")
+	denies(app_keys.deny, "has no \"keys\" job") with input as holders
 }
 
-test_a_keys_job_handed_no_key_is_refused if {
-	some msg in app_keys.deny with input as array.concat(holders, [patrol([])])
-	contains(msg, "is handed no App key")
+test_a_keys_job_that_signs_in_to_nothing_is_refused if {
+	denies(app_keys.deny, "signs in to no App") with input as array.concat(holders, [patrol_with(trusted, [])])
+}
+
+test_a_job_that_may_not_say_who_it_is_is_refused if {
+	denies(app_keys.deny, "may not say who it is") with input as [both, wf("a", {"jobs": {"j": {"permissions": {"contents": "read"}, "steps": [mint("ALPHA_BOT")]}}})]
+}
+
+test_another_job_of_a_trusted_workflow_that_could_sign_in_is_refused if {
+	every permissions in [{"id-token": "write"}, "write-all"] {
+		denies(app_keys.deny, "job \"build\" may say who it is") with input as [both, wf("a", {"jobs": {"j": job(["ALPHA_BOT"]), "build": {"permissions": permissions, "steps": []}}})]
+	}
+}
+
+test_a_trusted_workflow_whose_every_job_could_sign_in_is_refused if {
+	denies(app_keys.deny, "lets every job of it") with input as [both, wf("a", {"permissions": {"id-token": "write"}, "jobs": {"j": job(["ALPHA_BOT"])}})]
 }

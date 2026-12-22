@@ -1324,8 +1324,8 @@ layer, unverified and with no network.
 
 4. Push protection and secret scanning on, in code. TruffleHog without a
    network.
-5. Octo STS replaces the stored App keys, and those jobs leave
-   `harden-runner`. With epoch 15.
+5. GitHub's own sign-in for Apps replaces the stored App keys, in place of
+   Octo STS (decided 2026-12-22, epoch 09).
 6. What is left on `harden-runner` is GitHub's own actions, each named.
 
 ### 17. A core upgrade is tried on a smallest-shape site first (agreed 2026-12-08)
