@@ -1,0 +1,9 @@
+guard: TestEverySystemHookIsSkippedInTheFormatLane
+file: taskfile.yml
+find: SKIP=tofu-fmt,go-fmt,delivery-guard pre-commit
+replace: SKIP=tofu-fmt,go-fmt pre-commit
+mentions: 'hook "delivery-guard" is a system hook at the pre-commit stage and is not in the Format lane''s SKIP list'
+why: >
+  Task is delivered as any fetched program is, and was taken for the check
+  its hook runs. What a hook runs through it needs whatever that task needs,
+  and the lane having task says nothing of having that (#1150).

@@ -40,9 +40,7 @@ func runWorkstationPlay(t *testing.T, statusCode, destroyCode string, extra ...s
 	calls := filepath.Join(dir, "calls")
 	qm := "#!/usr/bin/env bash\necho \"$*\" >>" + calls + "\n" +
 		"case \"$1\" in status) exit " + statusCode + " ;; destroy) exit " + destroyCode + " ;; esac\n"
-	if err := os.WriteFile(filepath.Join(bin, "qm"), []byte(qm), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "qm"), qm)
 	inventory := filepath.Join(dir, "stand-in-hypervisor.yml")
 	if err := os.WriteFile(inventory, []byte("all:\n  children:\n    hypervisor:\n      hosts:\n        stand-in:\n          ansible_connection: local\n          ansible_become: false\n          ansible_python_interpreter: \"{{ ansible_playbook_python }}\"\n"), 0o644); err != nil {
 		t.Fatal(err)

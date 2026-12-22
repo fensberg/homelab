@@ -334,3 +334,39 @@ func TestMovingAnInvocationIsNotANewDependency(t *testing.T) {
 		t.Errorf("a moved invocation was reported as new: %v", r.newTools)
 	}
 }
+
+// A branch behind its base took away nothing its base has gained since, and
+// one that deleted a test is still said to have (#1015).
+func TestWhatTheBaseGainedSinceIsNotRemoved(t *testing.T) {
+	const guard, other = "tests/go/repo/versions_test.go", "tests/go/repo/other_test.go"
+	root, shas := fixture(t,
+		map[string]string{guard: twoGuards},
+		map[string]string{guard: twoGuards, other: strings.ReplaceAll(oneGuard, "TestVersions", "TestNewer")},
+		map[string]string{guard: twoGuards, "docs/a.md": "words\n"},
+		map[string]string{guard: oneGuard},
+	)
+	// The last two, as commits on a branch that left before the second.
+	branched := func(tree string) string {
+		t.Helper()
+		out, err := exec.Command("git", "-C", root, "-c", "user.name=t", "-c", "user.email=tally@example.com",
+			"commit-tree", tree+"^{tree}", "-p", shas[0], "-m", "fixture").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	r, err := take(root, shas[1], branched(shas[2]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.tests) != 0 || len(r.files) != 0 || len(r.assertions) != 0 {
+		t.Errorf("a branch behind its base is said to remove %v, %v and %v", r.tests, r.files, r.assertions)
+	}
+	r, err = take(root, shas[1], branched(shas[3]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.tests) != 1 || r.tests["TestRunnerImageCarriesEveryBinary"] == "" {
+		t.Errorf("a branch that deleted one test is said to remove %v", r.tests)
+	}
+}

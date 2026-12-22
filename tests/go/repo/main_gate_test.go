@@ -60,9 +60,7 @@ func TestMainGateKeepsTheHistoryTheJobCheckedOut(t *testing.T) {
 	bin := t.TempDir()
 	stand := "#!/usr/bin/env bash\nset -euo pipefail\n" +
 		"if [ \"$(git rev-parse --is-shallow-repository)\" = true ]; then echo shallow; else git merge-base \"$BASE\" HEAD; fi\n"
-	if err := os.WriteFile(filepath.Join(bin, "task"), []byte(stand), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "task"), stand)
 
 	for _, c := range []struct {
 		name  string

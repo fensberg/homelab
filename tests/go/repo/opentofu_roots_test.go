@@ -326,7 +326,12 @@ func TestValidationResolvesEveryRootEveryLayerAndEveryApplication(t *testing.T) 
 		t.Fatalf("validation failed: %v\n%s", err, out)
 	}
 	tofu := read("tofu")
-	for _, want := range []string{"fmt -check -recursive management/",
+	// The formatter over the whole repository: the modules are written here too,
+	// and named one directory it passed over all of them (#907).
+	if !slices.Contains(strings.Split(tofu, "\n"), "fmt -check -recursive") {
+		t.Errorf("tofu was not asked to check the format of every file:\n%s", tofu)
+	}
+	for _, want := range []string{
 		"-chdir=management/cluster init -backend=false", "-chdir=management/cluster validate",
 		"-chdir=management/platform init -backend=false", "-chdir=management/platform validate",
 		"-chdir=management/estate init -backend=false", "-chdir=management/estate validate"} {

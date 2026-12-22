@@ -78,18 +78,6 @@ variable "core_routes_path" {
   EOT
 }
 
-variable "site_directory" {
-  type        = bool
-  default     = true
-  description = <<-EOT
-    Read by nothing. A site's root passes it, and the release a site runs
-    before this one requires it, so it stays declared with a default until
-    every site runs a release that has the default; then the root stops
-    passing it and it goes (#963). Flux's path is the site's own sync's now,
-    written out in clusters/<site>/flux-system/gotk-sync.yaml.
-  EOT
-}
-
 locals {
   config = jsondecode(file(var.config_path))
   site   = local.config.sites[var.site]

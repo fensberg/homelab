@@ -312,9 +312,7 @@ func TestShellCheckReadsEveryShellScriptGitTracks(t *testing.T) {
 	root.Write(t, "a/untracked.sh", "echo untracked\n")
 	log := filepath.Join(t.TempDir(), "args")
 	bin := t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "shellcheck"), []byte("#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" | sort > "+log+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "shellcheck"), "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" | sort > "+log+"\n")
 	env := []string{"PATH=" + bin + ":" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=/dev/null"}
 	if out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: env}, "bash", "scripts/tasks/lint/shell.sh"); err != nil {
 		t.Fatalf("%v\n%s%s", err, out, errs)

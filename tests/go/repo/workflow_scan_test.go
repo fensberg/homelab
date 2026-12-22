@@ -78,9 +78,7 @@ case " $* " in
 *) echo "online findings, as zizmor prints them"; exit "${ONLINE_EXIT:-0}" ;;
 esac
 `
-	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(fake), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "docker"), fake)
 
 	hidden := zizmorFinding("template-injection", ".github/workflows/w.yml", 2, false)
 	quiet := zizmorFinding("artipacked", ".github/workflows/w.yml", 4, true)
@@ -184,9 +182,7 @@ case " $* " in
 esac
 exit "${FOUND_EXIT:-0}"
 `
-	if err := os.WriteFile(filepath.Join(bin, "zizmor"), []byte(fake), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "zizmor"), fake)
 	finding := zizmorFinding("template-injection", ".github/workflows/w.yml", 2, false)
 	scan := func(output bool, extra ...string) (string, string, string, error) {
 		t.Helper()

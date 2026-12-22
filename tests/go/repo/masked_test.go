@@ -65,9 +65,7 @@ func maskedRun(t *testing.T, env ...string) (code int, ran bool, said, record, l
 		t.Fatalf("%s has %d steps; the proof and the command it guards are one step, so neither runs without the other", maskedAction, len(action.Runs.Steps))
 	}
 	scratch, bin := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(bin, "op"), []byte(fakeVault), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "op"), fakeVault)
 	run := parsed.Run{In: scratch, Bare: true, Env: append(env,
 		"PATH="+bin+":"+os.Getenv("PATH"), "HOME="+scratch, "RUNNER_TEMP="+scratch,
 		"GITHUB_OUTPUT="+filepath.Join(scratch, "output"),

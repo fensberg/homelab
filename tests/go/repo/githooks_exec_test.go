@@ -355,9 +355,7 @@ func TestTheShimsFindTheDeliveredPreCommitAndSayWhenThereIsNone(t *testing.T) {
 			t.Fatal(err)
 		}
 		stub := "#!/usr/bin/env bash\necho \"pre-commit $*\" >> \"$HOOK_LOG\"\nexit 0\n"
-		if err := os.WriteFile(filepath.Join(delivered, "pre-commit"), []byte(stub), 0o755); err != nil {
-			t.Fatalf("writing the delivered pre-commit stub: %v", err)
-		}
+		parsed.WriteProgram(t, filepath.Join(delivered, "pre-commit"), stub)
 
 		if out, err := f.hook(t, "commit-msg", "", ".git/COMMIT_EDITMSG"); err != nil {
 			t.Fatalf("the shim exited %v where pre-commit was delivered to ~/.local/bin\n%s", err, out)

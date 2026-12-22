@@ -527,9 +527,20 @@ func TestEveryDashboardPanelHasSomethingToShow(t *testing.T) {
 
 	root := repopath.RootOrFail(t)
 	asked := 0
-	err := filepath.WalkDir(filepath.Join(root, harness.FluxTree), func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || filepath.Ext(path) != ".json" {
+	// The whole repository, for what is a dashboard by what it holds: the test
+	// walked one directory, and found none once they moved out of it (#1166).
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
 			return err
+		}
+		if d.IsDir() {
+			if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".json" {
+			return nil
 		}
 		body, err := os.ReadFile(path)
 		if err != nil {

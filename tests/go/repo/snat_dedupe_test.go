@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"homelab/tests/parsed"
 )
 
 // The SNAT dedupe, tested against the shell the playbook actually ships.
@@ -90,9 +92,7 @@ func runSnat(t *testing.T, rules []string) (after []string, stdout string) {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(bin, "iptables"), []byte(stubIptables), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, filepath.Join(bin, "iptables"), stubIptables)
 
 	state := filepath.Join(dir, "rules")
 	if err := os.WriteFile(state, []byte(strings.Join(rules, "\n")+"\n"), 0o644); err != nil {
@@ -100,9 +100,7 @@ func runSnat(t *testing.T, rules []string) (after []string, stdout string) {
 	}
 
 	script := filepath.Join(dir, "task.sh")
-	if err := os.WriteFile(script, []byte(shippedSnatScript(t, subnet)), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	parsed.WriteProgram(t, script, shippedSnatScript(t, subnet))
 
 	cmd := exec.Command("/bin/bash", script)
 	cmd.Env = append(os.Environ(),

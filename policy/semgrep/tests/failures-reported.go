@@ -21,5 +21,21 @@ func teardown() error {
 		run.Warn("destroy failed; check Proxmox manually")
 		return fmt.Errorf("destroying: %w", err)
 	}
+	out, err := list()
+	if err != nil {
+		// ruleid: no-phase-swallows-an-error-it-handles
+		run.Warn("could not read the machine list from state")
+		return nil
+	}
+	size, err := measure(out)
+	if err != nil {
+		// ok: no-phase-swallows-an-error-it-handles
+		run.Warn("the bucket could not be read: " + err.Error())
+	}
+	if err != nil {
+		// ok: no-phase-swallows-an-error-it-handles
+		run.Warn("the bucket could not be read")
+		return fmt.Errorf("measuring %s: %w", size, err)
+	}
 	return nil
 }

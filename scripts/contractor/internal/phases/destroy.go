@@ -411,7 +411,7 @@ func reportMachinesInState(ctx *run.Context, fromConfig int) {
 	out, err := run.CmdOutputQuiet(ctx.Dir, "tofu", "state", "list")
 	if err != nil {
 		run.Warn("  could not read the machine list from state, so the list above is " +
-			"the config's and may under-report. The teardown works from state regardless.")
+			"the config's and may under-report. The teardown works from state regardless: " + err.Error())
 		return
 	}
 
@@ -537,7 +537,7 @@ func confirmDestroyScope(ctx *run.Context) error {
 func reportObjectStorageAtRisk(ctx *run.Context) {
 	cfg, err := config.LoadRendered(ctx.ConfigRendered)
 	if err != nil {
-		run.Warn("  object storage: could not read the rendered config, so this cannot say what is in it")
+		run.Warn("  object storage: could not read the rendered config, so this cannot say what is in it: " + err.Error())
 		return
 	}
 	site, ok := cfg.Sites[ctx.Site]
@@ -576,7 +576,7 @@ func reportObjectStorageAtRisk(ctx *run.Context) {
 		if err != nil {
 			// Not alarming on its own: a bucket that was never created because
 			// an earlier run failed reads exactly like this.
-			run.Warn("  object storage: " + name + " - could not be read, so this cannot say what is in it")
+			run.Warn("  object storage: " + name + " - could not be read, so this cannot say what is in it: " + err.Error())
 			continue
 		}
 		summary := strings.Join(strings.Fields(strings.ReplaceAll(size, "\n", " ")), " ")

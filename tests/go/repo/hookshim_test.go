@@ -274,9 +274,12 @@ func lockedPythonPackage(entry string) (string, bool) {
 // lockedFetchedProgram reads the program a hook's entry runs and returns it
 // when scripts/deliveries.lock orders it as a fetch: delivery - a binary
 // installed by hash, as actionlint, shfmt and gitleaks are (#877).
+//
+// Not task, which is delivered the same way and is no check: what it runs is
+// the task's, and the lane having task says nothing of having that (#1150).
 func lockedFetchedProgram(entry string, lock map[string]deliveries.Section) (string, bool) {
 	words := strings.Fields(entry)
-	if len(words) == 0 {
+	if len(words) == 0 || words[0] == "task" {
 		return "", false
 	}
 	if _, ok := lock["fetch:"+words[0]]; !ok {

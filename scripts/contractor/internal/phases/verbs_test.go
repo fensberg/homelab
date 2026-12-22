@@ -494,7 +494,12 @@ func TestTheRegistryCredentialIsWrittenForTheRunAndRemovedWithIt(t *testing.T) {
 	}
 	if err := fetchCredential(ctx); err == nil || !strings.Contains(err.Error(), tokenVariables[0]) {
 		t.Errorf("a run with no token went on, or did not say what it wanted: %v", err)
+	} // The command to run, and not to run it through task: a site is built and
+	// torn down directly, so that a signal reaches the program (#1110).
+	if _, err := registryToken(); err == nil || !strings.Contains(err.Error(), "GH_TOKEN=$(gh auth token) ./toolshed/contractor") {
+		t.Errorf("with no token, the operator is not told the command that works: %v", err)
 	}
+
 	if _, err := os.Stat(ctx.RegistryCredential); err == nil {
 		t.Error("a credential file was written for a run that had no credential")
 	}

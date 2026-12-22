@@ -385,7 +385,8 @@ the same reason: the output is most useful exactly when somebody wants to paste
 it somewhere. The saved plan file is removed by the phase that made it, and
 listed in Sterilize for the run that dies first.
 
-**Tearing it down is `contractor demolish-site`**, run directly for the same
+**Tearing it down is `GH_TOKEN=$(gh auth token) ./toolshed/contractor
+demolish-site -site site0 -confirm site0`**, run directly for the same
 signal-handling reason `start` is. It renders the config first, which is the
 credential check rather than a formality - no 1Password session means no
 Proxmox token and no hypervisor endpoint, so the command is inert in the

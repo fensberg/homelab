@@ -1,0 +1,11 @@
+guard: TestTheCodeRulesHold
+rule: no-phase-swallows-an-error-it-handles
+file: scripts/contractor/internal/phases/destroy.go
+reads_source: true
+find: '"the config''s and may under-report. The teardown works from state regardless: " + err.Error())'
+replace: '"the config''s and may under-report. The teardown works from state regardless.")'
+mentions: "handles an error with run.Warn and never reports it"
+why: >
+  The same silence, in a handler written on its own line after the call. The
+  rule read only the other form, and four handlers of this one gave advice
+  with no cause (#777).
