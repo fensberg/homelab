@@ -14,11 +14,10 @@ create: |
         - name: Mint a token
           uses: $/.github/workflows/app-token
           with:
-            client-id: ${{ secrets.SOMETHING_BOT_APP_ID }}
-            private-key: ${{ secrets.SOMETHING_BOT_PRIVATE_KEY }}
+            client-id: ${{ vars.SOMETHING_BOT_APP_ID }}
 mentions: "Integration not found"
 why: >
-  A secret named for the numeric App ID and fed to the client-id input is
+  A value named for the numeric App ID and fed to the client-id input is
   exactly how every expedite token mint failed for a week (#439): the
   name described one value, the input wanted another, and nothing
   compared the two.

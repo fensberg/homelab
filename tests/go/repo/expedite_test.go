@@ -443,13 +443,13 @@ func TestEveryBypassMergeIsJudgedWhereItMerges(t *testing.T) {
 // So the credential never runs a verb outside its duty, and a merge under the
 // bypass - wherever it is written - names the commit it merges and is judged
 // by the standing order in the job that merges it. The workflows holding the
-// credential are found by the secret they read, and what each runs is read
+// credential are found by the App they sign in to, and what each runs is read
 // through its jobs' tasks: a job's work is one task (epoch 16, decision 18),
 // so the verbs are in the taskfile and its scripts, not in the workflow. The
 // task the release window runs is also run whole, by
 // TestEveryBypassMergeIsJudgedWhereItMerges.
 var (
-	expediteSecret  = regexp.MustCompile(`secrets\.PROCUREMENT_BOT_[A-Z_]+`)
+	expediteSignIn  = regexp.MustCompile(`vars\.PROCUREMENT_BOT_CLIENT_ID\b`)
 	procurementVerb = regexp.MustCompile(`^(?:go run -C scripts/procurement \.|\S*toolshed/procurement) ([a-z][a-z0-9-]*)`)
 )
 
@@ -466,7 +466,7 @@ func TestOnlyTheExpediteDutyRunsUnderItsCredential(t *testing.T) {
 		tree.YAMLInto(t, rel, &doc)
 		holds := false
 		for _, s := range stringsIn(doc) {
-			holds = holds || expediteSecret.MatchString(s)
+			holds = holds || expediteSignIn.MatchString(s)
 		}
 		if holds {
 			holders++
@@ -514,7 +514,7 @@ func TestOnlyTheExpediteDutyRunsUnderItsCredential(t *testing.T) {
 		}
 	}
 	if holders == 0 {
-		t.Error("no workflow reads a PROCUREMENT_BOT_ secret, so this cannot tell which one holds the credential - the secret was renamed, and this asserts nothing")
+		t.Error("no workflow signs in to PROCUREMENT_BOT, so this cannot tell which one holds the credential - the variable was renamed, and this asserts nothing")
 	}
 	if expedites == 0 {
 		t.Error("no workflow runs a procurement expedite-* verb through its jobs, so the reading of procurement's verbs has stopped matching and nothing was checked")
