@@ -361,6 +361,12 @@ change that moves the site to the new release. So `plan-as-built` plans
 again with the modules as they are in the checkout, and the run's summary
 shows both: what merging does now, and the whole plan once the site runs this.
 
+**A machine that stands is changed with its release.** The root is read from
+`main` and names each provider's version, so a provider's bump alone would
+reach the machines ahead of the modules it is for (#1101).
+`plan_machines_change_with_the_release` refuses a plan that alters one unless
+the same pull request moves the site's line (#1103).
+
 **A plan shows a change to the control plane's size, and it did not always.**
 `data.talos_cluster_health` is scoped to the nodes the config _asks for_, which
 is fully known at plan time, so raising `control_plane_count` once made it wait

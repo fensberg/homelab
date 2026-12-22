@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_machines_change_with_the_release
+file: policy/conftest/lib/lib.rego
+find: "change_plans contains f.path if {\n\tsome f in input\n\tis_object(f.contents)\n\tis_array(f.contents.resource_changes)\n}"
+replace: "change_plans contains f.path if {\n\tsome f in input\n\tis_object(f.contents)\n\tis_array(f.contents.resource_change)\n}"
+mentions: "no plan of what a change would do is in any input, so no machine was looked for"
+why: >
+  A plan found by a field no plan has leaves the rule reading no plan, and a
+  rule reading nothing passes every plan as if none altered a machine.

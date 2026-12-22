@@ -241,7 +241,7 @@ Nothing has been touched. Re-run without -whatif to do it.
 	// against a record that holds nothing real, on a runner that holds no
 	// credential.
 	if verb == "plan-as-built" {
-		if err := phases.PlanAsBuilt(ctx, deref(o.record), deref(o.release)); err != nil {
+		if err := phases.PlanAsBuilt(ctx, deref(o.record), deref(o.release), deref(o.base)); err != nil {
 			fmt.Println()
 			run.Fail("HALTED: " + err.Error())
 			os.Exit(1)
@@ -799,7 +799,7 @@ type opts struct {
 	site *string
 
 	phase, from, confirm, commentOut  *string
-	recordOut, record, release        *string
+	recordOut, record, release, base  *string
 	replaceWorker, behindOut          *string
 	upgrade, skipOverlay, skipUpgrade *bool
 	keepOnFailure, whatIf             *bool
@@ -851,6 +851,7 @@ func flagsFor(verb string) *opts {
 	if verb == "plan-as-built" {
 		o.record = fs.String("record", "", "The directory an as-built record was saved to.")
 		o.release = fs.String("release", "", "The directory the site's release was pulled into, by the digest its line names. The plan fetches nothing.")
+		o.base = fs.String("base", "", "The commit the change is a change from: it says whether the change moves the site to another release.")
 	}
 
 	if verb == "demolish-site" {

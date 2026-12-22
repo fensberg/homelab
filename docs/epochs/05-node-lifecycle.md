@@ -1033,6 +1033,35 @@ Dependabot's own switch to its `opentofu` ecosystem is parked with it
 (#1098): it would open standalone bumps of the cluster root's provider,
 which is this path again.
 
+### A machine that stands is changed with its release (decided 2026-12-22)
+
+This replaces the design parked in #1103. **Chose** one configuration rule,
+`plan_machines_change_with_the_release`: a pull request whose plan alters a
+machine that stands moves the site's line in `management/versions.json` in
+the same pull request, or it is refused. **Over** the parked design: a
+converge that held machine changes back until a release, a dry run of every
+machine, and the provider lock and the template carried by the release. The
+operator asked how other organisations do it. They pin everything an
+environment runs to one version, and nothing established holds changes
+back. A held change would also have failed the nightly drift check, which
+fails on any difference.
+
+- **What it stops, tried on 2026-12-22:** the root's Talos provider moved to
+  0.13.0-beta.1 with nothing else. The plan rebuilt the zone's machine and
+  sent all seven machines another configuration, though the modules name the
+  Talos version now. That is #1101 again, and it is refused.
+- **What passes without a release:** a machine made, and a worker taken away,
+  which the roll drains.
+- **What it does not hold:** a value changed in the vault, which the next
+  converge applies. No pull request's plan can see one.
+- **What it costs:** a change to a standing machine that is only in the
+  config template needs a newer release to move to. With none, it waits for
+  one.
+
+The whole root pinned with its modules is Terragrunt's, when it orders the
+roots ([06](06-consolidation.md), criterion 8). Then nothing of a root is
+read from `main`, and this rule has less to catch.
+
 ### The estate's cryptography, by what it protects (inventoried 2026-12-14)
 
 What an attacker recording traffic or copying files today could read once a

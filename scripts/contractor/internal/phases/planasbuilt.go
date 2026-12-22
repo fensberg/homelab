@@ -35,10 +35,20 @@ import (
 //
 // Not a phase: it renders nothing, reads no vault and attaches to no state,
 // so none of the sequence around a phase applies to it.
-func PlanAsBuilt(ctx *run.Context, recordDir, releaseDir string) error {
+//
+// base is the commit the change is a change from: a machine that stands is
+// changed only by a change that moves the site to another release (#1103).
+func PlanAsBuilt(ctx *run.Context, recordDir, releaseDir, base string) error {
 	run.WritePhase("Plan", "Show what this change would do, planned against the as-built record.")
 	defer func() { _ = run.RemoveTreeIfExists(ctx.AsBuiltDir) }()
 	released, err := pulledRelease(ctx.RepoRoot, releaseDir)
+	if err != nil {
+		return err
+	}
+	if base == "" {
+		return errors.New("plan-as-built needs -base: the commit the change is a change from, to tell whether it moves the site to another release")
+	}
+	moves, err := platform.Moves(ctx.RepoRoot, base, ctx.Site)
 	if err != nil {
 		return err
 	}
@@ -46,7 +56,7 @@ func PlanAsBuilt(ctx *run.Context, recordDir, releaseDir string) error {
 	// that is what merging it does to the site. A change to a module alone
 	// moves no site, so it is then planned again with the modules as the
 	// change has them (planAsBuilt).
-	return planAsBuilt(ctx, recordDir, released, asbuilt.Exec, placeUnreleased, judgeRestarts(ctx.RepoRoot))
+	return planAsBuilt(ctx, recordDir, released, asbuilt.Exec, placeUnreleased, judgeMachines(ctx.RepoRoot, moves))
 }
 
 // pulledRelease is where a plan reads the release from, as a root names it:
@@ -105,8 +115,9 @@ func placeUnreleased(repoRoot string) (string, error) {
 // change once it runs this.
 // judge is what a plan is held to beyond what the contractor checks itself:
 // the configuration rules, asked through their own engine. It answers with
-// why the plan is refused, or nothing.
-type judge func(plan []byte) (refused string, err error)
+// why the plan is refused, or nothing. adopted says the plan is of the site
+// once it runs this change's modules, which it does by moving to a release.
+type judge func(plan []byte, adopted bool) (refused string, err error)
 
 func planAsBuilt(ctx *run.Context, recordDir, released string, tofu asbuilt.Tofu, unreleased func(repoRoot string) (string, error), judged judge) error {
 	if recordDir == "" {
@@ -136,12 +147,12 @@ func planAsBuilt(ctx *run.Context, recordDir, released string, tofu asbuilt.Tofu
 	// Each plan is judged on its own: they are two futures of the site, what
 	// merging does now and what adopting the release does later, and a
 	// machine restarted in both is restarted once, in one of them.
-	restarts, err := judged(mergingPlan)
+	restarts, err := judged(mergingPlan, false)
 	if err != nil {
 		return fmt.Errorf("judging the plan: %w", err)
 	}
 	if restarts == "" && adopted != merging {
-		if restarts, err = judged(adoptedPlan); err != nil {
+		if restarts, err = judged(adoptedPlan, true); err != nil {
 			return fmt.Errorf("judging the plan with the modules as they are in this change: %w", err)
 		}
 		if restarts != "" {

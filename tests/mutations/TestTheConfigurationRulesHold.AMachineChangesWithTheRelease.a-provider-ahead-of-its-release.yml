@@ -1,0 +1,14 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_machines_change_with_the_release
+file: tests/a-provider-ahead-of-its-release.plan.json
+create: |
+  {"format_version": "1.2", "resource_changes": [
+    {"address": "talos_machine_configuration_apply.control_plane[\"a\"]", "mode": "managed",
+     "type": "talos_machine_configuration_apply", "name": "control_plane",
+     "change": {"actions": ["update"], "before": {}, "after": {}, "after_unknown": {}}}
+  ], "site_line": {"moves": false}}
+mentions: "and the change leaves the site on the release it runs"
+why: >
+  A provider's new version, merged with no release, sent every control plane
+  a configuration it refused and rebuilt the untrusted zone's machine
+  (#1101).

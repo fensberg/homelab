@@ -77,3 +77,55 @@ func TestAReleaseThatIsNotThereIsRefused(t *testing.T) {
 		t.Error("a revision that is not there was placed")
 	}
 }
+
+// A change moves a site when its line names another digest than before, or
+// when it had none; anything else in the file, or in the change, does not.
+func TestAChangeMovesASiteByTheDigestItsLineNames(t *testing.T) {
+	dir := released(t)
+	file := filepath.Join(dir, filepath.FromSlash(VersionsFile))
+	write := func(body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	line := func(site, version, digest string) string {
+		return `"` + site + `": {"platform": "` + version + `@` + digest + `"}`
+	}
+	if _, err := git(dir, "tag", "no-versions-file"); err != nil {
+		t.Fatal(err)
+	}
+	write("{" + line("site7", "v2026.10.1", aDigest) + "}")
+	for _, args := range [][]string{{"add", "."}, {"commit", "-qm", "a site"}} {
+		if _, err := git(dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := strings.Replace(aDigest, "0123", "ffff", 1)
+	for name, c := range map[string]struct {
+		now, site string
+		moves     bool
+	}{
+		"the line as it was":    {"{" + line("site7", "v2026.10.1", aDigest) + "}", "site7", false},
+		"another digest":        {"{" + line("site7", "v2026.10.2", other) + "}", "site7", true},
+		"another site was made": {"{" + line("site7", "v2026.10.1", aDigest) + "," + line("site8", "v2026.10.2", other) + "}", "site7", false},
+		"its first line":        {"{" + line("site7", "v2026.10.1", aDigest) + "," + line("site8", "v2026.10.2", other) + "}", "site8", true},
+	} {
+		write(c.now)
+		if moves, err := Moves(dir, "HEAD", c.site); err != nil || moves != c.moves {
+			t.Errorf("%s: moves %v, %v", name, moves, err)
+		}
+	}
+	for name, c := range map[string]struct{ base, site string }{
+		"a site with no line now":    {"HEAD", "site9"},
+		"a commit that is not there": {"nowhere", "site7"},
+		"a commit with no such file": {"no-versions-file", "site7"},
+	} {
+		if _, err := Moves(dir, c.base, c.site); err == nil {
+			t.Errorf("%s was taken as an answer", name)
+		}
+	}
+}

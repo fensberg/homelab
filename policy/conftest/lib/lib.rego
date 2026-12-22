@@ -72,6 +72,24 @@ plan_changes contains [f.path, c] if {
 	some c in f.contents.resource_changes
 }
 
+# running_machine is whether a change is to a machine that runs, as the
+# hypervisor holds one. A template is never running.
+running_machine(c) if {
+	c.type == "proxmox_virtual_environment_vm"
+	not object.get(c.change, ["before", "template"], false)
+	not object.get(c.change, ["after", "template"], false)
+}
+
+# site_line_moves is whether the change a plan is of moves the line that says
+# which release the site runs, as the contractor hands it in beside the plan.
+# Empty when nobody said.
+site_line_moves contains f.contents.site_line.moves if {
+	some f in input
+	is_object(f.contents)
+	is_object(f.contents.site_line)
+	is_boolean(f.contents.site_line.moves)
+}
+
 resources_of(planned) := {r |
 	walk(planned, [_, r])
 	is_object(r)
