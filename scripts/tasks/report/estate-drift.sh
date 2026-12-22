@@ -50,14 +50,18 @@ if [ -n "${existing}" ]; then
 	exit 0
 fi
 
+declared="management/estate/"
+by_hand="scripts/lawyer/kept.go"
+converge="task converge:estate"
+
 # The sections and labels the form asks for (.github/ISSUE_TEMPLATE, #991).
 # The type is set once the issue is open, and a refusal of it is only said:
 # the alarm matters more than its type.
 body="$(printf '%s\n' \
 	"### What happens" "" "${found}" "" "---" "" \
 	"### What should happen" "" \
-	'The estate is what `management/estate/` declares, and what `scripts/lawyer/kept.go` says of the settings kept by hand.' "" \
-	'If the declaration is right, run `task converge:estate`, or for a setting kept by hand, set it back at GitHub. If the change was meant, change the declaration.' "" "---" "" \
+	"The estate is what \`${declared}\` declares, and what \`${by_hand}\` says of the settings kept by hand." "" \
+	"If the declaration is right, run \`${converge}\`, or for a setting kept by hand, set it back at GitHub. If the change was meant, change the declaration." "" "---" "" \
 	"### When is it resolved" "" \
 	"- [ ] A night finds nothing. This issue closes itself on the first that does.")"
 url="$(gh issue create --title "${title}" --label "severity:medium,reach:estate,priority:P2,epoch:09" --body "${body}")"
