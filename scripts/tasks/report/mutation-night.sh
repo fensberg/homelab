@@ -37,19 +37,29 @@ failure)
 		merges="$(git log --format='- %h %s' "${since}..HEAD")"
 		[ -n "${merges}" ] || merges="Nothing has merged since the last night that killed every mutant, so look at what the tests run on: the image, the tools, the runner."
 	fi
-	body="$(printf '%s\n' \
+	found="$(printf '%s\n' \
 		"A mutant survived: the policy test it names no longer catches the break it was written for. The run says which, under the words still passes with, or why it failed for another reason." \
 		"" \
 		"Merged since the last night that killed every mutant:" \
 		"${merges}" \
 		"" \
-		"Nothing is held. A pull request whose change selects this mutant fails until it is fixed; fix the policy test, not the mutant. This issue closes itself on the first night that kills every mutant." \
-		"" \
 		"Run: ${RUN_URL}")"
 	if [ -n "${existing}" ]; then
-		gh issue comment "${existing}" --body "${body}"
+		gh issue comment "${existing}" --body "${found}"
 	else
-		gh issue create --title "${title}" --label "priority:P2,type:correctness,epoch:16" --body "${body}"
+		# The sections and labels the form asks for (.github/ISSUE_TEMPLATE,
+		# #991). The type is set once the issue is open, and a refusal of it
+		# is only said: the alarm matters more than its type.
+		body="$(printf '%s\n' \
+			"### What happens" "" "${found}" "" "---" "" \
+			"### What should happen" "" \
+			"Every mutant is killed. Nothing is held meanwhile. A pull request whose change selects this mutant fails until it is fixed; fix the policy test, not the mutant." "" "---" "" \
+			"### When is it resolved" "" \
+			"- [ ] A night kills every mutant. This issue closes itself on the first that does.")"
+		url="$(gh issue create --title "${title}" --label "severity:medium,reach:delivery,priority:P3,epoch:16" --body "${body}")"
+		echo "${url}"
+		gh issue edit "${url}" --type Correctness >/dev/null ||
+			echo "::warning::the issue is open, and its type could not be set: ${url}"
 	fi
 	;;
 *)

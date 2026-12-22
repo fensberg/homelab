@@ -31,7 +31,9 @@ case "$1 $2" in
         *) echo "gh issue create: unknown flag $1" >&2; exit 1 ;;
       esac
       shift 2
-    done ;;
+    done
+    echo https://example.invalid/issues/1 ;;
+  "issue edit") printf '%s' "$*" > "$OUT/edit" ;;
   *) echo "the stand-in gh does not answer: $*" >&2; exit 1 ;;
 esac
 `
@@ -296,9 +298,9 @@ func TestAConvergeThatCannotBeReturnedOpensTheIssueItsVerdictNames(t *testing.T)
 	light(t)
 	root := repository(t).CopyOf(t, "scripts/tasks/report/converge.sh")
 	for exact, want := range map[string]string{
-		"workstation": "A converge is waiting to be run from the workstation (0123abcd)\n--label\npriority:P2,type:correctness,epoch:05",
-		"waiting":     "A converge gave up waiting for the cluster, and applied nothing (0123abcd)\n--label\npriority:P2,type:correctness,epoch:01",
-		"false":       "A converge failed after it may have applied something (0123abcd)\n--label\npriority:P1,type:correctness,epoch:01",
+		"workstation": "A converge is waiting to be run from the workstation (0123abcd)\n--label\nseverity:high,reach:delivery,priority:P2,epoch:05",
+		"waiting":     "A converge gave up waiting for the cluster, and applied nothing (0123abcd)\n--label\nseverity:high,reach:delivery,priority:P2,epoch:01",
+		"false":       "A converge failed after it may have applied something (0123abcd)\n--label\nseverity:high,reach:site,priority:P1,epoch:01",
 		"true":        "",
 		"none":        "",
 	} {

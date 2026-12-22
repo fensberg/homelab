@@ -44,18 +44,31 @@ if [ "$TOUCHED" = true ]; then
 	else
 		what="$what There is no revert: the bump crosses a minor version, and Talos goes forward only. Fix forward."
 	fi
-	labels="priority:P1,type:correctness,epoch:05"
+	labels="severity:high,reach:site,priority:P1,epoch:05"
+	should="The roll finishes, or the site is back on one version. Nothing does either on its own."
+	done="- [ ] Every machine of the site runs one version, and none is cordoned."
 else
 	title="The machine roll to Talos $VERSION has not started"
 	what="**Nothing was touched.** The roll refused before its first machine, and asks again in the next window."
-	labels="priority:P2,type:correctness,epoch:05"
+	labels="severity:medium,reach:site,priority:P2,epoch:05"
+	should="The roll starts in a window. What it refused on is said above; fix that, and the next window asks again."
+	done="- [ ] The roll to Talos $VERSION has started."
 fi
-body="$(printf '%s\n' "$what" "" "The roll's own words, where it stopped:" "" '```' "$why" '```' "" "Run: $RUN_URL")"
+found="$(printf '%s\n' "$what" "" "The roll's own words, where it stopped:" "" '```' "$why" '```' "" "Run: $RUN_URL")"
 # One issue for a roll that will not start, not one an hour: the
 # same refusal tomorrow is a comment on today's.
 existing=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
 if [ -n "$existing" ]; then
-	gh issue comment "$existing" --body "$body"
+	gh issue comment "$existing" --body "$found"
 else
-	gh issue create --title "$title" --label "$labels" --body "$body"
+	# The sections and labels the form asks for (.github/ISSUE_TEMPLATE,
+	# #991). The type is set once the issue is open, and a refusal of it is
+	# only said: the alarm matters more than its type.
+	body="$(printf '%s\n' "### What happens" "" "$found" "" "---" "" \
+		"### What should happen" "" "$should" "" "---" "" \
+		"### When is it resolved" "" "$done")"
+	url="$(gh issue create --title "$title" --label "$labels" --body "$body")"
+	echo "$url"
+	gh issue edit "$url" --type Correctness >/dev/null ||
+		echo "::warning::the issue is open, and its type could not be set: $url"
 fi
