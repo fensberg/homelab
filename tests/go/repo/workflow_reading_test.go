@@ -5,6 +5,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -131,7 +132,8 @@ func jobCommands(t *testing.T, workflow string) map[string][]parsed.Command {
 }
 
 // A step that runs the contractor hands it the token it fetches the site's
-// release with, which it does before anything but sterilize: refused at
+// release with, which it does before anything but sterilize and a plan handed
+// the release already fetched (-release): refused at
 // Render for want of one, a nightly goes red with nobody watching, as the
 // backup step did for five nights. The step runs a task and the task's
 // script runs the contractor, so what a step reaches is read through the
@@ -182,6 +184,11 @@ func TestAStepThatRunsTheContractorHandsItTheTokenItFetchesAReleaseWith(t *testi
 				var verbs []string
 				for _, c := range reached {
 					if len(c.Words) < 2 || !strings.HasSuffix(c.Words[0], "toolshed/contractor") {
+						continue
+					}
+					// Handed the release already fetched, and with no
+					// network to fetch one, it asks the registry nothing.
+					if slices.Contains(c.Words, "-release") {
 						continue
 					}
 					if line := strings.Join(c.Words, " "); !sterilize.MatchString(line) {

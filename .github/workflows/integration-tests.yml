@@ -137,12 +137,3 @@ jobs:
         with:
           token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           run: task test:integration
-
-      - name: Publish the as-built record
-        if: ${{ github.event_name == 'schedule' || inputs.tier == 'integration' || inputs.tier == 'both' }}
-        uses: $/.github/workflows/upload-artifact
-        with:
-          name: as-built-${{ matrix.site }}
-          path: as-built/${{ matrix.site }}/
-          if-no-files-found: ignore
-          retention-days: 90

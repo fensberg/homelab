@@ -1,9 +1,10 @@
 guard: TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished
-file: scripts/tasks/plan/as-built.sh
-find: "| sort_by(.created_at) | last | .id // empty"
-replace: "| first | .id // empty"
-mentions: "the plan did not run"
+file: .github/workflows/offline/action.yml
+find: '-as-built:${RECORD_OF}"'
+replace: '-as-built:previous"'
+mentions: 'the plan did not run "ghcr.io/o/r-as-built:site0'
 why: >
   A plan against an older record holds the change to a site as it was, not
   as it is: a capacity used since, or a resource changed since, is missing
-  from what the change is weighed against.
+  from what the change is weighed against. The tag that names the site is
+  the one main's converge moves.

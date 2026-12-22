@@ -30,12 +30,22 @@
 # lockfile alone, run in a copy of the three files it reads, so no
 # package's install script runs and the checkout stays read-only; the
 # check's `pnpm install --frozen-lockfile` then links them from that store.
+# And for the plan, which names a site (#1055): that site's as-built record,
+# and the release of the platform its line in management/versions.json names,
+# by its digest. Both are public packages, pulled with no token; the record
+# is tagged by its site, and only main's converge can push the tag.
 # A job that takes no tool, like the mutation lane's
 # count, fetches the modules alone, and is handed no setting for what it did
 # not fetch. The configuration the
 # providers are mirrored from is written here, out of each lock, rather than
 # read from the roots: a root names its modules by a value worked out when it
 # is planned, which a mirror cannot.
+#
+# ONTO MAIN FIRST, when a job says so. A checkout is the base as it stood
+# when the run began, and the record is the newest, so a plan of the old base
+# reads whatever merged in between as this change undoing it: #850's plan
+# destroyed what #849 had just made. The merge comes before anything is read,
+# so the locks, the site's line and the image are the merged tree's too.
 #
 # CHECK. The command, in the same image, with `docker run --network none`:
 # no interface but loopback, so nothing the pull request's code does can
@@ -89,6 +99,25 @@ inputs:
       spaces. Only these reach it.
     required: false
     default: ""
+  onto:
+    description: >-
+      A branch to bring the pull request's change onto, as it is now, before
+      anything is read. Empty, the checkout is taken as it is.
+    required: false
+    default: ""
+  record:
+    description: >-
+      The site whose as-built record to fetch, handed to the command as the
+      directory DELIVERED_RECORD.
+    required: false
+    default: ""
+  release:
+    description: >-
+      The site whose release of the platform to fetch, the one its line in
+      management/versions.json names, handed to the command as the directory
+      DELIVERED_RELEASE.
+    required: false
+    default: ""
 
 outputs:
   mutation:
@@ -111,6 +140,24 @@ outputs:
 runs:
   using: composite
   steps:
+    # After this the commit is the change merged into the branch as it is
+    # now, and the one before it is that branch, which the engineer reads to
+    # say what the change adds.
+    - name: Bring the change onto the branch it would land on
+      if: ${{ inputs.onto != '' }}
+      shell: bash
+      env:
+        ONTO: ${{ inputs.onto }}
+      run: |
+        set -euo pipefail
+        change="$(git rev-parse HEAD^2)"
+        git fetch --no-tags origin "refs/heads/$ONTO"
+        git checkout --quiet --detach FETCH_HEAD
+        if ! git -c user.name=offline -c user.email=offline@invalid merge --quiet --no-ff --no-edit "$change"; then
+          echo "::error::this change no longer merges with $ONTO, so there is nothing to check"
+          exit 1
+        fi
+
     - name: Find the image the pull-request pools run
       id: image
       shell: bash
@@ -138,6 +185,8 @@ runs:
         IMAGE: ${{ steps.image.outputs.ref }}
         OFFLINE: ${{ runner.temp }}/offline
         TOOLS: ${{ inputs.tools }}
+        RECORD_OF: ${{ inputs.record }}
+        RELEASE_OF: ${{ inputs.release }}
       run: |
         set -euo pipefail
         mkdir -p "$OFFLINE/go" "$OFFLINE/cache"
@@ -157,7 +206,28 @@ runs:
         # Every module, so a check that builds them all - task lint:vet -
         # finds each one's dependencies.
         MODULES="$(git ls-files -- '*go.mod' | xargs -r -n1 dirname | tr '\n' ' ')"
-        export PROVIDERS PINNED TRIVY PNPM MODULES
+        # Named here, on the runner, from data: a site's key, and the digest
+        # its line holds.
+        RECORD=""
+        RELEASE=""
+        for site in "$RECORD_OF" "$RELEASE_OF"; do
+          if [[ ! "$site" =~ ^([a-z0-9][a-z0-9-]*)?$ ]]; then
+            echo "::error::offline fetches for a site by its key, and '$site' is not one"
+            exit 1
+          fi
+        done
+        if [ -n "$RECORD_OF" ]; then
+          RECORD="ghcr.io/${GITHUB_REPOSITORY,,}-as-built:${RECORD_OF}"
+        fi
+        if [ -n "$RELEASE_OF" ]; then
+          digest="$(jq -r --arg site "$RELEASE_OF" '.[$site].platform // "" | split("@") | last // ""' management/versions.json)"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::management/versions.json names no release of ${RELEASE_OF} by its digest, so there is nothing to plan it with"
+            exit 1
+          fi
+          RELEASE="ghcr.io/${GITHUB_REPOSITORY,,}-platform-release@${digest}"
+        fi
+        export PROVIDERS PINNED TRIVY PNPM MODULES RECORD RELEASE
         # Each schema the lock orders, checked against its hash as it lands,
         # filed as scripts/take-delivery.sh files it: under the delivery's
         # name and the last directory of its address. Read here, on the
@@ -211,7 +281,7 @@ runs:
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" \
           -w "$GITHUB_WORKSPACE" \
           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \
-          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e TRIVY -e PNPM -e MODULES \
+          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e TRIVY -e PNPM -e MODULES -e RECORD -e RELEASE \
           "$IMAGE" bash -euo pipefail -c '
             # A supplier that does not answer once is not a broken change,
             # so each download is asked again through the one retry helper,
@@ -250,6 +320,23 @@ runs:
               "$retry" 3 15 trivy image --quiet --download-db-only --cache-dir "$OFFLINE/trivy"
               mkdir -p "$OFFLINE/trivy-empty"
               trivy fs --quiet --scanners misconfig --cache-dir "$OFFLINE/trivy" "$OFFLINE/trivy-empty" >/dev/null
+            fi
+            # A site as it was last converged, and the release it runs.
+            # Unpacked and only read: no program in either is run here.
+            if [ -n "$RECORD" ]; then
+              if ! "$retry" 3 15 oras pull --no-tty -o "$OFFLINE/pulled" "$RECORD"; then
+                echo "::error::the as-built record $RECORD could not be pulled. A converge from main publishes one."
+                exit 1
+              fi
+              mkdir -p "$OFFLINE/record"
+              tar -C "$OFFLINE/record" -xf "$OFFLINE/pulled/record.tar"
+            fi
+            if [ -n "$RELEASE" ]; then
+              if ! "$retry" 3 15 oras pull --no-tty -o "$OFFLINE/pulled" "$RELEASE"; then
+                echo "::error::the release $RELEASE could not be pulled"
+                exit 1
+              fi
+              unzip -q "$OFFLINE/pulled/package.zip" -d "$OFFLINE/release"
             fi'
         if [ -n "$TRIVY" ]; then
           jq -r '"trivy database: updated \(.UpdatedAt), schema \(.Version)"' "$OFFLINE/trivy/db/metadata.json"
@@ -296,6 +383,12 @@ runs:
         fi
         if [ -d "$OFFLINE/schemas" ]; then
           fetched+=(-e DELIVERED_SCHEMAS="$OFFLINE/schemas")
+        fi
+        if [ -d "$OFFLINE/record" ]; then
+          fetched+=(-e DELIVERED_RECORD="$OFFLINE/record")
+        fi
+        if [ -d "$OFFLINE/release" ]; then
+          fetched+=(-e DELIVERED_RELEASE="$OFFLINE/release")
         fi
         # And the metadata the fetch read: pnpm holds the lockfile to the
         # release age and trust settings before it installs, from each
