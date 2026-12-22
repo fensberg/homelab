@@ -303,8 +303,8 @@ The operator's to answer. Each has a recommendation, and none is decided.
    decision 11 come straight after pieces 1 to 4 here.
 3. **Does 06 come off hold,** for six to ten weeks with little new capability?
    Recommend not yet.
-4. **Is the inspector's tally read?** If it is, the test counts per tier can go.
-   Recommend keeping them until it is.
+4. **Is the inspector's tally read?** Answered 2026-12-22: no, and it is
+   retired (#1069; 16, decision 16). So the test counts per tier stay.
 5. **Is the roll's canary the only reason left for the pools?** It is asked
    again in 16, decision 16.
 6. **Is the ledger still wanted on `main`,** now that the queue proves it?

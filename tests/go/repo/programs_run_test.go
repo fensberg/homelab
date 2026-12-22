@@ -100,20 +100,25 @@ type goSource struct {
 	fset   *token.FileSet
 	funcs  []*goFunc
 	byName map[string][]*goFunc
-	// consts is the names of string constants, by the directory declaring
-	// them and, for one named from another package, by name alone.
-	consts    map[string]map[string]bool
-	anyConst  map[string]bool
+	// consts is the string constants and what they say, by the directory
+	// declaring them and, for one named from another package, by name alone.
+	consts    map[string]map[string]string
+	anyConst  map[string][]string
 	files     map[string]*ast.File
 	checked   map[string]string
 	exploring map[string]bool
+	// within is whose calls are followed, every function's when it is nil,
+	// and programs is every constant a program's name was followed back to,
+	// with the place it is written.
+	within   func(*goFunc) bool
+	programs map[string]string
 }
 
 func readGoSource(t *testing.T) *goSource {
 	t.Helper()
 	s := &goSource{
-		fset: token.NewFileSet(), byName: map[string][]*goFunc{}, consts: map[string]map[string]bool{},
-		anyConst: map[string]bool{}, files: map[string]*ast.File{}, checked: map[string]string{}, exploring: map[string]bool{},
+		fset: token.NewFileSet(), byName: map[string][]*goFunc{}, consts: map[string]map[string]string{},
+		anyConst: map[string][]string{}, programs: map[string]string{}, files: map[string]*ast.File{}, checked: map[string]string{}, exploring: map[string]bool{},
 	}
 	tree := repository(t)
 	for _, rel := range goFiles(t) {
@@ -121,7 +126,7 @@ func readGoSource(t *testing.T) *goSource {
 		dir := filepath.ToSlash(filepath.Dir(rel))
 		s.files[rel] = file
 		if s.consts[dir] == nil {
-			s.consts[dir] = map[string]bool{}
+			s.consts[dir] = map[string]string{}
 		}
 		for _, d := range file.Decls {
 			switch d := d.(type) {
@@ -137,8 +142,9 @@ func readGoSource(t *testing.T) *goSource {
 					v := spec.(*ast.ValueSpec)
 					for i, n := range v.Names {
 						if i < len(v.Values) && isStringLiteral(v.Values[i]) {
-							s.consts[dir][n.Name] = true
-							s.anyConst[n.Name] = true
+							says := literal(v.Values[i])
+							s.consts[dir][n.Name] = says
+							s.anyConst[n.Name] = append(s.anyConst[n.Name], says)
 						}
 					}
 				}
@@ -154,9 +160,32 @@ func readGoSource(t *testing.T) *goSource {
 // isConstant is a string literal, or a string constant f's package declares.
 func (s *goSource) isConstant(e ast.Expr, f *goFunc) bool {
 	if id, ok := e.(*ast.Ident); ok {
-		return s.consts[f.dir][id.Name]
+		_, declared := s.consts[f.dir][id.Name]
+		return declared
 	}
 	return isStringLiteral(e)
+}
+
+// runs records that a program's name was followed back to a constant, e in f.
+func (s *goSource) runs(e ast.Expr, f *goFunc) {
+	says := literal(e)
+	if id, ok := e.(*ast.Ident); ok {
+		says = s.consts[f.dir][id.Name]
+	}
+	s.programs[says] = s.at(f, e)
+}
+
+// literal is what a string literal says.
+func literal(e ast.Expr) string {
+	lit, ok := e.(*ast.BasicLit)
+	if !ok {
+		return ""
+	}
+	says, err := strconv.Unquote(lit.Value)
+	if err != nil {
+		return ""
+	}
+	return says
 }
 
 func isStringLiteral(e ast.Expr) bool {
@@ -204,12 +233,17 @@ func (s *goSource) named(e ast.Expr, f *goFunc) string {
 	switch e := e.(type) {
 	case *ast.BasicLit:
 		if e.Kind == token.STRING {
+			s.runs(e, f)
 			return ""
 		}
 	case *ast.ParenExpr:
 		return s.named(e.X, f)
 	case *ast.Ident:
-		if e.Name == "nil" || s.consts[f.dir][e.Name] {
+		if e.Name == "nil" {
+			return ""
+		}
+		if s.isConstant(e, f) {
+			s.runs(e, f)
 			return ""
 		}
 		if i := f.param(e.Name); i >= 0 {
@@ -231,7 +265,10 @@ func (s *goSource) named(e ast.Expr, f *goFunc) string {
 				return ""
 			}
 			// A constant another package declares.
-			if s.anyConst[e.Sel.Name] && f.param(x.Name) < 0 && len(assignments(f, x.Name)) == 0 {
+			if says := s.anyConst[e.Sel.Name]; len(says) > 0 && f.param(x.Name) < 0 && len(assignments(f, x.Name)) == 0 {
+				for _, program := range says {
+					s.programs[program] = s.at(f, e)
+				}
 				return ""
 			}
 		}
@@ -257,6 +294,7 @@ func (s *goSource) named(e ast.Expr, f *goFunc) string {
 				if !ok || sel.Sel.Name != "String" || len(call.Args) < 2 || !s.isConstant(call.Args[1], f) {
 					return s.at(f, e) + ": *" + id.Name + " is not a string flag with a constant default"
 				}
+				s.runs(call.Args[1], f)
 			}
 			if len(assignments(f, id.Name)) > 0 {
 				return ""
@@ -320,7 +358,7 @@ func (s *goSource) callersPass(f *goFunc, i int) string {
 	s.exploring[key] = true
 	why := ""
 	for _, caller := range s.funcs {
-		if caller.decl.Body == nil || why != "" {
+		if caller.decl.Body == nil || why != "" || s.within != nil && !s.within(caller) {
 			continue
 		}
 		ast.Inspect(caller.decl.Body, func(n ast.Node) bool {
@@ -417,14 +455,11 @@ func (s *goSource) interpreterGivenAScript(program ast.Expr, args []ast.Expr, sp
 	return s.at(f, program) + ": " + name + " is handed what it runs at run time, and for an interpreter an argument is a program"
 }
 
-func TestEveryProgramRunIsNamedByAConstantOrIsTheOperators(t *testing.T) {
-	light(t)
-	s := readGoSource(t)
-
-	var failures []string
-	runs := 0
+// follow takes every place within that runs a program back to what names it:
+// how many there are, and the ones this cannot vouch for.
+func (s *goSource) follow() (runs int, failures []string) {
 	for _, f := range s.funcs {
-		if f.decl.Body == nil {
+		if f.decl.Body == nil || s.within != nil && !s.within(f) {
 			continue
 		}
 		ast.Inspect(f.decl.Body, func(n ast.Node) bool {
@@ -463,6 +498,12 @@ func TestEveryProgramRunIsNamedByAConstantOrIsTheOperators(t *testing.T) {
 			return true
 		})
 	}
+	return runs, failures
+}
+
+func TestEveryProgramRunIsNamedByAConstantOrIsTheOperators(t *testing.T) {
+	light(t)
+	runs, failures := readGoSource(t).follow()
 	if runs < 20 {
 		t.Fatalf("found %d place(s) where a program is run, which is too few to be this repository's: the search has stopped matching", runs)
 	}
