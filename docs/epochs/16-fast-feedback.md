@@ -1013,7 +1013,10 @@ layer, unverified and with no network.
    - Two pull requests, because main-gate runs main's scripts: the gate
      first, then the workflow that asks it, which also drops `task changes`.
      Until then `task changes` asks the gate, so the places a site is built
-     from are listed once. Every later pull request is one, as now.
+     from are listed once. Every later pull request is one, as now. Both
+     landed 2026-12-22, and with them no check a merge is held to waits on
+     the DMZ machine (#1104). Tally and the pools' own proofs are what is
+     left on it.
    - The gate asks git by path. The script before it read the names git
      prints, and a file moved out of `clusters/` is printed only by its new
      name, so removing something from a site that way was not planned.
