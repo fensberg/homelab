@@ -1,0 +1,9 @@
+guard: TestPrettierLeavesEveryGeneratedFileAsItsProgramWroteIt
+file: .prettierignore
+find: "modules/infrastructure/cluster/cni/cilium.yaml"
+replace: "modules/infrastructure/cluster/cni/another.yaml"
+mentions: "modules/infrastructure/cluster/cni/cilium.yaml is marked linguist-vendored"
+why: >
+  The network's manifest is applied again, and its agents restarted, whenever
+  its hash changes. Left to prettier, a new prettier that moves one blank
+  line restarts the network on every machine for nothing.

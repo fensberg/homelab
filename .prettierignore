@@ -18,3 +18,21 @@
 #
 # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
 pnpm-lock.yaml
+
+# Written by a program, marked so in .gitattributes, and formatted as that
+# program writes them: the vendored manifests as their publisher shipped or
+# their chart renders them, and the schemas task render-crds draws.
+#
+# Prettier reformatting one is not only noise. The CNI's manifest is applied
+# again, and its agents restarted, whenever the file's hash changes, so a new
+# prettier taking out one blank line would have restarted the network on every
+# machine (#1162).
+#
+# proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead, and that none
+# is missing by TestPrettierLeavesEveryGeneratedFileAsItsProgramWroteIt
+infrastructure/controllers/gateway-api.yaml
+infrastructure/flux-system/gotk-components.yaml
+modules/infrastructure/cluster/cloud-controllers/certificates.yaml
+modules/infrastructure/cluster/cloud-controllers/machines.yaml
+modules/infrastructure/cluster/cni/cilium.yaml
+scripts/tasks/validate/crds

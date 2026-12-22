@@ -146,18 +146,24 @@ func excludedPaths(t *testing.T) []excludedPath {
 // vendoredFiles is the tracked files .gitattributes marks as somebody else's.
 func vendoredFiles(t *testing.T, files []string) map[string]bool {
 	t.Helper()
-	out, _, err := repository(t).Invoke(parsed.Run{Stdin: strings.Join(files, "\x00") + "\x00"}, "git", "check-attr", "-z", "--stdin", "linguist-vendored")
+	return filesMarked(t, files, "linguist-vendored")
+}
+
+// filesMarked is the tracked files .gitattributes sets an attribute on.
+func filesMarked(t *testing.T, files []string, attribute string) map[string]bool {
+	t.Helper()
+	out, _, err := repository(t).Invoke(parsed.Run{Stdin: strings.Join(files, "\x00") + "\x00"}, "git", "check-attr", "-z", "--stdin", attribute)
 	if err != nil {
-		t.Fatalf("asking git which files are marked vendored: %v", err)
+		t.Fatalf("asking git which files are marked %s: %v", attribute, err)
 	}
-	vendored := map[string]bool{}
+	marked := map[string]bool{}
 	fields := strings.Split(string(out), "\x00")
 	for i := 0; i+2 < len(fields); i += 3 {
 		if fields[i+2] == "set" || fields[i+2] == "true" {
-			vendored[fields[i]] = true
+			marked[fields[i]] = true
 		}
 	}
-	return vendored
+	return marked
 }
 
 var testMaterial = regexp.MustCompile(`(^|/)(tests|fixtures|testdata)/`)
@@ -262,6 +268,49 @@ func TestAnExcludedPathHoldsNothingTheToolWasMeantToRead(t *testing.T) {
 			"Narrow the exclusion to what its reason covers. A file somebody else published is "+
 			"marked linguist-vendored in .gitattributes; anything else under an excluded path is "+
 			"read like the rest of the repository.", strings.Join(failures, "\n  "))
+	}
+}
+
+// prettierReads is what the prettier hook is handed: JSON, YAML and Markdown.
+var prettierReads = regexp.MustCompile(`\.(json|ya?ml|md)$`)
+
+// A file a program writes is formatted by that program, and prettier is told
+// to leave it alone.
+//
+// The other way round from the test above: that one holds each exclusion to
+// a reason, and this one holds a file with the reason to being excluded.
+// Every file .gitattributes marks vendored or generated is one nobody here
+// types. Left to prettier, a new prettier can change what the file's own
+// source did not, and the text is not always only text: the CNI's manifest
+// is applied again, and its agents restarted, whenever its hash changes, and
+// prettier 3.10 taking out one blank line would have done it (#1162).
+func TestPrettierLeavesEveryGeneratedFileAsItsProgramWroteIt(t *testing.T) {
+	light(t)
+	tracked := trackedFiles(t)
+	var ignored []excludedPath
+	for _, ex := range excludedPaths(t) {
+		if strings.HasPrefix(ex.where, ".prettierignore:") {
+			ignored = append(ignored, ex)
+		}
+	}
+	read := 0
+	for _, attribute := range []string{"linguist-vendored", "linguist-generated"} {
+		for path := range filesMarked(t, tracked, attribute) {
+			if !prettierReads.MatchString(path) {
+				continue
+			}
+			read++
+			covered := false
+			for _, ex := range ignored {
+				covered = covered || ex.covers(path)
+			}
+			if !covered {
+				t.Errorf("%s is marked %s, and prettier would reformat it: a program writes it, so its format is that program's. Name it in .prettierignore.", path, attribute)
+			}
+		}
+	}
+	if read == 0 {
+		t.Error("no file prettier reads is marked vendored or generated, so this held nothing: a reader here has stopped matching")
 	}
 }
 
