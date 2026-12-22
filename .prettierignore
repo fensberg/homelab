@@ -19,20 +19,34 @@
 # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
 pnpm-lock.yaml
 
-# Written by a program, marked so in .gitattributes, and formatted as that
-# program writes them: the vendored manifests as their publisher shipped or
-# their chart renders them, and the schemas task render-crds draws.
-#
-# Prettier reformatting one is not only noise. The CNI's manifest is applied
-# again, and its agents restarted, whenever the file's hash changes, so a new
-# prettier taking out one blank line would have restarted the network on every
-# machine (#1162).
-#
-# proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead, and that none
-# is missing by TestPrettierLeavesEveryGeneratedFileAsItsProgramWroteIt
+# The rest are written by a program, marked so in .gitattributes, and
+# formatted as that program writes them.
+# TestPrettierLeavesEveryGeneratedFileAsItsProgramWroteIt refuses one left
+# out.
+
+# As its chart renders it.
+# proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
 infrastructure/controllers/gateway-api.yaml
+
+# As Flux writes its own install.
+# proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
 infrastructure/flux-system/gotk-components.yaml
+
+# As its chart renders it.
+# proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
 modules/infrastructure/cluster/cloud-controllers/certificates.yaml
+
+# As its chart renders it.
+# proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
 modules/infrastructure/cluster/cloud-controllers/machines.yaml
+
+# As its chart renders it, and not only to keep noise out of a diff: the
+# manifest is applied again, and the network's agents restarted, whenever this
+# file's hash changes. A new prettier taking out one blank line would have
+# restarted the network on every machine (#1162).
+# proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
 modules/infrastructure/cluster/cni/cilium.yaml
+
+# As task render-crds draws them.
+# proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
 scripts/tasks/validate/crds
