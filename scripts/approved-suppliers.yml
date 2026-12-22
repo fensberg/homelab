@@ -1053,6 +1053,21 @@ egress:
       audits nothing and `block` would block nothing. Egress for these pods
       has to be controlled at the cluster's network layer (#411).
 
+  - job: converge-estate.yml/drift
+    policy: audit
+    reason: >-
+      Reads what the converge above writes, from the same places as the same
+      account, on a runner where harden-runner does nothing either (#411).
+
+  # The one issue about drift: opened, added to or closed with gh.
+  - job: converge-estate.yml/report
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
   - job: integration-tests.yml/sites
     policy: block
     hosts:
@@ -2112,6 +2127,10 @@ work:
 
   - job: converge-estate.yml/converge
     kind: cannot-wait
+    takes: 5m
+
+  - job: converge-estate.yml/drift
+    kind: can-wait
     takes: 5m
 
   - job: integration-tests.yml/test

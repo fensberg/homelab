@@ -1,12 +1,17 @@
 name: Converge Estate
 
-run-name: "Converge the estate: ${{ github.event.head_commit.message }}"
+run-name: "${{ github.event_name == 'push' && format('Converge the estate: {0}', github.event.head_commit.message) || 'Is the estate as it is declared' }}"
 
 # The estate is applied when what declares it is merged, and by nothing
 # else here. Until this it was applied when somebody remembered to: a wall
 # written in git and merged stood nowhere until a person ran the lawyer.
 #
-# NEVER FROM A PULL REQUEST. This is the one job handed the estate's own
+# Started by hand it applies nothing. It asks whether the estate is as it is
+# declared, and keeps one issue open while it is not (#894). Whoever changed
+# a setting may have meant to, so what is put right, the setting or the code,
+# is a person's to say (docs/epochs/09-access.md).
+#
+# NEVER FROM A PULL REQUEST. These are the jobs handed the estate's own
 # credential, which can take every wall of the repository down. Three things
 # hold that, none of them in this file's gift:
 #
@@ -16,8 +21,8 @@ run-name: "Converge the estate: ${{ github.event.head_commit.message }}"
 #     branch (management/estate/source-control.tf);
 #   - tests/go/repo refuses a pull request's job on the estate's runner.
 #
-# Not on a timer yet. A setting changed by hand at the source control stays
-# changed until the next merge here (#535).
+# Not on a timer yet: the cluster watches every scheduled workflow, and that
+# comes with the timer (#535).
 on:
   push:
     branches: [main]
@@ -28,14 +33,17 @@ on:
       # What the lawyer is built from (its go.mod's replace): a change there
       # is a change to the lawyer.
       - "scripts/details/**"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-# One at a time, and never cancelled: an apply stopped part-way is the
-# state nobody can reason about.
+# One converge at a time, and never cancelled: an apply stopped part-way is
+# the state nobody can reason about. A check for drift queues apart from
+# them, because GitHub keeps one run waiting in a group and a newer one takes
+# its place: in the same group, a check could drop a converge that waits.
 concurrency:
-  group: converge-estate
+  group: converge-estate-${{ github.event_name == 'push' && 'converge' || 'drift' }}
   cancel-in-progress: false
 
 defaults:
@@ -66,6 +74,11 @@ jobs:
   converge:
     name: Converge the estate
     needs: runner
+    if: github.event_name == 'push'
+    # Never while the estate is being checked, which would read it half-applied.
+    concurrency:
+      group: the-estate
+      cancel-in-progress: false
     runs-on: homelab-${{ fromJSON(needs.runner.outputs.sites)[0] }}
     environment: estate
     permissions:
@@ -90,6 +103,66 @@ jobs:
         with:
           token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           run: task converge:estate
+
+  # Whether the estate is as it is declared: what a converge would change, and
+  # the settings kept by hand that no longer are (scripts/lawyer/kept.go).
+  # It changes nothing, and fails when there is anything to say. The log and
+  # the output name each thing and never a value.
+  drift:
+    name: Is the estate as it is declared
+    needs: runner
+    if: github.event_name != 'push'
+    concurrency:
+      group: the-estate
+      cancel-in-progress: false
+    # The runners for work that can wait: nobody is waiting on this, and
+    # stopped part-way it leaves nothing behind.
+    runs-on: homelab-batch-${{ fromJSON(needs.runner.outputs.sites)[0] }}
+    environment: estate
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    outputs:
+      drift: ${{ fromJSON(steps.drift.outputs.said || '{}').drift }}
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+
+      - name: Read pinned versions
+        uses: $/.github/actions/versions
+
+      - name: Setup Go
+        uses: $/.github/workflows/setup-go
+
+      - name: Compare
+        id: drift
+        uses: $/.github/workflows/masked
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          run: task plan-estate:drift
+
+  # A job of its own, on GitHub's runner, so the token that writes issues is
+  # never beside the estate's credential.
+  report:
+    name: Report what has drifted
+    needs: [drift]
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+
+      - name: Keep the one issue
+        env:
+          RESULT: ${{ needs.drift.result }}
+          DRIFT: ${{ needs.drift.outputs.drift }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: task report:estate-drift
 
   # Whether the allowed-actions setting the converge just applied lets
   # through every action the approved suppliers list allows (#882).
