@@ -685,11 +685,13 @@ lives beside its reader (#962).
   itself and `scripts/details/**`, which it is built from. After it applies,
   it plans again and fails if anything is left to change, and a job
   referencing every allowed action proves the allowed-actions setting; either
-  failing offers the merge's revert. It is the one job handed the estate's
-  own credential, from the `estate` environment, which the estate holds to
-  the default branch. The
-  lawyer shows nothing tofu prints there, because the log is public: each
-  thing by its address and what is done to it. Not on a timer yet (#535).
+  failing offers the merge's revert. Started by hand it applies nothing: it
+  asks whether the estate is as it is declared, and keeps one issue open
+  while it is not. Its jobs are the only ones handed the estate's own
+  credential, from the `estate` environment, which the estate holds to the
+  default branch. The lawyer shows nothing tofu prints there, because the
+  log is public: each thing by its address and what is done to it. Not on a
+  timer yet (#535).
 
 - `fabricator.yml` — builds every image the repository defines, and
   publishes the platform: the modules a site runs and the files they read, as
