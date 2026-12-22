@@ -221,6 +221,33 @@ func scrapeFailures(t *testing.T, endpoint, job string) ([]string, int) {
 	return failures, total
 }
 
+// probedAddresses is what a job's targets hand their exporter, by instance.
+func probedAddresses(t *testing.T, endpoint, job string) map[string]string {
+	t.Helper()
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Get("http://" + endpoint + "/api/v1/targets?state=active")
+	require.NoError(t, err, "asking Prometheus for its targets")
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err, "reading Prometheus's target list")
+	addresses, err := harness.ProbedAddresses(body, job)
+	require.NoError(t, err)
+	return addresses
+}
+
+// neverRan asks GitHub what the site asks it about a workflow, and says
+// whether the answer is that it has never run on its schedule.
+func neverRan(t *testing.T, workflow, address string) bool {
+	t.Helper()
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Get(address)
+	require.NoError(t, err, "asking GitHub whether %s has run on its schedule", workflow)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err, "reading GitHub's answer about %s", workflow)
+	never, err := harness.NeverRan(body)
+	require.NoError(t, err, "GitHub answered %s about %s", resp.Status, workflow)
+	return never
+}
+
 // instantQuery runs one PromQL query and returns the single scalar it expects,
 // or zero when the query matched nothing - which for `up` means no target.
 func instantQuery(t *testing.T, endpoint, query string) float64 {
@@ -375,16 +402,30 @@ func TestTheClusterKnowsHowEveryScheduledWorkflowLastEnded(t *testing.T) {
 			"knows how each last ended. It asks about each every fifteen minutes and spreads the first round across "+
 			"that long; run this again a quarter of an hour after the scrape reconciled.", int(reached), asked)
 	}
-	known := instantQuery(t, tunnel.Endpoint(), `count(count by (workflow) (last_over_time(scheduled_workflow_run_number[40m])))`)
-	if int(known) != asked {
-		// Named by the workflow's file and nothing else: the address asked
-		// carries the repository's, and this log is public.
-		refused := instantQuery(t, tunnel.Endpoint(), fmt.Sprintf(`count(last_over_time(up{job=%q}[40m]) == 0)`, job))
-		t.Fatalf("Prometheus asks about %d scheduled workflow(s) and knows how %d of them last ended; GitHub refused "+
-			"or did not answer %d of the questions. A workflow that has never run on its schedule has no latest "+
-			"run, and is the one honest reason for a gap. The alert ScheduledWorkflowsCannotBeRead names which.",
-			asked, int(known), int(refused))
+	// Each workflow by name. One with no latest run is a fault, unless GitHub
+	// says it has never run on its schedule: a schedule merged today has no
+	// run until its first night, and that failed this for a day (2026-12-22).
+	// Asked of GitHub in the site's own words, and only for a gap.
+	addresses := probedAddresses(t, tunnel.Endpoint(), job)
+	require.Len(t, addresses, asked, "two of the scheduled workflows are asked about under one name")
+	known := 0
+	for workflow, address := range addresses {
+		if instantQuery(t, tunnel.Endpoint(), fmt.Sprintf(`count(last_over_time(scheduled_workflow_run_number{instance=%q}[40m]))`, workflow)) > 0 {
+			known++
+			continue
+		}
+		if instantQuery(t, tunnel.Endpoint(), fmt.Sprintf(`min(last_over_time(up{job=%q, instance=%q}[40m]))`, job, workflow)) == 0 {
+			t.Errorf("GitHub refused or did not answer the site's question about %s, so a failure of it would not be said", workflow)
+			continue
+		}
+		if neverRan(t, workflow, address) {
+			t.Logf("%s has never run on its schedule, so there is no latest run for the site to know", workflow)
+			continue
+		}
+		t.Errorf("%s has run on its schedule, GitHub answers for it, and Prometheus does not know how it last ended: "+
+			"what the exporter reads from the answer has stopped matching it", workflow)
 	}
+	assert.NotZero(t, known, "Prometheus knows how none of the scheduled workflows last ended")
 
 	resp, err := (&http.Client{Timeout: 20 * time.Second}).Get("http://" + tunnel.Endpoint() + "/api/v1/rules")
 	require.NoError(t, err, "asking Prometheus for its rules")
