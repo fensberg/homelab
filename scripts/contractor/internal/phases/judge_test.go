@@ -48,7 +48,7 @@ func TestAPlanTheRulesRefuseIsRefusedAndSaysWhy(t *testing.T) {
 		judged = append(judged, plan)
 		return "this plan takes 2 machines down at once", nil
 	}
-	err := planAsBuilt(ctx, savedRecord(t), tofu, noModulesOfItsOwn, refuses)
+	err := planAsBuilt(ctx, savedRecord(t), aRelease, tofu, noModulesOfItsOwn, refuses)
 	if err == nil || !strings.Contains(err.Error(), "takes 2 machines down") {
 		t.Fatalf("a plan the rules refused was not refused: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestWhatTheChangesModulesWouldDoIsJudgedOnItsOwn(t *testing.T) {
 		}
 		return "", nil
 	}
-	err := planAsBuilt(ctx, savedRecord(t), tofu, noModulesOfItsOwn, refusesRestarts)
+	err := planAsBuilt(ctx, savedRecord(t), aRelease, tofu, noModulesOfItsOwn, refusesRestarts)
 	if err == nil || !strings.Contains(err.Error(), "once site0 runs this change's modules, this plan takes 2") {
 		t.Fatalf("a module change that would restart every worker was not refused as that: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestAPlanThatCannotBeJudgedIsNotPassed(t *testing.T) {
 			}
 			return "", nil
 		}
-		if err := planAsBuilt(ctx, savedRecord(t), tofu, noModulesOfItsOwn, fails); !errors.Is(err, broken) {
+		if err := planAsBuilt(ctx, savedRecord(t), aRelease, tofu, noModulesOfItsOwn, fails); !errors.Is(err, broken) {
 			t.Errorf("a judge that failed on plan %d was taken as a pass: %v", at, err)
 		}
 	}

@@ -812,6 +812,12 @@ layer, unverified and with no network.
      - It lands first. The plan reads the package only after a converge
        has published one, so a pull request's plan never looks for a
        record that is not there.
+     - The contractor's half lands second, on its own: `plan-as-built`
+       takes `-release`, and `task plan:as-built` pulls that release with
+       oras and no token, still on the builds pool. It changes the
+       contractor, so its merge starts the converge that publishes the
+       first record; the publishing's own merge touched nothing a converge
+       starts on. The move offline lands third.
 
      We changed course several times on the way, and why is the lesson:
      - _2026-12-13:_ no change to the contractor. The plan was to leave it

@@ -19,8 +19,14 @@ import (
 )
 
 // PlanAsBuilt plans the change in this workspace against a saved as-built
-// record, with no credential and no network beyond fetching providers
-// (#554).
+// record, with no credential and no network (#554, #1055).
+//
+// It fetches nothing. The release the site's line names is pulled by its
+// digest before this starts and handed in as a directory, and the providers
+// come from whatever tofu is told of: on a pull request, the offline
+// action's mirror. So it runs where nothing can be reached, and a fetch
+// that would fail here fails before the network is gone, with the tool
+// that made it saying why.
 //
 // It is the plan a pull request gets. The record holds nothing real, so this
 // can run anywhere - a hosted runner, a laptop - and what it prints is the
@@ -29,21 +35,35 @@ import (
 //
 // Not a phase: it renders nothing, reads no vault and attaches to no state,
 // so none of the sequence around a phase applies to it.
-func PlanAsBuilt(ctx *run.Context, recordDir string) error {
+func PlanAsBuilt(ctx *run.Context, recordDir, releaseDir string) error {
 	run.WritePhase("Plan", "Show what this change would do, planned against the as-built record.")
 	defer func() { _ = run.RemoveTreeIfExists(ctx.AsBuiltDir) }()
-	defer func() {
-		_ = run.RemoveIfExists(ctx.RegistryCredential)
-		_ = forgetCredential(ctx)
-	}()
-	// Planned first with the release the change would leave the site on,
-	// which the verb named before this: that is what merging it does to the
-	// site. A change to a module alone moves no site, so it is then planned
-	// again with the modules as the change has them (planAsBuilt).
-	if err := fetchCredential(ctx); err != nil {
+	released, err := pulledRelease(releaseDir)
+	if err != nil {
 		return err
 	}
-	return planAsBuilt(ctx, recordDir, asbuilt.Exec, placeUnreleased, judgeRestarts(ctx.RepoRoot))
+	// Planned first with the release the change would leave the site on:
+	// that is what merging it does to the site. A change to a module alone
+	// moves no site, so it is then planned again with the modules as the
+	// change has them (planAsBuilt).
+	return planAsBuilt(ctx, recordDir, released, asbuilt.Exec, placeUnreleased, judgeRestarts(ctx.RepoRoot))
+}
+
+// pulledRelease is the release a plan reads, as the absolute path tofu
+// copies a module from: the root is planned from a copy elsewhere, so a
+// relative path would name somewhere else by then.
+func pulledRelease(dir string) (string, error) {
+	if dir == "" {
+		return "", fmt.Errorf("plan-as-built needs -release: the directory the site's release was pulled into, by the digest its line in %s names", platform.VersionsFile)
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("plan-as-built was given -release %s, and there is no directory there to read the release from", dir)
+	}
+	return abs, nil
 }
 
 // placeUnreleased puts this checkout's own copy of what a release would hold
@@ -78,7 +98,7 @@ func placeUnreleased(repoRoot string) (string, error) {
 // why the plan is refused, or nothing.
 type judge func(plan []byte) (refused string, err error)
 
-func planAsBuilt(ctx *run.Context, recordDir string, tofu asbuilt.Tofu, unreleased func(repoRoot string) (string, error), judged judge) error {
+func planAsBuilt(ctx *run.Context, recordDir, released string, tofu asbuilt.Tofu, unreleased func(repoRoot string) (string, error), judged judge) error {
 	if recordDir == "" {
 		return fmt.Errorf("plan-as-built needs -record: the directory a record was saved to")
 	}
@@ -90,7 +110,7 @@ func planAsBuilt(ctx *run.Context, recordDir string, tofu asbuilt.Tofu, unreleas
 	if err != nil {
 		return err
 	}
-	merging, mergingPlan, err := planRoots(ctx, recordDir, tpl, tofu, "")
+	merging, mergingPlan, err := planRoots(ctx, recordDir, tpl, tofu, released)
 	if err != nil {
 		return err
 	}
@@ -267,8 +287,9 @@ func onceAdopted(site string) string {
 
 // planRoots plans each root against its own record and reports them as one
 // plan. The platform root is configured from the cluster root's outputs, and
-// plans here with the stand-ins the cluster's record holds for them. With
-// modules named, the roots read those and not the site's release.
+// plans here with the stand-ins the cluster's record holds for them. The
+// roots read their modules from the tree named: the release pulled for the
+// site, or the checkout's own.
 // planRoots plans every root of the site against the record, and gives the
 // summary a person reads and the merged plan the rules judge.
 func planRoots(ctx *run.Context, recordDir string, tpl []byte, tofu asbuilt.Tofu, modules string) (string, []byte, error) {
