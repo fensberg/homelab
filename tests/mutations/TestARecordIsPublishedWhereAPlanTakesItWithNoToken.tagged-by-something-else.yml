@@ -1,0 +1,9 @@
+guard: TestARecordIsPublishedWhereAPlanTakesItWithNoToken
+file: scripts/tasks/record/publish.sh
+find: 'oras push "${package}:${SITE}"'
+replace: 'oras push "${package}:latest"'
+mentions: 'publishing did not do "oras push ghcr.io/owner/repo-as-built:site0 "'
+why: >
+  A plan pulls a site's record by the site's key. Published under any other
+  tag, every site's record lands on one name, and a plan reads whichever
+  site converged last as its own.
