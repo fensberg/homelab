@@ -1,0 +1,1171 @@
+diff --git a/.github/dependabot.yml b/.github/dependabot.yml
+index d636c876..091d085a 100644
+--- a/.github/dependabot.yml
++++ b/.github/dependabot.yml
+@@ -153,7 +153,6 @@ updates:
+       - /scripts/details
+       - /scripts/drafter
+       - /scripts/engineer
+-      - /scripts/inspector
+       - /scripts/lawyer
+       - /scripts/procurement
+       - /scripts/safety-officer
+diff --git a/.github/workflows/inspector.yml b/.github/workflows/inspector.yml
+deleted file mode 100644
+index b75ef6ee..00000000
+--- a/.github/workflows/inspector.yml
++++ /dev/null
+@@ -1,87 +0,0 @@
+-name: Inspector
+-
+-# What a change takes away, said out loud.
+-#
+-# Everything in tests/go/repo asserts a property of the repository AFTER a
+-# change. Nothing asserted a property OF the change, and those catch different
+-# things: a result-shaped check catches a known failure - the thing that should
+-# be there is not - and cannot catch the novel one, because nobody has written
+-# a rule for it yet.
+-#
+-# This counts removals, which is a class rather than an instance. "This pull
+-# request removes four test functions" is true whether or not anybody had
+-# registered those functions anywhere. It exists because a session overwrote a
+-# building-code test file in place, destroying four guards, inside a diff of
+-# 1,372 added lines - and was caught only because those four happened to be in
+-# the mutation ledger. #188 records that most guards are not.
+-#
+-# It reports and never refuses. A removal is usually correct, so a check that
+-# blocked one would be wrong more often than right, and a check that is usually
+-# wrong gets ignored and then gets deleted. Keep it OUT of main's required
+-# checks: its value is that somebody reads it, not that it stops anything.
+-#
+-# The program it runs holds no credential and calls no vendor, so this lane
+-# cannot go red because a key expired or a quota ran out.
+-
+-on:
+-  pull_request:
+-    types: [opened, synchronize, reopened]
+-
+-# Read, and nothing else. It commented on the pull request until 2026-12-19,
+-# to say it where somebody is already looking: the first version wrote only
+-# to $GITHUB_STEP_SUMMARY, a page reached by clicking into a run, so a pull
+-# request that removed four guards carried a green check and nothing to
+-# read. A job a pull request runs now holds read access and nothing else
+-# (policy/conftest/rules/pull_request_keys, #1104), and this one runs the
+-# change's own taskfile, so it is the summary again. A guard that goes is
+-# now refused by scan / weakening unless it comes alone, which a person
+-# cannot miss; whether this report still earns its place is #1069.
+-permissions:
+-  contents: read
+-
+-concurrency:
+-  group: inspector-${{ github.event.pull_request.number }}
+-  # Safe to cancel: this reads and changes nothing, so a newer answer is
+-  # strictly better than an older one still in flight.
+-  cancel-in-progress: true
+-
+-# GitHub's default shell for `run:` is `bash -e {0}`, which has no pipefail: in
+-# `a | b` only b's exit status counts, so a failing command feeding a working
+-# one is a green step.
+-# policy/conftest/rules/workflow_pipefail/workflow_pipefail.rego asserts this
+-# is present.
+-defaults:
+-  run:
+-    shell: bash
+-
+-jobs:
+-  tally:
+-    name: What this change takes away
+-    runs-on: pr-packages-${{ vars.pull_request_runners_site }}
+-    timeout-minutes: 5
+-    steps:
+-      # Full history: the tally compares two commits, and a shallow clone has
+-      # neither of them in full.
+-      - name: Mobilize
+-        uses: $/.github/workflows/mobilize
+-        with:
+-          fetch-depth: 0
+-
+-      - name: Read pinned versions
+-        uses: $/.github/actions/versions
+-
+-      # scripts/inspector has no dependencies, so there is nothing to cache.
+-      - name: Setup Go
+-        uses: $/.github/workflows/setup-go
+-
+-      # Every expansion is bound to an environment variable rather than
+-      # interpolated into the script. A `${{ }}` inside `run:` is textual
+-      # substitution into the shell source before bash sees it, so a value
+-      # containing shell syntax becomes shell syntax; `$VAR` is a value whatever
+-      # it holds. zizmor's template-injection audit is what enforces this.
+-      # Says it on the run's summary, and "Nothing." when nothing went.
+-      - name: Say what this change removes
+-        env:
+-          BASE: ${{ github.event.pull_request.base.sha }}
+-          HEAD: ${{ github.event.pull_request.head.sha }}
+-        run: task report:removals
+diff --git a/infrastructure/configs/pull-requests-builds.yaml b/infrastructure/configs/pull-requests-builds.yaml
+index e77cab2f..56f42470 100644
+--- a/infrastructure/configs/pull-requests-builds.yaml
++++ b/infrastructure/configs/pull-requests-builds.yaml
+@@ -146,7 +146,6 @@ spec:
+               - matchName: objects.githubusercontent.com
+               - matchName: proxy.golang.org
+               - matchName: release-assets.githubusercontent.com
+-              - matchName: storage.googleapis.com
+     - toFQDNs:
+         - matchPattern: "*.actions.githubusercontent.com"
+         - matchPattern: "*.blob.core.windows.net"
+@@ -156,7 +155,6 @@ spec:
+         - matchName: objects.githubusercontent.com
+         - matchName: proxy.golang.org
+         - matchName: release-assets.githubusercontent.com
+-        - matchName: storage.googleapis.com
+       toPorts:
+         - ports:
+             - port: "443"
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index ffde9031..2bc3729f 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -607,17 +607,6 @@ endpoints:
+       - rekor.sigstore.dev:443
+       - tuf-repo-cdn.sigstore.dev:443
+ 
+-  - group: independent-review
+-    reason: >-
+-      Google's generative language API, reached by the inspector when it
+-      explains a change. The
+-      project has no billing account attached, so a runaway loop costs a rate
+-      limit rather than an invoice. The group is
+-      named for the job rather than the vendor, so changing which model answers
+-      is this line plus the pins in versions.env.
+-    hosts:
+-      - generativelanguage.googleapis.com:443
+-
+ # Which job may call out, and to what.
+ #
+ # THE ONE PLACE THAT ANSWERS IT. The lists above say who this estate may take
+@@ -971,16 +960,6 @@ egress:
+       - storage.googleapis.com:443
+       - sum.golang.org:443
+ 
+-  - job: inspector.yml/tally
+-    pool: builds
+-    policy: block
+-    hosts:
+-      - api.github.com:443
+-      - github.com:443
+-      - objects.githubusercontent.com:443
+-      - release-assets.githubusercontent.com:443
+-      - storage.googleapis.com:443
+-
+   - job: converge-estate.yml/runner
+     policy: block
+     hosts:
+@@ -2140,15 +2119,3 @@ work:
+   - job: pr-validation.yml/pool-packages
+     kind: cannot-wait
+     takes: 1m
+-
+-  # The light checks: scans, lint, spelling and the plan, moved off GitHub's
+-  # runners so that what holds them is the pool's network and not an agent
+-  # that fails to start on one runner in eight (#725). Each takes what it
+-  # took on GitHub's on 2026-10-15, rounded up.
+-  # The heavy lanes, on the pools since #800. Each says what it took on
+-  # GitHub's runners on 2026-10-15, rounded up, until tests/go/api reads what
+-  # it takes on the pools and says where the two have parted.
+-
+-  - job: inspector.yml/tally
+-    kind: cannot-wait
+-    takes: 1m
+diff --git a/scripts/inspector/go.mod b/scripts/inspector/go.mod
+deleted file mode 100644
+index cb26aa19..00000000
+--- a/scripts/inspector/go.mod
++++ /dev/null
+@@ -1,3 +0,0 @@
+-module homelab/inspector
+-
+-go 1.26
+diff --git a/scripts/inspector/main.go b/scripts/inspector/main.go
+deleted file mode 100644
+index fe11c69e..00000000
+--- a/scripts/inspector/main.go
++++ /dev/null
+@@ -1,136 +0,0 @@
+-// Command inspector reads a change and says what a person would want to know
+-// about it before signing it off.
+-//
+-// The inspector is the party who checks work before it may be covered up. It
+-// has two halves and they fail differently, so they are separate verbs:
+-//
+-//	tally    what this change takes away - git only, no model, no vendor
+-//
+-// tally holds nothing and calls nobody. It cannot fail because a vendor is
+-// unreachable, a key expired or a quota ran out, which is what makes it the
+-// half worth having in front of a merge. The half that needs a model to
+-// explain a sensitive-path change is a separate verb, and it degrades to the
+-// static reason when the model does not answer - it never becomes a
+-// precondition of merging.
+-package main
+-
+-import (
+-	"fmt"
+-	"os"
+-	"sort"
+-	"strings"
+-)
+-
+-func main() {
+-	if len(os.Args) < 2 || os.Args[1] != "tally" {
+-		fmt.Fprint(os.Stderr, "inspector reads a change before it is covered up.\n\nusage: inspector tally -base <sha> -head <sha> [-root <dir>]\n")
+-		os.Exit(2)
+-	}
+-	os.Exit(tally(os.Args[2:]))
+-}
+-
+-func tally(args []string) int {
+-	var base, head, root string
+-	root = "."
+-	for i := 0; i+1 < len(args); i += 2 {
+-		switch args[i] {
+-		case "-base":
+-			base = args[i+1]
+-		case "-head":
+-			head = args[i+1]
+-		case "-root":
+-			root = args[i+1]
+-		}
+-	}
+-	if base == "" || head == "" {
+-		fmt.Fprintln(os.Stderr, "inspector tally: -base and -head are both required")
+-		return 2
+-	}
+-
+-	r, err := take(root, base, head)
+-	if err != nil {
+-		// Could-not-compare is not nothing-was-removed. The same rule the
+-		// Health phase learned the expensive way: a check that cannot answer
+-		// must say so rather than return the reassuring verdict.
+-		fmt.Fprintf(os.Stderr, "inspector tally: could not compare %s..%s: %v\n", base, head, err)
+-		fmt.Println("## What this change takes away\n\n**Could not be determined.** " +
+-			"The two commits could not be compared, so nothing here says anything about the change.")
+-		return 1
+-	}
+-
+-	report := render(r)
+-	fmt.Print(report)
+-
+-	// Always zero when it ran. This reports; it does not refuse. A removal is
+-	// usually correct, and a check that is usually wrong gets ignored and then
+-	// gets deleted.
+-	return 0
+-}
+-
+-func render(r *report) string {
+-	var b strings.Builder
+-	b.WriteString("## What this change takes away\n\n")
+-
+-	// Only a NEGATIVE delta is a removal. Adding tests raises the count, and a
+-	// report that says something went when something arrived is a report
+-	// people stop reading.
+-	var lost []string
+-	for pkg, delta := range r.assertions {
+-		if delta < 0 {
+-			lost = append(lost, fmt.Sprintf("- `%s` — %d fewer", pkg, -delta))
+-		}
+-	}
+-
+-	if len(r.files) == 0 && len(r.tests) == 0 && len(lost) == 0 && len(r.newTools) == 0 {
+-		b.WriteString("Nothing. No files removed under `tests/`, `.github/` or `scripts/`, " +
+-			"no test functions removed, and no package lost assertions.\n")
+-		return b.String()
+-	}
+-
+-	if len(r.tests) > 0 {
+-		names := make([]string, 0, len(r.tests))
+-		for n := range r.tests {
+-			names = append(names, n)
+-		}
+-		sort.Strings(names)
+-
+-		fmt.Fprintf(&b, "### %d test function(s) removed\n\n", len(names))
+-		for _, n := range names {
+-			fmt.Fprintf(&b, "- `%s` — was in `%s`\n", n, r.tests[n])
+-		}
+-		b.WriteString("\n")
+-	}
+-
+-	if len(r.files) > 0 {
+-		fmt.Fprintf(&b, "### %d file(s) removed under a watched path\n\n", len(r.files))
+-		for _, f := range r.files {
+-			fmt.Fprintf(&b, "- `%s`\n", f)
+-		}
+-		b.WriteString("\n")
+-	}
+-
+-	if len(lost) > 0 {
+-		sort.Strings(lost)
+-		b.WriteString("### Packages with fewer assertions\n\n")
+-		b.WriteString(strings.Join(lost, "\n"))
+-		b.WriteString("\n\nA test that keeps its name and loses its assertions still passes, " +
+-			"and still reports coverage that is no longer there.\n\n")
+-	}
+-
+-	if len(r.newTools) > 0 {
+-		fmt.Fprintf(&b, "### %d new binary invocation(s) the runner image may not carry\n\n", len(r.newTools))
+-		for _, t := range r.newTools {
+-			fmt.Fprintf(&b, "- `%s` — invoked by this change, and `.github/runner-image/Dockerfile` does not mention it\n", t)
+-		}
+-		b.WriteString("\nA tool the code needs and the image lacks fails minutes into a converge, " +
+-			"on the runner, with a message naming the subsystem it never reached rather than the tool. " +
+-			"This is read off the change, so the thing introducing the dependency is the thing that raises it.\n\n")
+-	}
+-
+-	b.WriteString("---\n\nThis is a statement, not an objection. " +
+-		"Removals and new dependencies are usually deliberate; this exists so a " +
+-		"deliberate one is visible rather than inferred from the size of the diff. " +
+-		"A binary named by a variable cannot be read off the source, so the tool list " +
+-		"is what was found rather than everything there is.\n")
+-	return b.String()
+-}
+diff --git a/scripts/inspector/tally.go b/scripts/inspector/tally.go
+deleted file mode 100644
+index 542c2d70..00000000
+--- a/scripts/inspector/tally.go
++++ /dev/null
+@@ -1,352 +0,0 @@
+-package main
+-
+-import (
+-	"fmt"
+-	"go/ast"
+-	"go/parser"
+-	"go/token"
+-	"os/exec"
+-	"regexp"
+-	"sort"
+-	"strings"
+-)
+-
+-// What a change takes away, counted.
+-//
+-// Everything in tests/go/repo asserts a property of the repository AFTER a
+-// change. Nothing asserts a property OF the change. Those catch different
+-// things: a result-shaped check catches a known failure - the thing that
+-// should be there is not - and cannot catch the novel one, because nobody has
+-// written a rule for it yet.
+-//
+-// This counts removals instead, which is a class rather than an instance. "This
+-// pull request removes four test functions" is true whether or not anybody had
+-// registered those functions anywhere, and it is the sentence that would have
+-// made an overwritten test file visible inside a diff of 1,372 added lines.
+-//
+-// It reports and does not refuse. A removal is usually correct - work gets
+-// deleted, tests get replaced - so a check that blocked one would be wrong more
+-// often than right, and a check that is usually wrong gets ignored and then
+-// gets removed. The value is that this is stated where somebody is already
+-// looking, rather than inferred from a large diff.
+-
+-type change struct {
+-	status string // git's name-status letter
+-	path   string
+-}
+-
+-// report is what one change took away, and what it newly leans on.
+-type report struct {
+-	// newTools are binaries this change starts invoking and that the runner
+-	// image does not appear to install.
+-	//
+-	// The failure this catches, exactly: the Health phase began shelling out
+-	// to talosctl, and the hand-written list in the guard whose name promises
+-	// EVERY binary was not updated (#206). A list that has to be remembered
+-	// will eventually not be. Read off the change instead, so the thing that
+-	// introduces the dependency is the thing that raises it.
+-	newTools []string
+-
+-	files []string          // deleted outright, under the watched roots
+-	tests map[string]string // test function -> the file it was in
+-	// assertions is the net change per package. Negative means fewer.
+-	assertions map[string]int
+-}
+-
+-// watched are the roots where a deletion is worth saying out loud.
+-//
+-// Not everywhere: deleting a document or a manifest is ordinary. These three
+-// are where the building code, the automation and the programs live, which is
+-// where a quiet removal is expensive and where nobody reads every line.
+-var watched = []string{"tests/", ".github/", "scripts/"}
+-
+-func gitOut(root string, args ...string) (string, error) {
+-	cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+-	out, err := cmd.Output()
+-	if err != nil {
+-		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+-	}
+-	return string(out), nil
+-}
+-
+-// changed lists what moved between two commits.
+-func changed(root, base, head string) ([]change, error) {
+-	// -M so a rename is reported as one, not as a delete plus an add. A file
+-	// that moved has not lost anything, and saying it did is the kind of noise
+-	// that gets a report ignored.
+-	out, err := gitOut(root, "diff", "--name-status", "-M", "-z", base, head)
+-	if err != nil {
+-		return nil, err
+-	}
+-
+-	// -z gives NUL-separated fields, status and path alternating. Renames
+-	// carry two paths; treated as a delete of the old name and an add of the
+-	// new, which is what a reader wants to be told.
+-	parts := strings.Split(strings.TrimRight(out, "\x00"), "\x00")
+-	var out2 []change
+-	for i := 0; i < len(parts); i++ {
+-		if parts[i] == "" {
+-			continue
+-		}
+-		status := parts[i]
+-		if i+1 >= len(parts) {
+-			break
+-		}
+-		i++
+-		out2 = append(out2, change{status: status[:1], path: parts[i]})
+-		if status[0] == 'R' && i+1 < len(parts) {
+-			i++
+-			out2 = append(out2, change{status: "R", path: parts[i]})
+-		}
+-	}
+-	return out2, nil
+-}
+-
+-// testsIn returns the names of every Go test function in a source file.
+-//
+-// Parsed rather than matched. A regular expression for `func Test` also finds
+-// the one inside a string, the one in a comment explaining a test, and misses
+-// nothing usefully - and this number is the headline of the report, so it had
+-// better be right.
+-func testsIn(source string) []string {
+-	tree, err := parser.ParseFile(token.NewFileSet(), "x.go", source, 0)
+-	if err != nil {
+-		return nil
+-	}
+-	var names []string
+-	for _, d := range tree.Decls {
+-		fn, ok := d.(*ast.FuncDecl)
+-		if !ok || fn.Recv != nil {
+-			continue
+-		}
+-		if strings.HasPrefix(fn.Name.Name, "Test") || strings.HasPrefix(fn.Name.Name, "Fuzz") {
+-			names = append(names, fn.Name.Name)
+-		}
+-	}
+-	return names
+-}
+-
+-// assertionsIn counts the calls that can actually fail a test.
+-//
+-// A test that keeps its name and loses its assertions still passes, and still
+-// reports coverage that no longer exists. Counting t.Error and t.Fatal is a
+-// blunt proxy for "how much can go red here", and blunt is enough: the report
+-// says the number moved, and a human decides whether that was the intention.
+-func assertionsIn(source string) int {
+-	tree, err := parser.ParseFile(token.NewFileSet(), "x.go", source, 0)
+-	if err != nil {
+-		return 0
+-	}
+-	var n int
+-	ast.Inspect(tree, func(node ast.Node) bool {
+-		call, ok := node.(*ast.CallExpr)
+-		if !ok {
+-			return true
+-		}
+-		sel, ok := call.Fun.(*ast.SelectorExpr)
+-		if !ok {
+-			return true
+-		}
+-		switch sel.Sel.Name {
+-		case "Error", "Errorf", "Fatal", "Fatalf", "Skip", "Skipf":
+-			n++
+-		}
+-		return true
+-	})
+-	return n
+-}
+-
+-// take compares two commits and reports what the later one no longer has.
+-//
+-// From where head left base, not from base as it is now: what was merged into
+-// base since is not head's to remove, and read against base's tip every pull
+-// request behind it was said to take away other people's work (#1015).
+-func take(root, base, head string) (*report, error) {
+-	left, err := gitOut(root, "merge-base", base, head)
+-	if err != nil {
+-		return nil, err
+-	}
+-	base = strings.TrimSpace(left)
+-
+-	files, err := changed(root, base, head)
+-	if err != nil {
+-		return nil, err
+-	}
+-
+-	r := &report{tests: map[string]string{}, assertions: map[string]int{}}
+-
+-	// Tests are tracked across the whole change, not per file.
+-	//
+-	// The question is whether a guard left the REPOSITORY, not whether it left
+-	// one file. Asked per file, moving a test from a_test.go to b_test.go
+-	// reports both of its tests as removed - which is false, and is exactly
+-	// the sort of false alarm that gets a report ignored and then deleted.
+-	before := map[string]string{} // test name -> the file it was in
+-	after := map[string]bool{}
+-	toolsBefore, toolsAfter := map[string]bool{}, map[string]bool{}
+-
+-	for _, c := range files {
+-		if c.status == "D" && underWatched(c.path) {
+-			r.files = append(r.files, c.path)
+-		}
+-		if !strings.HasSuffix(c.path, ".go") {
+-			continue
+-		}
+-
+-		// A missing side is an empty side: an added file has no base, a
+-		// deleted one has no head. git's error here is not fatal to the
+-		// report - the file simply did not exist there.
+-		wasBody, _ := gitOut(root, "show", base+":"+c.path)
+-		isBody, _ := gitOut(root, "show", head+":"+c.path)
+-
+-		for _, n := range testsIn(wasBody) {
+-			before[n] = c.path
+-		}
+-		for _, n := range testsIn(isBody) {
+-			after[n] = true
+-		}
+-
+-		// Tools, like tests, are tracked across the whole change rather than
+-		// per file: moving an invocation from one file to another introduces
+-		// no new dependency, and reporting one would be the false alarm that
+-		// gets a report ignored.
+-		for _, tool := range toolsIn(wasBody) {
+-			toolsBefore[tool] = true
+-		}
+-		for _, tool := range toolsIn(isBody) {
+-			toolsAfter[tool] = true
+-		}
+-
+-		if delta := assertionsIn(isBody) - assertionsIn(wasBody); delta != 0 {
+-			r.assertions[pkgOf(c.path)] += delta
+-		}
+-	}
+-
+-	for name, path := range before {
+-		if !after[name] {
+-			r.tests[name] = path
+-		}
+-	}
+-
+-	// A tool the change starts invoking, that the image does not appear to
+-	// carry. Read from the head Dockerfile rather than the working tree, so
+-	// the answer is about the change being reviewed.
+-	dockerfile, err := gitOut(root, "show", head+":.github/runner-image/Dockerfile")
+-	if err != nil {
+-		// No Dockerfile at head is not a finding, and is not a failure either.
+-		dockerfile = ""
+-	}
+-	for tool := range toolsAfter {
+-		if toolsBefore[tool] || alwaysPresent[tool] {
+-			continue
+-		}
+-		if dockerfile != "" && strings.Contains(dockerfile, tool) {
+-			continue
+-		}
+-		r.newTools = append(r.newTools, tool)
+-	}
+-	sort.Strings(r.newTools)
+-
+-	sort.Strings(r.files)
+-	return r, nil
+-}
+-
+-// alwaysPresent are on any runner without anybody installing them, so naming
+-// them would be noise rather than a finding.
+-var alwaysPresent = map[string]bool{
+-	"git": true, "sh": true, "bash": true, "env": true, "go": true,
+-}
+-
+-func underWatched(path string) bool {
+-	for _, w := range watched {
+-		if strings.HasPrefix(path, w) {
+-			return true
+-		}
+-	}
+-	return false
+-}
+-
+-func pkgOf(path string) string {
+-	if i := strings.LastIndex(path, "/"); i >= 0 {
+-		return path[:i]
+-	}
+-	return "."
+-}
+-
+-// command is a bare executable name, as opposed to a flag, a path or an
+-// environment assignment.
+-var command = regexp.MustCompile(`^[a-z][a-z0-9._-]*$`)
+-
+-// toolsIn names the external binaries a source file invokes.
+-//
+-// Every way this repository starts a subprocess passes the executable as a
+-// plain string: exec.Command and exec.CommandContext take it first, and the
+-// run.Cmd* helpers all take `name string` immediately before their variadic
+-// args. So the rule is one thing rather than a table of argument positions -
+-// the first string literal in the call that looks like a bare command name.
+-//
+-// That skips the env slice a couple of helpers take second, because an entry
+-// there is `TALOSCONFIG=...` and carries an `=`; it skips flags, which start
+-// with a dash; and it skips paths, which carry a slash.
+-//
+-// It is deliberately not exhaustive and the report says so. A binary named by
+-// a variable cannot be read off the source, so this finds what it finds. Every
+-// one it does find is checked, which is strictly more than was checked before.
+-func toolsIn(source string) []string {
+-	tree, err := parser.ParseFile(token.NewFileSet(), "x.go", source, 0)
+-	if err != nil {
+-		return nil
+-	}
+-
+-	seen := map[string]bool{}
+-	ast.Inspect(tree, func(node ast.Node) bool {
+-		call, ok := node.(*ast.CallExpr)
+-		if !ok {
+-			return true
+-		}
+-		sel, ok := call.Fun.(*ast.SelectorExpr)
+-		if !ok {
+-			return true
+-		}
+-		if !strings.HasPrefix(sel.Sel.Name, "Cmd") && !strings.HasPrefix(sel.Sel.Name, "Command") {
+-			return true
+-		}
+-		if name, ok := firstCommandLiteral(call.Args); ok {
+-			seen[name] = true
+-		}
+-		return true
+-	})
+-
+-	var names []string
+-	for n := range seen {
+-		names = append(names, n)
+-	}
+-	sort.Strings(names)
+-	return names
+-}
+-
+-func firstCommandLiteral(args []ast.Expr) (string, bool) {
+-	var found string
+-	var ok bool
+-	for _, a := range args {
+-		ast.Inspect(a, func(n ast.Node) bool {
+-			if ok {
+-				return false
+-			}
+-			lit, isLit := n.(*ast.BasicLit)
+-			if !isLit || lit.Kind != token.STRING {
+-				return true
+-			}
+-			v := strings.Trim(lit.Value, "`\"")
+-			if command.MatchString(v) {
+-				found, ok = v, true
+-				return false
+-			}
+-			return true
+-		})
+-		if ok {
+-			return found, true
+-		}
+-	}
+-	return "", false
+-}
+diff --git a/scripts/inspector/tally_test.go b/scripts/inspector/tally_test.go
+deleted file mode 100644
+index 8940c613..00000000
+--- a/scripts/inspector/tally_test.go
++++ /dev/null
+@@ -1,372 +0,0 @@
+-package main
+-
+-import (
+-	"os"
+-	"os/exec"
+-	"path/filepath"
+-	"strings"
+-	"testing"
+-)
+-
+-// A repository built by the test, stating every input it depends on.
+-//
+-// GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM are neutralised because this shells
+-// out to git, and a developer's own config has already broken tests in this
+-// repository twice - once by signing a fixture that was meant to be unsigned.
+-// A test that reads the machine reports the machine.
+-func fixture(t *testing.T, commits ...map[string]string) (root string, shas []string) {
+-	t.Helper()
+-	root = t.TempDir()
+-
+-	run := func(args ...string) {
+-		t.Helper()
+-		cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
+-		cmd.Env = append(os.Environ(),
+-			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+-			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+-			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com",
+-		)
+-		if out, err := cmd.CombinedOutput(); err != nil {
+-			t.Fatalf("git %v: %v\n%s", args, err, out)
+-		}
+-	}
+-	run("init", "-q")
+-
+-	for _, files := range commits {
+-		// A commit describes the whole tree, so anything absent is deleted.
+-		entries, _ := filepath.Glob(filepath.Join(root, "*"))
+-		for _, e := range entries {
+-			if filepath.Base(e) != ".git" {
+-				_ = os.RemoveAll(e)
+-			}
+-		}
+-		for name, body := range files {
+-			full := filepath.Join(root, name)
+-			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+-				t.Fatal(err)
+-			}
+-			if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
+-				t.Fatal(err)
+-			}
+-		}
+-		run("add", "-A")
+-		run("commit", "-qm", "fixture", "--allow-empty")
+-		out, err := exec.Command("git", "-C", root, "rev-parse", "HEAD").Output()
+-		if err != nil {
+-			t.Fatal(err)
+-		}
+-		shas = append(shas, strings.TrimSpace(string(out)))
+-	}
+-	return root, shas
+-}
+-
+-const twoGuards = `package repo
+-
+-import "testing"
+-
+-func TestVersionsAreDeclaredOnce(t *testing.T) {
+-	t.Error("no")
+-}
+-
+-func TestRunnerImageCarriesEveryBinary(t *testing.T) {
+-	t.Fatal("no")
+-}
+-`
+-
+-const oneGuard = `package repo
+-
+-import "testing"
+-
+-func TestVersionsAreDeclaredOnce(t *testing.T) {
+-	t.Error("no")
+-}
+-`
+-
+-// The case this exists for.
+-//
+-// A file overwritten in place, still compiling, still holding a test - so
+-// nothing obvious breaks and the diff is a wall of additions elsewhere. The
+-// only thing that says a guard went missing is a count of what went missing.
+-func TestARemovedGuardIsNamed(t *testing.T) {
+-	root, shas := fixture(t,
+-		map[string]string{"tests/go/repo/a_test.go": twoGuards},
+-		map[string]string{"tests/go/repo/a_test.go": oneGuard},
+-	)
+-
+-	r, err := take(root, shas[0], shas[1])
+-	if err != nil {
+-		t.Fatalf("take: %v", err)
+-	}
+-	if len(r.tests) != 1 {
+-		t.Fatalf("found %d removed tests, want 1: %v", len(r.tests), r.tests)
+-	}
+-	if _, ok := r.tests["TestRunnerImageCarriesEveryBinary"]; !ok {
+-		t.Errorf("the removed guard was not named: %v", r.tests)
+-	}
+-
+-	out := render(r)
+-	if !strings.Contains(out, "TestRunnerImageCarriesEveryBinary") {
+-		t.Error("the report does not name the removed guard")
+-	}
+-	if !strings.Contains(out, "1 test function(s) removed") {
+-		t.Errorf("the report does not count it:\n%s", out)
+-	}
+-}
+-
+-// A whole file deleted under a watched path is worth saying, separately from
+-// the tests that went with it.
+-func TestADeletedFileUnderAWatchedPathIsListed(t *testing.T) {
+-	root, shas := fixture(t,
+-		map[string]string{"tests/go/repo/a_test.go": twoGuards, "docs/note.md": "x"},
+-		map[string]string{"docs/note.md": "x"},
+-	)
+-
+-	r, err := take(root, shas[0], shas[1])
+-	if err != nil {
+-		t.Fatalf("take: %v", err)
+-	}
+-	if len(r.files) != 1 || r.files[0] != "tests/go/repo/a_test.go" {
+-		t.Errorf("watched deletions are %v, want the test file", r.files)
+-	}
+-	if len(r.tests) != 2 {
+-		t.Errorf("found %d removed tests, want both that were in the file", len(r.tests))
+-	}
+-}
+-
+-// Deleting a document is ordinary and is not worth an alarm.
+-func TestADeletedDocumentIsNotListed(t *testing.T) {
+-	root, shas := fixture(t,
+-		map[string]string{"docs/note.md": "x", "scripts/keep.go": "package main\n"},
+-		map[string]string{"scripts/keep.go": "package main\n"},
+-	)
+-
+-	r, err := take(root, shas[0], shas[1])
+-	if err != nil {
+-		t.Fatalf("take: %v", err)
+-	}
+-	if len(r.files) != 0 {
+-		t.Errorf("a document deletion was reported as watched: %v", r.files)
+-	}
+-}
+-
+-// A test that keeps its name and loses its teeth still passes.
+-func TestAGuardGuttedInPlaceShowsAsFewerAssertions(t *testing.T) {
+-	const gutted = `package repo
+-
+-import "testing"
+-
+-func TestVersionsAreDeclaredOnce(t *testing.T) {
+-	_ = t
+-}
+-
+-func TestRunnerImageCarriesEveryBinary(t *testing.T) {
+-	_ = t
+-}
+-`
+-	root, shas := fixture(t,
+-		map[string]string{"tests/go/repo/a_test.go": twoGuards},
+-		map[string]string{"tests/go/repo/a_test.go": gutted},
+-	)
+-
+-	r, err := take(root, shas[0], shas[1])
+-	if err != nil {
+-		t.Fatalf("take: %v", err)
+-	}
+-	if len(r.tests) != 0 {
+-		t.Errorf("no test was removed, but %v was reported", r.tests)
+-	}
+-	if r.assertions["tests/go/repo"] != -2 {
+-		t.Errorf("assertion delta is %d, want -2", r.assertions["tests/go/repo"])
+-	}
+-	if !strings.Contains(render(r), "2 fewer") {
+-		t.Error("the report does not say the package lost assertions")
+-	}
+-}
+-
+-// Adding tests is not a removal, and must not be reported as one.
+-//
+-// A report that cries about ordinary work is a report people stop reading.
+-func TestAddingTestsReportsNothing(t *testing.T) {
+-	root, shas := fixture(t,
+-		map[string]string{"tests/go/repo/a_test.go": oneGuard},
+-		map[string]string{"tests/go/repo/a_test.go": twoGuards},
+-	)
+-
+-	r, err := take(root, shas[0], shas[1])
+-	if err != nil {
+-		t.Fatalf("take: %v", err)
+-	}
+-	if len(r.tests) != 0 || len(r.files) != 0 {
+-		t.Errorf("an addition was reported as a removal: %+v", r)
+-	}
+-	if !strings.Contains(render(r), "Nothing.") {
+-		t.Errorf("the report should say plainly that nothing went:\n%s", render(r))
+-	}
+-}
+-
+-// A rename is a delete and an add, and the test that moved has not gone.
+-func TestARenamedFileDoesNotLookLikeALostGuard(t *testing.T) {
+-	root, shas := fixture(t,
+-		map[string]string{"tests/go/repo/a_test.go": twoGuards},
+-		map[string]string{"tests/go/repo/b_test.go": twoGuards},
+-	)
+-
+-	r, err := take(root, shas[0], shas[1])
+-	if err != nil {
+-		t.Fatalf("take: %v", err)
+-	}
+-	if len(r.tests) != 0 {
+-		t.Errorf("a rename reported %v as removed; both tests still exist", r.tests)
+-	}
+-}
+-
+-// Could-not-compare must not read as nothing-was-removed.
+-func TestAnUncomparableRangeIsAnError(t *testing.T) {
+-	root, shas := fixture(t, map[string]string{"a.go": "package a\n"})
+-
+-	if _, err := take(root, shas[0], "0000000000000000000000000000000000000000"); err == nil {
+-		t.Fatal("a range that could not be compared returned a clean report")
+-	}
+-}
+-
+-const usesTalosctl = `package phases
+-
+-import "os/exec"
+-
+-func check() {
+-	_ = exec.Command("tofu", "plan")
+-	_, _ = run.CmdOutputEnv(dir, []string{"TALOSCONFIG=" + p}, "talosctl", "--nodes", ip, "etcd", "members")
+-}
+-`
+-
+-const usesTofuOnly = `package phases
+-
+-import "os/exec"
+-
+-func check() {
+-	_ = exec.Command("tofu", "plan")
+-}
+-`
+-
+-const dockerfileWithoutTalosctl = "FROM ubuntu\nARG TOFU_VERSION\nRUN curl -o tofu && tofu version\n"
+-
+-// The failure this exists for, from #206.
+-//
+-// A dependency on a new binary was added and the hand-written list in the
+-// guard whose name promises EVERY binary was not updated. Read off the change,
+-// the thing that introduces the dependency is the thing that raises it.
+-func TestANewBinaryTheImageLacksIsNamed(t *testing.T) {
+-	root, shas := fixture(t,
+-		map[string]string{
+-			"scripts/contractor/internal/phases/health.go": usesTofuOnly,
+-			".github/runner-image/Dockerfile":              dockerfileWithoutTalosctl,
+-		},
+-		map[string]string{
+-			"scripts/contractor/internal/phases/health.go": usesTalosctl,
+-			".github/runner-image/Dockerfile":              dockerfileWithoutTalosctl,
+-		},
+-	)
+-
+-	r, err := take(root, shas[0], shas[1])
+-	if err != nil {
+-		t.Fatalf("take: %v", err)
+-	}
+-	if len(r.newTools) != 1 || r.newTools[0] != "talosctl" {
+-		t.Fatalf("new tools are %v, want just talosctl", r.newTools)
+-	}
+-	if !strings.Contains(render(r), "talosctl") {
+-		t.Error("the report does not name the new binary")
+-	}
+-}
+-
+-// Found through a helper that takes an env slice first.
+-//
+-// A naive scan of exec.Command misses run.CmdOutputEnv entirely, which is the
+-// shape that actually failed - so this asserts the env entry's `=` does not
+-// get mistaken for the command.
+-func TestTheEnvSliceIsNotMistakenForTheCommand(t *testing.T) {
+-	got := toolsIn(usesTalosctl)
+-	want := map[string]bool{"tofu": true, "talosctl": true}
+-	if len(got) != 2 {
+-		t.Fatalf("found %v, want exactly tofu and talosctl", got)
+-	}
+-	for _, g := range got {
+-		if !want[g] {
+-			t.Errorf("found %q, which is not a command", g)
+-		}
+-	}
+-}
+-
+-// A tool the image already installs is not a finding.
+-func TestABinaryTheImageCarriesIsNotReported(t *testing.T) {
+-	root, shas := fixture(t,
+-		map[string]string{
+-			"scripts/a.go":                    usesTofuOnly,
+-			".github/runner-image/Dockerfile": dockerfileWithoutTalosctl,
+-		},
+-		map[string]string{
+-			"scripts/a.go":                    usesTalosctl,
+-			".github/runner-image/Dockerfile": dockerfileWithoutTalosctl + "RUN curl -o talosctl && talosctl version\n",
+-		},
+-	)
+-
+-	r, err := take(root, shas[0], shas[1])
+-	if err != nil {
+-		t.Fatalf("take: %v", err)
+-	}
+-	if len(r.newTools) != 0 {
+-		t.Errorf("reported %v, but the image installs it in the same change", r.newTools)
+-	}
+-}
+-
+-// Moving an invocation between files introduces no dependency.
+-func TestMovingAnInvocationIsNotANewDependency(t *testing.T) {
+-	root, shas := fixture(t,
+-		map[string]string{"scripts/a.go": usesTalosctl, ".github/runner-image/Dockerfile": dockerfileWithoutTalosctl},
+-		map[string]string{"scripts/b.go": usesTalosctl, ".github/runner-image/Dockerfile": dockerfileWithoutTalosctl},
+-	)
+-
+-	r, err := take(root, shas[0], shas[1])
+-	if err != nil {
+-		t.Fatalf("take: %v", err)
+-	}
+-	if len(r.newTools) != 0 {
+-		t.Errorf("a moved invocation was reported as new: %v", r.newTools)
+-	}
+-}
+-
+-// A branch behind its base took away nothing its base has gained since, and
+-// one that deleted a test is still said to have (#1015).
+-func TestWhatTheBaseGainedSinceIsNotRemoved(t *testing.T) {
+-	const guard, other = "tests/go/repo/versions_test.go", "tests/go/repo/other_test.go"
+-	root, shas := fixture(t,
+-		map[string]string{guard: twoGuards},
+-		map[string]string{guard: twoGuards, other: strings.ReplaceAll(oneGuard, "TestVersions", "TestNewer")},
+-		map[string]string{guard: twoGuards, "docs/a.md": "words\n"},
+-		map[string]string{guard: oneGuard},
+-	)
+-	// The last two, as commits on a branch that left before the second.
+-	branched := func(tree string) string {
+-		t.Helper()
+-		out, err := exec.Command("git", "-C", root, "-c", "user.name=t", "-c", "user.email=tally@example.com",
+-			"commit-tree", tree+"^{tree}", "-p", shas[0], "-m", "fixture").Output()
+-		if err != nil {
+-			t.Fatal(err)
+-		}
+-		return strings.TrimSpace(string(out))
+-	}
+-	r, err := take(root, shas[1], branched(shas[2]))
+-	if err != nil {
+-		t.Fatal(err)
+-	}
+-	if len(r.tests) != 0 || len(r.files) != 0 || len(r.assertions) != 0 {
+-		t.Errorf("a branch behind its base is said to remove %v, %v and %v", r.tests, r.files, r.assertions)
+-	}
+-	r, err = take(root, shas[1], branched(shas[3]))
+-	if err != nil {
+-		t.Fatal(err)
+-	}
+-	if len(r.tests) != 1 || r.tests["TestRunnerImageCarriesEveryBinary"] == "" {
+-		t.Errorf("a branch that deleted one test is said to remove %v", r.tests)
+-	}
+-}
+diff --git a/scripts/versions.env b/scripts/versions.env
+index 74aacaaa..bebf1675 100644
+--- a/scripts/versions.env
++++ b/scripts/versions.env
+@@ -76,7 +76,6 @@ GITLEAKS_VERSION=8.30.1
+ GO_VERSION=1.26.10
+ HADOLINT_VERSION=2.15.1
+ HELM_VERSION=4.3.0
+-INSPECTOR_MODEL_VERSION=gemini-3.5-flash-lite
+ KUBECONFORM_VERSION=0.7.0
+ # renovate: datasource=github-releases depName=kubernetes/kubernetes
+ # The Kubernetes a site's machines run, and the scheduler a change is tried
+diff --git a/taskfile.yml b/taskfile.yml
+index b39e4e1c..5e857df5 100644
+--- a/taskfile.yml
++++ b/taskfile.yml
+@@ -980,15 +980,6 @@ tasks:
+     cmds:
+       - bash scripts/tasks/revert/withdraw.sh
+ 
+-  report:removals:
+-    desc: "Say what a change takes away (BASE and HEAD name the change)"
+-    # The inspector's tally, on the run's summary. It costs nothing and its
+-    # value is being current, so it runs on every push to a pull request. It
+-    # holds no token, so it comments on nothing (#1104).
+-    cmds:
+-      - go build -C scripts/inspector -o ../../toolshed/inspector .
+-      - ./toolshed/inspector tally -base "$BASE" -head "$HEAD" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+-
+   clean:queue:
+     desc: "Sweep away queued runs that can never produce a result"
+     cmds:
+diff --git a/tests/building-block-debt.yml b/tests/building-block-debt.yml
+index 2c2b531c..962f5752 100644
+--- a/tests/building-block-debt.yml
++++ b/tests/building-block-debt.yml
+@@ -30,12 +30,8 @@ debt:
+   - "--allow-empty"
+   - "--is-ancestor"
+   - "--remotes=origin"
+-  - "GIT_AUTHOR_NAME=t"
+-  - "GIT_COMMITTER_NAME=t"
+   - "GIT_CONFIG_GLOBAL"
+-  - "GIT_CONFIG_GLOBAL=/dev/null"
+   - "GIT_CONFIG_SYSTEM"
+-  - "GIT_CONFIG_SYSTEM=/dev/null"
+   - "commit.gpgsign"
+   - "refs/signing/"
+   - "user.email=a@example.com"
+diff --git a/tests/coverage-baseline.json b/tests/coverage-baseline.json
+index 41322ea7..1ec9c2c8 100644
+--- a/tests/coverage-baseline.json
++++ b/tests/coverage-baseline.json
+@@ -91,7 +91,6 @@
+     "go/contractor": 65.8,
+     "go/procurement": 79.3,
+     "go/security": 67.5,
+-    "go/inspector": 75.8,
+     "go/superintendent": 81.7,
+     "go/signedpush": 51.2,
+     "go/tests-helpers": 55.7,
+diff --git a/tests/coverage-exemptions.yml b/tests/coverage-exemptions.yml
+index f56a0099..117b00b8 100644
+--- a/tests/coverage-exemptions.yml
++++ b/tests/coverage-exemptions.yml
+@@ -257,9 +257,6 @@ files:
+   - path: superintendent/main.go
+     uncovered: 3
+     covered_by: nothing
+-  - path: inspector/main.go
+-    uncovered: 2
+-    covered_by: nothing
+   - path: signedpush/main.go
+     uncovered: 6
+     covered_by: nothing
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AJobAPullRequestRunsHoldsReadAndNothingElse.tally-given-its-token-back.yml b/tests/mutations/TestTheConfigurationRulesHold.AJobAPullRequestRunsHoldsReadAndNothingElse.tally-given-its-token-back.yml
+deleted file mode 100644
+index 122b7403..00000000
+--- a/tests/mutations/TestTheConfigurationRulesHold.AJobAPullRequestRunsHoldsReadAndNothingElse.tally-given-its-token-back.yml
++++ /dev/null
+@@ -1,11 +0,0 @@
+-guard: TestTheConfigurationRulesHold
+-rule: pull_request_keys
+-file: .github/workflows/inspector.yml
+-find: "permissions:\n  contents: read\n\nconcurrency:"
+-replace: "permissions:\n  contents: read\n  pull-requests: write\n\nconcurrency:"
+-mentions: 'job "tally" runs on a pull request and its token can write pull-requests'
+-why: >
+-  Tally runs the change's own taskfile. Given back the token it once
+-  commented with, every branch pushed here runs its own code holding a
+-  token that writes on pull requests (#1069), which is the shape #613 was
+-  written after.
+diff --git a/tests/silencers.yml b/tests/silencers.yml
+index 1ceb4ee6..6bd2beaa 100644
+--- a/tests/silencers.yml
++++ b/tests/silencers.yml
+@@ -175,7 +175,6 @@ judges_nothing:
+   TAILSCALE_VERSION: the overlay's agent on every hypervisor
+   GATEWAY_API_VERSION: the version the rendered Gateway API definitions say they are
+   TRAEFIK_CRDS_VERSION: the Gateway API's definitions are rendered from it
+-  INSPECTOR_MODEL_VERSION: a model the inspector asks to explain; the gate does not call it
+   CLOUDFLARED_VERSION: the tunnel's connector
+   OPA_VERSION: reads the configuration rules' syntax for a guard; it judges no file itself
+   ETCD_VERSION: the store of the cluster a change is tried in
