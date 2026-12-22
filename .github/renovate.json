@@ -40,6 +40,12 @@
   ],
   "packageRules": [
     {
+      "description": "The tools' lock is made for Python 3.12 and 3.13 alike (scripts/procurement/order-pypi.go), so a release that needs a newer one than 3.12 cannot be ordered, and is not proposed",
+      "matchDatasources": ["pypi"],
+      "constraints": { "python": "3.12" },
+      "constraintsFiltering": "strict"
+    },
+    {
       "description": "The tools' lock moves in the commit that moves a version",
       "matchFileNames": ["scripts/versions.env"],
       "postUpgradeTasks": {
