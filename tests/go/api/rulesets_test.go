@@ -152,12 +152,19 @@ func TestOnlyMainRequiresBranchesToBeUpToDate(t *testing.T) {
 // the one that lets Dependabot rebase covered none of them, and the one that
 // refuses a rewrite covered them all (#871). The declaration read as right, so
 // GitHub is asked which rules it holds a branch to. No such branch need exist.
-func TestDependabotsBranchesAreUnderTheirOwnRules(t *testing.T) {
+//
+// Renovate's are one level under `renovate/`, and it replaces the commit on
+// one to bring its pull request up to date (#1098).
+func TestABotsBranchesAreUnderTheirOwnRules(t *testing.T) {
 	names := map[int64]string{}
 	for _, rs := range allRulesets(t) {
 		names[rs.ID] = rs.Name
 	}
-	for _, branch := range []string{"dependabot/ecosystem/update", "dependabot/ecosystem/directory/update"} {
+	for branch, own := range map[string]string{
+		"dependabot/ecosystem/update":           "dependabot branches",
+		"dependabot/ecosystem/directory/update": "dependabot branches",
+		"renovate/update":                       "renovate branches",
+	} {
 		var rules []struct {
 			Ruleset int64 `json:"ruleset_id"`
 		}
@@ -167,10 +174,10 @@ func TestDependabotsBranchesAreUnderTheirOwnRules(t *testing.T) {
 		for _, r := range rules {
 			held[names[r.Ruleset]] = true
 		}
-		require.Truef(t, held["dependabot branches"],
-			"%s is not under the ruleset that lets only Dependabot move it, so it is under %v", branch, held)
+		require.Truef(t, held[own],
+			"%s is not under the ruleset that lets only its bot move it, so it is under %v", branch, held)
 		require.Falsef(t, held["all branches"],
-			"%s is under the ruleset that refuses a rewrite, so Dependabot cannot rebase it", branch)
+			"%s is under the ruleset that refuses a rewrite, so its bot cannot bring it up to date", branch)
 	}
 }
 

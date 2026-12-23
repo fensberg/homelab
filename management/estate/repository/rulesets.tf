@@ -30,8 +30,9 @@ resource "github_repository_ruleset" "releases" {
 }
 
 # On every branch: history is not rewritten, and every commit is signed.
-# Dependabot's branches have rules of their own below: it rebases them, which
-# is a rewrite, and this refused it (#871).
+# Dependabot's branches and Renovate's have rules of their own below: each
+# rewrites its own to keep a pull request current, and this refused it (#871,
+# #1098).
 resource "github_repository_ruleset" "all_branches" {
   repository  = var.name
   name        = "all branches"
@@ -41,7 +42,7 @@ resource "github_repository_ruleset" "all_branches" {
   conditions {
     ref_name {
       include = ["~ALL"]
-      exclude = [local.dependabot_branches]
+      exclude = [local.dependabot_branches, local.renovate_branches]
     }
   }
 
@@ -79,6 +80,40 @@ resource "github_repository_ruleset" "dependabot_branches" {
   bypass_actors {
     actor_type  = "Integration"
     actor_id    = local.dependabot
+    bypass_mode = "always"
+  }
+
+  rules {
+    creation            = true
+    update              = true
+    required_signatures = true
+  }
+}
+
+# Renovate's branches: only Renovate's App makes or moves them. It adds to a
+# pull request by replacing its commit, and refused that, it could open one
+# and never bring it up to date (#1098). What it proposes still reaches the
+# branch the estate is built from only past the review and the checks.
+locals {
+  renovate_branches = "refs/heads/renovate/**/*"
+}
+
+resource "github_repository_ruleset" "renovate_branches" {
+  repository  = var.name
+  name        = "renovate branches"
+  target      = "branch"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = [local.renovate_branches]
+      exclude = []
+    }
+  }
+
+  bypass_actors {
+    actor_type  = "Integration"
+    actor_id    = var.proposes_versions
     bypass_mode = "always"
   }
 

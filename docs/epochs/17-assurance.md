@@ -136,9 +136,8 @@ kind.
 
    Piece 4 holds the second half.
 
-**Not covered by any of these:** inputs nobody imagined. Fuzzing (built into
-Go) for the config readers, and monitors on the site, are the standard answer,
-and each is a piece of its own.
+**Not covered by any of these:** inputs nobody imagined. Fuzzing, piece 14, and
+monitors on the site are the standard answer, and each is a piece of its own.
 
 ## Pieces
 
@@ -245,6 +244,29 @@ Each is agreed before it is built, names the criterion it moves, and reaches
 
     Criterion 14. 2 to 3.
 
+14. **Input nobody imagined, everywhere (#1207).** Decided by the operator on
+    2026-12-23: one piece for the whole repository, no one-off fuzz tests
+    before it, and it covers functions nobody has written yet. Recorded and
+    not built. Two of about 35 functions that read outside text or hide a
+    private value have a fuzz test today, and CI runs only its written
+    examples.
+
+    Proposed:
+    - what has to be covered is found from the code's types, not listed, so a
+      new function is refused until it is covered;
+    - what holds for every function is generated: it never crashes, it
+      finishes, and a refusal hands back nothing to use;
+    - what holds for one is written with it, where it hides a value or builds
+      an address, a path or a command;
+    - passes are counted and not timed: a fixed number on a pull request for
+      what it changes, many more every night;
+    - nothing that touches files, programs or the network is given random
+      input;
+    - every kind in `tests/languages.yml` says how it is covered, or why it
+      need not be.
+
+    Which standard tool generates it is open. Criterion 15.
+
 **Order:** 1 to 4 need no new tool. 5 to 7 follow. 8 to 11 wait for 7, since
 they retire some of the same guards. 12 can go at any time after 4.
 
@@ -291,6 +313,9 @@ break, finding by finding. Only question 4 can end the last of these otherwise.
     script. Talos's own images are held the same way, or written down as the
     floor with a reason (#1141). An image used in several places is pinned
     in one (#1143).
+15. **A function added that takes text or decoded data, with no cover for
+    input nobody imagined, fails its pull request,** without anybody having
+    listed it (#1207).
 
 ## Open questions
 

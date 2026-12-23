@@ -45,6 +45,7 @@ docker run --rm \
 	--env RENOVATE_ALLOWED_COMMANDS='["^/procurement/procurement order$"]' \
 	--env RENOVATE_REPORT_TYPE=file \
 	--env RENOVATE_REPORT_PATH=/out/report.json \
+	--env LOG_FILE=/out/log.json \
 	--volume "$work/bin:/procurement:ro" \
 	--volume "$PWD:$PWD:ro" \
 	--volume "$work/out:/out" \
@@ -60,6 +61,21 @@ if [ -n "$problems" ]; then
 	while IFS= read -r problem; do
 		echo "::error::Renovate: ${problem}"
 	done <<<"$problems"
+	exit 1
+fi
+# A commit GitHub would not take is no problem to Renovate: it says so in its
+# debug log alone, and its report calls the run done. That is how every update
+# to an open pull request was lost on 2026-12-23. The words are the pinned
+# image's own (lib/modules/platform/github/index.ts, pushFiles).
+if [ ! -s "$work/out/log.json" ]; then
+	echo "::error::Renovate wrote no debug log, so nothing says whether GitHub took what it pushed."
+	exit 1
+fi
+unpushed="$(jq -r 'select(.msg == "Platform-native commit: unknown error") | "\(.branchName): \(.err.message // "no reason given" | .[0:300])"' "$work/out/log.json")"
+if [ -n "$unpushed" ]; then
+	while IFS= read -r branch; do
+		echo "::error::GitHub did not take Renovate's commit on ${branch}"
+	done <<<"$unpushed"
 	exit 1
 fi
 # A configuration that matches no file finds nothing out of date, and passes.

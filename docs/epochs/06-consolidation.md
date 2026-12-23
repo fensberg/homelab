@@ -157,6 +157,11 @@ In scope:
   - **It starts by hand.** `renovate.yml` runs when somebody starts it, until
     a run has been read. The daily timer comes after, with the cluster's
     watch on it and Dependabot's `terraform` entries leaving.
+  - **Its branches are its own (2026-12-23).** It brings a pull request up to
+    date by replacing the commit, and the rule against rewriting a branch
+    refused that, silently. So its branches have a rule of their own, as
+    Dependabot's do: only its App makes or moves them, and every commit is
+    signed. The job fails when GitHub refuses a commit.
   - **What goes first:** the tools in `scripts/versions.env`, with their lock
     ordered in the same commit; the providers of the estate and platform
     roots; and the charts a bump of which is the whole change.

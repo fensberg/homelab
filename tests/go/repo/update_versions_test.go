@@ -12,7 +12,8 @@ import (
 // Renovate says a problem in its log and carries on, and one that read
 // nothing proposes nothing and passes. Either way a version stops moving with
 // nobody told, so task update:versions fails for both - and for a run that
-// left no word of what it did. Its token is in no command line, where any
+// left no word of what it did. A commit GitHub refused is in its debug log and
+// not in its report, so that is read too. Its token is in no command line, where any
 // process on the machine could read it.
 //
 // The program it lets Renovate run reads YAML by running scripts/drafter from
@@ -24,18 +25,23 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	light(t)
 	const token = "a-token-of-this-test"
 	const read = `"packageFiles":{"flux":[{"deps":[{"depName":"a"},{"depName":"b"}]}]}`
+	const quiet = `{"level":20,"branchName":"renovate/tools","msg":"1 file(s) to commit"}`
 	for name, c := range map[string]struct {
 		report string
+		log    string
 		exit   string
 		passes bool
 		says   string
 	}{
-		"nothing wrong":            {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, "0", true, "read 2 dependencies"},
-		"a problem in the repo":    {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, "0", false, "artifactErrors"},
-		"a problem before any":     {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, "0", false, "no access"},
-		"a run that read nothing":  {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{}}}}`, "0", false, "read no dependency"},
-		"a run with no report":     {"", "0", false, "wrote no report"},
-		"a run that failed itself": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, "3", false, ""},
+		"nothing wrong":            {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "0", true, "read 2 dependencies"},
+		"a problem in the repo":    {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, quiet, "0", false, "artifactErrors"},
+		"a problem before any":     {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, quiet, "0", false, "no access"},
+		"a run that read nothing":  {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{}}}}`, quiet, "0", false, "read no dependency"},
+		"a run with no report":     {"", quiet, "0", false, "wrote no report"},
+		"a run that failed itself": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "3", false, ""},
+		"a commit GitHub refused": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`,
+			quiet + "\n" + `{"level":20,"branchName":"renovate/tools","err":{"message":"a rule says no"},"msg":"Platform-native commit: unknown error"}`, "0", false, "renovate/tools: a rule says no"},
+		"a run with no debug log": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, "", "0", false, "wrote no debug log"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			scratch := t.TempDir()
@@ -45,9 +51,10 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 				"docker": `printf '%s\n' "$@" >"$GIVEN"
 for a in "$@"; do case "$a" in *:/out) out="${a%:/out}" ;; esac; done
 [ -z "$REPORT" ] || printf '%s' "$REPORT" >"$out/report.json"
+[ -z "$LOG" ] || printf '%s' "$LOG" >"$out/log.json"
 exit "$EXIT"`,
 			})
-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "EXIT=" + c.exit,
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "EXIT=" + c.exit,
 				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
 			said := string(out) + string(errs)
