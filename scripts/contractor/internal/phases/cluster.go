@@ -65,6 +65,9 @@ func applySteps(ctx *run.Context, phase string, has siteHas) error {
 			return err
 		}
 		if st.Root == config.ClusterRoot && len(st.Targets) == 0 {
+			if err := recordWhatWasDeleted(ctx, in, st); err != nil {
+				return err
+			}
 			// The cluster is finished: what rolls its machines is given
 			// the access to do it, in the vault.
 			if err := keepTalosAccess(ctx, func() (string, error) { return run.TofuOutputRaw(ctx.In(ctx.Cluster), "talosconfig") }, keepInVault); err != nil {
@@ -77,6 +80,27 @@ func applySteps(ctx *run.Context, phase string, has siteHas) error {
 		}
 	}
 	return nil
+}
+
+// recordWhatWasDeleted applies the step that finishes the cluster root once
+// more when the hypervisors no longer hold what the root was handed.
+//
+// That step is the one that deletes a machine the config no longer has, and
+// it stores the hypervisors as they were read before it: with the machine
+// still on them. The record taken next was refused for its own hardware, and
+// a pull request was planned against a host holding a machine it does not
+// (#1224). Nothing but what the root says of the hypervisors is left to
+// change, and a converge that deletes nothing applies nothing twice.
+func recordWhatWasDeleted(ctx, in *run.Context, st steps.Step) error {
+	handed := os.Getenv("TF_VAR_" + hardwareInput)
+	if err := handOverHardwareAsBuilt(ctx); err != nil {
+		return err
+	}
+	if os.Getenv("TF_VAR_"+hardwareInput) == handed {
+		return nil
+	}
+	run.Info("recording the hypervisors as this left them")
+	return run.TofuApply(in, "tofu apply ("+st.Label+", the hypervisors as it left them)")
 }
 
 // rootFor is the context to run tofu in for a root, by its name in the steps.

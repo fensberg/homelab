@@ -240,24 +240,14 @@ func TestAConvergeReplacingAWorkerRecordsTheHypervisorAsItLeftIt(t *testing.T) {
 	})
 	f.run(t, "take-over", "compute", "cluster", "sterilize")
 
-	body, err := os.ReadFile(filepath.Join(f.dir, "handed"))
-	if err != nil {
-		t.Fatalf("nothing was applied: %v", err)
-	}
-	var finishing string
-	for _, line := range strings.Split(strings.TrimSpace(string(body)), "\n") {
-		parts := strings.SplitN(line, "|", 3)
-		if parts[0] == filepath.Base(f.ctx.Cluster.Dir) && !strings.Contains(parts[1], "-target=") {
-			finishing = parts[2]
-		}
-	}
-	if finishing == "" {
-		t.Fatalf("the cluster root was never applied whole, so nothing it was handed is kept:\n%s", body)
+	whole := finishing(t, f)
+	if len(whole) == 0 {
+		t.Fatal("the cluster root was never applied whole, so nothing it was handed is kept")
 	}
 	var handed struct {
 		Nodes map[string]hypervisorapi.Host `json:"nodes"`
 	}
-	if err := json.Unmarshal([]byte(finishing), &handed); err != nil {
+	if err := json.Unmarshal([]byte(whole[len(whole)-1]), &handed); err != nil {
 		t.Fatalf("the apply that finishes the cluster root was handed no hardware it can take: %v", err)
 	}
 	for _, m := range handed.Nodes["node0"].Machines {
@@ -266,6 +256,60 @@ func TestAConvergeReplacingAWorkerRecordsTheHypervisorAsItLeftIt(t *testing.T) {
 				m.MemoryBytes>>30, after>>30)
 		}
 	}
+}
+
+// A converge that deletes a machine leaves the cluster root holding the
+// hypervisor without it (#1224). The deletion is the apply that finishes the
+// root, which was handed the reading from before it, so that apply is made
+// again with the one from after - and only when there is something to say.
+func TestAConvergeThatDeletesAMachineRecordsTheHypervisorWithoutIt(t *testing.T) {
+	for name, deletes := range map[string]bool{"a machine is deleted": true, "nothing is deleted": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newVerbFixture(t)
+			f.ctx.Converge = true
+			keepNothing(t)
+			asked(t, func(ctx *run.Context) (map[string]hypervisorapi.Host, *config.SiteNetwork, error) {
+				hosts, site, err := aSiteWithOneHost(ctx)
+				if !deletes || len(finishing(t, f)) == 0 {
+					host := hosts["node0"]
+					host.Machines = append(host.Machines, hypervisorapi.Machine{ID: 10300, MemoryBytes: 8 << 30, Cores: 2})
+					hosts["node0"] = host
+				}
+				return hosts, site, err
+			})
+			f.run(t, "take-over", "compute", "cluster", "sterilize")
+
+			whole := finishing(t, f)
+			want := 1
+			if deletes {
+				want = 2
+			}
+			if len(whole) != want {
+				t.Fatalf("the cluster root was applied whole %d time(s), and %s, so it is applied %d:\n%s", len(whole), name, want, strings.Join(whole, "\n"))
+			}
+			if kept := whole[len(whole)-1]; strings.Contains(kept, `"id":10300`) == deletes {
+				t.Errorf("%s, and the cluster root was left holding %s", name, kept)
+			}
+		})
+	}
+}
+
+// finishing is the hardware handed to each whole apply of the cluster root so
+// far, in order.
+func finishing(t *testing.T, f *verbFixture) []string {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(f.dir, "handed"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, line := range strings.Split(strings.TrimSpace(string(body)), "\n") {
+		parts := strings.SplitN(line, "|", 3)
+		if parts[0] == filepath.Base(f.ctx.Cluster.Dir) && !strings.Contains(parts[1], "-target=") {
+			out = append(out, parts[2])
+		}
+	}
+	return out
 }
 
 // built says whether the converge has applied the workers' machines yet.
