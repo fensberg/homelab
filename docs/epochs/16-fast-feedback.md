@@ -730,7 +730,10 @@ layer, unverified and with no network.
    2. The checks image's version, read until now from the builds pool's
       file, gets a small file of its own beside the offline action
       (`.github/workflows/offline/image.yml`).
-   3. The pools, their proofs and the sweeper's wipe go.
+   3. The pools, their proofs and the sweeper's wipe go. In two pull
+      requests, because a change that takes checks away may add nothing
+      beside them (the weakening rule, #1067): the first writes what has to
+      be written and takes no check away, the second only deletes.
    4. site0's line moves to the release without them and its zone goes, in
       one pull request, since a machine that stands is changed only with its
       release (#1103).

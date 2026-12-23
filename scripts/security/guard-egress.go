@@ -17,8 +17,7 @@
 // between the copy and the list. The operator cut harden-runner from every
 // job on 2026-11-12 (#795), so nothing on GitHub's runners holds a job to its
 // list: what a job reaches is declared and not enforced there, until epoch
-// 16, decision 16 runs a pull request's code with no network. The pools are
-// still held to their jobs' lists by the cluster's network.
+// 16, decision 16 runs a pull request's code with no network.
 package main
 
 import (
@@ -131,8 +130,8 @@ starts with no egress until somebody says what it needs, which is the only
 version of this rule that keeps covering what gets built next.
 
 Nothing on GitHub's runners holds a job to its entry since harden-runner was
-cut (#795). The entry is still what the pools are held to, and what epoch 16,
-decision 16 holds every job to again.
+cut (#795). The entry is still what a job is declared to reach, and what epoch
+16, decision 16 holds every job to again.
 `)
 	return b.String()
 }

@@ -186,10 +186,8 @@
     # it is the inventory's, one per host. It has no default here on purpose:
     # a play's own vars outrank the inventory's, so a placeholder in this
     # list is what every host would be given.
-    # The sweeper's corner: the pool of the machines in the site's untrusted
-    # zones, which run whatever a pull request says to run. It is given
-    # those machines back as they were built, and nothing else on this host.
-    # Written by the Render phase.
+    # The pool of the machines in the site's untrusted zones, which the cloud
+    # controller reads with the others. Written by the Render phase.
     untrusted_pool: "UNSET"
     sweeper_user: "sweeper"
     sweeper_token_id: "rollback"
@@ -2630,7 +2628,8 @@
     # that does not. It runs all the time, inside the cluster, so it gets a
     # token of its own that can read the site's machines and do nothing to
     # them: one role of one privilege, on the site's three pools of
-    # machines and nowhere else. The same shape as the sweeper's above.
+    # machines and nowhere else. The same shape as the
+    # storage driver's above.
     #
     # Its documentation grants its role at /, which would let it read every
     # machine on this host, another site's among them. A machine it cannot
@@ -2799,7 +2798,7 @@
       run_once: true
       tags: [cloud-controller]
 
-    # Held by the host itself, as the driver's and the sweeper's are:
+    # Held by the host itself, as the driver's is:
     # whatever granted it, the cloud controller's user and token are on the
     # site's three pools of machines and nowhere else.
     - name: List every grant on this host, for the cloud controller

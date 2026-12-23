@@ -52,13 +52,13 @@ locals {
   # under one key, so the two cannot name different zones.
   dmz_dedication = {
     for k, v in local.dmz : k => {
-      # Two taints, both put on when the machine first joins. The first is
-      # the dedication, and stays. The second says the machine has no clean
-      # snapshot yet: nothing tolerates it, so a new machine takes no work
-      # until the converge has taken its snapshot and lifted it. A machine
-      # that ran a job first would have that job's leavings in the state
-      # every later job is promised is clean.
-      taint  = "${local.untrusted_zone.key}=${v.zone}:NoSchedule,${local.untrusted_zone.not_yet_clean}=true:NoSchedule"
+      # Put on when the machine first joins. The zone's own stays.
+      taint = join(",", [
+        "${local.untrusted_zone.key}=${v.zone}:NoSchedule",
+        # No clean snapshot yet: nothing tolerates it, so a new machine takes
+        # no work until the converge has taken its snapshot and lifted it.
+        "${local.untrusted_zone.not_yet_clean}=true:NoSchedule",
+      ])
       labels = { (local.untrusted_zone.key) = v.zone }
     }
   }
@@ -605,11 +605,21 @@ resource "talos_machine_configuration_apply" "dmz" {
   machine_configuration_input = data.talos_machine_configuration.dmz[each.key].machine_configuration
   node                        = each.value.ip
   # A machine that was built again is a machine with no configuration,
-  # whether or not the configuration changed: one deleted because it could
-  # not be put back is rebuilt from the same words.
+  # whether or not the configuration changed.
   lifecycle {
-    replace_triggered_by = [proxmox_virtual_environment_vm.dmz[each.key]]
+    replace_triggered_by = [terraform_data.dmz_machine[each.key]]
   }
+}
+
+# Which building of a zone's machine this is, by the network address the
+# hypervisor gave it: each new machine is given a new one. Kept in the state,
+# because the converge builds the machine in one apply and configures it in a
+# later one, and that one sees no change to a machine already built. It
+# planned the configuration as already sent, and the machine waited for one
+# and never joined.
+resource "terraform_data" "dmz_machine" {
+  for_each = local.dmz
+  input    = proxmox_virtual_environment_vm.dmz[each.key].network_device[0].mac_address
 }
 
 resource "talos_machine_bootstrap" "this" {

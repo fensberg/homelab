@@ -288,7 +288,7 @@ func TestTakeDeliveryKeepsPnpmsArchiveWhole(t *testing.T) {
 		t.Fatalf("take-delivery.sh could not take pnpm: %v\n%s", err, out)
 	}
 	// pnpm's own script on the pinned Node: the archive's binary bundles a
-	// Node that needs libatomic, which the pull-request pools do not hold.
+	// Node that needs libatomic, which the checks image does not hold.
 	script := filepath.Join(kept, "dist", "pnpm.mjs")
 	wrapper, err := os.ReadFile(filepath.Join(f.home, ".local", "bin", "pnpm"))
 	if err != nil || !strings.Contains(string(wrapper), "exec node \""+script+"\" \"$@\"") {

@@ -2,7 +2,5 @@
 
 package facts
 
-const (
-	UntrustedZoneKey         = "untrusted-zone"
-	UntrustedZoneNotYetClean = "untrusted-zone/not-yet-clean"
-)
+const UntrustedZoneKey = "untrusted-zone"
+const UntrustedZoneNotYetClean = "untrusted-zone/not-yet-clean"

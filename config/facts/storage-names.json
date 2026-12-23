@@ -1,8 +1,8 @@
 {
   "_comment": [
     "The names a site's machines and volumes are kept under on the",
-    "hypervisor, after the site's own name. The storage driver's token, the",
-    "sweeper's and the cloud controller's are confined by them: the",
+    "hypervisor, after the site's own name. The storage driver's token and",
+    "the cloud controller's are confined by them: the",
     "contractor tells the hypervisor what to grant from the Go generated",
     "from this file, and OpenTofu makes the pools and points the driver at",
     "the storage from the same file. If the two drifted, a token would be",

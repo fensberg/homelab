@@ -1,7 +1,7 @@
 # A job the suppliers list declares offline runs its check with no network.
 #
 # Such a job's check is run by .github/workflows/offline: what the lockfiles
-# name is fetched first, then the check runs in the pull-request pools' image
+# name is fetched first, then the check runs in the checks image
 # with `docker run --network none` (epoch 16, decision 16). A step of the
 # job's own runs on the runner, which has a network, so an offline job has
 # none: every step is an action, and one of them is offline. Its entry's

@@ -11,8 +11,7 @@
 // is the work "nobody observes the latency of", and a missed collection needs
 // no retry because the next one collects the same thing. This program is that
 // distinction made into a role. Nothing here may destroy something that is
-// still in use, and nothing here is urgent - with one exception, which says so
-// at length where it is written: scrub-untrusted.
+// still in use, and nothing here is urgent.
 //
 //	clear-branches  local branches whose work has already landed
 //	clear-queue     queued runs whose branch no longer exists

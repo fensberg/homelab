@@ -2,9 +2,7 @@
 
 package facts
 
-const (
-	StorageNamesControlPlanePoolSuffix = "-control-plane"
-	StorageNamesUntrustedPoolSuffix    = "-untrusted"
-	StorageNamesVolumeStorageSuffix    = "-volumes"
-	StorageNamesWorkerPoolSuffix       = "-workers"
-)
+const StorageNamesControlPlanePoolSuffix = "-control-plane"
+const StorageNamesUntrustedPoolSuffix = "-untrusted"
+const StorageNamesVolumeStorageSuffix = "-volumes"
+const StorageNamesWorkerPoolSuffix = "-workers"

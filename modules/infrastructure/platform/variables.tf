@@ -110,13 +110,13 @@ locals {
   # say so.
   #
   # The namespaces are the fact config/facts/runner-namespaces.json, which
-  # the runner manifests are held to. The pull-request runners' is for a
-  # pull request's own code, apart from every other runner: see runner.tf.
-  runner_namespaces              = jsondecode(file("${path.module}/../../../config/facts/runner-namespaces.json"))
-  runner_system_namespace        = local.runner_namespaces.system
-  runners_namespace              = local.runner_namespaces.runners
+  # the runner manifests are held to.
+  runner_namespaces       = jsondecode(file("${path.module}/../../../config/facts/runner-namespaces.json"))
+  runner_system_namespace = local.runner_namespaces.system
+  runners_namespace       = local.runner_namespaces.runners
+  runner_secret_name      = "github-app-credentials"
+
   pull_request_runners_namespace = local.runner_namespaces.pull_request_runners
-  runner_secret_name             = "github-app-credentials"
 
   # The scale set is registered against the organization, not the repository,
   # because that is the scope the App was granted. Derived from the repository
