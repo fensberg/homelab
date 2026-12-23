@@ -138,7 +138,8 @@
       "description": "Every Go package, and not only those a go.mod names directly: a flaw mended in one taken in through another got no pull request (#864)",
       "matchManagers": ["gomod"],
       "matchDepTypes": ["indirect"],
-      "enabled": true
+      "enabled": true,
+      "minimumReleaseAge": "7 days"
     },
     {
       "description": "A release that needs a newer Go than its go.mod says is not proposed until Go itself has moved",
@@ -157,7 +158,8 @@
       "matchManagers": ["gomod"],
       "matchDepTypes": ["indirect"],
       "matchUpdateTypes": ["major"],
-      "enabled": false
+      "enabled": false,
+      "minimumReleaseAge": "7 days"
     },
     {
       "description": "Our own packages, taken from the directory beside them: there is no release to look for",
