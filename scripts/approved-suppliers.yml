@@ -841,6 +841,7 @@ egress:
       the record and the release of the platform the site runs (#1055).
     hosts:
       - api.github.com:443
+      - dl.k8s.io:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
@@ -1073,11 +1074,14 @@ egress:
     policy: offline
     hosts:
       - api.github.com:443
+      - dl.k8s.io:443
+      - files.pythonhosted.org:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
+      - pypi.org:443
       - raw.githubusercontent.com:443
       - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
@@ -1126,11 +1130,13 @@ egress:
     policy: offline
     hosts:
       - api.github.com:443
+      - files.pythonhosted.org:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
+      - pypi.org:443
       - registry.npmjs.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
@@ -1165,6 +1171,7 @@ egress:
     policy: offline
     hosts:
       - api.github.com:443
+      - dl.k8s.io:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
@@ -1190,11 +1197,14 @@ egress:
     policy: offline
     hosts:
       - api.github.com:443
+      - dl.k8s.io:443
+      - files.pythonhosted.org:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
+      - pypi.org:443
       - raw.githubusercontent.com:443
       - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
@@ -1204,11 +1214,14 @@ egress:
     policy: offline
     hosts:
       - api.github.com:443
+      - dl.k8s.io:443
+      - files.pythonhosted.org:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
+      - pypi.org:443
       - raw.githubusercontent.com:443
       - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
@@ -1232,11 +1245,14 @@ egress:
     policy: offline
     hosts:
       - api.github.com:443
+      - dl.k8s.io:443
+      - files.pythonhosted.org:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
+      - pypi.org:443
       - raw.githubusercontent.com:443
       - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
@@ -1314,11 +1330,13 @@ egress:
     policy: offline
     hosts:
       - api.github.com:443
+      - files.pythonhosted.org:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
+      - pypi.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
 
@@ -1326,11 +1344,13 @@ egress:
     policy: offline
     hosts:
       - api.github.com:443
+      - files.pythonhosted.org:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
+      - pypi.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
 
@@ -1338,11 +1358,13 @@ egress:
     policy: offline
     hosts:
       - api.github.com:443
+      - files.pythonhosted.org:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
+      - pypi.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
 
@@ -1854,6 +1876,16 @@ tools:
       decision, knowing the cost - when OpenTofu edits the script,
       take-delivery.sh refuses it until somebody orders again. The version
       beside it is the OpenTofu the script is told to install.
+  - source: opentofu/opentofu
+    version: TOFU_ARCHIVE_VERSION
+    binary: tofu
+    fetch: https://github.com/opentofu/opentofu/releases/download/v{version}/tofu_{version}_linux_amd64.tar.gz
+    reason: >-
+      OpenTofu itself, from its release, to replace the installer script
+      above: the script's hash says nothing of the program it goes on to
+      download, and it cannot run where there is no network (#1159). Approved
+      and not ordered: nothing sets this version. The change that orders it
+      takes the entry above out and gives this one its version.
   - source: fluxcd/flux2
     version: FLUX_VERSION
     binary: flux
