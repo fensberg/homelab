@@ -455,7 +455,7 @@ run "nobody_passes_a_rule_on_the_repository_by" {
   command = plan
 
   assert {
-    condition     = length(module.repository["homelab"].rules) == 8 && alltrue([for name, passers in module.repository["homelab"].rules : passers == lookup({ review = 1, dependabot_branches = 1, renovate_branches = 1, renovate_commits = 2 }, name, 0)])
+    condition     = length(module.repository["homelab"].rules) == 9 && alltrue([for name, passers in module.repository["homelab"].rules : passers == lookup({ review = 1, dependabot_branches = 1, renovate_branches = 1, renovate_commits = 2 }, name, 0)])
     error_message = "somebody may pass a rule on the repository's branches by"
   }
 }
@@ -486,7 +486,7 @@ run "a_bots_branches_are_moved_by_that_bot_and_nobody_else" {
   }
   assert {
     condition     = alltrue([for rule in values(module.repository["homelab"].bots_branches.own) : rule.the_same && rule.rewritten_by_its_bot_alone])
-    error_message = "whoever may add a commit to a bot's branch may rewrite the bot's own, or the two rules on it name different branches"
+    error_message = "whoever may add a commit to a bot's branch may rewrite the bot's own, or the rules on it name different branches"
   }
   assert {
     condition     = toset(module.repository["homelab"].bots_branches.left_out) == toset(flatten([for rule in values(module.repository["homelab"].bots_branches.own) : rule.branches]))

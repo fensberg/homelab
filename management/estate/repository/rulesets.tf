@@ -118,16 +118,15 @@ resource "github_repository_ruleset" "renovate_branches" {
   }
 
   rules {
-    creation            = true
-    non_fast_forward    = true
-    required_signatures = true
+    creation         = true
+    non_fast_forward = true
   }
 }
 
 # And the agent's App may add a commit to one, so what an update needs is
 # built on the update's own pull request (#1098). A rule apart, because who
 # may pass one by passes the whole of it: in the rule above, the agent could
-# rewrite Renovate's commits and leave its own unsigned.
+# rewrite Renovate's commits.
 resource "github_repository_ruleset" "renovate_branches_commits" {
   repository  = var.name
   name        = "renovate branches - commits"
@@ -155,6 +154,27 @@ resource "github_repository_ruleset" "renovate_branches_commits" {
 
   rules {
     update = true
+  }
+}
+
+# And every commit on one is signed, whoever makes it. Nobody passes this one,
+# Renovate included: GitHub signs what it proposes, and what is not signed it
+# keeps out of the branches (#1098).
+resource "github_repository_ruleset" "renovate_branches_signatures" {
+  repository  = var.name
+  name        = "renovate branches - signatures"
+  target      = "branch"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = [local.renovate_branches]
+      exclude = []
+    }
+  }
+
+  rules {
+    required_signatures = true
   }
 }
 
