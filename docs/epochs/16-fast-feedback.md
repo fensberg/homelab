@@ -1648,6 +1648,22 @@ decision 19.
     runs. A check is handed no setting for what was not fetched, so a job
     that runs tofu without naming opentofu fails with no provider to
     find, rather than passing on a mirror it never asked for.
+  - **A tool the change moves is fetched for it (built 2026-12-23, #1159).**
+    The image holds the tools main ordered when it was built, so a change to
+    a locked tool's version found its checks offline without it: the format
+    lane asked PyPI and failed, and the others passed on the old version and
+    said nothing. #1197, Renovate's first, met it. The offline action's
+    fetch now downloads each tool whose lines in the lock are not the ones
+    the image recorded, and the check installs it with no network, by the
+    same script and the same hashes, before its command. The half with a
+    network gains no code of the change's to run: a file is set down by its
+    hash and not unpacked, and Python packages come as wheels alone. It is
+    held to more than before in one way: which publishers the lock may name,
+    for tools and for the schemas already fetched so, is said in the action.
+    Building the image in the pull request was set aside: the change would
+    then make the environment it is judged in. Go and Node are the image's
+    own and not in the lock, so a change to those still waits for a new
+    image. A change that moves no tool fetches nothing more.
   - **Round robin, not by time (measured 2026-12-12).** The shards ran
     3.5 to 7.1 minutes. About a third of that spread is setup (81 s to
     132 s), and two thirds the mix of mutants: most take seconds, the roll

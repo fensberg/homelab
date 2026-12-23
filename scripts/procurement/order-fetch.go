@@ -1,5 +1,5 @@
 // The fetch kind of delivery: a file taken from a URL - a release binary, an
-// archive, an installer script - pinned by the SHA256 of exactly that file.
+// or an archive - pinned by the SHA256 of exactly that file.
 //
 // ONE PATH FOR EVERY FILE. Ordering downloads the file and hashes it here,
 // rather than trusting GitHub's asset digest for some and each publisher's
@@ -12,11 +12,9 @@
 // publisher intended. That is the same trust the SHA256 beside each version in
 // versions.env always carried, now written where the installer must read it.
 //
-// A FILE WITH NO VERSION IN ITS URL. The OpenTofu installer script is served
-// from one unversioned address and edited whenever OpenTofu likes. Its hash is
-// locked anyway, by the operator's decision on #416: when OpenTofu edits it,
-// take-delivery.sh refuses it until somebody orders again, and that refusal is
-// the lock working rather than a fault.
+// THE PROGRAM, NOT ITS INSTALLER. A publisher's installer script downloads the
+// program itself, so its hash says nothing of what it installs, and it cannot
+// run where there is no network. take-delivery.sh refuses one (#1159).
 package main
 
 import (

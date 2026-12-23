@@ -1,6 +1,6 @@
 guard: TestTakeDeliveryTakesTheNamedFileOutOfAnArchive
 file: scripts/take-delivery.sh
-find: 'found="$(find "$work/$name.d" -type f -name "$name")"'
+find: 'found="$(find "$work/$name.d" -type f -name "$program")"'
 replace: 'found="$(find "$work/$name.d" -type f -name LICENSE)"'
 mentions: "not the archive's tool"
 why: >

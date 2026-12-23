@@ -226,12 +226,27 @@ func planFixture(t *testing.T, main string) *parsed.Tree {
 	return root
 }
 
+// offlineDocker runs the command it is given with what -e hands it and nothing
+// else, as a container would; what it runs reads NETWORK to know that it has
+// none.
+const offlineDocker = `[ "$1" = run ] || exit 0
+handed=(PATH="$PATH" HOME="$HOME" GIT_CONFIG_GLOBAL=/dev/null)
+while [ "$1" != image ]; do
+case "$1" in
+--network) handed+=(NETWORK="$2") ;;
+-w) cd "$2" || exit 1 ;;
+-e) case "$2" in *=*) handed+=("$2") ;; *) [ -z "${!2+x}" ] || handed+=("$2=${!2}") ;; esac ;;
+esac
+shift
+done
+shift
+exec env -i "${handed[@]}" "$@"
+`
+
 // planTools are the programs a plan runs, replaced: the network answers with
 // the record and the release main published, or refuses the package named, and
 // says what it was asked in ran; the contractor and the engineer say how they
-// were run. docker runs the command it is given with what -e hands it and
-// nothing else, as a container would, and a container with no network has no
-// oras that works.
+// were run. A container with no network has no oras that works.
 func planTools(t *testing.T, ran, refused string) string {
 	t.Helper()
 	served := t.TempDir()
@@ -260,19 +275,7 @@ func planTools(t *testing.T, ran, refused string) string {
 case "$*" in *"` + refused + `"*) exit 1 ;; *-as-built:*) file=record.tar ;; *) file=package.zip ;; esac
 while [ $# -gt 0 ]; do [ "$1" = -o ] && mkdir -p "$2" && cp "` + served + `/$file" "$2/"; shift; done
 `,
-		"docker": `[ "$1" = run ] || exit 0
-handed=(PATH="$PATH" HOME="$HOME" GIT_CONFIG_GLOBAL=/dev/null)
-while [ "$1" != image ]; do
-case "$1" in
---network) handed+=(NETWORK="$2") ;;
--w) cd "$2" || exit 1 ;;
--e) case "$2" in *=*) handed+=("$2") ;; *) [ -z "${!2+x}" ] || handed+=("$2=${!2}") ;; esac ;;
-esac
-shift
-done
-shift
-exec env -i "${handed[@]}" "$@"
-`,
+		"docker": offlineDocker,
 		"go": `while [ $# -gt 0 ]; do case "$1" in -C) dir="$2" ;; -o) out="$2" ;; esac; shift; done
 bin="$dir/$out"; mkdir -p "$(dirname "$bin")"
 case "$bin" in
@@ -371,7 +374,7 @@ func TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished(t *testing.T) 
 		}
 		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + planTools(t, ran, refused), "HOME=" + t.TempDir(),
 			"GIT_CONFIG_GLOBAL=/dev/null", "SITE=" + site, "GITHUB_REPOSITORY=O/r", "COMMENT=the plan", "GITHUB_STEP_SUMMARY=" + summary,
-			"IMAGE=image", "OFFLINE=" + filepath.Join(logs, "offline"), "TOOLS=oras", "ONTO=" + onto, "RECORD_OF=" + site, "RELEASE_OF=" + site,
+			"IMAGE=image", "OFFLINE=" + filepath.Join(logs, "offline"), "TOOLS=", "ONTO=" + onto, "RECORD_OF=" + site, "RELEASE_OF=" + site,
 			"COMMAND=bash scripts/tasks/plan/as-built.sh", "WORKING_DIRECTORY=.",
 			"NAMES=" + with["env"] + " COMMENT PLAN_EXIT STAMP_EXIT STAMP_SAYS"}, env...)}, "bash", "-c", script)
 		asked, _ := os.ReadFile(ran)

@@ -1,9 +1,9 @@
 guard: TestTakeDeliveryRefusesWhatTheLockDoesNotDecide
 file: scripts/take-delivery.sh
-find: 'echo "refusing $name: it is an installer script and nothing here says how to run it" >&2'
+find: 'echo "refusing $name: it is an installer script, and the lock''s hash does not cover what it would install" >&2'
 replace: 'sh "$file"'
-mentions: "an installer script ran with flags nobody wrote down"
+mentions: "an installer script ran, and what it downloads is in no lock"
 why: >
-  An installer script is code from a supplier. Running one this script
-  has no flags for means running it with whatever defaults it has -
-  including falling back to sudo - rather than refusing.
+  An installer script is code from a supplier that downloads the program
+  itself. Its hash is in the lock and the program's is not, so running it
+  installs something nothing here has held to anything.

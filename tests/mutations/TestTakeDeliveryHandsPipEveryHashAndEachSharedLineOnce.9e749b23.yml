@@ -1,6 +1,6 @@
 guard: TestTakeDeliveryHandsPipEveryHashAndEachSharedLineOnce
 file: scripts/take-delivery.sh
-find: '"$venv/bin/python" -m pip install --require-hashes -r'
+find: '"$venv/bin/python" -m pip install "${from[@]}" --require-hashes -r'
 replace: '"$venv/bin/python" -m pip install -r'
 mentions: "was not told to require hashes"
 why: >

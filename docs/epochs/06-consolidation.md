@@ -734,9 +734,13 @@ is `fetch:`, not `release:`, because "release" already names the expedite job
 that holds a bypass. And the OpenTofu installer's own hash is locked rather
 than the installer being replaced with the release archive: the operator chose
 it knowing the cost, which is that the lock goes stale whenever OpenTofu edits
-the script, with no version change to explain the refusal. When
-take-delivery.sh refuses `opentofu`, that is the cause, and the fix is to order
-again.
+the script, with no version change to explain the refusal.
+
+**Replaced by the release archive (2026-12-23, #1159).** Checks now run with
+no network, and an installer that downloads the program cannot run there. The
+archive's hash is the program's own, where the script's covered only the
+script, and nothing goes stale without a version. take-delivery.sh refuses any
+installer script.
 
 Out of scope, and why: `go.sum`, `pnpm-lock.yaml` and `.terraform.lock.hcl`
 are their ecosystems' own locks; action commits and container digests are

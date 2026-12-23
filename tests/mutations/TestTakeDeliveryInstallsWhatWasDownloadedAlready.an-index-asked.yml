@@ -1,0 +1,9 @@
+guard: TestTakeDeliveryInstallsWhatWasDownloadedAlready
+file: scripts/take-delivery.sh
+find: "from=(--no-index --find-links"
+replace: "from=(--find-links"
+mentions: "no index"
+why: >
+  Beside a directory of what was downloaded, pip still asks its index
+  first. With no network each package waits for one to answer, and with
+  one it need not be the file that was downloaded.

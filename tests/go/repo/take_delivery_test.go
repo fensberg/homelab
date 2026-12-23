@@ -364,10 +364,10 @@ func TestTakeDeliveryRefusesWhatTheLockDoesNotDecide(t *testing.T) {
 		args []string
 		want string
 	}{
-		"a name the lock does not have":        {[]string{"missing"}, "is not in scripts/deliveries.lock"},
-		"a name that is not a name":            {[]string{"Bad;name"}, "is not a delivery name"},
-		"no name at all":                       {nil, "usage:"},
-		"an installer nothing says how to run": {[]string{"stranger"}, "nothing here says how to run it"},
+		"a name the lock does not have": {[]string{"missing"}, "is not in scripts/deliveries.lock"},
+		"a name that is not a name":     {[]string{"Bad;name"}, "is not a delivery name"},
+		"no name at all":                {nil, "usage:"},
+		"an installer script":           {[]string{"stranger"}, "it is an installer script"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newDeliveryFixture(t, lock)
@@ -380,7 +380,7 @@ func TestTakeDeliveryRefusesWhatTheLockDoesNotDecide(t *testing.T) {
 				t.Errorf("want output containing %q, got:\n%s", tc.want, out)
 			}
 			if _, statErr := os.Stat(filepath.Join(f.home, "ran")); statErr == nil {
-				t.Error("an installer script ran with flags nobody wrote down")
+				t.Error("an installer script ran, and what it downloads is in no lock")
 			}
 		})
 	}
@@ -395,6 +395,65 @@ func TestTakeDeliveryRefusesWhatTheLockDoesNotDecide(t *testing.T) {
 			t.Error("--print ran pip")
 		}
 	})
+}
+
+// OpenTofu's archive calls the program tofu, and so does everyone who runs it;
+// the lock calls it opentofu.
+func TestTakeDeliveryInstallsOpenTofuAsTofu(t *testing.T) {
+	light(t)
+	archive := tarGz(t, map[string]string{"README.md": "opentofu", "tofu": "the program"})
+	f := newDeliveryFixture(t, "# [fetch: opentofu TOFU_VERSION=1.0]\nhttps://example.com/tofu_1.0.tar.gz --hash=sha256:"+sha256Hex(archive)+"\n# [end]\n")
+	f.serveFile(t, "tofu_1.0.tar.gz", archive)
+	out, err := f.run(t, "opentofu")
+	if body, _ := f.installed(t, "tofu"); err != nil || string(body) != "the program" {
+		t.Errorf("~/.local/bin/tofu is %q, and was to be the archive's program (%v):\n%s", body, err, out)
+	}
+}
+
+// Where there is no network, what was downloaded already is installed from
+// the directory DELIVERED_TOOLS names, and is held to the lock like anything
+// else: a file that is not the one ordered, or is not there, is refused, and
+// nothing is asked of the network for it.
+func TestTakeDeliveryInstallsWhatWasDownloadedAlready(t *testing.T) {
+	light(t)
+	tool := []byte("#!/bin/sh\necho the tool\n")
+	sum := sha256Hex(tool)
+	lock := "# [fetch: tool TOOL_VERSION=1.0]\nhttps://example.com/tool-linux --hash=sha256:" + sum + "\n# [end]\n" +
+		"# [pypi: alpha ALPHA_VERSION=1]\nalpha==1 --hash=sha256:" + strings.Repeat("a", 64) + "\n# [end]\n"
+	for name, c := range map[string]struct {
+		holds map[string]string
+		says  string
+	}{
+		"the file ordered":       {map[string]string{sum: string(tool)}, ""},
+		"another under its hash": {map[string]string{sum: "another tool"}, "is not the file scripts/deliveries.lock was ordered with"},
+		"nothing of it":          {nil, "where DELIVERED_TOOLS says what was downloaded is"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newDeliveryFixture(t, lock)
+			f.serveFile(t, "tool-linux", tool)
+			handed := t.TempDir()
+			for file, body := range c.holds {
+				if err := os.WriteFile(filepath.Join(handed, file), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.env = append(f.env, "DELIVERED_TOOLS="+handed)
+			if c.says != "" {
+				out, err := f.run(t, "tool")
+				if body, _ := f.installed(t, "tool"); err == nil || body != nil || !strings.Contains(out, c.says) {
+					t.Errorf("installed %q (%v), and was to be refused saying %q:\n%s", body, err, c.says, out)
+				}
+				return
+			}
+			out, err := f.run(t, "tool", "alpha")
+			if body, _ := f.installed(t, "tool"); err != nil || string(body) != string(tool) {
+				t.Errorf("installed %q (%v), and was to be what was downloaded:\n%s", body, err, out)
+			}
+			if asked, _ := os.ReadFile(f.pipArgs); !strings.Contains(string(asked), "install --no-index --find-links "+handed+" --require-hashes") {
+				t.Errorf("pip was asked %q, and was to install from what was downloaded and no index", asked)
+			}
+		})
+	}
 }
 
 // A library goes into the same environment as the tools that import it, by

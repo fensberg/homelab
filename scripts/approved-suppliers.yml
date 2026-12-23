@@ -560,7 +560,6 @@ endpoints:
   - group: infrastructure-tooling
     reason: OpenTofu itself and its provider registry.
     hosts:
-      - get.opentofu.org:443
       - registry.opentofu.org:443
 
   - group: kubernetes-release
@@ -1469,7 +1468,6 @@ egress:
       - dl.k8s.io:443
       - files.pythonhosted.org:443
       - get.helm.sh:443
-      - get.opentofu.org:443
       - ghcr.io:443
       - github.com:443
       - go.dev:443
@@ -1867,25 +1865,12 @@ tools:
       downloaded with no hash at all.
   - source: opentofu/opentofu
     version: TOFU_VERSION
-    fetch: https://get.opentofu.org/install-opentofu.sh
-    reason: >-
-      The installer script, not OpenTofu itself: the Validate and Test lanes and
-      the workstation run it to install the pinned version. It is served from
-      one unversioned address, and until #416 it was fetched and executed with
-      nothing checking what arrived. Its hash is locked by the operator's
-      decision, knowing the cost - when OpenTofu edits the script,
-      take-delivery.sh refuses it until somebody orders again. The version
-      beside it is the OpenTofu the script is told to install.
-  - source: opentofu/opentofu
-    version: TOFU_ARCHIVE_VERSION
-    binary: tofu
     fetch: https://github.com/opentofu/opentofu/releases/download/v{version}/tofu_{version}_linux_amd64.tar.gz
     reason: >-
-      OpenTofu itself, from its release, to replace the installer script
-      above: the script's hash says nothing of the program it goes on to
-      download, and it cannot run where there is no network (#1159). Approved
-      and not ordered: nothing sets this version. The change that orders it
-      takes the entry above out and gives this one its version.
+      OpenTofu itself, from its release: the checks, the plan and the
+      workstation run it. Until #1159 the lock ordered the publisher's
+      installer script instead, whose hash said nothing of the program it went
+      on to download, and which could not run where there is no network.
   - source: fluxcd/flux2
     version: FLUX_VERSION
     binary: flux

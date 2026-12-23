@@ -1,0 +1,9 @@
+guard: TestTakeDeliveryInstallsOpenTofuAsTofu
+file: scripts/take-delivery.sh
+find: "opentofu) program=tofu ;;"
+replace: "opentofu) program=opentofu ;;"
+mentions: "does not hold exactly one file called opentofu"
+why: >
+  The lock calls it opentofu, and its archive and every caller call it
+  tofu. Looked for by the lock's name, it is refused, and no plan or check
+  that runs it starts.

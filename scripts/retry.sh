@@ -104,9 +104,10 @@ readonly RETRYABLE=(
 	"pnpm install"   # a registry install
 	"pnpm fetch"     # the packages pnpm-lock.yaml names, by their hashes, into a store; nothing runs
 	"go mod download"
-	"tofu providers mirror" # the providers a lock pins, by hash; idempotent, and the failure is the registry's
-	"oras pull"             # a package by its digest, or a site's record by its tag; nothing in it runs
-	"--download-db-only"    # Trivy's database and nothing else: a download, no scan
+	"tofu providers mirror"   # the providers a lock pins, by hash; idempotent, and the failure is the registry's
+	"pip --isolated download" # the wheels scripts/deliveries.lock names, by their hashes; nothing in them runs
+	"oras pull"               # a package by its digest, or a site's record by its tag; nothing in it runs
+	"--download-db-only"      # Trivy's database and nothing else: a download, no scan
 )
 
 is_retryable() {

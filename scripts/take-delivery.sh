@@ -20,6 +20,7 @@
 #          with each named tool's own commands linked into ~/.local/bin and
 #          the environment's Python there as `delivered-python`
 #   fetch  ~/.local/bin/<name>; an archive gives up the one file named <name>
+#          (opentofu's is tofu, and so is the command)
 #   library the same environment as pypi, for the tools in it to import; it
 #          puts no command on PATH, because it has none
 #   schema ~/.local/share/deliveries/schemas/<name>/, each file under the last
@@ -43,6 +44,12 @@
 #
 # Under GitHub Actions, ~/.local/bin is added to GITHUB_PATH, so later steps
 # find what was delivered by name.
+#
+# WITH NO NETWORK (#1159). DELIVERED_TOOLS names a directory of what was
+# downloaded already: each file under its SHA256, and each Python package as
+# its publisher named it. A pull request's checks install from one, because
+# they run with no network (.github/workflows/offline). It changes where the
+# bytes come from and nothing else: each is still held to the lock's hash.
 #
 # Several Python tools at once are one pip run: each tool's section is its
 # closure within ONE resolution of every tool together, so lines shared between
@@ -133,6 +140,25 @@ for name in "$@"; do
 done
 [ "$print" = false ] || exit 0
 
+# download <name> <url> <sha256> <file> puts the file the lock orders at
+# <file>, and refuses any other before anything reads it, let alone runs it.
+handed="${DELIVERED_TOOLS:-}"
+download() {
+	if [ -z "$handed" ]; then
+		# Asked again, up to three times, by curl itself: a supplier that drops
+		# one connection is not a broken change (#1155). Each attempt is said,
+		# and what lands is still held to the hash below.
+		curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-delay 15 --retry-all-errors -o "$4" "$2"
+	elif ! cp "$handed/$3" "$4"; then
+		echo "refusing $1: $2 is not in $handed, where DELIVERED_TOOLS says what was downloaded is" >&2
+		exit 1
+	fi
+	if ! echo "$3  $4" | sha256sum -c --quiet -; then
+		echo "refusing $1: $2 is not the file scripts/deliveries.lock was ordered with. If the publisher changed it on purpose, order again: task order-deliveries" >&2
+		exit 1
+	fi
+}
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$bin"
@@ -146,7 +172,9 @@ if [ -n "$pypi" ]; then
 		python3 -m venv "$venv"
 	fi
 	printf '%s' "$pypi" | sort -u >"$work/requirements.txt"
-	"$venv/bin/python" -m pip install --require-hashes -r "$work/requirements.txt"
+	from=()
+	if [ -n "$handed" ]; then from=(--no-index --find-links "$handed"); fi
+	"$venv/bin/python" -m pip install "${from[@]}" --require-hashes -r "$work/requirements.txt"
 
 	printf '%s\n' \
 		'#!/bin/sh' \
@@ -189,16 +217,7 @@ for name in "${fetches[@]}"; do
 	version="${version%]}"
 	file="$work/${url##*/}"
 
-	# Asked again, up to three times, by curl itself: a supplier that drops
-	# one connection is not a broken change (#1155). Each attempt is said,
-	# and what lands is still held to the hash below.
-	curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-delay 15 --retry-all-errors -o "$file" "$url"
-	# The whole point. A file that is not the one ordered is refused before
-	# anything reads it, let alone runs it.
-	if ! echo "${sha}  ${file}" | sha256sum -c --quiet -; then
-		echo "refusing $name: ${url} is not the file scripts/deliveries.lock was ordered with. If the publisher changed it on purpose, order again: task order-deliveries" >&2
-		exit 1
-	fi
+	download "$name" "$url" "$sha" "$file"
 
 	case "$file" in
 	*.tar.gz | *.tgz | *.tar.xz)
@@ -229,29 +248,24 @@ for name in "${fetches[@]}"; do
 			continue
 			;;
 		esac
-		found="$(find "$work/$name.d" -type f -name "$name")"
+		# What its archive and everyone who runs it call it, where that is not
+		# what the lock does.
+		case "$name" in
+		opentofu) program=tofu ;;
+		*) program="$name" ;;
+		esac
+		found="$(find "$work/$name.d" -type f -name "$program")"
 		if [ -z "$found" ] || [ "$(printf '%s\n' "$found" | wc -l)" -ne 1 ]; then
-			echo "refusing $name: its archive does not hold exactly one file called $name" >&2
+			echo "refusing $name: its archive does not hold exactly one file called $program" >&2
 			exit 1
 		fi
-		install -m 0755 "$found" "$bin/$name"
+		install -m 0755 "$found" "$bin/$program"
 		;;
 	*.sh)
-		# A publisher's installer, run to install the version the lock header
-		# carries. Each needs its own flags, so each is named here, and one this
-		# does not know is refused rather than run with a guess.
-		case "$name" in
-		opentofu)
-			# Into directories this account owns; the installer's defaults fall
-			# back to sudo.
-			sh "$file" --install-method standalone --opentofu-version "$version" \
-				--install-path "${HOME}/.local/opentofu" --symlink-path "$bin"
-			;;
-		*)
-			echo "refusing $name: it is an installer script and nothing here says how to run it" >&2
-			exit 1
-			;;
-		esac
+		# A publisher's installer downloads the program itself, which no hash
+		# in the lock covers. Order the program.
+		echo "refusing $name: it is an installer script, and the lock's hash does not cover what it would install" >&2
+		exit 1
 		;;
 	*)
 		install -m 0755 "$file" "$bin/$name"
@@ -281,11 +295,7 @@ for name in "${schemas[@]}"; do
 			fi
 		done
 		mkdir -p "$work/$name.d/$dir"
-		curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-delay 15 --retry-all-errors -o "$work/$name.d/$dir/$file" "$url"
-		if ! echo "${sha}  $work/$name.d/$dir/$file" | sha256sum -c --quiet -; then
-			echo "refusing $name: ${url} is not the file scripts/deliveries.lock was ordered with. If the publisher changed it on purpose, order again: task order-deliveries" >&2
-			exit 1
-		fi
+		download "$name" "$url" "$sha" "$work/$name.d/$dir/$file"
 	done <<<"$(section "$h")"
 	chmod -R a+rX,go-w "$work/$name.d"
 	rm -rf "$into"
