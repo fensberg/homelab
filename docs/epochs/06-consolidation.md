@@ -224,8 +224,8 @@ In scope:
     moved. Four packages have no releases, and Renovate does not look at which
     Go they need, so they have one pull request between them. When one breaks
     a check, its whole module is set aside, since what moves is one `go.sum`.
-    Dependabot's entries for it leave in the next pull request: the rule that
-    held them goes too, and a retirement comes alone.
+    Dependabot's entries for it left after it, with the rule that held them:
+    a retirement comes alone.
   - **What is left:** npm, the workflows' actions, what waits above,
     and a site's pin (epoch 16, piece 14). Each leaves
     `.github/dependabot.yml` in the pull request that brings it here.
