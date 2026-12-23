@@ -1,0 +1,8 @@
+guard: TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake
+file: .github/workflows/renovate.yml
+find: "tools: ${{ matrix.trial.tools }}"
+replace: "tools: ${{ matrix.trial.named }}"
+mentions: matrix.trial.named
+why: >-
+  A trial's tools are read as its list gives them, the tools of a check's own
+  job. Any other expression names tools nobody has read, and is refused.
