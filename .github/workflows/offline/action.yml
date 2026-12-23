@@ -119,6 +119,14 @@ inputs:
       anything is read. Empty, the checkout is taken as it is.
     required: false
     default: ""
+  update:
+    description: >-
+      One update of Renovate's shared pull request to bring onto the
+      checkout before anything is read, and nothing else it moves: a pin's
+      name in scripts/versions.env, a directory, or none. Empty, the
+      checkout is taken as it is. Only a run on main says it (#1098).
+    required: false
+    default: ""
   record:
     description: >-
       The site whose as-built record to fetch, handed to the command as the
@@ -171,6 +179,15 @@ runs:
           echo "::error::this change no longer merges with $ONTO, so there is nothing to check"
           exit 1
         fi
+
+    # Before the locks are read, so what is fetched is what this one update
+    # orders. Main's own script, reading the pull request as data.
+    - name: Take one update from the shared pull request
+      if: ${{ inputs.update != '' }}
+      shell: bash
+      env:
+        UPDATE: ${{ inputs.update }}
+      run: scripts/tasks/update/take.sh "$UPDATE"
 
     - name: Read which image the checks run in
       id: image

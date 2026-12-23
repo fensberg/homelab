@@ -481,9 +481,12 @@ jobs:
     # None when it reaches none: GitHub makes no job of an empty matrix, and
     # tests passed takes the shards' skip as passed only when the count
     # succeeded and said none. Skipped in the queue when it would land
-    # exactly what the pull request tested (already-tested).
+    # exactly what the pull request tested (already-tested). Nor on the pull
+    # request of an update that was set aside (#1098), which stays red until
+    # somebody does the work it waits for: the queue runs them before it can
+    # land, where there is no head_ref.
     needs: [already-tested, shards]
-    if: ${{ !cancelled() && needs.already-tested.outputs.identical != 'true' && needs.shards.result == 'success' && needs.shards.outputs.mutation != '[]' }}
+    if: ${{ !cancelled() && needs.already-tested.outputs.identical != 'true' && needs.shards.result == 'success' && needs.shards.outputs.mutation != '[]' && !startsWith(github.head_ref, 'renovate/parked-') }}
     name: "test / mutation (${{ matrix.i }} of ${{ matrix.n }})"
     strategy:
       # Every shard reports: one failing says nothing about the others.
@@ -602,6 +605,7 @@ jobs:
           GATE: ${{ needs.already-tested.result }}
           EVENT: ${{ github.event_name }}
           REMOVAL: ${{ needs.main-failing.outputs.removal }}
+          HEAD_BRANCH: ${{ github.head_ref }}
           GITHUB_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         uses: $/.github/workflows/main-gate
@@ -609,9 +613,10 @@ jobs:
           run: task gate:all-passed
 
       # What this run tested, for the queue: it reruns nothing unless main
-      # has moved (already-tested).
+      # has moved (already-tested). Not of an update that was set aside,
+      # whose mutation tests the queue still owes.
       - name: Keep it for the queue
-        if: github.event_name == 'pull_request'
+        if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'renovate/parked-') }}
         uses: $/.github/workflows/upload-artifact
         with:
           name: tested-tree-${{ steps.gate.outputs.tree }}
