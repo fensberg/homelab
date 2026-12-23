@@ -7,12 +7,15 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"homelab/details/deliveries"
 )
 
 const drawnValidation = `[{"jobs":{
 "shell":{"name":"lint / shell","steps":[{"uses":"$/shared/mobilize"},{"uses":"$/shared/offline","with":{"run":"task lint:shell","tools":"shellcheck"}}]},
 "policy":{"name":"test / policy (${{ matrix.i }} of ${{ matrix.n }})","steps":[{"uses":"$/shared/offline","with":{"run":"task test:policy","tools":"opentofu conftest opa","env":"SHARD"}}]},
 "mutation":{"name":"test / mutation (${{ matrix.i }} of ${{ matrix.n }})","steps":[{"uses":"$/shared/offline","with":{"run":"task test:mutation","tools":"opentofu conftest opa","env":"SINCE SHARD"}}]},
+"frontend":{"name":"test / frontend","steps":[{"uses":"$/shared/offline","with":{"run":"task test:frontend","tools":"pnpm"}}]},
 "asks":{"name":"asks for more","steps":[{"uses":"$/shared/offline","with":{"run":"task lint:more","tools":"opa","env":"SOMETHING"}}]},
 "gate":{"name":"all of it","steps":[{"uses":"$/shared/main-gate","with":{"run":"task gate:all-passed"}}]}
 }}]`
@@ -58,6 +61,7 @@ func TestOnlyAMovedToolTheFailedCheckTakesIsTried(t *testing.T) {
 		"a check that ran out of time failed":  {jobsThat("lint / shell", "timed_out"), all, []string{"SHELLCHECK_VERSION lint:shell ", "none lint:shell "}, ""},
 		"no moved tool in it":                  {jobsThat("lint / shell", "failure"), []string{"HELM_VERSION"}, nil, "takes none of the tools that moved"},
 		"a Go module is in any of them":        {jobsThat("lint / shell", "failure"), []string{"HELM_VERSION", "a/module"}, []string{"a/module lint:shell ", "none lint:shell "}, ""},
+		"the Node packages, where pnpm is":     {jobsThat("test / frontend", "failure"), append([]string{"npm"}, all...), []string{"npm test:frontend ", "none test:frontend "}, ""},
 		"a job that is no offline check":       {jobsThat("Plan", "failure"), all, nil, "Plan: not a check that runs with no network"},
 		"a check that asks for something else": {jobsThat("asks for more", "failure"), all, nil, "asks for SOMETHING"},
 	} {
@@ -122,8 +126,8 @@ func TestAnUpdateIsSetAsideOnlyWhenItAloneIsRefused(t *testing.T) {
 // a rule that wins over the settings and leaves major versions alone.
 func TestAnOpenPullRequestKeepsItsUpdateSetAside(t *testing.T) {
 	known := movable("# renovate: datasource=github-releases depName=a-maker/a-tool extractVersion=^v(?<version>.+)$\n# why\nHAMMER_VERSION=1\nPLAIN=2\n",
-		[]string{"a/root/.terraform.lock.hcl", "a/module/go.sum"})
-	if want := map[string]string{"HAMMER_VERSION": "a-maker/a-tool", "a/root": "", "a/module": ""}; !reflect.DeepEqual(known, want) {
+		[]string{"a/root/.terraform.lock.hcl", "a/module/go.sum", deliveries.NodeLockPath})
+	if want := map[string]string{"HAMMER_VERSION": "a-maker/a-tool", "a/root": "", "a/module": "", "npm": ""}; !reflect.DeepEqual(known, want) {
 		t.Fatalf("movable is %v, want %v", known, want)
 	}
 	slugs := func(rules []packageRule) (out []string) {
@@ -147,6 +151,7 @@ func TestAnOpenPullRequestKeepsItsUpdateSetAside(t *testing.T) {
 		"both":                        {verdict{Refused: []string{"HAMMER_VERSION"}}, []string{"renovate/parked-hammer-version"}, []string{tofu}},
 		"a directory":                 {verdict{Refused: []string{"a/root"}}, nil, []string{"parked-a-root a/root/** conflicted"}},
 		"a Go module":                 {verdict{Refused: []string{"a/module"}}, nil, []string{"parked-a-module a/module/** conflicted"}},
+		"the Node packages":           {verdict{Refused: []string{"npm"}}, nil, []string{"parked-npm package.json pnpm-workspace.yaml conflicted"}},
 		"settled, with one set aside": {verdict{Settled: true}, []string{"renovate/parked-hammer-version"}, []string{" ** behind-base-branch", tofu}},
 	} {
 		t.Run(name, func(t *testing.T) {

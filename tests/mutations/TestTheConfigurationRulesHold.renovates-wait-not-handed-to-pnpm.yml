@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: release_age
+file: .github/renovate.json
+find: "    \"minimumReleaseAgePackageManagerSync\": true,\n"
+replace: "    \"minimumReleaseAgePackageManagerSync\": false,\n"
+mentions: "does not set npm.minimumReleaseAgePackageManagerSync"
+why: >-
+  It is off unless it is set, and with it off a package only the lock names is
+  taken a day after it is published, with nothing said (2026-12-23).

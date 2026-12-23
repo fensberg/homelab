@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 	"path/filepath"
 	"regexp"
@@ -210,7 +211,7 @@ func whyOurs(t *testing.T, path string, vendored map[string]bool) string {
 			return "is a go.sum with a line Go did not write"
 		}
 		return ""
-	case filepath.Base(path) == "pnpm-lock.yaml":
+	case filepath.Base(path) == deliveries.NodeLockPath:
 		lock := repository(t).YAMLNode(t, path)
 		if len(lock.Content) == 0 || len(lock.Content[0].Content) == 0 || lock.Content[0].Content[0].Value != "lockfileVersion" || holdsAComment(lock) {
 			return "is a pnpm lockfile with something pnpm did not write"

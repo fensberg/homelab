@@ -34,6 +34,15 @@ waits_a_week(age) if {
 	to_number(days) >= week
 }
 
+# Renovate looks at the age of a package a file names. One only the lock names
+# is pnpm's to choose, by pnpm's own wait of a day, unless Renovate hands it
+# the week.
+hands_no_wait_to_pnpm contains config if {
+	some config in renovate
+	"npm" in object.get(config, "enabledManagers", [])
+	object.get(config, ["npm", "minimumReleaseAgePackageManagerSync"], false) != true
+}
+
 deny contains msg if {
 	count(workspace) != 1
 	msg := $"{count(workspace)} pnpm-workspace.yaml were found, so how long pnpm waits for a new version cannot be read"
@@ -80,4 +89,9 @@ deny contains msg if {
 	path[count(path) - 1] == "minimumReleaseAgeBehaviour"
 	behaviour != "timestamp-required"
 	msg := $"{renovate_file} has a minimumReleaseAgeBehaviour of {json.marshal(behaviour)}: a version whose date cannot be read would be proposed as if it had waited."
+}
+
+deny contains msg if {
+	count(hands_no_wait_to_pnpm) > 0
+	msg := $"{renovate_file} moves Node packages and does not set npm.minimumReleaseAgePackageManagerSync: one that only the lock names would be taken a day after it is published"
 }

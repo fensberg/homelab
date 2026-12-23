@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 )
 
@@ -17,7 +18,7 @@ const (
 )
 
 // sharedPullRequest is a checkout of main with the shared pull request beside
-// it, which moves two pins and one directory.
+// it, which moves two pins, one directory and the Node packages.
 func sharedPullRequest(t *testing.T, scripts ...string) (*parsed.Tree, func(args ...string) string) {
 	t.Helper()
 	root := repository(t).CopyOf(t, scripts...)
@@ -29,15 +30,17 @@ func sharedPullRequest(t *testing.T, scripts ...string) (*parsed.Tree, func(args
 		}
 		return strings.TrimSpace(string(out))
 	}
-	write := func(pins, lock, provider string) {
+	write := func(pins, lock, provider, node string) {
 		root.Write(t, "scripts/versions.env", pins)
 		root.Write(t, "scripts/deliveries.lock", lock)
 		root.Write(t, "management/a-root/.terraform.lock.hcl", provider)
+		root.Write(t, deliveries.NodePath, node)
+		root.Write(t, deliveries.NodeLockPath, node)
 	}
-	write(pinsBefore, lockBefore, "version 1\n")
+	write(pinsBefore, lockBefore, "version 1\n", "node 1\n")
 	root.Commit(t, "main")
 	base := git("rev-parse", "HEAD")
-	write(pinsAfter, lockAfter, "version 2\n")
+	write(pinsAfter, lockAfter, "version 2\n", "node 2\n")
 	root.Commit(t, "the shared pull request")
 	git("update-ref", "refs/heads/renovate/all-minor-patch", git("rev-parse", "HEAD"))
 	git("checkout", "--quiet", "--detach", base)
@@ -46,17 +49,19 @@ func sharedPullRequest(t *testing.T, scripts ...string) (*parsed.Tree, func(args
 }
 
 // A trial holds one update and nothing else the shared pull request moves: a
-// pin with every section ordered at it, or a directory. It is one commit on
+// pin with every section ordered at it, a directory, or the Node packages with
+// their lock. It is one commit on
 // main, so a check that compares a change with its base finds only that.
 func TestATrialHoldsOneUpdateAlone(t *testing.T) {
 	light(t)
-	for _, c := range []struct{ update, pins, lock, provider string }{
+	for _, c := range []struct{ update, pins, lock, provider, node string }{
 		{"A_VERSION", strings.Replace(pinsBefore, "A_VERSION=1", "A_VERSION=2", 1),
-			strings.NewReplacer("A_VERSION=1", "A_VERSION=2", "url-a1", "url-a2", "url-k1", "url-k2").Replace(lockBefore), "version 1\n"},
+			strings.NewReplacer("A_VERSION=1", "A_VERSION=2", "url-a1", "url-a2", "url-k1", "url-k2").Replace(lockBefore), "version 1\n", "node 1\n"},
 		{"B_VERSION", strings.Replace(pinsBefore, "B_VERSION=1", "B_VERSION=2", 1),
-			strings.NewReplacer("B_VERSION=1", "B_VERSION=2", "b==1\n", "b==2\nnew==1\n").Replace(lockBefore), "version 1\n"},
-		{"management/a-root", pinsBefore, lockBefore, "version 2\n"},
-		{"none", pinsBefore, lockBefore, "version 1\n"},
+			strings.NewReplacer("B_VERSION=1", "B_VERSION=2", "b==1\n", "b==2\nnew==1\n").Replace(lockBefore), "version 1\n", "node 1\n"},
+		{"management/a-root", pinsBefore, lockBefore, "version 2\n", "node 1\n"},
+		{"npm", pinsBefore, lockBefore, "version 1\n", "node 2\n"},
+		{"none", pinsBefore, lockBefore, "version 1\n", "node 1\n"},
 	} {
 		root, git := sharedPullRequest(t, "scripts/tasks/update/take.sh")
 		main := git("rev-parse", "HEAD")
@@ -64,7 +69,7 @@ func TestATrialHoldsOneUpdateAlone(t *testing.T) {
 			t.Errorf("%s: %v\n%s%s", c.update, err, out, errs)
 			continue
 		}
-		for file, want := range map[string]string{"scripts/versions.env": c.pins, "scripts/deliveries.lock": c.lock, "management/a-root/.terraform.lock.hcl": c.provider} {
+		for file, want := range map[string]string{"scripts/versions.env": c.pins, "scripts/deliveries.lock": c.lock, "management/a-root/.terraform.lock.hcl": c.provider, deliveries.NodePath: c.node, deliveries.NodeLockPath: c.node} {
 			if got := root.OwnText(t, file); got != want {
 				t.Errorf("%s: %s is\n%s\nwant\n%s", c.update, file, got, want)
 			}
@@ -134,7 +139,7 @@ esac`,
 			if err != nil || !strings.Contains(string(out), c.says) {
 				t.Fatalf("got %v and\n%s%s\nwant %s", err, out, errs, c.says)
 			}
-			if args, _ := os.ReadFile(given); name == "red" && !strings.Contains(string(args), "A_VERSION B_VERSION management/a-root") {
+			if args, _ := os.ReadFile(given); name == "red" && !strings.Contains(string(args), "A_VERSION B_VERSION management/a-root npm") {
 				t.Errorf("not told everything the pull request moves:\n%s", args)
 			}
 		})

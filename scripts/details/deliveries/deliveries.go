@@ -19,6 +19,13 @@ const Path = "scripts/deliveries.lock"
 // UpdatesPath is where Renovate is told which versions it may move.
 const UpdatesPath = ".github/renovate.json"
 
+// NodePath and NodeLockPath are the Node packages the checks run with, and
+// their lock.
+const (
+	NodePath     = "package.json"
+	NodeLockPath = "pnpm-lock.yaml"
+)
+
 // Section is one delivery's section of the lock: its kind (pypi, fetch), its
 // name, the versions.env key and version it was made for, and its lines -
 // the pinned requirements, or the URL and its hash.

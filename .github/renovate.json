@@ -18,18 +18,31 @@
   "internalChecksFilter": "strict",
   "prHourlyLimit": 0,
   "prConcurrentLimit": 0,
-  "enabledManagers": ["custom.regex", "flux", "gomod", "terraform"],
+  "enabledManagers": ["custom.regex", "flux", "gomod", "npm", "terraform"],
   "includePaths": [
     "scripts/versions.env",
     "infrastructure/**",
     "management/estate/**",
     "management/platform/**",
-    "**/go.mod"
+    "**/go.mod",
+    "package.json",
+    "pnpm-workspace.yaml"
   ],
   "ignorePaths": [],
   "postUpdateOptions": ["gomodTidy", "gomodTidyAll"],
   "flux": {
     "managerFilePatterns": ["/^infrastructure/.+\\.yaml$/"]
+  },
+  "npm": {
+    "description": [
+      "A package only the lock names is moved by making the lock again, which is how a flaw mended in one arrives (#1233). Looked at in every run, and in a pull request of its own, because Renovate does not mix it with other updates.",
+      "The week's wait is handed to pnpm as well, which Renovate does not do unless told to. pnpm's own wait is a day (pnpm-workspace.yaml), and it alone would hold for what only the lock names."
+    ],
+    "minimumReleaseAgePackageManagerSync": true,
+    "lockFileMaintenance": {
+      "enabled": true,
+      "schedule": ["at any time"]
+    }
   },
   "customManagers": [
     {

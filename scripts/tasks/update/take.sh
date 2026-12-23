@@ -2,7 +2,8 @@
 #
 # take.sh UPDATE: bring one update of the shared pull request onto this
 # checkout, and nothing else that pull request moves. UPDATE is a pin's name
-# in scripts/versions.env, a directory, or none for the checkout as it is.
+# in scripts/versions.env, a directory, npm for the Node packages, or none for
+# the checkout as it is.
 #
 # Run by .github/workflows/offline before it fetches anything, so what is
 # fetched is what the one update orders. Read as data: a line of the pins,
@@ -37,6 +38,8 @@ elif [[ $update =~ ^[A-Z][A-Z0-9_]*$ ]]; then
 	' "$work/theirs" "$lock" >"$work/lock"
 	cat "$work/pins" >"$pins"
 	cat "$work/lock" >"$lock"
+elif [ "$update" = npm ]; then
+	git diff --binary HEAD...FETCH_HEAD -- package.json pnpm-lock.yaml pnpm-workspace.yaml | git apply --index -
 elif [[ $update =~ ^[a-z0-9_-]+(/[a-z0-9_-]+)*$ ]]; then
 	git diff --binary HEAD...FETCH_HEAD -- "$update" | git apply --index -
 else
