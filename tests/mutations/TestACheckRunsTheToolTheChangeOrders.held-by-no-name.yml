@@ -1,0 +1,9 @@
+guard: TestACheckRunsTheToolTheChangeOrders
+file: .github/workflows/offline/action.yml
+find: 'grep -H "" --'
+replace: 'grep -h "" --'
+mentions: "was fetched again"
+why: >
+  What the image holds is told apart by each tool's name. Read without it,
+  no tool is ever the one held, and every job downloads every tool it
+  takes again.

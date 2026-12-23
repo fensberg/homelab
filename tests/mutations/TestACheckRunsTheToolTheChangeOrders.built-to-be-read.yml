@@ -1,0 +1,9 @@
+guard: TestACheckRunsTheToolTheChangeOrders
+file: .github/workflows/offline/action.yml
+find: "--only-binary :all:"
+replace: "--prefer-binary"
+mentions: "--only-binary :all:"
+why: >
+  A Python package without a wheel is a source package, and pip builds it
+  to read what it needs. That runs the package's own code, in the half
+  that has a network.

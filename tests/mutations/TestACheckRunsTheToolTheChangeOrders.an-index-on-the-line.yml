@@ -1,0 +1,10 @@
+guard: TestACheckRunsTheToolTheChangeOrders
+file: .github/workflows/offline/action.yml
+find: "'[A-Za-z0-9._-]+==[A-Za-z0-9.+!_-]+( --hash=sha256:[0-9a-f]{64})+' <<<"
+replace: "'[A-Za-z0-9._-]+==.*' <<<"
+mentions: "an_index_on_the_line"
+why: >
+  A requirements line can carry more than a package: another index to take
+  it from. The lock is the change's to write, and this half has a network,
+  so a line that is anything but a package at a version by its hashes
+  reaches a place nobody approved.

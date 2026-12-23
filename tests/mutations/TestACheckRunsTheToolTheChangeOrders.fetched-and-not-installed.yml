@@ -1,0 +1,9 @@
+guard: TestACheckRunsTheToolTheChangeOrders
+file: .github/workflows/offline/action.yml
+find: 'if [ -d "$OFFLINE/tools" ]; then'
+replace: "if false; then"
+mentions: "the check did not run the version the change orders"
+why: >
+  A tool fetched and never installed leaves the check on the version the
+  image was built with. It passes, and says nothing of the version the
+  change brings (#1159).
