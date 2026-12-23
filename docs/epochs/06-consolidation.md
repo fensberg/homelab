@@ -154,6 +154,9 @@ In scope:
   It runs from the project's own image and not its GitHub Action, which
   writes the token on a command line.
 
+  - **It starts by hand.** `renovate.yml` runs when somebody starts it, until
+    a run has been read. The daily timer comes after, with the cluster's
+    watch on it and Dependabot's `terraform` entries leaving.
   - **What goes first:** the tools in `scripts/versions.env`, with their lock
     ordered in the same commit; the providers of the estate and platform
     roots; and the charts a bump of which is the whole change.

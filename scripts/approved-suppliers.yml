@@ -630,6 +630,20 @@ endpoints:
       - rekor.sigstore.dev:443
       - tuf-repo-cdn.sigstore.dev:443
 
+  - group: version-lookup
+    reason: >-
+      Asking what the newest version of something is, where the publisher's own
+      list is not on GitHub or PyPI: Docker Hub for Trivy, and a chart's own
+      repository. Renovate reads names, versions and dates here and takes no
+      code. get.helm.sh is Helm's own download site, asked for the file whose
+      hash the tools' lock then holds.
+    hosts:
+      - auth.docker.io:443
+      - hub.docker.com:443
+      - index.docker.io:443
+      - openebs.github.io:443
+      - get.helm.sh:443
+
 # Which job may call out, and to what.
 #
 # THE ONE PLACE THAT ANSWERS IT. The lists above say who this estate may take
@@ -1487,6 +1501,36 @@ egress:
       - release-assets.githubusercontent.com:443
       - tuf-repo-cdn.sigstore.dev:443
       - www.bestpractices.dev:443
+
+  - job: renovate.yml/propose
+    policy: block
+    reason: >-
+      Renovate (#1098). Its image from ghcr; each publisher's list of versions;
+      and, to order the tools' lock again, the files the new versions are.
+      Nothing on GitHub's runners holds it to these (#795): what bounds it is
+      a token that can propose and not merge.
+    hosts:
+      - api.github.com:443
+      - auth.docker.io:443
+      - dl.k8s.io:443
+      - files.pythonhosted.org:443
+      - get.helm.sh:443
+      - get.opentofu.org:443
+      - ghcr.io:443
+      - github.com:443
+      - go.dev:443
+      - hub.docker.com:443
+      - index.docker.io:443
+      - objects.githubusercontent.com:443
+      - openebs.github.io:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
+      - pypi.org:443
+      - raw.githubusercontent.com:443
+      - registry.opentofu.org:443
+      - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
+      - sum.golang.org:443
 
   - job: security-patrol.yml/patrol
     policy: block
