@@ -1,6 +1,6 @@
 guard: TestTakeDeliveryInstallsOnlyTheFileTheLockWasOrderedWith
 file: scripts/take-delivery.sh
-find: 'if ! echo "${sha}  ${file}" | sha256sum -c --quiet -; then'
+find: 'if ! echo "$3  $4" | sha256sum -c --quiet -; then'
 replace: "if false; then"
 mentions: "installed a file whose hash the lock does not list"
 why: >

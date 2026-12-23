@@ -1,6 +1,6 @@
 guard: TestTakeDeliveryHandsPipEveryHashAndEachSharedLineOnce
 file: scripts/take-delivery.sh
-find: '"$venv/bin/python" -m pip install --require-hashes -r'
+find: '"$venv/bin/python" -m pip install "${from[@]}" --require-hashes -r'
 replace: "python3 -m pip install --user --break-system-packages --require-hashes -r"
 mentions: "did not run from the isolated environment"
 why: >

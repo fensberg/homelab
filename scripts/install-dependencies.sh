@@ -135,8 +135,7 @@ info "installing the Node packages pnpm-lock.yaml pins"
 ok "Node packages installed"
 
 step "OpenTofu (pinned)"
-# Through the installer script scripts/deliveries.lock pins by hash, rather
-# than whatever get.opentofu.org serves today being run unchecked (#416). Into
+# The release scripts/deliveries.lock pins by hash (#416, #1159). Into
 # ~/.local like every delivery, so no sudo, and not skipped when tofu is already
 # present - every locked tool is installed from the lock, every run, so a
 # machine converges on what the lock says rather than on what it once had.

@@ -13,7 +13,9 @@
 # schemas scripts/deliveries.lock orders, by their hashes, what each
 # action pinned here runs, at the commit it is pinned to (pinnedactions, a
 # Go program beside this file; #881), and the Node packages pnpm-lock.yaml
-# names, by the integrity hashes it holds (#877). The modules and providers are fetched
+# names, by the integrity hashes it holds (#877), and each tool the job takes
+# that scripts/deliveries.lock orders differently from what the image holds
+# (#1159). The modules and providers are fetched
 # by the tools themselves - `go mod download`, `tofu providers mirror` - and
 # none of the four runs a line of the pull request's code: a module is
 # downloaded and checked against go.sum, not built; a provider is downloaded
@@ -30,6 +32,18 @@
 # lockfile alone, run in a copy of the three files it reads, so no
 # package's install script runs and the checkout stays read-only; the
 # check's `pnpm install --frozen-lockfile` then links them from that store.
+#
+# A TOOL THE CHANGE MOVES. The image holds the tools main ordered when it was
+# built, so a change to a version is a change to the lock the image does not
+# hold yet. What it now orders is downloaded here and installed there: here, a
+# file is held to its hash and set down under it, and a Python tool's packages
+# come from PyPI alone, by hash, as wheels, which nothing builds, so none of
+# it runs while there is a network. There, scripts/take-delivery.sh installs
+# them with none, against the same hashes, so the check runs the version it is
+# checking. The lock is read as data, and says which file: which publishers it
+# may name is said here, in a file the change's author cannot push alone. What
+# this half runs is still the image's own.
+#
 # And for the plan, which names a site (#1055): that site's as-built record,
 # and the release of the platform its line in management/versions.json names,
 # by its digest. Both are public packages, pulled with no token; the record
@@ -227,7 +241,61 @@ runs:
           fi
           RELEASE="ghcr.io/${GITHUB_REPOSITORY,,}-platform-release@${digest}"
         fi
-        export PROVIDERS PINNED TRIVY PNPM MODULES RECORD RELEASE
+        # ordered URL HASH FILE downloads a file the lock names, from a
+        # publisher this names, and refuses any but the one it was ordered as.
+        ordered() {
+          if [[ ! "$1" =~ ^https://(dl\.k8s\.io|github\.com|raw\.githubusercontent\.com)/[^[:space:]]+$ ]] || [[ ! "$2" =~ ^--hash=sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::offline will not fetch '$1': it is not a file, by its hash, from a publisher .github/workflows/offline/action.yml fetches from"
+            exit 1
+          fi
+          scripts/retry.sh 3 15 curl --proto '=https' --tlsv1.2 -fsSL -o "$3" "$1"
+          if ! echo "${2#--hash=sha256:}  $3" | sha256sum -c --quiet -; then
+            echo "::error::$1 is not the file scripts/deliveries.lock was ordered with"
+            exit 1
+          fi
+        }
+        # Each tool the lock orders differently from what the image holds,
+        # told apart as scripts/take-delivery.sh tells it: by the hash of its
+        # lines, which the image recorded for each tool it took.
+        WHEELS=""
+        held=""
+        if [ -n "$TOOLS" ]; then
+          held="$(docker run --rm --network none "$IMAGE" bash -euo pipefail -c 'cd "$HOME/.local/share/deliveries/taken" && grep -H "" -- *')"
+        fi
+        for tool in $TOOLS; do
+          kind="$(awk -v name="$tool" '/^# \[[a-z]+: / && $3 == name { print substr($2, 2) }' scripts/deliveries.lock)"
+          lines="$(awk -v name="$tool" '/^# \[/ { on = ($3 == name); next } on' scripts/deliveries.lock)"
+          if grep -qxF -- "$tool:$(printf '%s\n' "$lines" | sha256sum)" <<< "$held"; then
+            continue
+          fi
+          echo "$tool: not in the image as scripts/deliveries.lock orders it, so it is fetched"
+          mkdir -p "$OFFLINE/tools"
+          case "$kind" in
+          fetch:)
+            read -r url hash <<< "$lines"
+            ordered "$url" "$hash" "$OFFLINE/tools/${hash#--hash=sha256:}"
+            ;;
+          pypi: | library:)
+            # A requirements line can also name another index, or a file to
+            # read, so a line that is not a package at a version, by its
+            # hashes, is not handed to pip.
+            if grep -qvxE '[A-Za-z0-9._-]+==[A-Za-z0-9.+!_-]+( --hash=sha256:[0-9a-f]{64})+' <<< "$lines"; then
+              echo "::error::offline will not fetch $tool: a line of its section in scripts/deliveries.lock is not a package at a version, by its hashes"
+              exit 1
+            fi
+            printf '%s\n' "$lines" >> "$OFFLINE/requirements"
+            WHEELS=1
+            ;;
+          *)
+            echo "::error::offline cannot fetch $tool: scripts/deliveries.lock does not order it once, as a file or a Python package"
+            exit 1
+            ;;
+          esac
+        done
+        if [ -n "$WHEELS" ]; then
+          sort -u "$OFFLINE/requirements" > "$OFFLINE/requirements.txt"
+        fi
+        export PROVIDERS PINNED TRIVY PNPM WHEELS MODULES RECORD RELEASE
         # Each schema the lock orders, checked against its hash as it lands,
         # filed as scripts/take-delivery.sh files it: under the delivery's
         # name and the last directory of its address. Read here, on the
@@ -239,17 +307,13 @@ runs:
             dir="${dir##*/}"
             file="${url##*/}"
             for part in "$name" "$dir" "$file"; do
-              if [[ ! "$part" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] || [[ "$url" != https://* ]]; then
+              if [[ ! "$part" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then
                 echo "::error::offline will not file ${url} for ${name}: it does not end in a directory and file it can file it under"
                 exit 1
               fi
             done
             mkdir -p "$OFFLINE/schemas/$name/$dir"
-            scripts/retry.sh 3 15 curl --proto '=https' --tlsv1.2 -fsSL -o "$OFFLINE/schemas/$name/$dir/$file" "$url"
-            if ! echo "${hash#--hash=sha256:}  $OFFLINE/schemas/$name/$dir/$file" | sha256sum -c --quiet -; then
-              echo "::error::${url} is not the file scripts/deliveries.lock was ordered with"
-              exit 1
-            fi
+            ordered "$url" "$hash" "$OFFLINE/schemas/$name/$dir/$file"
           done
           echo "schemas: $(find "$OFFLINE/schemas" -type f | wc -l)"
         fi
@@ -281,7 +345,7 @@ runs:
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" \
           -w "$GITHUB_WORKSPACE" \
           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \
-          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e TRIVY -e PNPM -e MODULES -e RECORD -e RELEASE \
+          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e TRIVY -e PNPM -e WHEELS -e MODULES -e RECORD -e RELEASE \
           "$IMAGE" bash -euo pipefail -c '
             # A supplier that does not answer once is not a broken change,
             # so each download is asked again through the one retry helper,
@@ -311,6 +375,13 @@ runs:
             # run, each checked against its integrity hash as it lands.
             if [ -n "$PNPM" ]; then
               (cd "$OFFLINE/pnpm/project" && CI=true pnpm_config_store_dir="$OFFLINE/pnpm/store" pnpm_config_cache_dir="$OFFLINE/pnpm/cache" "$retry" 3 15 pnpm fetch --frozen-lockfile)
+            fi
+            # The Python packages a tool the change moves is made of. As
+            # wheels: a source package is built to be read, which runs it.
+            if [ -n "$WHEELS" ]; then
+              "$retry" 3 15 "$HOME/.local/share/deliveries/pypi/bin/python" -m pip --isolated download --quiet \
+                --index-url https://pypi.org/simple --only-binary :all: --no-deps --require-hashes \
+                -d "$OFFLINE/tools" -r "$OFFLINE/requirements.txt"
             fi
             # The database, and the checks bundle a scan of an empty
             # directory downloads: without it, a scan with no network falls
@@ -351,6 +422,7 @@ runs:
       env:
         IMAGE: ${{ steps.image.outputs.ref }}
         OFFLINE: ${{ runner.temp }}/offline
+        TAKES: ${{ inputs.tools }}
         COMMAND: ${{ inputs.run }}
         NAMES: ${{ inputs.env }}
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
@@ -396,6 +468,12 @@ runs:
         # the job times out.
         if [ -d "$OFFLINE/pnpm/store" ]; then
           fetched+=(-e pnpm_config_store_dir="$OFFLINE/pnpm/store" -e pnpm_config_cache_dir="$OFFLINE/pnpm/cache")
+        fi
+        # A tool the change moves is installed first, from what was fetched
+        # and with no network, by the script that installs it anywhere.
+        if [ -d "$OFFLINE/tools" ]; then
+          fetched+=(-e DELIVERED_TOOLS="$OFFLINE/tools")
+          COMMAND="$(printf '%q %s\n%s' "$GITHUB_WORKSPACE/scripts/take-delivery.sh" "$TAKES" "$COMMAND")"
         fi
         said=()
         if [ -n "${GITHUB_OUTPUT:-}" ]; then

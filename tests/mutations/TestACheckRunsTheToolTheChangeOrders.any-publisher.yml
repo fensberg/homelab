@@ -1,0 +1,10 @@
+guard: TestACheckRunsTheToolTheChangeOrders
+file: .github/workflows/offline/action.yml
+find: '^https://(dl\.k8s\.io|github\.com|raw\.githubusercontent\.com)/'
+replace: "^https://"
+mentions: "another_publisher"
+why: >
+  The lock says which file a tool is, and the change writes the lock.
+  Which publishers the half with a network fetches from is said in a file
+  its author cannot push alone, or a change could have it ask anything of
+  anyone.

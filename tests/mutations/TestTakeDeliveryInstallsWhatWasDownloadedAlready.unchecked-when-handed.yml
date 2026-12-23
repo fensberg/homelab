@@ -1,0 +1,9 @@
+guard: TestTakeDeliveryInstallsWhatWasDownloadedAlready
+file: scripts/take-delivery.sh
+find: 'if ! echo "$3  $4" | sha256sum -c --quiet -; then'
+replace: 'if [ -z "$handed" ] && ! echo "$3  $4" | sha256sum -c --quiet -; then'
+mentions: "another_under_its_hash"
+why: >
+  Where the bytes came from says nothing of what they are. A file
+  downloaded earlier is held to the lock's hash here too, or a directory
+  of files is a way round it.
