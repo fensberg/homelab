@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strings"
 
+	"homelab/details/deliveries"
 	"homelab/details/drafter"
 )
 
@@ -36,6 +37,10 @@ const (
 
 	// mainAlone is the trial of a check with no update in it.
 	mainAlone = "none"
+
+	// nodePackages is the update of the Node packages: they are at the top of
+	// the repository, so no directory of theirs names them.
+	nodePackages = "npm"
 
 	// mutationTask fails whenever a test does, on top of what it proves
 	// itself, and is most of what a run costs.
@@ -125,9 +130,16 @@ func takes(l lane, update, lock string, isGo func(string) bool) bool {
 		slices.ContainsFunc(toolsOf(update, lock), func(tool string) bool { return slices.Contains(l.Tools, tool) })
 }
 
+// nodeFiles is where Renovate finds a version of a Node package.
+var nodeFiles = []string{deliveries.NodePath, "pnpm-workspace.yaml"}
+
 // toolsOf is the tools an update moves: those the lock orders at its version,
-// or OpenTofu for a directory, whose providers only OpenTofu reads.
+// or, where only one tool reads the lock, that one: pnpm for the Node
+// packages, and OpenTofu for a directory's providers.
 func toolsOf(update, lock string) []string {
+	if update == nodePackages {
+		return []string{"pnpm"}
+	}
 	if strings.ToUpper(update) != update {
 		return []string{"opentofu"}
 	}
@@ -285,13 +297,18 @@ var annotated = regexp.MustCompile(`(?m)^# renovate: datasource=\S+ depName=(\S+
 
 // movable is every update Renovate can propose here, with what it calls it: a
 // pin in versions.env, or a directory with a lock of its own: a root's
-// providers, or a Go module's packages.
+// providers, or a Go module's packages. The Node packages have theirs at the
+// top.
 func movable(versions string, locks []string) map[string]string {
 	out := map[string]string{}
 	for _, m := range annotated.FindAllStringSubmatch(versions, -1) {
 		out[m[2]] = m[1]
 	}
 	for _, lock := range locks {
+		if lock == deliveries.NodeLockPath {
+			out[nodePackages] = ""
+			continue
+		}
 		out[filepath.ToSlash(filepath.Dir(lock))] = ""
 	}
 	return out
@@ -351,10 +368,14 @@ func rulesFor(v verdict, parkedBranches []string, known map[string]string) ([]pa
 			MatchUpdateTypes: routine,
 			Force:            map[string]string{"groupName": known[u], "groupSlug": parkedSlug(u), "rebaseWhen": "conflicted"},
 		}
-		if known[u] == "" {
+		switch {
+		case u == nodePackages:
+			r.MatchFileNames = nodeFiles
+			r.Force["groupName"] = u
+		case known[u] == "":
 			r.MatchFileNames = []string{u + "/**"}
 			r.Force["groupName"] = u
-		} else {
+		default:
 			r.MatchDepNames = []string{known[u]}
 		}
 		rules = append(rules, r)
@@ -434,7 +455,7 @@ func setAsideVerb(args []string) int {
 	trials := fs.String("trials", "", "what was tried, as trials listed it")
 	jobs := fs.String("jobs", "", "what GitHub says of the jobs that tried it")
 	parked := fs.String("parked", "", "the branches of the open pull requests of updates set aside, separated by spaces")
-	locks := fs.String("locks", "", "every provider lock and go.sum, separated by spaces")
+	locks := fs.String("locks", "", "every lock Renovate moves beside the tools' own, separated by spaces")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}

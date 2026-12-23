@@ -1,0 +1,8 @@
+guard: TestATrialHoldsOneUpdateAlone
+file: scripts/tasks/update/take.sh
+find: "package.json pnpm-lock.yaml pnpm-workspace.yaml"
+replace: "package.json pnpm-workspace.yaml"
+mentions: "npm: pnpm-lock.yaml is"
+why: >-
+  A Node package's version without its lock is refused by every check that
+  installs them, so each such update would be set aside for no fault of its own.

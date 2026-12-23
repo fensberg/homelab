@@ -226,7 +226,14 @@ In scope:
     a check, its whole module is set aside, since what moves is one `go.sum`.
     Dependabot's entries for it left after it, with the rule that held them:
     a retirement comes alone.
-  - **What is left:** npm, the workflows' actions, what waits above,
+  - **npm moved here on 2026-12-23,** with its lock. A package only the lock
+    names is moved by making the lock again (#1233), looked at in every run
+    and in a pull request of its own, since Renovate does not mix that with
+    other updates. The week's wait is handed to pnpm for those too, and a rule
+    holds that it is: without it pnpm's own wait of a day is all there is. A
+    fix for one of them therefore waits a week, where a fix for a package
+    `package.json` names does not.
+  - **What is left:** the workflows' actions, what waits above,
     and a site's pin (epoch 16, piece 14). Each leaves
     `.github/dependabot.yml` in the pull request that brings it here.
 

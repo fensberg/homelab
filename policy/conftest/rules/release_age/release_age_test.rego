@@ -63,3 +63,11 @@ test_a_version_with_no_date_is_refused if {
 test_a_longer_wait_for_one_package_passes if {
 	count(release_age.deny) == 0 with input as array.concat(the_rest, [renovate({"minimumReleaseAgeBehaviour": "timestamp-required", "packageRules": [{"minimumReleaseAge": "14 days"}]})])
 }
+
+test_a_wait_not_handed_to_pnpm_is_refused if {
+	denies(release_age.deny, "does not set npm.minimumReleaseAgePackageManagerSync") with input as array.concat(the_rest, [renovate({"enabledManagers": ["npm"]})])
+}
+
+test_a_wait_handed_to_pnpm_passes if {
+	count(release_age.deny) == 0 with input as array.concat(the_rest, [renovate({"enabledManagers": ["npm"], "npm": {"minimumReleaseAgePackageManagerSync": true}})])
+}
