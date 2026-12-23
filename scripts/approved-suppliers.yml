@@ -1513,6 +1513,7 @@ egress:
       - proxy.golang.org:443
       - pypi.org:443
       - raw.githubusercontent.com:443
+      - registry.npmjs.org:443
       - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
