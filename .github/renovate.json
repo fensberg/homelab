@@ -22,8 +22,10 @@
   "includePaths": [
     "scripts/versions.env",
     "infrastructure/**",
+    "management/cluster/**",
     "management/estate/**",
     "management/platform/**",
+    "modules/infrastructure/**",
     "**/go.mod",
     "package.json",
     "pnpm-workspace.yaml"
@@ -146,6 +148,13 @@
       ],
       "groupName": "gha-runner-scale-set",
       "groupSlug": "gha-runner-scale-set"
+    },
+    {
+      "description": "What writes the machines. A new version of either can alter one that stands, which the plan refuses until the site's release moves with it (policy/conftest/rules/plan_machines_change_with_the_release), and a run does not try an update against the plan. So each has a pull request of its own",
+      "matchManagers": ["terraform"],
+      "matchDepNames": ["proxmox", "talos"],
+      "groupName": "{{depName}} provider",
+      "groupSlug": "{{depName}}-provider"
     },
     {
       "description": "Every Go package, and not only those a go.mod names directly: a flaw mended in one taken in through another got no pull request (#864)",

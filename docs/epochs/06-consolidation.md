@@ -234,6 +234,13 @@ In scope:
     fix for one of them therefore waits a week, where a fix for a package
     `package.json` names does not. Dependabot's entry for it left after it,
     with the rule that held its cooldown.
+  - **Every provider moved here on 2026-12-23.** Proxmox's and Talos's write
+    the machines, and the plan refuses one that alters a machine until the
+    site's release moves with it. A run cannot try an update against the plan,
+    so those two have a pull request each from the start. A module has no lock
+    of its own any more and is tested on its root's: the two had parted, and
+    the cluster's module was tested on Proxmox's provider 0.114.0 while the
+    site ran 0.111.1.
   - **What is left:** the workflows' actions, what waits above,
     and a site's pin (epoch 16, piece 14). Each leaves
     `.github/dependabot.yml` in the pull request that brings it here.
