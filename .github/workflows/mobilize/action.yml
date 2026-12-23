@@ -11,9 +11,8 @@
 # anything. What a job may reach is still declared in
 # scripts/approved-suppliers.yml. On GitHub's runners nothing holds a job to
 # that list until epoch 16, decision 16 does, which runs a pull request's
-# code with no network at all (#795). The pools are still held by the
-# cluster's network. Every job starting here is what lets that land in one
-# place.
+# code with no network at all (#795). Every job starting here is what lets
+# that land in one place.
 #
 # IT ALSO TAKES DELIVERY OF TASK, and of any tool a job names in
 # `deliveries`, from scripts/deliveries.lock by hash. A job's work is one

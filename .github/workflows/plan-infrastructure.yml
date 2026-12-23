@@ -114,7 +114,7 @@ jobs:
       && (github.event.merge_group.head_sha != ''
           || github.event.pull_request.head.repo.full_name == github.repository)
     # GitHub's runner, and never the estate's own, the one that converges:
-    # the plan runs with no network, in the image the pull-request pools run
+    # the plan runs with no network, in the checks image
     # (offline, below; epoch 16, decision 16).
     runs-on: ubuntu-24.04
     permissions:
