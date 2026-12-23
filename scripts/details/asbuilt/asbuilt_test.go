@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net"
 	"regexp"
 	"strings"
@@ -283,6 +284,34 @@ func TestACertificateOrKeyIsReplacedWithOneOfTheSameKind(t *testing.T) {
 	}
 	if standInFor(f, "plain-secret") != f.Opaque("plain-secret") {
 		t.Error("a plain secret did not get an opaque stand-in")
+	}
+}
+
+// A sensitive web address is replaced with one, because the Kubernetes
+// provider refuses a host that is not (#1203), and with nothing of it but the
+// scheme: not its port, not how many parts it had, not who it signs in as.
+func TestASensitiveAddressIsReplacedWithOneThatSaysNothingOfIt(t *testing.T) {
+	f := mustFingerprinter(t, 1)
+	// Put in, because the scan for secrets takes an address written out with
+	// a sign-in in it for a real one.
+	signIn := "someone:something"
+	for real, want := range map[string]string{
+		"https://192.0.2.10:6443":                                    `^https://r[0-9a-f]{12}\.invalid$`,
+		"http://192.0.2.10:9000":                                     `^http://r[0-9a-f]{12}\.invalid$`,
+		fmt.Sprintf("https://%s@git.example/owner/repo?k=v", signIn): `^https://r[0-9a-f]{12}\.invalid$`,
+		fmt.Sprintf("postgres://%s@192.0.2.10/state", signIn):        `^r[0-9a-f]{12}$`,
+	} {
+		r := NewReplacements()
+		marked(f, r, map[string]any{"host": real}, true)
+		state := mustDecode(t, `{"outputs": {"access": {"value": {"host": "`+real+`"}, "sensitive": true}}}`)
+		Scrub(state, r)
+		got := state["outputs"].(map[string]any)["access"].(map[string]any)["value"].(map[string]any)["host"].(string)
+		if !regexp.MustCompile(want).MatchString(got) {
+			t.Errorf("%q stands in as %q, want %s", real, got, want)
+		}
+		if found := Scan(state, r.Secrets()); len(found) != 0 {
+			t.Errorf("the scan still finds %q in the record: %v", real, found)
+		}
 	}
 }
 
