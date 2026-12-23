@@ -15,6 +15,10 @@ import (
 // left no word of what it did. Its token is in no command line, where any
 // process on the machine could read it.
 //
+// The program it lets Renovate run reads YAML by running scripts/drafter from
+// the source it was built beside, so that has to be in the image where it is
+// here, and not to be written.
+//
 // Run as shipped, with a docker that leaves the report it is told to.
 func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	light(t)
@@ -56,6 +60,15 @@ exit "$EXIT"`,
 			args, err := os.ReadFile(given)
 			if err != nil {
 				t.Fatalf("docker was not run: %v\n%s", err, said)
+			}
+			var sourced bool
+			for _, arg := range strings.Split(string(args), "\n") {
+				from, to, _ := strings.Cut(strings.TrimSuffix(arg, ":ro"), ":")
+				_, err := os.Stat(filepath.Join(from, "scripts", "drafter", "main.go"))
+				sourced = sourced || strings.HasSuffix(arg, ":ro") && from == to && err == nil
+			}
+			if !sourced {
+				t.Errorf("nothing mounts the checkout read-only where it is here, so ordering cannot read a YAML file:\n%s", args)
 			}
 			if strings.Contains(string(args), token) {
 				t.Errorf("the token is written on docker's command line:\n%s", args)

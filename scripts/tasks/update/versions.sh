@@ -25,6 +25,10 @@ chmod 0777 "$work/out"
 # Built here, from this checkout, and mounted read-only: a branch Renovate is
 # working on cannot change the one command it may run. Static, because it runs
 # in an image this did not build it for.
+#
+# The checkout is mounted too, read-only and where it is here: the program
+# reads YAML through scripts/drafter, which it runs from the source it was
+# built beside. With only the program there, every order failed (2026-12-23).
 CGO_ENABLED=0 go build -C scripts/procurement -o "$work/bin/procurement" .
 
 # The token is named and not written, so it is in no command line. Nothing
@@ -42,6 +46,7 @@ docker run --rm \
 	--env RENOVATE_REPORT_TYPE=file \
 	--env RENOVATE_REPORT_PATH=/out/report.json \
 	--volume "$work/bin:/procurement:ro" \
+	--volume "$PWD:$PWD:ro" \
 	--volume "$work/out:/out" \
 	"$image" || status=$?
 
