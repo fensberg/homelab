@@ -19,14 +19,11 @@ const takeDelivery = "scripts/take-delivery.sh"
 // The image a pull request's jobs run in carries exactly what those jobs take
 // delivery of: every tool, and nothing else.
 //
-// WHY EVERY. A pool's runner is ready at once only if its tools are in it. A
-// delivery a job takes that the image was not built with is downloaded by
-// every run of that job, on the pool's own network, and nothing says the
-// image fell behind.
+// WHY EVERY. A check runs with no network, so a tool a job takes that the
+// image was not built with is not there for it, and the job fails.
 //
 // WHY NOTHING ELSE. A tool nobody takes is weight and surface for no work.
-// It is not the wall, and this does not pretend it is: a job that wanted a
-// tool could fetch it from where the pools are let reach. What holds a pull
+// It is not the wall, and this does not pretend it is. What holds a pull
 // request's job is structural - no credential for anything of the estate's,
 // no route to it, nothing kept after it - which is the estate's own rule
 // since epoch 01 ("an absent credential is not there to get around"). This
@@ -34,9 +31,9 @@ const takeDelivery = "scripts/take-delivery.sh"
 // the operator agreed on 2026-10-15 to hold the image to what its jobs take
 // instead, so that it can be neither more nor less than they need.
 //
-// FOUND BY WHAT IT IS. The image is the one the checks are pinned to, which
-// the pools' releases run too, and its Dockerfile is the one the work order of that name builds. The jobs
-// are the ones the suppliers list says are of a pool.
+// FOUND BY WHAT IT IS. The image is the one the checks are pinned to, and its
+// Dockerfile is the one the work order of that name builds. The jobs are the
+// ones the suppliers list says are offline.
 
 // takes is every delivery a script asks take-delivery.sh for: the words
 // after it, in every command that runs it, as the shell parser reads them.
@@ -44,11 +41,10 @@ const takeDelivery = "scripts/take-delivery.sh"
 // runner image.
 const offlineAction = "$/.github/workflows/offline"
 
-// runsInTheImage is whether a job runs in the pull-request runner image: a
-// job of a pool, on a runner made from it, or an offline one, whose check
-// offlineAction runs in it.
+// runsInTheImage is whether a job runs in the pull-request runner image: an
+// offline one, whose check offlineAction runs in it.
 func runsInTheImage(e supplierslist.Egress) bool {
-	return e.Pool != "" || e.Policy == "offline"
+	return e.Policy == "offline"
 }
 
 // mobilizeAction is the step every job starts with, which takes delivery
@@ -160,8 +156,7 @@ func runs(instructions []dockerInstruction) string {
 const checksImagePin = ".github/workflows/offline/image.yml"
 
 // pullRequestRunnerOrder is the work order that builds the image the checks
-// are pinned to, and the pools of pull-request runners run: one image for all
-// of them, built here.
+// are pinned to: one image for all of them, built here.
 func pullRequestRunnerOrder(t *testing.T) workorders.Order {
 	t.Helper()
 	orders := workOrders(t)
@@ -173,34 +168,15 @@ func pullRequestRunnerOrder(t *testing.T) workorders.Order {
 		t.Fatalf("%s names no image, so the offline checks have nothing to run in", checksImagePin)
 	}
 	checks, _, _ := strings.Cut(pin.Image, "@")
-	images := map[string]bool{checks: true}
-	for _, release := range runnerSets(t) {
-		_, manifest := fluxObject(t, kindHelmRelease, release)
-		set, ok := scalarAt(manifest, "runnerScaleSetName")
-		if !ok || !pullRequestPools[strings.ReplaceAll(set, "${SITE}", "${{ vars.pull_request_runners_site }}")] {
-			continue
-		}
-		named, ok := scalarAt(manifest, "image")
-		if !ok {
-			t.Fatalf("the pool %s names no image", release)
-		}
-		image, _, _ := strings.Cut(named, "@")
-		images[image] = true
-	}
-	if len(images) != 1 {
-		t.Fatalf("the offline checks and the pools of pull-request runners run %d image(s) (%v). One image is what all their jobs are held to; a second is a set of tools nothing here reads.", len(images), images)
-	}
 	var found workorders.Order
-	for image := range images {
-		// The longest name that fits: one order's name may end another's.
-		for _, o := range orders {
-			if o.Context != "" && strings.HasSuffix(image, "-"+o.Name) && len(o.Name) > len(found.Name) {
-				found = o
-			}
+	// The longest name that fits: one order's name may end another's.
+	for _, o := range orders {
+		if o.Context != "" && strings.HasSuffix(checks, "-"+o.Name) && len(o.Name) > len(found.Name) {
+			found = o
 		}
-		if found.Name == "" {
-			t.Fatalf("the checks run in %s, which no work order here builds, so what is in it is not this repository's to say", image)
-		}
+	}
+	if found.Name == "" {
+		t.Fatalf("the checks run in %s, which no work order here builds, so what is in it is not this repository's to say", checks)
 	}
 	return found
 }
@@ -249,7 +225,7 @@ func TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake(t *testing.T) {
 	// And nothing of the converge's that no job takes, by any way into the
 	// image: the system's packages as well as the lock's deliveries. What
 	// the contractor shells out to reaches the vault, the backups, the
-	// cluster and the machines, and the quickest way to make a pool's job
+	// cluster and the machines, and the quickest way to make an offline job
 	// work is to copy in what the converge's image has. A program a job here
 	// takes is its own business; OpenTofu's delivery is its installer, which
 	// installs tofu (scripts/take-delivery.sh).
@@ -265,7 +241,7 @@ func TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake(t *testing.T) {
 			continue
 		}
 		if regexp.MustCompile(`(^|[^A-Za-z0-9_./-])` + regexp.QuoteMeta(program) + `($|[^A-Za-z0-9_-])`).MatchString(built) {
-			t.Errorf("%s has %q in it, which reaches the estate and which no job of a pool takes.\n\n"+
+			t.Errorf("%s has %q in it, which reaches the estate and which no offline job takes.\n\n"+
 				"The converge's image is where that program belongs. What runs in this one is whatever a pull request says to run.", rel, program)
 		}
 	}
@@ -278,10 +254,10 @@ func TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake(t *testing.T) {
 	}
 	sort.Strings(unused)
 	for _, name := range unused {
-		t.Errorf("%s carries %s, which no job of a pool takes delivery of. Take it out, or it is weight nobody asked for.", rel, name)
+		t.Errorf("%s carries %s, which no offline job takes delivery of. Take it out, or it is weight nobody asked for.", rel, name)
 	}
 	if jobs == 0 || asked == 0 {
-		t.Fatalf("read %d job(s) of a pool taking %d delivery(ies), so nothing was checked", jobs, asked)
+		t.Fatalf("read %d offline job(s) taking %d delivery(ies), so nothing was checked", jobs, asked)
 	}
 	names := make([]string, 0, len(missing))
 	for name := range missing {
@@ -290,7 +266,7 @@ func TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake(t *testing.T) {
 	sort.Strings(names)
 	for _, name := range names {
 		t.Errorf("%v take delivery of %s, and %s does not carry it.\n\n"+
-			"Every run of those jobs would download it on the pool's own network. Add it to the image's take-delivery line.", missing[name], name, rel)
+			"Those jobs run with no network and would not find it. Add it to the image's take-delivery line.", missing[name], name, rel)
 	}
 
 	// What the build reads from outside its own directory is what the order

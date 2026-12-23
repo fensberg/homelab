@@ -6,7 +6,7 @@ find: "shellcheck shfmt task trivy zizmor
 replace: "shellcheck shfmt task trivy trufflehog zizmor
 
   "
-mentions: "carries trufflehog, which no job of a pool takes delivery of"
+mentions: "carries trufflehog, which no offline job takes delivery of"
 why: >
   A tool added because a job might want it one day is weight every runner
   starts with, and a program every pull request's code can run. The image

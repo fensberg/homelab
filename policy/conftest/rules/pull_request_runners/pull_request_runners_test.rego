@@ -7,7 +7,6 @@ pool := "homelab-alpha"
 
 fixed := array.concat(
 	[
-		{"path": "scripts/approved-suppliers.yml", "contents": {"pull_request_pools": {"names": ["builds"]}}},
 		{"path": "clusters/core/x.yaml", "contents": {"kind": "HelmRelease", "metadata": {"name": "self-hosted"}, "spec": {"values": {"runnerScaleSetName": "homelab-${SITE}"}}}},
 	],
 	[{"path": $".github/workflows/filler{i}.yml", "contents": {"on": {"push": null}, "jobs": {"j": {"runs-on": "ubuntu-latest"}}}} | some i in numbers.range(1, 4)],
@@ -21,14 +20,6 @@ refusals(msgs) := {msg | some msg in msgs; contains(msg, "runs pull-request code
 
 test_a_hosted_runner_is_where_pull_request_code_runs if {
 	count(pull_request_runners.deny) == 0 with input as on_pr({"runs-on": "ubuntu-latest"})
-}
-
-test_a_declared_pull_request_pool_is_accepted if {
-	count(pull_request_runners.deny) == 0 with input as on_pr({"runs-on": "pr-builds-${{ vars.pull_request_runners_site }}"})
-}
-
-test_an_undeclared_pool_of_the_same_shape_is_refused if {
-	count(refusals(pull_request_runners.deny)) == 1 with input as on_pr({"runs-on": "pr-source-${{ vars.pull_request_runners_site }}"})
 }
 
 test_guarded_and_gated_on_the_management_pool_is_still_refused if {
@@ -68,7 +59,7 @@ test_an_expression_cannot_be_read_so_it_is_refused if {
 }
 
 test_a_pool_by_night_and_githubs_by_day_is_an_expression_and_refused if {
-	i := with_workflow({"on": {"pull_request": null, "schedule": [{"cron": "0 3 * * *"}]}, "jobs": {"test": {"runs-on": "${{ github.event_name == 'schedule' && format('pr-builds-{0}', vars.pull_request_runners_site) || 'ubuntu-latest' }}"}}})
+	i := with_workflow({"on": {"pull_request": null, "schedule": [{"cron": "0 3 * * *"}]}, "jobs": {"test": {"runs-on": "${{ github.event_name == 'schedule' && format('homelab-{0}', vars.site) || 'ubuntu-latest' }}"}}})
 	count(refusals(pull_request_runners.deny)) == 1 with input as i
 }
 
@@ -82,11 +73,6 @@ test_a_workflow_no_pull_request_can_trigger_is_out_of_scope if {
 test_too_few_workflows_is_refused if {
 	some msg in pull_request_runners.deny with input as [{"path": ".github/workflows/a.yml", "contents": {"on": "pull_request", "jobs": {"j": {"runs-on": "ubuntu-latest"}}}}]
 	contains(msg, "only 1 workflows were read")
-}
-
-test_no_declared_pool_is_refused if {
-	some msg in pull_request_runners.deny with input as array.slice(on_pr({"runs-on": "ubuntu-latest"}), 1, 7)
-	contains(msg, "declares no pull-request pool")
 }
 
 test_a_job_kept_from_a_push_alone_is_a_pull_requests if {

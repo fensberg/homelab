@@ -254,16 +254,6 @@ func (r *Tree) suppliers(t testing.TB) []byte {
 	return r.read(t, supplierslist.Path)
 }
 
-// Pools is the pools of pull-request runners the suppliers list declares.
-func (r *Tree) Pools(t testing.TB) supplierslist.Pools {
-	t.Helper()
-	p, err := supplierslist.PoolsOf(r.suppliers(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
-
 // Egress is what each job may reach, as the suppliers list declares it.
 func (r *Tree) Egress(t testing.TB) []supplierslist.Egress {
 	t.Helper()

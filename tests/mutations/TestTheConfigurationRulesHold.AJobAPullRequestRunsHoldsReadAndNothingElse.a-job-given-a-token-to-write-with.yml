@@ -1,10 +1,10 @@
 guard: TestTheConfigurationRulesHold
 rule: pull_request_keys
 file: .github/workflows/pr-validation.yml
-find: "    runs-on: pr-builds-${{ vars.pull_request_runners_site }}\n    timeout-minutes: 5\n    permissions:\n      contents: read\n"
-replace: "    runs-on: pr-builds-${{ vars.pull_request_runners_site }}\n    timeout-minutes: 5\n    permissions:\n      contents: read\n      pull-requests: write\n"
-mentions: 'job "pool-builds" runs on a pull request and its token can write pull-requests'
+find: "    timeout-minutes: 5\n    permissions:\n      contents: read\n      actions: read\n    outputs:\n      removal:"
+replace: "    timeout-minutes: 5\n    permissions:\n      contents: read\n      actions: read\n      pull-requests: write\n    outputs:\n      removal:"
+mentions: 'job "main-failing" runs on a pull request and its token can write pull-requests'
 why: >
-  The job runs the change's own taskfile. Given a token that writes on pull
+  A job a pull request starts runs the change's own code. Given a token that writes on pull
   requests, so that it can comment, every branch pushed here runs its own
   code holding it, which is the shape #613 was written after.

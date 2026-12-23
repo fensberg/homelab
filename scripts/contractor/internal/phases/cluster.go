@@ -60,22 +60,10 @@ func applySteps(ctx *run.Context, phase string, has siteHas) error {
 			}
 		}
 		replace := replacing(ctx, st)
-		// A new untrusted worker joins closed to work only if the node it
-		// joins as is new too, so what its predecessor left is removed
-		// before it is configured. A build has no predecessors.
-		if ctx.TakenOverOK && configuresZones(st) {
-			forgotten, err := forgetReplacedUntrustedWorkers(ctx)
-			if err != nil {
-				return err
-			}
-			replace = append(replace, forgotten...)
-		}
 		run.Info(st.Say)
 		if err := run.TofuApplyReplacing(in, "tofu apply ("+st.Label+")", replace, st.Targets...); err != nil {
 			return err
 		}
-		// The cluster root is finished and every node is ready: a new
-		// untrusted worker is given its clean snapshot and opened to work.
 		if st.Root == config.ClusterRoot && len(st.Targets) == 0 {
 			// The cluster is finished: what rolls its machines is given
 			// the access to do it, in the vault.
@@ -84,11 +72,6 @@ func applySteps(ctx *run.Context, phase string, has siteHas) error {
 			}
 			// And which workers are behind their pool, for the roll.
 			if err := writeWorkersBehind(ctx); err != nil {
-				return err
-			}
-		}
-		if has.zones && st.Root == config.ClusterRoot && len(st.Targets) == 0 {
-			if err := cleanNewUntrustedWorkers(ctx); err != nil {
 				return err
 			}
 		}

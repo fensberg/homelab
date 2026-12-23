@@ -16,11 +16,9 @@
 #
 # Plans now run against the as-built record on GitHub's runner and hold no
 # credential, so the rule can be the plain one: a pull-request job runs on a
-# GitHub-hosted runner, or in a pool the suppliers list declares under
-# pull_request_pools - one with no secret and no route to the estate.
-# Anything else is refused, the management pool by name and any runner this
-# cannot identify by default, because a label nobody declared is a runner
-# nobody vetted.
+# GitHub-hosted runner. Anything else is refused, the management pool by name
+# and any runner this cannot identify by default, because a label nobody
+# declared is a runner nobody vetted.
 package rules.pull_request_runners
 
 import data.lib
@@ -35,8 +33,6 @@ management_pool := name if {
 }
 
 safe(label) if lib.hosted_runner(label)
-
-safe(label) if label in lib.pull_request_pools
 
 pull_request_safe(runs_on) if {
 	labels := lib.runner_labels(runs_on)
@@ -68,7 +64,7 @@ deny contains msg if {
 	some [file, name, job] in examined
 	runs_on := object.get(job, "runs-on", null)
 	not pull_request_safe(runs_on)
-	msg := $"{file}: job \"{name}\" runs pull-request code on {shown(runs_on)}. A pull request's code runs on a GitHub-hosted runner, or in a pool the suppliers list declares under pull_request_pools: one with no secret and no route to the estate. The management pool ({object.get({"m": management_pool}, "m", "unread")}) converges real infrastructure and is reached from main only. A fork guard or an environment does not change that: a branch pushed to this repository passes the first, and an environment is only a gate if somebody remembers to give it a reviewer."
+	msg := $"{file}: job \"{name}\" runs pull-request code on {shown(runs_on)}. A pull request's code runs on a GitHub-hosted runner. The management pool ({object.get({"m": management_pool}, "m", "unread")}) converges real infrastructure and is reached from main only. A fork guard or an environment does not change that: a branch pushed to this repository passes the first, and an environment is only a gate if somebody remembers to give it a reviewer."
 }
 
 deny contains msg if {
@@ -79,11 +75,6 @@ deny contains msg if {
 deny contains msg if {
 	count(examined) == 0
 	msg := "no pull-request job was found at all, so this checked nothing: the workflows moved, or the reader stopped matching them"
-}
-
-deny contains msg if {
-	count(lib.pull_request_pools) == 0
-	msg := "the suppliers list declares no pull-request pool under pull_request_pools.names, so every pool would be refused for want of a name"
 }
 
 deny contains msg if {

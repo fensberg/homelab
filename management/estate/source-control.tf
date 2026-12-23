@@ -68,8 +68,6 @@ module "repository" {
   default_branch    = local.read.default_branch
   proposes_versions = tonumber(local.source_control.renovate_app_id)
 
-  pull_request_runners_site = local.source_control.pull_request_runners_site
-
   delivers_unreviewed = tonumber(local.source_control.procurement_app_id)
 }
 
@@ -94,14 +92,6 @@ module "runners" {
     for workflow in ["converge-estate.yml", "deploy-infrastructure.yml", "integration-tests.yml"] :
     "${local.source_control_owner}/${local.source_control_repository}/.github/workflows/${workflow}@refs/heads/${local.read.default_branch}"
   ]
-}
-
-# The pools a pull request's jobs run in, which cannot be held to workflows
-# and are held to this repository.
-module "pull_request_runners" {
-  source = "./pull-request-runners"
-
-  repositories = [local.read.repo_id]
 }
 
 # The organisation's own settings: what a member may do for being one.

@@ -611,8 +611,8 @@ lives beside its reader (#962).
   (#795) until epoch 16, decision 16 closes it, by running a pull request's
   code with no network at all. That has begun: a job the suppliers list
   declares `offline` fetches what its lockfiles name, then runs its check
-  through `$/.github/workflows/offline`, in the image the pull-request pools
-  run, with `docker run --network none`. The ledger, the removal check, the
+  through `$/.github/workflows/offline`, in the checks
+  image, with `docker run --network none`. The ledger, the removal check, the
   shard count, policy, unit, vet, validate, shell, spelling, containers,
   misconfiguration, vulnerabilities, workflows (offline), format,
   frontend and the plan run this way;
@@ -628,8 +628,7 @@ lives beside its reader (#962).
   its policy and, for a `block` job, the exact hosts, each an approved supplier.
   `security guard-egress` walks every job in every workflow and refuses one the
   list does not name, and an entry naming no job, so a new job starts by
-  saying what it reaches. The pull-request pools are held to their jobs' hosts
-  by the cluster's network; the jobs holding a site's keys run on the estate's
+  saying what it reaches. The jobs holding a site's keys run on the estate's
   runners, held by nothing yet (#411, epoch 15).
 
   The two image builds, `fabricator.yml` and `expedite.yml`, fetch from Valve,

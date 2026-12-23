@@ -19,8 +19,7 @@ import (
 //
 // The estate's own runners are two sets, split by the priority of their
 // work: one for work that cannot wait, which is a converge, and one for work
-// that can. A pull request's are three more, in a namespace of their own,
-// one for each list of hosts a pull request's jobs are held to. A set makes
+// that can. A set makes
 // no runner until a job asks for one, so between jobs the only sign that a
 // set exists at all is its listener - the small pod that holds the
 // connection to GitHub and asks for a runner when a job arrives. A set
@@ -29,16 +28,12 @@ import (
 //
 // covers: integration:self-hosted
 // covers: integration:self-hosted-batch
-// covers: integration:pull-requests-source
-// covers: integration:pull-requests-builds
-// covers: integration:pull-requests-packages
 func TestEverySetOfRunnersIsListeningForWork(t *testing.T) {
 	t.Parallel()
 	const controller = facts.RunnerNamespacesSystem
 
 	for runners, releases := range map[string][]string{
-		facts.RunnerNamespacesRunners:            {"self-hosted", "self-hosted-batch"},
-		facts.RunnerNamespacesPullRequestRunners: {"pull-requests-source", "pull-requests-builds", "pull-requests-packages"},
+		facts.RunnerNamespacesRunners: {"self-hosted", "self-hosted-batch"},
 	} {
 		// A release is named for the estate and its set for the site, so the
 		// cluster is asked which set each release made. Helm writes the

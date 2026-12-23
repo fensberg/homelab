@@ -5,12 +5,6 @@ resources:
   - state-database.yaml
   - runner-scale-set.yaml
   - runner-scale-set-batch.yaml
-  # A pull request's jobs: pools on the untrusted zone's machine, each
-  # held to the hosts its jobs are declared to need.
-  - pull-request-runners.yaml
-  - pull-requests-source.yaml
-  - pull-requests-builds.yaml
-  - pull-requests-packages.yaml
   - host-metrics.yaml
   - capacity.yaml
   # Asks GitHub whether each scheduled workflow is failing. Needs the
@@ -51,9 +45,6 @@ configMapGenerator:
   - name: dashboard-is-what-should-run-running
     namespace: monitoring
     files: [dashboards/is-what-should-run-running.json]
-  - name: dashboard-what-a-pull-requests-jobs-use
-    namespace: monitoring
-    files: [dashboards/what-a-pull-requests-jobs-use.json]
 generatorOptions:
   # Named as written: nothing mounts these by name, and a name that changes
   # with every edit leaves the old dashboard behind until it is pruned.

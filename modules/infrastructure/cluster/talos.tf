@@ -55,9 +55,6 @@ locals {
       # Put on when the machine first joins. The zone's own stays.
       taint = join(",", [
         "${local.untrusted_zone.key}=${v.zone}:NoSchedule",
-        # No clean snapshot yet: nothing tolerates it, so a new machine takes
-        # no work until the converge has taken its snapshot and lifted it.
-        "${local.untrusted_zone.not_yet_clean}=true:NoSchedule",
       ])
       labels = { (local.untrusted_zone.key) = v.zone }
     }

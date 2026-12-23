@@ -20,10 +20,10 @@ func TestARunnerIsReadAsItIsWrittenAndAnExpressionIsNoRunnerItCanName(t *testing
 	read := func(value string) []string {
 		return runnersOf(&yaml.Node{Kind: yaml.ScalarNode, Value: value})
 	}
-	if got := read(pullRequestPool("builds")); len(got) != 1 || got[0] != pullRequestPool("builds") {
-		t.Errorf("a pool was read as %v", got)
+	if got := read("homelab-${{ matrix.site }}"); len(got) != 1 || got[0] != "homelab-${{ matrix.site }}" {
+		t.Errorf("a site's runners were read as %v", got)
 	}
-	expression := "${{ github.event_name == 'schedule' && format('pr-builds-{0}', vars.pull_request_runners_site) || 'ubuntu-latest' }}"
+	expression := "${{ github.event_name == 'schedule' && format('homelab-{0}', matrix.site) || 'ubuntu-latest' }}"
 	if got := read(expression); len(got) != 1 || got[0] != expression {
 		t.Errorf("an expression was read as %v, as if it named its runners", got)
 	}

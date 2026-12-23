@@ -162,23 +162,6 @@ plan_scope(path) := scope if {
 	scope in {"site", "estate"}
 }
 
-# pull_request_pools is the label a job asks for each of the pools of
-# pull-request runners by, made from the names the suppliers list declares
-# under pull_request_pools - the one place a pool is named. The site is the
-# repository's variable, so a label ends in that and never in a site written
-# out.
-pull_request_pools contains $"pr-{name}-$\{\{ vars.pull_request_runners_site }}" if {
-	some f in at("scripts/approved-suppliers.yml")
-	some name in f.contents.pull_request_pools.names
-}
-
-# pull_request_pool is whether a set of runners is one of the pull-request
-# pools: its name begins as a pool's label does, before the site.
-pull_request_pool(set_name) if {
-	some label in pull_request_pools
-	startswith(set_name, split(label, "${{")[0])
-}
-
 # hosted_runner is whether a label is a runner GitHub provides.
 hosted_runner(label) if regex.match(`^(ubuntu|windows|macos)-[a-z0-9.-]+$`, label)
 

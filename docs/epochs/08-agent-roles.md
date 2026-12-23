@@ -192,7 +192,11 @@ what only that converge writes:
 the organisation waits for a person to let it run, which is a setting of
 the repository's and not something in it.
 
-**Amended the same day: three pools, on a machine of their own.**
+**Amended the same day: three pools, on a machine of their own.** _Retired
+since: a pull request's checks run on GitHub's runners with no network, and
+the pools, their proofs, the sweeper's wipe and the clean snapshot are
+deleted ([16](16-fast-feedback.md), decision 16). What follows, down to the
+swarm, is why they were built and what they taught._
 
 - **Three pools and not ten.** The lists overlap. Sorted by what a job
   needs beyond the source control itself, there are three kinds: nothing;

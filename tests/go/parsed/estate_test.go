@@ -42,9 +42,7 @@ func TestAFluxObjectIsFoundByWhatItDeclaresAndOnlyWhenOneDoes(t *testing.T) {
 // readers read them, and one that does not read fails the test asking.
 func TestTheSuppliersListAndTheLockAreReadAsTheirOwnReadersReadThem(t *testing.T) {
 	tree := Empty(t)
-	tree.Write(t, "scripts/approved-suppliers.yml", `pull_request_pools:
-  names: []
-tools:
+	tree.Write(t, "scripts/approved-suppliers.yml", `tools:
   - source: example/tool
     version: TOOL_VERSION
 egress: []
@@ -62,7 +60,6 @@ work: []
 	if got := tree.Work(t); len(got) != 0 {
 		t.Errorf("read %d work entries from an empty list", len(got))
 	}
-	_ = tree.Pools(t)
 	if lock := tree.DeliveriesLock(t); len(lock) != 1 || lock["fetch:tool"].Version != "1.0.0" {
 		t.Errorf("the lock was read as %v", lock)
 	}

@@ -11,17 +11,21 @@
 # controller has to work rather than a misconfiguration in code we control.
 # HEALTHCHECK, which Kubernetes ignores.
 #
-# CKV_DOCKER_2 wants a HEALTHCHECK instruction in every image. Nothing built
-# here runs anywhere but Kubernetes, and the kubelet does not read that
+# CKV_DOCKER_2 wants a HEALTHCHECK instruction in every image. What is
+# built here runs under Kubernetes, and the kubelet does not read that
 # instruction at all - liveness and readiness probes on the pod are what
 # decides whether a container is healthy, and they live in the manifest where
 # they can be tuned without rebuilding an image.
+#
+# The one exception is the checks image, which `docker run` runs on GitHub's
+# runner: one check to a container, which ends with it. Its health is the
+# check's own result, and nothing would ask for a HEALTHCHECK's.
 #
 # Adding one to satisfy this check would add an instruction that never
 # executes, which is worse than not having it: it reads as a health check to
 # whoever finds it next.
 #
-# Removed when something here is built to run outside Kubernetes.
+# Removed when something here is built to serve outside Kubernetes.
 skip-check:
   # proved by TestEveryImageBuiltHereIsRunByAManifestHere
   - CKV_DOCKER_2

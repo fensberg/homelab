@@ -878,13 +878,6 @@ tasks:
           exit 1
         fi
 
-  test:runner-isolation:
-    desc: "Prove a pull-request pool holds (POOL=source|builds|packages)"
-    requires:
-      vars: [POOL]
-    cmds:
-      - POOL="{{.POOL}}" bash scripts/tasks/test/runner-isolation.sh
-
   scan:misconfiguration:
     desc: "Checkov, by the rules .checkov.yaml sets"
     cmds:

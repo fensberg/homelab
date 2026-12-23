@@ -7,10 +7,9 @@
 # estate trusts. A machine with the label and no taint is the other half of
 # the same mistake: anything may land on it.
 #
-# AND CLOSED UNTIL IT IS CLEAN. A zone's machine joins with a second taint,
-# which nothing tolerates, and keeps it until its clean snapshot is taken; a
-# machine that ran a job first would have that job's leavings in the state
-# every later job is promised is clean.
+# AND NO OTHER TAINT. Nothing lifts a taint a machine joins with, and the
+# work meant for a zone tolerates its zone's alone: a machine that joins with
+# a second one is ready, and takes no work for ever.
 #
 # ON WHAT TOFU WOULD MAKE. Each machine is read off a site's plan as Talos
 # is given it - its patches, as they are written to it - with the keys from
@@ -75,8 +74,9 @@ deny contains msg if {
 
 deny contains msg if {
 	some [address, docs] in dedicated
-	count({t | some t in taints(docs); t.key == zone.not_yet_clean; t.value == "true"; t.effect == "NoSchedule"}) == 0
-	msg := $"{address} is a zone's and does not join tainted {zone.not_yet_clean}=true:NoSchedule, so it takes work before it has a clean snapshot to be put back to"
+	some t in taints(docs)
+	t.key != zone.key
+	msg := $"{address} is a zone's and joins tainted {t.key} as well, which the zone's work does not tolerate and nothing lifts, so it would take no work"
 }
 
 deny contains msg if {
@@ -87,9 +87,4 @@ deny contains msg if {
 deny contains msg if {
 	not zone.key
 	msg := "config/facts/untrusted-zone.json gives no key, so no machine can be told to be a zone's"
-}
-
-deny contains msg if {
-	zone.not_yet_clean == zone.key
-	msg := $"config/facts/untrusted-zone.json gives the not-yet-clean taint the zone's own key, {zone.key}: lifting it once the machine is clean would lift what keeps other work off the machine too"
 }

@@ -39,11 +39,11 @@ flowchart LR
     R --> M["main: Flux applies it"]
 ```
 
-| Stage        | Responsible for                                                                                                         | Why here                                                                               |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Commit       | Formatting, secret and key detection, the supplier gate, commit message format                                          | Fixes rather than reports, on the machine that made the mistake                        |
-| Push         | Signed commits only, no secret, no real name or address, and the fast guards                                            | Branches cannot be rewritten here, so a bad push can never be repaired, only abandoned |
-| Pull request | Every guard without `-short`, the mutation ledger, independent scanners, egress and runner-isolation tests, merge queue | Slow checks run once, in parallel, where `--no-verify` cannot skip them                |
+| Stage        | Responsible for                                                                              | Why here                                                                               |
+| ------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Commit       | Formatting, secret and key detection, the supplier gate, commit message format               | Fixes rather than reports, on the machine that made the mistake                        |
+| Push         | Signed commits only, no secret, no real name or address, and the fast guards                 | Branches cannot be rewritten here, so a bad push can never be repaired, only abandoned |
+| Pull request | Every guard without `-short`, the mutation ledger, independent scanners, egress, merge queue | Slow checks run once, in parallel, where `--no-verify` cannot skip them                |
 
 Formatting runs from the same `.pre-commit-config.yaml` at commit and in CI, so
 local and CI cannot disagree about it. The scanners overlap on purpose: "they

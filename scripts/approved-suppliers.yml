@@ -658,8 +658,7 @@ endpoints:
 # by declaring what it reaches. Each host must be an endpoint above
 # (policy/conftest/rules/supplier_egress).
 #
-# WHAT HOLDS IT, AND WHAT DOES NOT. The pools are held to their jobs' hosts by
-# the cluster's network. On GitHub's runners NOTHING holds a job to its entry:
+# WHAT HOLDS IT, AND WHAT DOES NOT. On GitHub's runners NOTHING holds a job to its entry:
 # the operator cut harden-runner from every job on 2026-11-12, because it broke
 # runs and never held the estate's own runners (#795). Until epoch 16, decision
 # 16 runs a pull request's code with no network, these entries say what each
@@ -675,33 +674,8 @@ endpoints:
 #   policy: audit   the job reaches hosts no list can name, and the reason is
 #                   written here rather than in a comment somebody has to find
 
-# The estate's pools of pull-request runners, and what a runner in any of
-# them reaches to be a runner at all: to be handed a job, fetch the actions
-# it names, and send back its log and what it made.
-#
-# A pull request's job on the estate's own runners is held by the cluster's
-# network and not by an agent in the runner. A pool is held to what the jobs
-# declared for it below reach between them, and to this, and to nothing
-# else; tests/go/repo holds each pool's policy to exactly that. Each job
-# says which pool it is of with `pool:` beside its entry under egress:.
-#
-# The last of these is wide and cannot be narrowed: the platform keeps logs
-# and artifacts in storage accounts it names as it goes.
-pull_request_pools:
-  names:
-    - source
-    - builds
-    - packages
-  every_runner_reaches:
-    - github.com:443
-    - api.github.com:443
-    - codeload.github.com:443
-    - "*.actions.githubusercontent.com:443"
-    - "*.blob.core.windows.net:443"
-
 egress:
   - job: codeql.yml/analyze
-    pool: source
     policy: block
     hosts:
       - api.github.com:443
@@ -723,7 +697,6 @@ egress:
       - uploads.github.com:443
 
   - job: dependency-review.yml/dependency-review
-    pool: packages
     policy: block
     hosts:
       - api.deps.dev:443
@@ -1118,47 +1091,6 @@ egress:
       - api.github.com:443
       - github.com:443
       - objects.githubusercontent.com:443
-      - release-assets.githubusercontent.com:443
-
-  - job: pr-validation.yml/pool-source
-    pool: source
-    policy: block
-    reason: >-
-      Tries the pool from inside: that it takes work, reaches what is
-      declared for it, and is refused a host nobody declared, the cluster's
-      own API and any token of the cluster's.
-    hosts:
-      - api.github.com:443
-      - github.com:443
-      - objects.githubusercontent.com:443
-      - release-assets.githubusercontent.com:443
-
-  - job: pr-validation.yml/pool-builds
-    pool: builds
-    policy: block
-    reason: >-
-      Tries the pool from inside: that it takes work, reaches what is
-      declared for it, and is refused a host nobody declared, the cluster's
-      own API and any token of the cluster's.
-    hosts:
-      - api.github.com:443
-      - github.com:443
-      - objects.githubusercontent.com:443
-      - proxy.golang.org:443
-      - release-assets.githubusercontent.com:443
-
-  - job: pr-validation.yml/pool-packages
-    pool: packages
-    policy: block
-    reason: >-
-      Tries the pool from inside: that it takes work, reaches what is
-      declared for it, and is refused a host nobody declared, the cluster's
-      own API and any token of the cluster's.
-    hosts:
-      - api.github.com:443
-      - github.com:443
-      - objects.githubusercontent.com:443
-      - registry.npmjs.org:443
       - release-assets.githubusercontent.com:443
 
   - job: pr-validation.yml/main-failing
@@ -1694,8 +1626,8 @@ tools:
       The client the engineer loads the cluster it tries a change in with,
       and tries the change's edits against as Flux applies them (#766): a
       cluster it starts itself, in the job, that holds nothing. In a pull
-      request's runner it has no credential for any other cluster and no
-      route to one, which the pools' own proofs try. The operator agreed
+      request's job it has no credential for any other cluster and no
+      network to reach one by. The operator agreed
       2026-10-15 that a tool is not the wall; the credential and the route
       are.
   - source: kubernetes/kubernetes
@@ -1832,8 +1764,8 @@ tools:
     reason: >-
       Builds an application's directory the way the cluster builds it, for the
       drafter (scripts/drafter) and so for the plan's capacity check. It is
-      the renderer kubectl carries, taken on its own: the pull-request runners
-      carry no client for a cluster, and this cannot reach one.
+      the renderer kubectl carries, taken on its own: the checks image
+      carries no client for a cluster, and this cannot reach one.
   - source: yannh/kubernetes-json-schema
     version: KUBERNETES_VERSION
     schema: >-
@@ -2171,18 +2103,3 @@ work:
   - job: integration-tests.yml/test
     kind: can-wait
     takes: 5m
-
-  # A pull request's jobs, in the pools on the untrusted zone's machine.
-  # Somebody is waiting on each. They share nothing with the priority set
-  # above: their runners are on a machine of their own.
-  - job: pr-validation.yml/pool-source
-    kind: cannot-wait
-    takes: 1m
-
-  - job: pr-validation.yml/pool-builds
-    kind: cannot-wait
-    takes: 1m
-
-  - job: pr-validation.yml/pool-packages
-    kind: cannot-wait
-    takes: 1m

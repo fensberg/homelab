@@ -8,6 +8,5 @@
     "policy/conftest/rules/runner_namespaces holds each one to this file."
   ],
   "system": "arc-systems",
-  "pull_request_runners": "pull-request-runners",
   "runners": "arc-runners"
 }

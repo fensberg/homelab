@@ -157,45 +157,6 @@ run "the_storage_driver_verifies_the_hypervisor_and_keeps_to_its_own_storage" {
 # The site's alerting is given where to ring and what to ring with, in the
 # Secret Alertmanager already mounts - and never in one of their own, which
 # a site whose release lacked it could not start Alertmanager without.
-# The sweeper is handed its own token and the hypervisor by the name its
-# certificate carries, with the authority to verify it against - in a site
-# that has an untrusted zone. A site with none is given nothing.
-run "the_sweeper_is_handed_its_token_where_there_is_an_untrusted_zone" {
-  command = plan
-
-  variables {
-    config_path = "../cluster/tests/fixtures/a-zone.json"
-  }
-
-  assert {
-    condition     = kubernetes_namespace.sweeper[0].metadata[0].labels["pod-security.kubernetes.io/enforce"] == "restricted"
-    error_message = "the sweeper's namespace does not hold its pod to the restricted profile"
-  }
-  assert {
-    condition = (
-      kubernetes_secret.sweeper[0].data.HYPERVISOR_TOKEN_ID == "fixture-sweeper@pve!fixture" &&
-      kubernetes_secret.sweeper[0].data.HYPERVISOR_TOKEN_SECRET == "00000000-0000-0000-0000-000000000002"
-    )
-    error_message = "the sweeper is not handed its own token: the storage driver's or the provisioner's reaches machines it has no business with"
-  }
-  assert {
-    condition = (
-      kubernetes_secret.sweeper[0].data.HYPERVISOR_URL == "https://${kubernetes_secret.sweeper[0].data.HYPERVISOR_NODE}:8006/api2/json" &&
-      kubernetes_secret.sweeper[0].data.HYPERVISOR_AUTHORITY == "fixture+authority+++"
-    )
-    error_message = "the sweeper is not sent to the hypervisor by the name its certificate carries, or has no authority to verify it against"
-  }
-}
-
-run "a_site_with_no_untrusted_zone_has_no_sweeper" {
-  command = plan
-
-  assert {
-    condition     = length(kubernetes_namespace.sweeper) == 0 && length(kubernetes_secret.sweeper) == 0
-    error_message = "a site whose config names no sweeper's token was given a namespace or a secret for one"
-  }
-}
-
 # The cluster is told what its machines should run, as the release the site
 # pins declares it: the versions, and the installer a trusted machine is
 # upgraded to, which is the schematic its image was built from.
@@ -287,21 +248,5 @@ run "a_site_that_serves_no_monitoring_by_name_is_given_no_address_for_it" {
       && nonsensitive(kubernetes_secret.monitoring_vars.data.PROMETHEUS_URL) == ""
     )
     error_message = "an address was made up for a part of the monitoring stack a site does not serve by name"
-  }
-}
-
-# A pull request's runners have a namespace of their own, apart from the
-# runners that converge the estate, and the one thing put in it is what the
-# controller registers the pool with.
-run "pull_request_runners_have_a_namespace_of_their_own" {
-  command = plan
-
-  assert {
-    condition     = kubernetes_namespace.pull_request_runners.metadata[0].name != kubernetes_namespace.runners.metadata[0].name && kubernetes_namespace.pull_request_runners.metadata[0].name != kubernetes_namespace.runner_system.metadata[0].name
-    error_message = "a pull request's runners share a namespace with runners that hold the estate's credentials"
-  }
-  assert {
-    condition     = kubernetes_secret.runner_app_credentials_pull_requests.metadata[0].namespace == kubernetes_namespace.pull_request_runners.metadata[0].name && kubernetes_secret.runner_app_credentials_pull_requests.metadata[0].name == kubernetes_secret.runner_app_credentials_runners.metadata[0].name
-    error_message = "the pool's registration is not where the controller looks for it: in the pool's own namespace, under the name the other pools use"
   }
 }

@@ -2,8 +2,6 @@
   "_comment": [
     "How a machine in an untrusted zone is known: the key of the label and",
     "taint it carries, whose value is its zone.",
-    "Not yet clean is the key of the taint it joins with and keeps until its",
-    "clean snapshot is taken.",
     "",
     "The one place these are written. OpenTofu reads this file, Go is",
     "generated from it (scripts/details/facts) and the cluster is handed it",
@@ -14,6 +12,5 @@
     "trial of a change against the site's own nodes - so a variable there",
     "matches no machine."
   ],
-  "not_yet_clean": "untrusted-zone/not-yet-clean",
   "key": "untrusted-zone"
 }
