@@ -11,7 +11,9 @@
 #
 # ON THE PLAN'S CONFIGURATION, which gives each step's interpreter and not
 # its script's text: so every step names bash, not only the ones that read
-# as bash. A script is shell embedded in OpenTofu, which becomes structure
+# as bash. A plan that does not say is refused too: OpenTofu 1.13 stopped
+# giving a step's interpreter, and the comparison below is then of nothing,
+# which refuses nothing. A script is shell embedded in OpenTofu, which becomes structure
 # rather than text (the refactor's shell step).
 package rules.plan_scripted_steps
 
@@ -29,6 +31,12 @@ steps contains [address, step] if {
 deny contains msg if {
 	count(steps) == 0
 	msg := "no scripted step is in any plan's configuration, so this checked nothing. If they were all removed, remove this rule with them."
+}
+
+deny contains msg if {
+	some [address, step] in steps
+	not step.expressions
+	msg := $"{address}: the plan does not say what runs this scripted step, so whether it is bash was not checked. OpenTofu leaves this out from 1.13. Stay on the version before it, or have this rule read the interpreter from somewhere that has it."
 }
 
 deny contains msg if {

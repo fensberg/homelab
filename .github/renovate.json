@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
     "What Renovate proposes, and how. What it runs with is scripts/tasks/update/versions.sh; the design is #1098.",
-    "One pull request holds every routine update: a run adds to it while it is open, and a new one starts once it is merged. A major version is never in it, and gets a pull request of its own.",
+    "One pull request holds every routine update: a run adds to it while it is open, and a new one starts once it is merged. A major version is never in it, and gets a pull request of its own. So does every chart, and an update our checks refused: it stays open and red, and the rest goes on without it.",
     "Nothing newer than a week is proposed, and a version whose date cannot be read is not proposed at all. A security fix does not wait: Renovate drops the hold and the group for a version that mends one of GitHub's advisories.",
     "One kind of dependency at a time moves here from .github/dependabot.yml. What includePaths and enabledManagers do not name is still Dependabot's, or a person's.",
     "No dashboard, which is an issue that never closes: a run that had a problem fails. GitHub writes the commits, so they are signed as every commit here is."
@@ -114,6 +114,28 @@
       "overridePackageName": "actions/actions-runner-controller",
       "extractVersion": "^gha-runner-scale-set-(?<version>.+)$",
       "enabled": true
+    },
+    {
+      "description": "Every chart has a pull request of its own, refused until somebody has read the new chart: tests/go/repo/workload_placement_test.go holds each to the version its values were checked against",
+      "matchManagers": ["flux"],
+      "groupName": "{{depName}}",
+      "groupSlug": "{{depName}}"
+    },
+    {
+      "description": "The runner controller and its runners are one release",
+      "matchManagers": ["flux"],
+      "matchDepNames": [
+        "gha-runner-scale-set",
+        "gha-runner-scale-set-controller"
+      ],
+      "groupName": "gha-runner-scale-set",
+      "groupSlug": "gha-runner-scale-set"
+    },
+    {
+      "description": "Refused by our checks, so apart from the routine updates, which it would hold up. A name is added when that happens and leaves once its update has merged. OpenTofu: from 1.13 a plan no longer says what a scripted step runs under, which policy/conftest/rules/plan_scripted_steps reads",
+      "matchDepNames": ["opentofu/opentofu"],
+      "groupName": "{{depName}}",
+      "groupSlug": "{{depName}}"
     }
   ]
 }
