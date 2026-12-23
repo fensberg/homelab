@@ -226,7 +226,7 @@ files:
     uncovered: 2
     covered_by: nothing
   - path: procurement/order.go
-    uncovered: 3
+    uncovered: 2
     covered_by: nothing
   - path: security/guard-deliveries.go
     uncovered: 4

@@ -1,0 +1,8 @@
+guard: TestOnlyThisRepositorysPullRequestsSetAnUpdateAside
+file: scripts/tasks/update/set-aside.sh
+find: "select(.repo.full_name == $repo) | "
+replace: "select(true) | "
+mentions: "want this repository's one update set aside"
+why: >
+  A fork names its branches as it likes. Read here, one would keep an update
+  out of the shared pull request for as long as it stayed open.

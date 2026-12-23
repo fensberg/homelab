@@ -1,0 +1,8 @@
+guard: TestTheGatePassesOnlyWhatEveryOwedLaneSays
+file: scripts/tasks/gate/all-passed.sh
+find: 'startswith("renovate/parked-")'
+replace: 'startswith("renovate/")'
+mentions: "another of Renovate's branches"
+why: >
+  The shared pull request holds every tool the mutation tests run with, so it
+  is the one that must run them before it is approved.

@@ -47,15 +47,17 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 			scratch := t.TempDir()
 			given := filepath.Join(scratch, "given")
 			path := fakeTools(t, map[string]string{
-				"go": `exit 0`,
+				"go":   `case "$*" in *set-aside*) echo '[{"force":{"groupSlug":"parked-a"}}]' ;; esac`,
+				"curl": `case "${!#}" in */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; *) echo '[]' ;; esac`,
 				"docker": `printf '%s\n' "$@" >"$GIVEN"
+printf '%s' "$RENOVATE_PACKAGE_RULES" >"$GIVEN.rules"
 for a in "$@"; do case "$a" in *:/out) out="${a%:/out}" ;; esac; done
 [ -z "$REPORT" ] || printf '%s' "$REPORT" >"$out/report.json"
 [ -z "$LOG" ] || printf '%s' "$LOG" >"$out/log.json"
 exit "$EXIT"`,
 			})
 			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "EXIT=" + c.exit,
-				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r"}}
+				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
 			said := string(out) + string(errs)
 			if passed := err == nil; passed != c.passes {
@@ -76,6 +78,10 @@ exit "$EXIT"`,
 			}
 			if !sourced {
 				t.Errorf("nothing mounts the checkout read-only where it is here, so ordering cannot read a YAML file:\n%s", args)
+			}
+			rules, _ := os.ReadFile(given + ".rules")
+			if !strings.Contains(string(args), "RENOVATE_PACKAGE_RULES\n") || !strings.Contains(string(rules), "parked-a") {
+				t.Errorf("Renovate is not told which updates are set aside: it was handed %q", rules)
 			}
 			if strings.Contains(string(args), token) {
 				t.Errorf("the token is written on docker's command line:\n%s", args)

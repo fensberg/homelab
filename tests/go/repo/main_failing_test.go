@@ -142,6 +142,10 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
 		{"the shards were skipped, and some were counted", "mutation finished as skipped", []string{"NEEDS=" + counted(`[{\"i\":1,\"n\":1}]`, "skipped", "success")}},
 		{"the count failed, and the shards were skipped", "mutation finished as skipped", []string{"NEEDS=" + counted("[]", "skipped", "failure")}},
 		{"the count said none, and a shard failed", "mutation finished as failure", []string{"NEEDS=" + counted("[]", "failure", "success")}},
+		{"an update set aside owes the mutation lane to the queue", "", []string{"HEAD_BRANCH=renovate/parked-a-version", "NEEDS=" + failing("mutation", "skipped")}},
+		{"an update set aside, with a lane that failed", "unit finished as failure", []string{"HEAD_BRANCH=renovate/parked-a-version", "NEEDS=" + failing("unit", "failure")}},
+		{"the queue, where that update owes it", "mutation finished as skipped", []string{"EVENT=merge_group", "HEAD_BRANCH=renovate/parked-a-version", "NEEDS=" + failing("mutation", "skipped")}},
+		{"another of Renovate's branches", "mutation finished as skipped", []string{"HEAD_BRANCH=renovate/all-minor-patch", "NEEDS=" + failing("mutation", "skipped")}},
 		{"the queue lands what passed", "", []string{"GATE=success", "IDENTICAL=true", "NEEDS=" + failing("mutation", "skipped")}},
 		{"main came to fail the removal check since the run began", "main is now failing the removal check", []string{"NOW_REMOVAL=true"}},
 	} {

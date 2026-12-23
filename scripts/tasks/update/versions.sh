@@ -3,7 +3,8 @@
 # task update:versions: Renovate looks at what .github/renovate.json names,
 # and opens or adds to the pull request that moves it to a newer version.
 #
-# Reads RENOVATE_TOKEN, a token of Renovate's own App, and GITHUB_REPOSITORY.
+# Reads RENOVATE_TOKEN, a token of Renovate's own App, GITHUB_REPOSITORY, and
+# what set-aside.sh, beside this, reads.
 #
 # Fails when Renovate had any problem at all. It says one in its log and
 # carries on, and a version nobody could look up is one that stops moving
@@ -31,12 +32,20 @@ chmod 0777 "$work/out"
 # built beside. With only the program there, every order failed (2026-12-23).
 CGO_ENABLED=0 go build -C scripts/procurement -o "$work/bin/procurement" .
 
+# Handed in as rules and never as RENOVATE_FORCE: a list of rules there takes
+# the place of every rule in .github/renovate.json, and what those hold back
+# is proposed (tried on 2026-12-23).
+RENOVATE_PACKAGE_RULES="$(bash "$(dirname "$0")/set-aside.sh")"
+export RENOVATE_PACKAGE_RULES
+echo "On top of its settings: ${RENOVATE_PACKAGE_RULES}"
+
 # The token is named and not written, so it is in no command line. Nothing
 # else of this environment is handed in: not the means to ask GitHub for
 # another token above all.
 status=0
 docker run --rm \
 	--env RENOVATE_TOKEN \
+	--env RENOVATE_PACKAGE_RULES \
 	--env RENOVATE_PLATFORM=github \
 	--env RENOVATE_REPOSITORIES="$GITHUB_REPOSITORY" \
 	--env RENOVATE_ONBOARDING=false \

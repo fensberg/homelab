@@ -42,6 +42,10 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      # Which updates are set aside, by their open pull requests, and how
+      # this run's own jobs ended.
+      actions: read
+      pull-requests: read
       # To say which workflow and branch this is, which is how it signs in
       # to the App: no key is stored.
       id-token: write
@@ -76,4 +80,5 @@ jobs:
       - name: Propose newer versions
         env:
           RENOVATE_TOKEN: ${{ steps.token.outputs.token }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: task update:versions

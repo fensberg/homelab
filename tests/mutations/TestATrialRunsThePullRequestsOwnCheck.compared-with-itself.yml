@@ -1,0 +1,8 @@
+guard: TestATrialRunsThePullRequestsOwnCheck
+file: scripts/tasks/update/try.sh
+find: "git rev-parse HEAD^"
+replace: "git rev-parse HEAD"
+mentions: "shard=2/3 since="
+why: >
+  Compared with itself, a trial changes nothing, so the mutation tests find no
+  mutant to kill and pass whatever the update breaks.

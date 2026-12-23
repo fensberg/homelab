@@ -7,7 +7,8 @@
 # Reads NEEDS (the job's needs, as JSON, with their results and outputs),
 # IDENTICAL (task gate:already-tested's answer), GATE (the comparison's
 # result), EVENT, REMOVAL (task gate:main-failing's answer as the run
-# began), GITHUB_TOKEN and REPO.
+# began), HEAD_BRANCH (the pull request's branch; empty in the queue),
+# GITHUB_TOKEN and REPO.
 # Writes tree= to $GITHUB_OUTPUT when it is set, else to stdout.
 set -eo pipefail
 : "${GITHUB_OUTPUT:=/dev/stdout}"
@@ -42,10 +43,14 @@ fi
 # the removal check is owed elsewhere only while main is failing it.
 # The mutation shards are owed none when the change reaches no mutant:
 # skipped, and passed, only when the job that counts them succeeded and
-# said none (epoch 16, decision 20).
-failed="$(jq -r --arg event "${EVENT}" --arg removal "${REMOVAL}" '
+# said none (epoch 16, decision 20). An update that was set aside does not
+# run them on its pull request, which is red until somebody has done the work
+# it waits for (#1098). The queue names no branch here, so there it owes them
+# like any other: it cannot land without them.
+failed="$(jq -r --arg event "${EVENT}" --arg removal "${REMOVAL}" --arg branch "${HEAD_BRANCH:-}" '
   del(."already-tested")
   | if .shards.result == "success" and .shards.outputs.mutation == "[]" and .mutation.result == "skipped" then del(.mutation) else . end
+  | if $event == "pull_request" and ($branch | startswith("renovate/parked-")) and .mutation.result == "skipped" then del(.mutation) else . end
   | if $event == "push" then with_entries(select(.key | IN("main-failing", "removal"))) else . end
   | if $removal == "true" then . else del(.removal) end
   | to_entries[] | select(.value.result != "success") | "\(.key) finished as \(.value.result)"' <<<"${NEEDS}")"

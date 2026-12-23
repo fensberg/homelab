@@ -1,0 +1,226 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+const drawnValidation = `[{"jobs":{
+"shell":{"name":"lint / shell","steps":[{"uses":"$/shared/mobilize"},{"uses":"$/shared/offline","with":{"run":"task lint:shell","tools":"shellcheck"}}]},
+"policy":{"name":"test / policy (${{ matrix.i }} of ${{ matrix.n }})","steps":[{"uses":"$/shared/offline","with":{"run":"task test:policy","tools":"opentofu conftest opa","env":"SHARD"}}]},
+"mutation":{"name":"test / mutation (${{ matrix.i }} of ${{ matrix.n }})","steps":[{"uses":"$/shared/offline","with":{"run":"task test:mutation","tools":"opentofu conftest opa","env":"SINCE SHARD"}}]},
+"asks":{"name":"asks for more","steps":[{"uses":"$/shared/offline","with":{"run":"task lint:more","tools":"opa","env":"SOMETHING"}}]},
+"gate":{"name":"all of it","steps":[{"uses":"$/shared/main-gate","with":{"run":"task gate:all-passed"}}]}
+}}]`
+
+const orderedLock = "# [fetch: shellcheck SHELLCHECK_VERSION=1]\n# [end]\n# [fetch: opentofu HAMMER_VERSION=1]\n# [end]\n" +
+	"# [fetch: conftest CONFTEST_VERSION=1]\n# [end]\n# [fetch: opa OPA_VERSION=1]\n# [end]\n# [fetch: helm HELM_VERSION=1]\n# [end]\n"
+
+// jobsThat is a run's jobs, from name and conclusion in turn.
+func jobsThat(pairs ...string) workflowJobs {
+	var run workflowJobs
+	for i := 0; i < len(pairs); i += 2 {
+		run.Jobs = append(run.Jobs, struct {
+			Name       string `json:"name"`
+			Conclusion string `json:"conclusion"`
+		}{pairs[i], pairs[i+1]})
+	}
+	return run
+}
+
+// Each update is tried against a failed check only when the check takes the
+// tool it moves, and what cannot be tried is named.
+func TestOnlyAMovedToolTheFailedCheckTakesIsTried(t *testing.T) {
+	lanes, gates, err := lanesOf(json.RawMessage(drawnValidation))
+	if err != nil {
+		t.Fatal(err)
+	}
+	handed := []string{"SHARD", "SINCE"}
+	all := []string{"SHELLCHECK_VERSION", "HAMMER_VERSION", "OPA_VERSION", "HELM_VERSION", "a/root"}
+	for name, c := range map[string]struct {
+		run     workflowJobs
+		updates []string
+		want    []string
+		says    string
+	}{
+		"one suspect is tried beside main": {jobsThat("lint / shell", "failure", "all of it", "failure"), all,
+			[]string{"SHELLCHECK_VERSION lint:shell ", "none lint:shell "}, ""},
+		"many are not, and the shard is kept": {jobsThat("test / policy (2 of 3)", "failure", "lint / shell", "success"), all,
+			[]string{"HAMMER_VERSION test:policy 2/3", "OPA_VERSION test:policy 2/3", "a/root test:policy 2/3"}, ""},
+		"mutation waits for what else failed": {jobsThat("test / mutation (1 of 9)", "failure", "lint / shell", "failure"), all,
+			[]string{"SHELLCHECK_VERSION lint:shell ", "none lint:shell "}, "test / mutation (1 of 9): not tried"},
+		"mutation alone is tried": {jobsThat("test / mutation (1 of 9)", "failure"), []string{"OPA_VERSION"},
+			[]string{"OPA_VERSION test:mutation 1/9", "none test:mutation 1/9"}, ""},
+		"a check that ran out of time failed":  {jobsThat("lint / shell", "timed_out"), all, []string{"SHELLCHECK_VERSION lint:shell ", "none lint:shell "}, ""},
+		"no moved tool in it":                  {jobsThat("lint / shell", "failure"), []string{"HELM_VERSION"}, nil, "takes none of the tools that moved"},
+		"a job that is no offline check":       {jobsThat("Plan", "failure"), all, nil, "Plan: not a check that runs with no network"},
+		"a check that asks for something else": {jobsThat("asks for more", "failure"), all, nil, "asks for SOMETHING"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			trials, notes := trialsFor(c.run, lanes, gates, c.updates, handed, orderedLock)
+			var got []string
+			for _, tr := range trials {
+				got = append(got, tr.Update+" "+tr.Check+" "+tr.Shard)
+			}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("tries %q, want %q", got, c.want)
+			}
+			if said := strings.Join(notes, "\n"); !strings.Contains(said, c.says) || strings.Contains(said, "all of it") {
+				t.Errorf("says %q, want %q and nothing of the gate", said, c.says)
+			}
+		})
+	}
+	if _, _, err := lanesOf(json.RawMessage(`[{"jobs":{}}]`)); err == nil {
+		t.Error("a workflow with no offline check was read as one with nothing to try")
+	}
+}
+
+// An update is set aside when a check refuses it and takes another, or takes
+// main without it. A trial that did not finish decides nothing.
+func TestAnUpdateIsSetAsideOnlyWhenItAloneIsRefused(t *testing.T) {
+	trialOf := func(update string) trial {
+		return trial{Name: "try " + update, Update: update, Check: "test:policy", Shard: "1/2"}
+	}
+	for name, c := range map[string]struct {
+		tried   []string
+		ended   []string
+		refused []string
+		settled bool
+		says    string
+	}{
+		"one of three":         {[]string{"A", "B", "C"}, []string{"success", "failure", "success"}, []string{"B"}, false, "refuses B"},
+		"two of three":         {[]string{"A", "B", "C"}, []string{"failure", "failure", "success"}, []string{"A", "B"}, false, "refuses A"},
+		"one, and main passes": {[]string{"A", "none"}, []string{"failure", "success"}, []string{"A"}, false, "refuses A"},
+		"one, and main fails":  {[]string{"A", "none"}, []string{"failure", "failure"}, nil, false, "whichever update"},
+		"main alone fails":     {[]string{"A", "none"}, []string{"success", "failure"}, nil, false, "fails on main"},
+		"every one fails":      {[]string{"A", "B", "C"}, []string{"failure", "failure", "failure"}, nil, false, "whichever update"},
+		"every one passes":     {[]string{"A", "B", "C"}, []string{"success", "success", "success"}, nil, true, "passes with each"},
+		"one was cancelled":    {[]string{"A", "B", "C"}, []string{"failure", "cancelled", "success"}, nil, false, "did not finish"},
+		"nothing was tried":    {nil, nil, nil, false, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var tried []trial
+			var pairs []string
+			for i, u := range c.tried {
+				tried = append(tried, trialOf(u))
+				pairs = append(pairs, "try "+u, c.ended[i])
+			}
+			v := judge(tried, jobsThat(pairs...))
+			if !reflect.DeepEqual(v.Refused, c.refused) || v.Settled != c.settled || !strings.Contains(strings.Join(v.Notes, "\n"), c.says) {
+				t.Errorf("refused %q, settled %v, said %q; want %q, %v, %q", v.Refused, v.Settled, v.Notes, c.refused, c.settled, c.says)
+			}
+		})
+	}
+}
+
+// An update stays set aside while its pull request is open and no longer, by
+// a rule that wins over the settings and leaves major versions alone.
+func TestAnOpenPullRequestKeepsItsUpdateSetAside(t *testing.T) {
+	known := movable("# renovate: datasource=github-releases depName=a-maker/a-tool extractVersion=^v(?<version>.+)$\n# why\nHAMMER_VERSION=1\nPLAIN=2\n",
+		[]string{"a/root/.terraform.lock.hcl"})
+	if want := map[string]string{"HAMMER_VERSION": "a-maker/a-tool", "a/root": ""}; !reflect.DeepEqual(known, want) {
+		t.Fatalf("movable is %v, want %v", known, want)
+	}
+	slugs := func(rules []packageRule) (out []string) {
+		for _, r := range rules {
+			if !reflect.DeepEqual(r.MatchUpdateTypes, []string{"minor", "patch"}) {
+				t.Errorf("a rule moves %v, and only routine updates share a pull request", r.MatchUpdateTypes)
+			}
+			out = append(out, r.Force["groupSlug"]+" "+strings.Join(append(r.MatchFileNames, r.MatchDepNames...), " ")+" "+r.Force["rebaseWhen"])
+		}
+		return out
+	}
+	tofu := "parked-hammer-version scripts/versions.env a-maker/a-tool conflicted"
+	for name, c := range map[string]struct {
+		v      verdict
+		parked []string
+		want   []string
+	}{
+		"nothing":                     {verdict{}, nil, nil},
+		"refused now":                 {verdict{Refused: []string{"HAMMER_VERSION"}}, nil, []string{tofu}},
+		"open since before":           {verdict{}, []string{"renovate/parked-hammer-version"}, []string{tofu}},
+		"both":                        {verdict{Refused: []string{"HAMMER_VERSION"}}, []string{"renovate/parked-hammer-version"}, []string{tofu}},
+		"a directory":                 {verdict{Refused: []string{"a/root"}}, nil, []string{"parked-a-root a/root/** conflicted"}},
+		"settled, with one set aside": {verdict{Settled: true}, []string{"renovate/parked-hammer-version"}, []string{" ** behind-base-branch", tofu}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rules, err := rulesFor(c.v, c.parked, known)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := slugs(rules); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("rules are %q, want %q", got, c.want)
+			}
+		})
+	}
+	if _, err := rulesFor(verdict{}, []string{"renovate/parked-who-knows"}, known); err == nil {
+		t.Error("a pull request that names no update was passed over")
+	}
+	if _, err := rulesFor(verdict{Refused: []string{"GONE_VERSION"}}, nil, known); err == nil {
+		t.Error("an update Renovate does not propose was set aside")
+	}
+}
+
+// The two verbs as they are run, over this repository's own workflow, lock and
+// pins: a failure of today's shell check is tried with the tool it takes, and
+// once that trial fails and main's does not, the tool is set aside.
+func TestAFailedCheckEndsInARuleForTheToolThatBrokeIt(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	asJSON := func(v any) string {
+		t.Helper()
+		body, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	failed := write("failed", asJSON(jobsThat("lint / shell", "failure")))
+	listed, err := listTrials(failed, []string{"SHELLCHECK_VERSION", "HAMMER_VERSION"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var trials []trial
+	if err := json.Unmarshal([]byte(listed), &trials); err != nil || len(trials) != 2 || trials[0].Update != "SHELLCHECK_VERSION" || trials[0].Check != "lint:shell" {
+		t.Fatalf("listed %s (%v), want ShellCheck and main tried against lint:shell", listed, err)
+	}
+	ended := write("ended", asJSON(jobsThat(trials[0].Name, "failure", trials[1].Name, "success")))
+	rules, err := setAside(write("trials", listed), ended, nil, nil)
+	if err != nil || !strings.Contains(rules, "parked-shellcheck-version") || !strings.Contains(rules, "koalaman/shellcheck") {
+		t.Errorf("rules are %s (%v), want ShellCheck set aside", rules, err)
+	}
+	gone := filepath.Join(dir, "gone")
+	for _, c := range []struct {
+		run  func([]string) int
+		args []string
+		want int
+	}{
+		{trialsVerb, []string{"-jobs", failed, "-updates", "SHELLCHECK_VERSION"}, 0},
+		{trialsVerb, []string{"-jobs", gone, "-updates", "SHELLCHECK_VERSION"}, 1},
+		{trialsVerb, []string{"-unknown"}, 2},
+		{setAsideVerb, []string{"-trials", filepath.Join(dir, "trials"), "-jobs", ended}, 0},
+		{setAsideVerb, []string{"-trials", gone, "-jobs", ended}, 1},
+		{setAsideVerb, []string{"-unknown"}, 2},
+	} {
+		if got := c.run(c.args); got != c.want {
+			t.Errorf("%v exits %d, want %d", c.args, got, c.want)
+		}
+	}
+	if _, err := listTrials(failed, nil, nil); err == nil {
+		t.Error("a shared pull request that moves nothing was read as one with nothing wrong")
+	}
+	if _, err := setAside(gone, ended, nil, nil); err == nil {
+		t.Error("trials that could not be read were taken as none")
+	}
+}
