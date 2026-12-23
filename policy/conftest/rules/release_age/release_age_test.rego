@@ -10,35 +10,25 @@ denies(msgs, words) if {
 
 workspace(age) := {"path": "pnpm-workspace.yaml", "contents": {"packages": ["."], "minimumReleaseAge": age}}
 
-dependabot(days) := {"path": ".github/dependabot.yml", "contents": {"updates": [{"package-ecosystem": "npm", "directory": "/", "cooldown": {"default-days": days}}]}}
-
 renovate(changes) := {"path": ".github/renovate.json", "contents": object.union({"minimumReleaseAge": "7 days"}, changes)}
 
 test_a_day_and_a_week_pass if {
-	count(release_age.deny) == 0 with input as [workspace(1440), dependabot(7), renovate({})]
+	count(release_age.deny) == 0 with input as [workspace(1440), renovate({})]
 }
 
 test_less_than_a_day_is_refused if {
-	denies(release_age.deny, "minimumReleaseAge is 60 minutes, want at least 1440") with input as [workspace(60), dependabot(7), renovate({})]
+	denies(release_age.deny, "minimumReleaseAge is 60 minutes, want at least 1440") with input as [workspace(60), renovate({})]
 }
 
 test_no_release_age_is_refused if {
-	denies(release_age.deny, "minimumReleaseAge is 0 minutes") with input as [{"path": "pnpm-workspace.yaml", "contents": {"packages": ["."]}}, dependabot(7), renovate({})]
+	denies(release_age.deny, "minimumReleaseAge is 0 minutes") with input as [{"path": "pnpm-workspace.yaml", "contents": {"packages": ["."]}}, renovate({})]
 }
 
 test_no_workspace_is_refused if {
-	denies(release_age.deny, "0 pnpm-workspace.yaml were found") with input as [dependabot(7), renovate({})]
+	denies(release_age.deny, "0 pnpm-workspace.yaml were found") with input as [renovate({})]
 }
 
-test_a_short_cooldown_is_refused if {
-	denies(release_age.deny, "cooldown of 3 days, want at least 7") with input as [workspace(1440), dependabot(3), renovate({})]
-}
-
-test_no_npm_entry_is_refused if {
-	denies(release_age.deny, "has no npm entry") with input as [workspace(1440), renovate({})]
-}
-
-the_rest := [workspace(1440), dependabot(7)]
+the_rest := [workspace(1440)]
 
 test_no_renovate_configuration_is_refused if {
 	denies(release_age.deny, "0 .github/renovate.json were found") with input as the_rest
