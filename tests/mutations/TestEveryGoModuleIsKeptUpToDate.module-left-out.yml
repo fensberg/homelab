@@ -1,8 +1,8 @@
 guard: TestEveryGoModuleIsKeptUpToDate
-file: .github/dependabot.yml
-find: "      - /scripts/sweeper\n"
-replace: "      - /scripts/sweeper-was-here\n"
-mentions: "scripts/sweeper is a Go module and no Dependabot entry names it"
+file: .github/renovate.json
+find: '    "**/go.mod"'
+replace: '    "scripts/contractor/go.mod"'
+mentions: "does not include **/go.mod"
 why: >-
-  A module left off Dependabot's list is never proposed an update, and a fixed
+  A module left off a list of them is never proposed an update, and a fixed
   vulnerability in it waits for somebody to notice (#864).

@@ -57,11 +57,12 @@ func TestOnlyAMovedToolTheFailedCheckTakesIsTried(t *testing.T) {
 			[]string{"OPA_VERSION test:mutation 1/9", "none test:mutation 1/9"}, ""},
 		"a check that ran out of time failed":  {jobsThat("lint / shell", "timed_out"), all, []string{"SHELLCHECK_VERSION lint:shell ", "none lint:shell "}, ""},
 		"no moved tool in it":                  {jobsThat("lint / shell", "failure"), []string{"HELM_VERSION"}, nil, "takes none of the tools that moved"},
+		"a Go module is in any of them":        {jobsThat("lint / shell", "failure"), []string{"HELM_VERSION", "a/module"}, []string{"a/module lint:shell ", "none lint:shell "}, ""},
 		"a job that is no offline check":       {jobsThat("Plan", "failure"), all, nil, "Plan: not a check that runs with no network"},
 		"a check that asks for something else": {jobsThat("asks for more", "failure"), all, nil, "asks for SOMETHING"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			trials, notes := trialsFor(c.run, lanes, gates, c.updates, handed, orderedLock)
+			trials, notes := trialsFor(c.run, lanes, gates, c.updates, handed, orderedLock, func(dir string) bool { return dir == "a/module" })
 			var got []string
 			for _, tr := range trials {
 				got = append(got, tr.Update+" "+tr.Check+" "+tr.Shard)
@@ -121,8 +122,8 @@ func TestAnUpdateIsSetAsideOnlyWhenItAloneIsRefused(t *testing.T) {
 // a rule that wins over the settings and leaves major versions alone.
 func TestAnOpenPullRequestKeepsItsUpdateSetAside(t *testing.T) {
 	known := movable("# renovate: datasource=github-releases depName=a-maker/a-tool extractVersion=^v(?<version>.+)$\n# why\nHAMMER_VERSION=1\nPLAIN=2\n",
-		[]string{"a/root/.terraform.lock.hcl"})
-	if want := map[string]string{"HAMMER_VERSION": "a-maker/a-tool", "a/root": ""}; !reflect.DeepEqual(known, want) {
+		[]string{"a/root/.terraform.lock.hcl", "a/module/go.sum"})
+	if want := map[string]string{"HAMMER_VERSION": "a-maker/a-tool", "a/root": "", "a/module": ""}; !reflect.DeepEqual(known, want) {
 		t.Fatalf("movable is %v, want %v", known, want)
 	}
 	slugs := func(rules []packageRule) (out []string) {
@@ -145,6 +146,7 @@ func TestAnOpenPullRequestKeepsItsUpdateSetAside(t *testing.T) {
 		"open since before":           {verdict{}, []string{"renovate/parked-hammer-version"}, []string{tofu}},
 		"both":                        {verdict{Refused: []string{"HAMMER_VERSION"}}, []string{"renovate/parked-hammer-version"}, []string{tofu}},
 		"a directory":                 {verdict{Refused: []string{"a/root"}}, nil, []string{"parked-a-root a/root/** conflicted"}},
+		"a Go module":                 {verdict{Refused: []string{"a/module"}}, nil, []string{"parked-a-module a/module/** conflicted"}},
 		"settled, with one set aside": {verdict{Settled: true}, []string{"renovate/parked-hammer-version"}, []string{" ** behind-base-branch", tofu}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -199,6 +201,9 @@ func TestAFailedCheckEndsInARuleForTheToolThatBrokeIt(t *testing.T) {
 	rules, err := setAside(write("trials", listed), ended, nil, nil)
 	if err != nil || !strings.Contains(rules, "parked-shellcheck-version") || !strings.Contains(rules, "koalaman/shellcheck") {
 		t.Errorf("rules are %s (%v), want ShellCheck set aside", rules, err)
+	}
+	if listed, err := listTrials(failed, []string{"tests/go"}, nil); err != nil || !strings.Contains(listed, `"update":"tests/go"`) {
+		t.Errorf("listed %s (%v), want the Go module tried, which any check may take", listed, err)
 	}
 	gone := filepath.Join(dir, "gone")
 	for _, c := range []struct {
