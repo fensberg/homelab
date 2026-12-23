@@ -3,7 +3,9 @@ package rules.plan_talosconfig_test
 import data.rules.plan_talosconfig
 import rego.v1
 
-plan(resources) := {"path": "site-cluster.plan.json", "contents": {"planned_values": {"root_module": {"child_modules": [{"resources": resources}]}}}}
+plan(resources) := plan_at("site-cluster.plan.json", resources)
+
+plan_at(path, resources) := {"path": path, "contents": {"planned_values": {"root_module": {"child_modules": [{"resources": resources}]}}}}
 
 credential(nodes, endpoints) := {"address": "data.talos_client_configuration.this", "type": "talos_client_configuration", "values": {"nodes": nodes, "endpoints": endpoints}}
 
@@ -18,6 +20,13 @@ denies(msgs, words) if {
 
 test_nodes_and_every_control_plane_pass if {
 	count(plan_talosconfig.deny) == 0 with input as [plan([cp(100), cp(101), worker, credential(["a", "b"], ["a", "b"])])]
+}
+
+test_each_plan_is_held_to_its_own_control_planes if {
+	count(plan_talosconfig.deny) == 0 with input as [
+		plan_at("one-cluster.plan.json", [cp(100), credential(["a"], ["a"])]),
+		plan_at("two-cluster.plan.json", [cp(100), cp(101), credential(["a", "b"], ["a", "b"])]),
+	]
 }
 
 test_no_nodes_is_refused if {

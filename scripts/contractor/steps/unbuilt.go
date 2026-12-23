@@ -26,9 +26,9 @@ type Unbuilt struct {
 	Err  error
 }
 
-// PlanUnbuilt plans each of a site's roots from nothing, as the first build
+// PlanUnbuiltAt plans each of a site's roots from nothing, as the first build
 // would apply it, step by step as the converge walks them: the real
-// providers, the repository's own template with the site's applications
+// providers, the committed template's text with the site's applications
 // added, and a stand-in for every value the vault supplies. It needs no
 // record, no state and no credential, so it holds for a root nobody has
 // built yet and for a resource the change in hand adds.
@@ -44,23 +44,11 @@ type Unbuilt struct {
 //
 // An error is returned for what stops every root being planned; a root that
 // does not plan says so in its own Err.
-func PlanUnbuilt(repo, site, providers string) ([]Unbuilt, error) {
-	return PlanUnbuiltAt(repo, site, providers, Released{})
-}
-
-// Released is a release of the platform to plan a site's roots with in place
-// of the checkout's modules: its commit, read from the git objects at
-// Objects. Empty, the checkout's own are planned.
-type Released struct{ Objects, Revision string }
-
-// PlanUnbuiltAt plans as PlanUnbuilt does, with the modules of the release
-// given: the checkout's roots with a pinned release's modules, which is what
-// a converge of a site pinned to it applies.
-func PlanUnbuiltAt(repo, site, providers string, release Released) ([]Unbuilt, error) {
-	committed, err := os.ReadFile(filepath.Join(repo, "config", "management.tpl.json"))
-	if err != nil {
-		return nil, err
-	}
+//
+// A release given is planned in place of the checkout's modules: the
+// checkout's roots with a pinned release's modules, which is what a converge
+// of a site pinned to it applies.
+func PlanUnbuiltAt(repo string, committed []byte, site, providers string, release Released) ([]Unbuilt, error) {
 	tpl, err := config.Compose(committed, repo, site)
 	if err != nil {
 		return nil, err
@@ -141,6 +129,11 @@ func PlanUnbuiltAt(repo, site, providers string, release Released) ([]Unbuilt, e
 	}
 	return out, nil
 }
+
+// Released is a release of the platform to plan a site's roots with in place
+// of the checkout's modules: its commit, read from the git objects at
+// Objects. Empty, the checkout's own are planned.
+type Released struct{ Objects, Revision string }
 
 func isDir(path string) bool {
 	info, err := os.Stat(path)

@@ -30,7 +30,8 @@ credentials contains [path, r] if {
 }
 
 control_planes(path) := count([r |
-	some [path, r] in lib.plan
+	some [of, r] in lib.plan
+	of == path
 	r.type == "talos_machine_configuration"
 	r.values.machine_type == "controlplane"
 ])

@@ -3,6 +3,7 @@ package parsed
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -30,7 +31,7 @@ import (
 // UnbuiltPlans is every site's roots planned from nothing, as files a policy
 // engine is handed: one plan as `tofu show -json` writes it per site and
 // root, made with the real providers and a stand-in for every value the
-// vault supplies (steps.PlanUnbuilt). The sites are the ones the config
+// vault supplies (steps.PlanUnbuiltAt). The sites are the ones the config
 // template declares. A root that does not plan fails the test: a rule over
 // a plan that was never made would judge nothing and pass. It fails it and
 // goes on, with the plans that were made: a change that stops a root
@@ -85,8 +86,64 @@ func (r *Tree) UnbuiltPlans(t testing.TB) []string {
 			files = append(files, file)
 		}
 	}
+	files = append(files, r.zonePlan(t, out, sites)...)
 	files = append(files, r.pinnedPlans(t, out, sites)...)
 	return append(files, r.wholePlans(t, out)...)
+}
+
+// zonePlan is the cluster root of a site with an untrusted zone, planned from
+// nothing like the others, under site/ with them. The zone's machine, its
+// network and its image are the modules' to make and every rule's to judge,
+// whether or not a site declares a zone today: with none, they would change
+// unjudged until the day one does (epoch 16, decision 16). It is the first
+// site's own config with a zone added, so what is judged is this estate's.
+// When a site declares a zone, its own plan holds one, and nothing is added.
+func (r *Tree) zonePlan(t testing.TB, out string, sites []string) []string {
+	t.Helper()
+	const zones = "dmz_zones"
+	var template map[string]any
+	r.JSONInto(t, config.TemplateRel, &template)
+	declared, _ := template["sites"].(map[string]any)
+	for _, site := range sites {
+		settings, _ := declared[site].(map[string]any)
+		if held, _ := settings[zones].(map[string]any); len(held) > 0 {
+			return nil
+		}
+	}
+	site := sites[0]
+	settings, ok := declared[site].(map[string]any)
+	if !ok {
+		t.Fatalf("%s holds no settings for %s where they are read, so no zone could be added to them", config.TemplateRel, site)
+	}
+	settings[zones] = map[string]any{"example": map[string]any{}}
+	body, err := json.Marshal(template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := r.Copy(t)
+	tree.Write(t, config.TemplateRel, string(body))
+	tree.Index(t)
+	kept, err := tree.keptPlans(t, site, steps.Released{})
+	if err != nil {
+		t.Errorf("planning %s with an untrusted zone from nothing: %v", site, err)
+		return nil
+	}
+	for _, root := range kept {
+		if root.Root != config.ClusterRoot {
+			continue
+		}
+		if root.Err != nil {
+			t.Errorf("the %s root of %s does not plan with an untrusted zone, so no rule over a zone can be judged: %v", root.Root, site, root.Err)
+			return nil
+		}
+		file := filepath.Join(out, siteScope, site+"-with-a-zone-"+root.Root+".plan.json")
+		if err := os.WriteFile(file, root.Plan, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return []string{file}
+	}
+	t.Errorf("no plan of the %s root was made for %s with an untrusted zone", config.ClusterRoot, site)
+	return nil
 }
 
 // pinnedPlans is each site's roots planned from nothing with the modules of
@@ -315,7 +372,7 @@ func (r *Tree) keptPlans(t testing.TB, site string, release steps.Released) ([]s
 	if kept, err := readKept(dir); err != nil || kept != nil {
 		return kept, err
 	}
-	made, err := steps.PlanUnbuiltAt(r.root, site, filepath.Join(plans, "providers"), release)
+	made, err := steps.PlanUnbuiltAt(r.root, r.read(t, config.TemplateRel), site, filepath.Join(plans, "providers"), release)
 	if err != nil {
 		return nil, err
 	}

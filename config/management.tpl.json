@@ -55,10 +55,6 @@
       },
       "timezone": "America/Chicago",
 
-      "dmz_zones": {
-        "zone0": {}
-      },
-
       "heartbeat": {
         "provider": "cloudflare",
         "url": "{{ op://site0-shared/heartbeat/url }}",
@@ -79,10 +75,6 @@
           "token_id": "{{ op://site0/hypervisor/storage_driver_token_id }}",
           "token_secret": "{{ op://site0/hypervisor/storage_driver_token_secret }}",
           "authority": "{{ op://site0/hypervisor/authority }}"
-        },
-        "sweeper": {
-          "token_id": "{{ op://site0/hypervisor/sweeper_token_id }}",
-          "token_secret": "{{ op://site0/hypervisor/sweeper_token_secret }}"
         },
         "cloud_controller": {
           "token_id": "{{ op://site0/hypervisor/cloud_controller_token_id }}",
