@@ -1,0 +1,8 @@
+guard: TestEveryGoModuleIsKeptUpToDate
+file: .github/renovate.json
+find: "  \"ignorePaths\": [],\n"
+replace: "  \"ignorePresets\": [],\n"
+mentions: "does not set ignorePaths to nothing"
+why: >-
+  Renovate's recommended settings pass everything under tests/ by, and with it
+  134 Go packages, with nothing said (2026-12-23).

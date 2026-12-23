@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"homelab/details/deliveries"
 )
 
 const (
@@ -79,7 +81,7 @@ func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
 		"a version said elsewhere":   {from("github-actions", "a.yml", dependency{Name: "go", Version: "${{ env.GO_VERSION }}"}), true},
 		"our own release":            {from("terraform", "a.tf", dependency{Name: "${var.a}/x", Datasource: "terraform-module"}), true},
 		"a package of the base's":    {from("dockerfile", "Dockerfile", dependency{Name: "curl", Datasource: "deb"}), true},
-		"which versions to take":     {from("renovate-config", ".github/renovate.json", dependency{Name: "python", Version: "3.12"}), true},
+		"which versions to take":     {from("renovate-config", deliveries.UpdatesPath, dependency{Name: "python", Version: "3.12"}), true},
 		"an image built here":        {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Digest: "sha256:" + oneHash, Datasource: "docker"}), true},
 		"another's image":            {from("flux", "a.yaml", dependency{Name: "r/theirs/runner", Datasource: "docker"}), false},
 		"a build context":            {from("dockerfile", "Dockerfile", dependency{Name: "reads"}), true},
@@ -106,8 +108,39 @@ func TestWhatTheSettingsSwitchOffIsListed(t *testing.T) {
 		".github/renovate.json: switched off: a b",
 		".github/renovate.json: switched off: everything it matches",
 	}
-	if got := switchedOff(settings); !reflect.DeepEqual(got, want) {
+	if got := switchedOff(settings, nil); !reflect.DeepEqual(got, want) {
 		t.Errorf("lists %q, want %q", got, want)
+	}
+}
+
+// Switching off what is no version leaves none behind. A rule that reaches
+// one real version besides, or says more than is read here, does.
+func TestARuleOverNoVersionHoldsNothingBack(t *testing.T) {
+	ours := from("gomod", "go.mod", dependency{Name: "ours/beside", Version: "v0.0.0"})
+	beside := from("gomod", "go.mod", dependency{Name: "../beside", Skipped: "local-dependency"})
+	theirs := from("gomod", "go.mod", dependency{Name: "ours/far", Version: "v1.0.0"})
+	for name, c := range map[string]struct {
+		rule       string
+		everything reading
+		held       bool
+	}{
+		"our own modules":               {`{"matchManagers":["gomod"],"matchDepNames":["ours/*"],"enabled":false}`, reading{ours, beside}, false},
+		"and one with a release":        {`{"matchManagers":["gomod"],"matchDepNames":["ours/*"],"enabled":false}`, reading{ours, beside, theirs}, true},
+		"names nothing has":             {`{"matchManagers":["gomod"],"matchDepNames":["else/*"],"enabled":false}`, reading{ours, beside}, true},
+		"every Go module":               {`{"matchManagers":["gomod"],"enabled":false}`, reading{ours, beside}, true},
+		"the same names, of any kind":   {`{"matchDepNames":["ours/*"],"enabled":false}`, reading{ours, beside}, true},
+		"majors through another":        {`{"matchManagers":["gomod"],"matchDepTypes":["indirect"],"matchUpdateTypes":["major"],"enabled":false}`, nil, false},
+		"majors taken directly":         {`{"matchManagers":["gomod"],"matchDepTypes":["require"],"matchUpdateTypes":["major"],"enabled":false}`, nil, true},
+		"patches through another":       {`{"matchManagers":["gomod"],"matchDepTypes":["indirect"],"matchUpdateTypes":["major","patch"],"enabled":false}`, nil, true},
+		"majors through another, npm's": {`{"matchManagers":["npm"],"matchDepTypes":["indirect"],"matchUpdateTypes":["major"],"enabled":false}`, nil, true},
+	} {
+		var rule any
+		if err := json.Unmarshal([]byte(c.rule), &rule); err != nil {
+			t.Fatal(err)
+		}
+		if got := switchedOff(rule, c.everything); (len(got) > 0) != c.held {
+			t.Errorf("%s: lists %q, want something listed to be %v", name, got, c.held)
+		}
 	}
 }
 
@@ -147,7 +180,7 @@ func TestTheVerbPassesOnlyWhatItRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
-			for file, body := range map[string]string{"everything": c.everything, "moved": c.moved, "found": c.found, ".github/renovate.json": c.settings, ".git/HEAD": ""} {
+			for file, body := range map[string]string{"everything": c.everything, "moved": c.moved, "found": c.found, deliveries.UpdatesPath: c.settings, ".git/HEAD": ""} {
 				if err := os.MkdirAll(filepath.Dir(filepath.Join(root, file)), 0o755); err != nil {
 					t.Fatal(err)
 				}

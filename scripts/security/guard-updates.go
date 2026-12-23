@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"homelab/details/deliveries"
 )
 
 // A version nobody can move falls behind with nothing said. So every version
@@ -257,9 +259,51 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 	return slices.Compact(gaps)
 }
 
+// holdsNothing is whether what a rule switches off is no version at all: Go
+// modules of ours, which are the directory beside them, or a major version of
+// a Go package taken in through another, which is a different package and for
+// the one that takes it in to choose. A rule that matches on anything else is
+// not taken to be either.
+func holdsNothing(rule map[string]any, everything reading) bool {
+	list := func(key string) (out []string) {
+		values, _ := rule[key].([]any)
+		for _, v := range values {
+			s, _ := v.(string)
+			out = append(out, s)
+		}
+		return out
+	}
+	by := 0
+	for key := range rule {
+		if strings.HasPrefix(key, "match") {
+			by++
+		}
+	}
+	if !slices.Equal(list("matchManagers"), []string{"gomod"}) {
+		return false
+	}
+	if by == 3 && slices.Equal(list("matchDepTypes"), []string{"indirect"}) && slices.Equal(list("matchUpdateTypes"), []string{"major"}) {
+		return true
+	}
+	names, matched := list("matchDepNames"), 0
+	if by != 2 || len(names) == 0 {
+		return false
+	}
+	for _, d := range everything {
+		if d.manager != "gomod" || !slices.ContainsFunc(names, func(name string) bool { ok, _ := path.Match(name, d.Name); return ok }) {
+			continue
+		}
+		if !noVersion(d, everything, "", nil) {
+			return false
+		}
+		matched++
+	}
+	return matched > 0
+}
+
 // switchedOff lists what the settings hold still by name. Renovate reads such
 // a version and proposes nothing for it, so a reading alone does not show it.
-func switchedOff(settings any) []string {
+func switchedOff(settings any, everything reading) []string {
 	var off []string
 	switch v := settings.(type) {
 	case map[string]any:
@@ -269,7 +313,7 @@ func switchedOff(settings any) []string {
 				what = strings.Trim(fmt.Sprint(names), "[]")
 			}
 		}
-		if v["enabled"] == false {
+		if v["enabled"] == false && !holdsNothing(v, everything) {
 			off = append(off, ".github/renovate.json: switched off: "+what)
 		}
 		if allowed, ok := v["allowedVersions"]; ok {
@@ -279,11 +323,11 @@ func switchedOff(settings any) []string {
 			off = append(off, ".github/renovate.json: ignored: "+strings.Trim(fmt.Sprint(ignored), "[]"))
 		}
 		for _, inner := range v {
-			off = append(off, switchedOff(inner)...)
+			off = append(off, switchedOff(inner, everything)...)
 		}
 	case []any:
 		for _, inner := range v {
-			off = append(off, switchedOff(inner)...)
+			off = append(off, switchedOff(inner, everything)...)
 		}
 	}
 	slices.Sort(off)
@@ -339,7 +383,7 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, built string) ([
 		return nil, 0, err
 	}
 	var settings any
-	body, err := os.ReadFile(filepath.Join(root, ".github/renovate.json"))
+	body, err := os.ReadFile(filepath.Join(root, deliveries.UpdatesPath))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -354,7 +398,7 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, built string) ([
 		body, _ := os.ReadFile(filepath.Join(root, file))
 		return string(body)
 	}
-	return append(switchedOff(settings), immovable(everything, moved, rules, found, built, text)...), len(everything), nil
+	return append(switchedOff(settings, everything), immovable(everything, moved, rules, found, built, text)...), len(everything), nil
 }
 
 func refusesUpdates(err error) int {

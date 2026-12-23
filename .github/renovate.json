@@ -18,13 +18,16 @@
   "internalChecksFilter": "strict",
   "prHourlyLimit": 0,
   "prConcurrentLimit": 0,
-  "enabledManagers": ["custom.regex", "flux", "terraform"],
+  "enabledManagers": ["custom.regex", "flux", "gomod", "terraform"],
   "includePaths": [
     "scripts/versions.env",
     "infrastructure/**",
     "management/estate/**",
-    "management/platform/**"
+    "management/platform/**",
+    "**/go.mod"
   ],
+  "ignorePaths": [],
+  "postUpdateOptions": ["gomodTidy", "gomodTidyAll"],
   "flux": {
     "managerFilePatterns": ["/^infrastructure/.+\\.yaml$/"]
   },
@@ -130,6 +133,37 @@
       ],
       "groupName": "gha-runner-scale-set",
       "groupSlug": "gha-runner-scale-set"
+    },
+    {
+      "description": "Every Go package, and not only those a go.mod names directly: a flaw mended in one taken in through another got no pull request (#864)",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["indirect"],
+      "enabled": true
+    },
+    {
+      "description": "A release that needs a newer Go than its go.mod says is not proposed until Go itself has moved",
+      "matchManagers": ["gomod"],
+      "constraintsFiltering": "strict"
+    },
+    {
+      "description": "A Go package with no releases is known by its commit, and which Go that needs is not looked at: k8s.io/kube-openapi raised Go itself, and would have held up every other package (2026-12-23). So these have one pull request between them",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["digest"],
+      "groupName": "Go packages with no releases",
+      "groupSlug": "go-no-releases"
+    },
+    {
+      "description": "A major version of a Go package is another package. Which one is taken in through another is for the package that takes it in to say",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["indirect"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    },
+    {
+      "description": "Our own packages, taken from the directory beside them: there is no release to look for",
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["homelab/*"],
+      "enabled": false
     }
   ]
 }
