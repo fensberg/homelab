@@ -1,0 +1,365 @@
+diff --git a/.github/workflows/offline/action.yml b/.github/workflows/offline/action.yml
+index fb947b78..b48caafc 100644
+--- a/.github/workflows/offline/action.yml
++++ b/.github/workflows/offline/action.yml
+@@ -13,7 +13,9 @@
+ # schemas scripts/deliveries.lock orders, by their hashes, what each
+ # action pinned here runs, at the commit it is pinned to (pinnedactions, a
+ # Go program beside this file; #881), and the Node packages pnpm-lock.yaml
+-# names, by the integrity hashes it holds (#877). The modules and providers are fetched
++# names, by the integrity hashes it holds (#877), and each tool the job takes
++# that scripts/deliveries.lock orders differently from what the image holds
++# (#1159). The modules and providers are fetched
+ # by the tools themselves - `go mod download`, `tofu providers mirror` - and
+ # none of the four runs a line of the pull request's code: a module is
+ # downloaded and checked against go.sum, not built; a provider is downloaded
+@@ -30,6 +32,18 @@
+ # lockfile alone, run in a copy of the three files it reads, so no
+ # package's install script runs and the checkout stays read-only; the
+ # check's `pnpm install --frozen-lockfile` then links them from that store.
++#
++# A TOOL THE CHANGE MOVES. The image holds the tools main ordered when it was
++# built, so a change to a version is a change to the lock the image does not
++# hold yet. What it now orders is downloaded here and installed there: here, a
++# file is held to its hash and set down under it, and a Python tool's packages
++# come from PyPI alone, by hash, as wheels, which nothing builds, so none of
++# it runs while there is a network. There, scripts/take-delivery.sh installs
++# them with none, against the same hashes, so the check runs the version it is
++# checking. The lock is read as data, and says which file: which publishers it
++# may name is said here, in a file the change's author cannot push alone. What
++# this half runs is still the image's own.
++#
+ # And for the plan, which names a site (#1055): that site's as-built record,
+ # and the release of the platform its line in management/versions.json names,
+ # by its digest. Both are public packages, pulled with no token; the record
+@@ -227,7 +241,61 @@ runs:
+           fi
+           RELEASE="ghcr.io/${GITHUB_REPOSITORY,,}-platform-release@${digest}"
+         fi
+-        export PROVIDERS PINNED TRIVY PNPM MODULES RECORD RELEASE
++        # ordered URL HASH FILE downloads a file the lock names, from a
++        # publisher this names, and refuses any but the one it was ordered as.
++        ordered() {
++          if [[ ! "$1" =~ ^https://(dl\.k8s\.io|github\.com|raw\.githubusercontent\.com)/[^[:space:]]+$ ]] || [[ ! "$2" =~ ^--hash=sha256:[0-9a-f]{64}$ ]]; then
++            echo "::error::offline will not fetch '$1': it is not a file, by its hash, from a publisher .github/workflows/offline/action.yml fetches from"
++            exit 1
++          fi
++          scripts/retry.sh 3 15 curl --proto '=https' --tlsv1.2 -fsSL -o "$3" "$1"
++          if ! echo "${2#--hash=sha256:}  $3" | sha256sum -c --quiet -; then
++            echo "::error::$1 is not the file scripts/deliveries.lock was ordered with"
++            exit 1
++          fi
++        }
++        # Each tool the lock orders differently from what the image holds,
++        # told apart as scripts/take-delivery.sh tells it: by the hash of its
++        # lines, which the image recorded for each tool it took.
++        WHEELS=""
++        held=""
++        if [ -n "$TOOLS" ]; then
++          held="$(docker run --rm --network none "$IMAGE" bash -euo pipefail -c 'cd "$HOME/.local/share/deliveries/taken" && grep -H "" -- *')"
++        fi
++        for tool in $TOOLS; do
++          kind="$(awk -v name="$tool" '/^# \[[a-z]+: / && $3 == name { print substr($2, 2) }' scripts/deliveries.lock)"
++          lines="$(awk -v name="$tool" '/^# \[/ { on = ($3 == name); next } on' scripts/deliveries.lock)"
++          if grep -qxF -- "$tool:$(printf '%s\n' "$lines" | sha256sum)" <<< "$held"; then
++            continue
++          fi
++          echo "$tool: not in the image as scripts/deliveries.lock orders it, so it is fetched"
++          mkdir -p "$OFFLINE/tools"
++          case "$kind" in
++          fetch:)
++            read -r url hash <<< "$lines"
++            ordered "$url" "$hash" "$OFFLINE/tools/${hash#--hash=sha256:}"
++            ;;
++          pypi: | library:)
++            # A requirements line can also name another index, or a file to
++            # read, so a line that is not a package at a version, by its
++            # hashes, is not handed to pip.
++            if grep -qvxE '[A-Za-z0-9._-]+==[A-Za-z0-9.+!_-]+( --hash=sha256:[0-9a-f]{64})+' <<< "$lines"; then
++              echo "::error::offline will not fetch $tool: a line of its section in scripts/deliveries.lock is not a package at a version, by its hashes"
++              exit 1
++            fi
++            printf '%s\n' "$lines" >> "$OFFLINE/requirements"
++            WHEELS=1
++            ;;
++          *)
++            echo "::error::offline cannot fetch $tool: scripts/deliveries.lock does not order it once, as a file or a Python package"
++            exit 1
++            ;;
++          esac
++        done
++        if [ -n "$WHEELS" ]; then
++          sort -u "$OFFLINE/requirements" > "$OFFLINE/requirements.txt"
++        fi
++        export PROVIDERS PINNED TRIVY PNPM WHEELS MODULES RECORD RELEASE
+         # Each schema the lock orders, checked against its hash as it lands,
+         # filed as scripts/take-delivery.sh files it: under the delivery's
+         # name and the last directory of its address. Read here, on the
+@@ -239,17 +307,13 @@ runs:
+             dir="${dir##*/}"
+             file="${url##*/}"
+             for part in "$name" "$dir" "$file"; do
+-              if [[ ! "$part" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] || [[ "$url" != https://* ]]; then
++              if [[ ! "$part" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then
+                 echo "::error::offline will not file ${url} for ${name}: it does not end in a directory and file it can file it under"
+                 exit 1
+               fi
+             done
+             mkdir -p "$OFFLINE/schemas/$name/$dir"
+-            scripts/retry.sh 3 15 curl --proto '=https' --tlsv1.2 -fsSL -o "$OFFLINE/schemas/$name/$dir/$file" "$url"
+-            if ! echo "${hash#--hash=sha256:}  $OFFLINE/schemas/$name/$dir/$file" | sha256sum -c --quiet -; then
+-              echo "::error::${url} is not the file scripts/deliveries.lock was ordered with"
+-              exit 1
+-            fi
++            ordered "$url" "$hash" "$OFFLINE/schemas/$name/$dir/$file"
+           done
+           echo "schemas: $(find "$OFFLINE/schemas" -type f | wc -l)"
+         fi
+@@ -281,7 +345,7 @@ runs:
+           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" \
+           -w "$GITHUB_WORKSPACE" \
+           -e GOMODCACHE="$OFFLINE/go" -e GOCACHE="$OFFLINE/cache/go-build" -e GOTOOLCHAIN=local -e GOFLAGS=-mod=readonly \
+-          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e TRIVY -e PNPM -e MODULES -e RECORD -e RELEASE \
++          -e OFFLINE="$OFFLINE" -e GITHUB_WORKSPACE -e PROVIDERS -e PINNED -e TRIVY -e PNPM -e WHEELS -e MODULES -e RECORD -e RELEASE \
+           "$IMAGE" bash -euo pipefail -c '
+             # A supplier that does not answer once is not a broken change,
+             # so each download is asked again through the one retry helper,
+@@ -312,6 +376,13 @@ runs:
+             if [ -n "$PNPM" ]; then
+               (cd "$OFFLINE/pnpm/project" && CI=true pnpm_config_store_dir="$OFFLINE/pnpm/store" pnpm_config_cache_dir="$OFFLINE/pnpm/cache" "$retry" 3 15 pnpm fetch --frozen-lockfile)
+             fi
++            # The Python packages a tool the change moves is made of. As
++            # wheels: a source package is built to be read, which runs it.
++            if [ -n "$WHEELS" ]; then
++              "$retry" 3 15 "$HOME/.local/share/deliveries/pypi/bin/python" -m pip --isolated download --quiet \
++                --index-url https://pypi.org/simple --only-binary :all: --no-deps --require-hashes \
++                -d "$OFFLINE/tools" -r "$OFFLINE/requirements.txt"
++            fi
+             # The database, and the checks bundle a scan of an empty
+             # directory downloads: without it, a scan with no network falls
+             # back to the checks built into the binary, older than an online
+@@ -351,6 +422,7 @@ runs:
+       env:
+         IMAGE: ${{ steps.image.outputs.ref }}
+         OFFLINE: ${{ runner.temp }}/offline
++        TAKES: ${{ inputs.tools }}
+         COMMAND: ${{ inputs.run }}
+         NAMES: ${{ inputs.env }}
+         WORKING_DIRECTORY: ${{ inputs.working-directory }}
+@@ -397,6 +469,12 @@ runs:
+         if [ -d "$OFFLINE/pnpm/store" ]; then
+           fetched+=(-e pnpm_config_store_dir="$OFFLINE/pnpm/store" -e pnpm_config_cache_dir="$OFFLINE/pnpm/cache")
+         fi
++        # A tool the change moves is installed first, from what was fetched
++        # and with no network, by the script that installs it anywhere.
++        if [ -d "$OFFLINE/tools" ]; then
++          fetched+=(-e DELIVERED_TOOLS="$OFFLINE/tools")
++          COMMAND="$(printf '%q %s\n%s' "$GITHUB_WORKSPACE/scripts/take-delivery.sh" "$TAKES" "$COMMAND")"
++        fi
+         said=()
+         if [ -n "${GITHUB_OUTPUT:-}" ]; then
+           said=(-v "$GITHUB_OUTPUT:$GITHUB_OUTPUT" -e GITHUB_OUTPUT)
+diff --git a/tests/go/repo/offline_tools_test.go b/tests/go/repo/offline_tools_test.go
+new file mode 100644
+index 00000000..934b1ff8
+--- /dev/null
++++ b/tests/go/repo/offline_tools_test.go
+@@ -0,0 +1,121 @@
++package repo
++
++import (
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++
++	"homelab/tests/parsed"
++)
++
++// The tools a change moves, taken by the offline action for the check that
++// runs them (#1159). The action's own steps are run, with docker replaced by
++// what it would do: the command, with what -e hands it and nothing else. curl
++// serves what the test puts there, pip says what it was asked, and neither
++// works where there is no network.
++
++// movedTools runs a check that takes these tools, in an image holding what
++// the lock held orders, on a change whose lock is ordered. It returns what
++// was asked of the network, what the check said, and everything said.
++func movedTools(t *testing.T, held, ordered, tools, command string, served map[string]string) (bool, string, string) {
++	t.Helper()
++	dir := t.TempDir()
++	home, asked := filepath.Join(dir, "home"), filepath.Join(dir, "asked")
++	root := repository(t).CopyOf(t, "scripts/take-delivery.sh", "scripts/retry.sh")
++	venv := filepath.Join(home, ".local/share/deliveries/pypi/bin")
++	taken := filepath.Join(home, ".local/share/deliveries/taken")
++	for _, d := range []string{venv, taken, filepath.Join(dir, "serve")} {
++		if err := os.MkdirAll(d, 0o755); err != nil {
++			t.Fatal(err)
++		}
++	}
++	write := func(path, body string) {
++		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
++			t.Fatal(err)
++		}
++	}
++	for _, section := range strings.Split(strings.TrimSuffix(held, "# [end]\n"), "# [end]\n") {
++		header, lines, _ := strings.Cut(section, "\n")
++		write(filepath.Join(taken, strings.Fields(header)[2]), sha256Hex([]byte(lines))+"  -\n")
++	}
++	for name, body := range served {
++		write(filepath.Join(dir, "serve", name), body)
++	}
++	write(asked, "")
++	parsed.WriteProgram(t, filepath.Join(venv, "python"), `#!/usr/bin/env bash
++case "$1 $2" in
++"-c ") exit 0 ;;
++"-m pip") case "$*" in *" download "*) [ "$NETWORK" != none ] || exit 1 ;; esac; echo "$*" >> "`+asked+`" ;;
++-c*) echo a-command ;;
++esac
++`)
++	root.Write(t, "scripts/deliveries.lock", ordered)
++	root.Commit(t, "a change")
++	path := fakeTools(t, map[string]string{
++		"sleep": "exit 0\n",
++		"task":  "exit 0\n",
++		"curl": `[ "$NETWORK" != none ] || exit 1
++while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; https:*) url="$1" ;; esac; shift; done
++echo "curl $url" >> "` + asked + `"
++cp "` + dir + `/serve/${url##*/}" "$out"
++`,
++		"docker": offlineDocker,
++	})
++	out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "HOME=" + home, "GIT_CONFIG_GLOBAL=/dev/null",
++		"IMAGE=image", "OFFLINE=" + filepath.Join(dir, "offline"), "TOOLS=" + tools, "TAKES=" + tools, "RECORD_OF=", "RELEASE_OF=",
++		"COMMAND=" + command, "WORKING_DIRECTORY=.", "NAMES="}}, "bash", "-c", offlineSteps(t, ""))
++	network, _ := os.ReadFile(asked)
++	return err == nil, string(network), string(out) + string(errs)
++}
++
++func TestACheckRunsTheToolTheChangeOrders(t *testing.T) {
++	light(t)
++	const at = "https://github.com/a/tool/releases/download/"
++	program := func(v string) string { return "#!/bin/sh\necho the tool is " + v + "\n" }
++	fetch := func(url, v string) string {
++		return "# [fetch: tool TOOL_VERSION=" + v + "]\n" + url + " --hash=sha256:" + sha256Hex([]byte(program(v))) + "\n# [end]\n"
++	}
++	python := func(line string) string { return "# [pypi: alpha ALPHA_VERSION=2]\n" + line + "\n# [end]\n" }
++	hash := " --hash=sha256:" + strings.Repeat("a", 64)
++	old, moved := fetch(at+"tool-1", "1"), fetch(at+"tool-2", "2")
++	served := map[string]string{"tool-1": program("1"), "tool-2": program("2")}
++
++	if ok, network, said := movedTools(t, old, old, "tool", "echo checked", served); !ok || network != "" || !strings.Contains(said, "checked") {
++		t.Errorf("a tool the image holds as ordered was fetched again (%q), or its check did not run:\n%s", network, said)
++	}
++	if ok, network, said := movedTools(t, old, moved, "tool", `"$HOME/.local/bin/tool"`, served); !ok || network != "curl "+at+"tool-2\n" || !strings.Contains(said, "the tool is 2\n") {
++		t.Errorf("the check did not run the version the change orders, or more was fetched for it than that (%q):\n%s", network, said)
++	}
++	ok, network, said := movedTools(t, old+python("alpha==1"+hash), old+python("alpha==2"+hash), "tool alpha", "echo checked", served)
++	fetched, installed, _ := strings.Cut(network, "\n")
++	for _, want := range []string{" --isolated download ", " --index-url https://pypi.org/simple ", " --only-binary :all: ", " --require-hashes "} {
++		if !strings.Contains(fetched, want) {
++			t.Errorf("a Python tool was fetched by %q, and was to be with %q", fetched, want)
++		}
++	}
++	if !ok || !strings.Contains(installed, "install --no-index ") || !strings.Contains(said, "checked") {
++		t.Errorf("a Python tool was installed by %q, and was to be from what was fetched alone, before the check:\n%s", installed, said)
++	}
++
++	for name, c := range map[string]struct{ ordered, tool, says string }{
++		"another publisher":      {fetch("https://example.com/tool-2", "2"), "tool", "from a publisher"},
++		"a publisher's name in":  {fetch("https://github.com.example.com/tool-2", "2"), "tool", "from a publisher"},
++		"another file":           {strings.Replace(moved, "tool-2", "tool-1", 1), "tool", "is not the file scripts/deliveries.lock was ordered with"},
++		"ordered twice":          {moved + moved, "tool", "does not order it once"},
++		"ordered by nobody":      {old, "stranger", "does not order it once"},
++		"a package with no hash": {python("alpha==2"), "alpha", "is not a package at a version, by its hashes"},
++		"another index":          {python("--index-url https://example.com/\nalpha==2" + hash), "alpha", "is not a package at a version, by its hashes"},
++		"an index on the line":   {python("alpha==2" + hash + " --index-url https://example.com/"), "alpha", "is not a package at a version, by its hashes"},
++	} {
++		t.Run(name, func(t *testing.T) {
++			ok, network, said := movedTools(t, old, c.ordered, c.tool, "echo checked", served)
++			if ok || !strings.Contains(said, c.says) || strings.Contains(said, "checked") {
++				t.Errorf("was to be refused before the check, saying %q:\n%s", c.says, said)
++			}
++			if name != "another file" && network != "" {
++				t.Errorf("asked the network %q before it was refused", network)
++			}
++		})
++	}
++}
+diff --git a/tests/mutations/TestACheckRunsTheToolTheChangeOrders.an-index-on-the-line.yml b/tests/mutations/TestACheckRunsTheToolTheChangeOrders.an-index-on-the-line.yml
+new file mode 100644
+index 00000000..b0669475
+--- /dev/null
++++ b/tests/mutations/TestACheckRunsTheToolTheChangeOrders.an-index-on-the-line.yml
+@@ -0,0 +1,10 @@
++guard: TestACheckRunsTheToolTheChangeOrders
++file: .github/workflows/offline/action.yml
++find: "'[A-Za-z0-9._-]+==[A-Za-z0-9.+!_-]+( --hash=sha256:[0-9a-f]{64})+' <<<"
++replace: "'[A-Za-z0-9._-]+==.*' <<<"
++mentions: "an_index_on_the_line"
++why: >
++  A requirements line can carry more than a package: another index to take
++  it from. The lock is the change's to write, and this half has a network,
++  so a line that is anything but a package at a version by its hashes
++  reaches a place nobody approved.
+diff --git a/tests/mutations/TestACheckRunsTheToolTheChangeOrders.any-publisher.yml b/tests/mutations/TestACheckRunsTheToolTheChangeOrders.any-publisher.yml
+new file mode 100644
+index 00000000..5acbb9d7
+--- /dev/null
++++ b/tests/mutations/TestACheckRunsTheToolTheChangeOrders.any-publisher.yml
+@@ -0,0 +1,10 @@
++guard: TestACheckRunsTheToolTheChangeOrders
++file: .github/workflows/offline/action.yml
++find: '^https://(dl\.k8s\.io|github\.com|raw\.githubusercontent\.com)/'
++replace: "^https://"
++mentions: "another_publisher"
++why: >
++  The lock says which file a tool is, and the change writes the lock.
++  Which publishers the half with a network fetches from is said in a file
++  its author cannot push alone, or a change could have it ask anything of
++  anyone.
+diff --git a/tests/mutations/TestACheckRunsTheToolTheChangeOrders.built-to-be-read.yml b/tests/mutations/TestACheckRunsTheToolTheChangeOrders.built-to-be-read.yml
+new file mode 100644
+index 00000000..6e9b71b4
+--- /dev/null
++++ b/tests/mutations/TestACheckRunsTheToolTheChangeOrders.built-to-be-read.yml
+@@ -0,0 +1,9 @@
++guard: TestACheckRunsTheToolTheChangeOrders
++file: .github/workflows/offline/action.yml
++find: "--only-binary :all:"
++replace: "--prefer-binary"
++mentions: "--only-binary :all:"
++why: >
++  A Python package without a wheel is a source package, and pip builds it
++  to read what it needs. That runs the package's own code, in the half
++  that has a network.
+diff --git a/tests/mutations/TestACheckRunsTheToolTheChangeOrders.fetched-and-not-installed.yml b/tests/mutations/TestACheckRunsTheToolTheChangeOrders.fetched-and-not-installed.yml
+new file mode 100644
+index 00000000..cd91c3fe
+--- /dev/null
++++ b/tests/mutations/TestACheckRunsTheToolTheChangeOrders.fetched-and-not-installed.yml
+@@ -0,0 +1,9 @@
++guard: TestACheckRunsTheToolTheChangeOrders
++file: .github/workflows/offline/action.yml
++find: 'if [ -d "$OFFLINE/tools" ]; then'
++replace: "if false; then"
++mentions: "the check did not run the version the change orders"
++why: >
++  A tool fetched and never installed leaves the check on the version the
++  image was built with. It passes, and says nothing of the version the
++  change brings (#1159).
+diff --git a/tests/mutations/TestACheckRunsTheToolTheChangeOrders.held-by-no-name.yml b/tests/mutations/TestACheckRunsTheToolTheChangeOrders.held-by-no-name.yml
+new file mode 100644
+index 00000000..bca939a6
+--- /dev/null
++++ b/tests/mutations/TestACheckRunsTheToolTheChangeOrders.held-by-no-name.yml
+@@ -0,0 +1,9 @@
++guard: TestACheckRunsTheToolTheChangeOrders
++file: .github/workflows/offline/action.yml
++find: 'grep -H "" --'
++replace: 'grep -h "" --'
++mentions: "was fetched again"
++why: >
++  What the image holds is told apart by each tool's name. Read without it,
++  no tool is ever the one held, and every job downloads every tool it
++  takes again.
