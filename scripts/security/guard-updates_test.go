@@ -56,7 +56,7 @@ func TestAVersionRenovateDoesNotMoveIsListed(t *testing.T) {
 		"no token of GitHub's":                  {reading{provider}, reading{func() dependency { d := provider; d.Skipped = "github-token-required"; return d }()}, nil, nil, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := strings.Join(immovable(c.everything, c.moved, c.rules, c.found, func(string) string { return "" }), "\n")
+			got := strings.Join(immovable(c.everything, c.moved, c.rules, c.found, "r/ours/", func(string) string { return "" }), "\n")
 			if (c.want == "") != (got == "") || !strings.Contains(got, c.want) || strings.Contains(got, "\n") {
 				t.Errorf("lists %q, want one line of %q", got, c.want)
 			}
@@ -80,11 +80,13 @@ func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
 		"our own release":            {from("terraform", "a.tf", dependency{Name: "${var.a}/x", Datasource: "terraform-module"}), true},
 		"a package of the base's":    {from("dockerfile", "Dockerfile", dependency{Name: "curl", Datasource: "deb"}), true},
 		"which versions to take":     {from("renovate-config", ".github/renovate.json", dependency{Name: "python", Version: "3.12"}), true},
+		"an image built here":        {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Digest: "sha256:" + oneHash, Datasource: "docker"}), true},
+		"another's image":            {from("flux", "a.yaml", dependency{Name: "r/theirs/runner", Datasource: "docker"}), false},
 		"a build context":            {from("dockerfile", "Dockerfile", dependency{Name: "reads"}), true},
 		"a base with no version":     {from("dockerfile", "Dockerfile", dependency{Name: "base"}), false},
 		"a chart by a plain version": {from("flux", "a.yaml", dependency{Name: "c", Version: "1"}), false},
 	} {
-		if got := noVersion(c.d, reading{replaced}, func(string) string { return drawn }); got != c.none {
+		if got := noVersion(c.d, reading{replaced}, "r/ours/", func(string) string { return drawn }); got != c.none {
 			t.Errorf("%s: names no version is %v, want %v", name, got, c.none)
 		}
 	}
@@ -154,12 +156,12 @@ func TestTheVerbPassesOnlyWhatItRead(t *testing.T) {
 				}
 			}
 			t.Chdir(root)
-			if got := immovableVerb([]string{"-everything", "everything", "-moved", "moved", "-fingerprints", "found"}); got != c.want {
+			if got := guardUpdates([]string{"-everything", "everything", "-moved", "moved", "-fingerprints", "found"}); got != c.want {
 				t.Errorf("exits %d, want %d", got, c.want)
 			}
 		})
 	}
-	if got := immovableVerb([]string{"-unknown"}); got != 2 {
+	if got := guardUpdates([]string{"-unknown"}); got != 2 {
 		t.Errorf("exits %d on a flag it does not have", got)
 	}
 }

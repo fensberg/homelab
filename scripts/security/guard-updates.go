@@ -48,8 +48,12 @@ func readingOf(file string) (reading, error) {
 			} `json:"packageFiles"`
 		} `json:"repositories"`
 	}
-	if err := readJSON(file, &report); err != nil {
+	body, err := os.ReadFile(file)
+	if err != nil {
 		return nil, err
+	}
+	if err := json.Unmarshal(body, &report); err != nil {
+		return nil, fmt.Errorf("%s is no report of Renovate's: %w", file, err)
 	}
 	var all reading
 	for _, repository := range report.Repositories {
@@ -113,8 +117,11 @@ func fingerprintsIn(found string) ([]fingerprint, error) {
 }
 
 // noVersion is what Renovate lists that names no version of somebody else's.
-func noVersion(d dependency, everything reading, text func(string) string) bool {
+func noVersion(d dependency, everything reading, built string, text func(string) string) bool {
 	switch {
+	case built != "" && strings.HasPrefix(d.called(), built):
+		// An image of this estate's own, which what builds it moves.
+		return true
 	case d.Skipped == "local", d.Skipped == "local-dependency", d.Skipped == "workspace":
 		return true
 	case strings.HasPrefix(d.Version, "${"), d.Datasource == "terraform-module" && strings.Contains(d.Name, "${"):
@@ -192,7 +199,7 @@ func switchesOn(rules []rule, d dependency) bool {
 
 // immovable lists each version Renovate does not move, and each that is not
 // locked to a fingerprint its format has, by the file it is in.
-func immovable(everything, moved reading, rules []rule, found []fingerprint, text func(string) string) []string {
+func immovable(everything, moved reading, rules []rule, found []fingerprint, built string, text func(string) string) []string {
 	var gaps []string
 	moves, locked, off := map[[2]string]bool{}, map[[2]string]bool{}, map[[2]string]bool{}
 	hashes, written := map[[2]string]bool{}, map[[2]string]bool{}
@@ -220,7 +227,7 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, tex
 		if m := hashed.FindStringSubmatch(d.Written); m != nil {
 			hash = m[1]
 		}
-		if written[[2]string{d.file, hash}] || noVersion(d, everything, text) {
+		if written[[2]string{d.file, hash}] || noVersion(d, everything, built, text) {
 			// One with its fingerprint beside it is looked for by that, below.
 			continue
 		}
@@ -283,17 +290,18 @@ func switchedOff(settings any) []string {
 	return off
 }
 
-func immovableVerb(args []string) int {
-	fs := flag.NewFlagSet("immovable", flag.ContinueOnError)
+func guardUpdates(args []string) int {
+	fs := flag.NewFlagSet("guard-updates", flag.ContinueOnError)
 	everything := fs.String("everything", "", "Renovate's report with nothing held back")
 	moved := fs.String("moved", "", "Renovate's report as its settings have it")
 	fingerprints := fs.String("fingerprints", "", "every fingerprint in the repository, as git grep wrote them")
+	built := fs.String("built", "", "where this estate publishes the images it builds, which are not Renovate's to move")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	gaps, read, err := findImmovable(*everything, *moved, *fingerprints)
+	gaps, read, err := findImmovable(*everything, *moved, *fingerprints, *built)
 	if err != nil {
-		return refuses("immovable", err)
+		return refusesUpdates(err)
 	}
 	if len(gaps) == 0 {
 		fmt.Printf("Renovate moves every version here, and each is locked to a fingerprint where its format has one (%d read).\n", read)
@@ -302,11 +310,11 @@ func immovableVerb(args []string) int {
 	for _, gap := range gaps {
 		fmt.Println(gap)
 	}
-	return refuses("immovable", fmt.Errorf("%d gaps, listed above. Each is a version that falls behind with nothing said. "+
+	return refusesUpdates(fmt.Errorf("%d gaps, listed above. Each is a version that falls behind with nothing said. "+
 		"Have Renovate move it, in .github/renovate.json, and its fingerprint with it (#1098)", len(gaps)))
 }
 
-func findImmovable(everythingFile, movedFile, fingerprintsFile string) ([]string, int, error) {
+func findImmovable(everythingFile, movedFile, fingerprintsFile, built string) ([]string, int, error) {
 	root, err := repositoryRoot()
 	if err != nil {
 		return nil, 0, err
@@ -346,5 +354,10 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile string) ([]string
 		body, _ := os.ReadFile(filepath.Join(root, file))
 		return string(body)
 	}
-	return append(switchedOff(settings), immovable(everything, moved, rules, found, text)...), len(everything), nil
+	return append(switchedOff(settings), immovable(everything, moved, rules, found, built, text)...), len(everything), nil
+}
+
+func refusesUpdates(err error) int {
+	fmt.Fprintf(os.Stderr, "security guard-updates: %v\n", err)
+	return 1
 }

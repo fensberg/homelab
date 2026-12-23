@@ -10,7 +10,7 @@ import (
 	"homelab/tests/parsed"
 )
 
-// Which versions Renovate cannot move is judged by scripts/procurement, on
+// Which versions Renovate cannot move is judged by scripts/security, on
 // what this hands it: Renovate's own reading of the checkout, twice, once with
 // nothing held back and once as its settings have it. It reads a pull
 // request's files, so with no network, no way to write to them and nothing of
