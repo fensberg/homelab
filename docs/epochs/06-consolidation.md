@@ -190,7 +190,7 @@ In scope:
     roots; and the charts a bump of which is the whole change.
   - **What waits, and why, is written beside each in
     `.github/renovate.json`.** Machines and Kubernetes move with a release.
-    Five charts leave something behind when they move: the digests their
+    Four charts leave something behind when they move: the digests their
     values pin, or a rendered schema. Ten tools are written down a second
     time.
   - **An update our checks refuse gets a pull request of its own, and
@@ -241,6 +241,14 @@ In scope:
     of its own any more and is tested on its root's: the two had parted, and
     the cluster's module was tested on Proxmox's provider 0.114.0 while the
     site ran 0.111.1. Dependabot's entries for the roots left after it.
+  - **An image a chart ships moves with the chart (2026-12-23, the
+    operator).** Renovate moves the chart, and before it commits runs
+    `task render-image-digests`' own program on the file: the chart is asked
+    which version of each image it ships, and that version's digest is written
+    beside it. Not Renovate moving each image by itself, which could put one
+    ahead of its chart. A version that did not change keeps its digest, so an
+    old version pointed at a new image is not carried in with something else.
+    Traefik's is the first.
   - **What is left:** the workflows' actions, what waits above,
     and a site's pin (epoch 16, piece 14). Each leaves
     `.github/dependabot.yml` in the pull request that brings it here.

@@ -1,0 +1,8 @@
+guard: TestEveryCommandRenovateIsToldToRunIsOneItMay
+file: scripts/tasks/update/versions.sh
+find: ',"^/procurement/procurement render-image-digests infrastructure/[a-z0-9/-]+[.]yaml$"'
+replace: ',"^/procurement/procurement render-image-digests clusters/[a-z0-9/-]+[.]yaml$"'
+mentions: "render-image-digests"
+why: >-
+  A command Renovate may not run is passed over with a warning, and the chart
+  would move with the images of the one before it still pinned.

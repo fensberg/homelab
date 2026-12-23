@@ -26,6 +26,11 @@ const (
 	NodeLockPath = "pnpm-lock.yaml"
 )
 
+// ImageDigestsVerb is what procurement writes the images a chart ships beside
+// it with. Renovate runs it, and security's guard counts what it writes as
+// moved.
+const ImageDigestsVerb = "render-image-digests"
+
 // Section is one delivery's section of the lock: its kind (pypi, fetch), its
 // name, the versions.env key and version it was made for, and its lines -
 // the pinned requirements, or the URL and its hash.

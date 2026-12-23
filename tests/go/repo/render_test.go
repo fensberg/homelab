@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/details/flux"
 	"homelab/tests/parsed"
 )
 
@@ -29,7 +30,7 @@ func TestEveryManifestIsWrittenAsFluxAppliesIt(t *testing.T) {
 	logs, read := toolLog(t)
 	root := repository(t).CopyOf(t, "scripts/tasks/validate/manifests.sh")
 	root.WriteExecutable(t, ".github/scripts/application-standins.sh", "echo STANDIN=from-the-applications\n")
-	root.Write(t, "tests/flux-substitutions.env", "SUBSTITUTED=from-flux\n")
+	root.Write(t, flux.StandInsPath, "SUBSTITUTED=from-flux\n")
 	for _, rel := range []string{fluxCore + "core/kustomization.yaml", fluxTree + "/site0/kustomization.yaml",
 		"modules/applications/app/base/kustomization.yaml", "modules/applications/app/staging/kustomization.yaml"} {
 		root.Write(t, rel, "resources: []\n")
@@ -137,7 +138,7 @@ func TestEveryCustomResourceSchemaIsMadeFromWhatTheEstateInstalls(t *testing.T) 
 		"scripts/tasks/validate/manifests.sh", "scripts/drafter/go.mod", "scripts/drafter/go.sum", "scripts/drafter/main.go")
 	root.WriteExecutable(t, "scripts/take-delivery.sh", `echo "$*" >> "`+logs+`/take"`+"\n")
 	root.WriteExecutable(t, ".github/scripts/application-standins.sh", "true\n")
-	root.Write(t, "tests/flux-substitutions.env", "")
+	root.Write(t, flux.StandInsPath, "")
 	root.Write(t, "scripts/deliveries.lock", "# [schema: cilium CILIUM_VERSION=9.9.9]\nhttps://example.com/cnp.yaml --hash=sha256:"+strings.Repeat("a", 64)+"\n# [end]\n")
 	definitions := fluxCore + "core/definitions.yaml"
 	root.Write(t, fluxCore+"core/kustomization.yaml", "resources: []\n")

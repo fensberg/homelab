@@ -1,11 +1,15 @@
 package repo
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 )
 
@@ -87,5 +91,56 @@ exit "$EXIT"`,
 				t.Errorf("the token is written on docker's command line:\n%s", args)
 			}
 		})
+	}
+}
+
+// Every command Renovate is told to run before it commits is one its run lets
+// it. One that is not is passed over: the pin moves, and what has to move with
+// it stays behind.
+func TestEveryCommandRenovateIsToldToRunIsOneItMay(t *testing.T) {
+	light(t)
+	var commands []string
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, inner := range v {
+				walk(inner)
+			}
+		case map[string]any:
+			if after, ok := v["postUpgradeTasks"].(map[string]any); ok {
+				list, _ := after["commands"].([]any)
+				for _, c := range list {
+					command, _ := c.(string)
+					commands = append(commands, command)
+				}
+			}
+			for _, inner := range v {
+				walk(inner)
+			}
+		}
+	}
+	var settings any
+	repository(t).JSONInto(t, deliveries.UpdatesPath, &settings)
+	walk(settings)
+	var allowed []string
+	for _, c := range parsed.Commands(repository(t).Shell(t, "scripts/tasks/update/versions.sh")) {
+		for _, word := range c.Words {
+			if list, ok := strings.CutPrefix(word, "RENOVATE_ALLOWED_COMMANDS="); ok {
+				if err := json.Unmarshal([]byte(list), &allowed); err != nil {
+					t.Fatalf("the commands Renovate may run are no list: %v", err)
+				}
+			}
+		}
+	}
+	for _, command := range commands {
+		// As Renovate fills it in, for a file it moves a chart in.
+		filled := strings.ReplaceAll(command, "{{{packageFile}}}", fluxCore+"controllers/a-chart.yaml")
+		if !slices.ContainsFunc(allowed, func(pattern string) bool { return regexp.MustCompile(pattern).MatchString(filled) }) {
+			t.Errorf("%s has Renovate run %q, which scripts/tasks/update/versions.sh does not let it: what that writes stays as it was", deliveries.UpdatesPath, command)
+		}
+	}
+	if len(commands) < 2 {
+		t.Fatalf("%s names %d commands, and the tools' lock and the charts' images each have one, so this read the wrong thing", deliveries.UpdatesPath, len(commands))
 	}
 }

@@ -15,6 +15,8 @@ const (
 	// HelmRepository is a source a HelmRelease names its chart's repository
 	// by.
 	HelmRepository = "HelmRepository"
+	// StandInsPath is a stand-in for each value Flux fills in at a site.
+	StandInsPath = "tests/flux-substitutions.env"
 	// OCIRepository is a source pinned to an artifact in a registry: how a
 	// site names the release of an application it runs.
 	OCIRepository = "OCIRepository"
