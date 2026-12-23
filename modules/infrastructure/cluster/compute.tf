@@ -6,16 +6,12 @@
 # What a zone's machine is given. Read by the machine
 # (proxmox_virtual_environment_vm.dmz) and by what rebuilds it
 # (terraform_data.dmz_configuration): a size is part of what it is configured
-# with, and a machine put back to its snapshot is put back to the size it had
-# when the snapshot was taken.
+# with.
 locals {
   dmz_machine = {
-    # EIGHT, FOR A PULL REQUEST'S JOBS.
-    #
-    # Four were sized for the game server this zone was first built for, which
-    # leans on one fast thread. What runs here now is a pull request's jobs -
-    # compiling and testing Go, several at once - which use every core they
-    # are given. Processors are not strict on the hypervisor the way memory
+    # Eight. Four were sized for a game server, which leans on one fast
+    # thread; compiling and testing Go, several at once, used every core it
+    # was given. Processors are not strict on the hypervisor the way memory
     # is: past what it has, a machine slows and nothing is killed.
     cores = 8
 
@@ -24,24 +20,11 @@ locals {
     # a node deflated afterwards keeps scheduling against memory that is gone.
     # That makes this a hard allocation and the estate's scarcest resource.
     #
-    # EIGHT, FROM WHAT THE JOBS WERE READ USING.
-    #
-    # It was fourteen from 2026-10-22, ten of them lent by the workers and by
-    # the reserve to replace a control plane with, chosen from what the host
-    # could give before any job had run here. Fifteen days of them, read on
-    # 2026-12-04 under a pull request's full load: the machine at its busiest
-    # used 4.25 GiB of its 12.65, and under 0.5 for 95% of the time. One
-    # runner at its most used 3.56 GiB in builds, 1.57 in packages and 0.18
-    # in source.
-    #
-    # Eight holds one runner of each pool at what it was read using, with
-    # source's second beside them, and what runs on every machine. The pools
-    # ask for those readings and run no more than that at once
-    # (infrastructure/configs/pull-requests-*.yaml); a job
-    # past them waits for one to finish. Corrected from the readings again
-    # when they move.
-    #
-    # Epoch 16 retires this machine altogether, and the pools with it.
+    # Eight, from what was read. It was fourteen from 2026-10-22, chosen from
+    # what the host could give before anything had run here. Fifteen days of
+    # a pull request's jobs, read on 2026-12-04 under their full load, used
+    # 4.25 GiB of it at the busiest and under 0.5 for 95% of the time. Read
+    # again for whatever runs here next.
     memory = 8192
 
     disk = 64
@@ -636,16 +619,9 @@ resource "proxmox_virtual_environment_vm" "dmz" {
     }
   }
   # A zone's machine is never changed where it stands: any change to what it
-  # is configured with builds another. It is put back to a snapshot after it
-  # is used (docs/epochs/08-agent-roles.md), and the snapshot holds its
-  # configuration - on its disk, and its size on the hypervisor - so a change
-  # applied to the running machine is undone the next time it is put back,
-  # without a word. A new machine has no snapshot, and is given its one
-  # before it takes any work.
-  #
-  # Its size was once left out of this, and that happened: it was grown to
-  # fourteen gibibytes where it stood on 2026-10-22, and put back to four by
-  # the first sweep after it was used.
+  # is configured with, its size included, builds another. It runs what
+  # nobody here wrote, so a new configuration starts on a machine that has
+  # run nothing.
   lifecycle {
     replace_triggered_by = [terraform_data.dmz_configuration[each.key]]
   }

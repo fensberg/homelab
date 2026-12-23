@@ -252,7 +252,7 @@ tasks:
     desc: "Refuse a workflow job the suppliers list does not declare"
     # scripts/approved-suppliers.yml owns which job may call out and to what.
     # Nothing on GitHub's runners holds a job to it since harden-runner was
-    # cut (#795); the pools are held to it by the cluster's network.
+    # cut (#795).
     #
     # It walks every job in every workflow rather than a list of them: a job
     # that is not declared is refused, so a new one starts with no egress

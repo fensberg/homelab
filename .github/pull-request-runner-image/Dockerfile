@@ -95,10 +95,10 @@ RUN "/opt/hostedtoolcache/go/${GO_VERSION}/x64/bin/go" version | grep -F "go${GO
         /opt/hostedtoolcache/go "/opt/hostedtoolcache/go/${GO_VERSION}" "/opt/hostedtoolcache/go/${GO_VERSION}/x64.complete" \
         /opt/hostedtoolcache/node "/opt/hostedtoolcache/node/${NODE_VERSION}" "/opt/hostedtoolcache/node/${NODE_VERSION}/x64.complete"
 
-# The same uid the pools run as (infrastructure/configs
-# /pull-requests-*.yaml), asserted for the reason given in
+# The uid an offline job's container runs as
+# (.github/workflows/offline), asserted for the reason given in
 # .github/runner-image/Dockerfile: upstream is free to renumber its account.
-RUN echo "the runner account is uid $(id -u runner); the pools expect 1001" \
+RUN echo "the runner account is uid $(id -u runner); an offline job expects 1001" \
     && test "$(id -u runner)" = "1001"
 
 USER 1001

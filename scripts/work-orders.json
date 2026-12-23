@@ -27,8 +27,7 @@
     "they are part of the image's fingerprint: a change to one is a new image.",
     "A read may be a file or a directory, which is every file tracked in it.",
     "The pull-request runner reads the locked installer and its lock, so that",
-    "what it carries arrived by the same hashes as on every other machine; the",
-    "sweeper reads its own source and the details it is built with."
+    "what it carries arrived by the same hashes as on every other machine."
   ],
   "orders": [
     {

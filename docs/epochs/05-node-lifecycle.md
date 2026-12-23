@@ -1027,6 +1027,18 @@ no room to double, under the lean decision of 2026-12-02. The exemption
 assumed losing it costs only the jobs on it; it is also where the fix's own
 checks run (#1104).
 
+**A machine built again is sent its configuration by OpenTofu
+(2026-12-23).** The converge builds the zone's machine in one apply and
+configures it in a later one, which sees no change to a machine that already
+stands, so it planned the configuration as already sent. The contractor's
+clean-snapshot step made up for that by forcing the resend, and that step
+goes with the sweeper's wipe ([16](16-fast-feedback.md), decision 16). The
+module now keeps the machine's network address, which each new machine is
+given afresh, and sends the configuration again when it changes. Checked
+on a stand-in of the same shape, built in one apply and configured in the
+next: the old form planned nothing and this one planned the resend. Not yet
+seen on a real machine.
+
 **Designed and parked (#1103).** Only a release changes a machine, with no
 bypass: the config validated offline on the pull request, the dry run of
 every machine's new configuration before any is touched, a converge that

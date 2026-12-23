@@ -30,8 +30,8 @@ else
 	# A pull request's run tests the branch merged with main and keeps
 	# that tree's id. Found for this pull request's head, the queue
 	# would land what passed; not found, main has moved since.
-	# curl and jq rather than gh, which the pull-request pools'
-	# image does not carry.
+	# curl and jq rather than gh, which the checks image
+	# does not carry.
 	kept="$(curl --proto '=https' -fsS -H "Authorization: Bearer ${GITHUB_TOKEN}" -H 'Accept: application/vnd.github+json' \
 		"https://api.github.com/repos/${REPO}/actions/artifacts?name=tested-tree-${tree}&per_page=100" |
 		jq --arg head "${tested}" '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_sha == $head)] | length')"

@@ -518,8 +518,8 @@ func (n *SiteNetwork) ControlPlanePool() string {
 func (n *SiteNetwork) WorkerPool() string { return n.Name + facts.StorageNamesWorkerPoolSuffix }
 
 // UntrustedPool is the hypervisor's pool of a site's machines in its
-// untrusted zones, as the cluster module names it. The sweeper's token is
-// confined to it: those are the machines it gives back as they were built.
+// untrusted zones, as the cluster module names it. The cloud
+// controller's token reads it with the site's other pools.
 func (n *SiteNetwork) UntrustedPool() string { return n.Name + facts.StorageNamesUntrustedPoolSuffix }
 
 // VolumeStorage is the hypervisor storage that holds the volumes a site's

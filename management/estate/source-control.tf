@@ -68,7 +68,8 @@ module "repository" {
   default_branch = local.read.default_branch
 
   pull_request_runners_site = local.source_control.pull_request_runners_site
-  delivers_unreviewed       = tonumber(local.source_control.procurement_app_id)
+
+  delivers_unreviewed = tonumber(local.source_control.procurement_app_id)
 }
 
 data "github_repository" "estate" {

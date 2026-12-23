@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: runner_namespaces
 file: config/facts/runner-namespaces.json
-find: '"runners": "arc-runners",'
-replace: '"runners": "arc-runners-moved",'
+find: '"runners": "arc-runners"'
+replace: '"runners": "arc-runners-moved"'
 mentions: 'is in the namespace "arc-runners" where config/facts/runner-namespaces.json makes "arc-runners-moved"'
 why: >
   OpenTofu creates the runners' namespace from this fact, and the scale
