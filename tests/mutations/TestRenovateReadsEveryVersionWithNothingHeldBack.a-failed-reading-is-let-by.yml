@@ -1,0 +1,8 @@
+guard: TestRenovateReadsEveryVersionWithNothingHeldBack
+file: scripts/tasks/validate/updates.sh
+find: 'wait "$first"'
+replace: "wait"
+mentions: "the_one_with_nothing_held_back"
+why: >
+  A plain wait answers for no program it waited on, so the reading that says
+  what there is could fail and the check go on without it.

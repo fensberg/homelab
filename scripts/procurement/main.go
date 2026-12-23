@@ -11,6 +11,7 @@
 //	                       versions: every delivery pinned by version and hash
 //	trials                 which updates to try alone against a check that failed
 //	set-aside              what Renovate is told, once the trials have ended
+//	immovable              which versions here Renovate cannot move
 //	expedite-upstreams     which applications declare an upstream to be kept on
 //	expedite-check         has a supplier published anything? one HTTPS call, no key
 //	expedite-release-due   is it the hour when taking delivery disturbs nobody?
@@ -68,6 +69,7 @@ func verbs() []verb {
 		{"order", "write scripts/deliveries.lock: every delivery pinned by version and hash", order},
 		{"trials", "list each update to try alone against a check the shared pull request failed", trialsVerb},
 		{"set-aside", "write Renovate's rules that part a refused update from the rest", setAsideVerb},
+		{"immovable", "list every version Renovate cannot move, or that no fingerprint locks", immovableVerb},
 		{"expedite-upstreams", "list every application that declares an upstream to be kept on", expediteUpstreams},
 		{"expedite-check", "ask whether a supplier has published anything worth collecting", expediteCheck},
 		{"expedite-release-due", "say whether now is the hour an expedited delivery may disturb the site", expediteReleaseDue},

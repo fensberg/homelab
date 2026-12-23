@@ -1,0 +1,8 @@
+guard: TestRenovateReadsEveryVersionWithNothingHeldBack
+file: scripts/tasks/validate/updates.sh
+find: "!($1 in rendered)"
+replace: "1"
+mentions: "gotk-components.yaml"
+why: >
+  A program writes that file from a version elsewhere. Asked of Renovate as
+  well, it could only be satisfied by moving the file away from its source.

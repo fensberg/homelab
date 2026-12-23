@@ -1,0 +1,9 @@
+guard: TestRenovateReadsEveryVersionWithNothingHeldBack
+file: scripts/tasks/validate/updates.sh
+find: '"ignorePaths":[],'
+replace: '"ignorePaths":["**/tests/**"],'
+mentions: "ignorePaths"
+why: >
+  Renovate's recommended settings pass everything under tests/ by, 134 Go
+  packages on 2026-12-23. Left in both readings, the two agree and none of
+  them is missed.

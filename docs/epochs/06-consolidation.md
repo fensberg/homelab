@@ -162,6 +162,19 @@ In scope:
     refused that, silently. So its branches have a rule of their own, as
     Dependabot's do: only its App makes or moves them, and every commit is
     signed. The job fails when GitHub refuses a commit.
+  - **No version is out of its reach (2026-12-23, the operator).** Every
+    version is locked to a fingerprint where its format allows it, and
+    Renovate can move both together. `task validate:updates` fails while there
+    is one it cannot. Its check on pull requests comes in one of its own, as
+    a job with hosts to reach has to, and is red until nothing is out of
+    reach. Renovate reads the repository twice,
+    with nothing held back and as it is set, and what only the first finds is
+    a version that would fall behind with nothing said. A fingerprint
+    Renovate does not see at all is found in the files. There is no list of
+    versions to let off, and no setting may switch one off. Left out are what
+    names no version of a publisher's, a file a program renders from a version
+    that is held, and this estate's own images and releases, which what builds
+    them moves.
   - **What goes first:** the tools in `scripts/versions.env`, with their lock
     ordered in the same commit; the providers of the estate and platform
     roots; and the charts a bump of which is the whole change.
