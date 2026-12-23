@@ -372,7 +372,7 @@ func (r *Tree) keptPlans(t testing.TB, site string, release steps.Released) ([]s
 	if kept, err := readKept(dir); err != nil || kept != nil {
 		return kept, err
 	}
-	made, err := steps.PlanUnbuiltAt(r.root, site, filepath.Join(plans, "providers"), release)
+	made, err := steps.PlanUnbuiltAt(r.root, r.read(t, config.TemplateRel), site, filepath.Join(plans, "providers"), release)
 	if err != nil {
 		return nil, err
 	}

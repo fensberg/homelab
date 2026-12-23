@@ -96,7 +96,7 @@ func plannedFromNothing(t *testing.T, repo, site string) []Unbuilt {
 	unbuiltOnce.Do(func() {
 		var committed []byte
 		if committed, unbuiltErr = withAZone(repo, site); unbuiltErr == nil {
-			unbuiltPlans, unbuiltErr = planUnbuilt(repo, committed, site, "", Released{})
+			unbuiltPlans, unbuiltErr = PlanUnbuiltAt(repo, committed, site, "", Released{})
 		}
 	})
 	if unbuiltErr != nil {
