@@ -16,7 +16,6 @@ version: 2
 #   six patch bumps is how it gets waved through. Packages released together,
 #   which cannot move one at a time, are a named family group of their own
 #   that takes their majors too, left out of the group taking everything
-#   (the npm entry's vitest).
 #
 # Grouping does not weaken the supply-chain posture: cooldown still applies per
 # package, and a grouped pull request lists every version it moves. What it
@@ -89,41 +88,6 @@ updates:
         applies-to: version-updates
         patterns:
           - "*"
-        update-types:
-          - minor
-          - patch
-
-  # The JavaScript/TypeScript test toolchain. devDependencies only - there is
-  # no application here yet - so a bump can break the Test lane but can never
-  # reach anything that runs against real infrastructure.
-  #
-  # This is the entry the conflict came from: one lockfile, several proposals.
-  - package-ecosystem: npm
-    directory: /
-    schedule:
-      interval: daily
-    cooldown:
-      default-days: 7
-    groups:
-      # Vitest's packages are released together and name each other at
-      # exact versions, so they move as one family, majors included, in a
-      # pull request of their own. One at a time, each was "No update
-      # possible", and Dependabot, aiming at the newest version, proposed
-      # nothing: from vitest 5.0 on, its 4.1 patches for an advisory went
-      # unproposed (2026-12-17). Left out of the group below, because a
-      # package goes to the first group it matches.
-      vitest:
-        applies-to: version-updates
-        patterns:
-          - vitest
-          - "@vitest/*"
-      test-toolchain:
-        applies-to: version-updates
-        patterns:
-          - "*"
-        exclude-patterns:
-          - vitest
-          - "@vitest/*"
         update-types:
           - minor
           - patch

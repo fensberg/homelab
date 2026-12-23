@@ -139,7 +139,7 @@ In scope:
   to refuse a version under seven days old. pnpm waits one day instead (the
   operator, 2026-12-17): at seven, pnpm refused the vite release
   Dependabot's security update aimed at, so a package releasing weekly could
-  never be fixed. Dependabot's cooldown still holds routine updates seven
+  never be fixed. Renovate still holds routine updates seven
   days, and `policy/conftest/rules/release_age` holds both waits.
 
   Renovate groups packages released together on its own (its monorepo
@@ -232,7 +232,8 @@ In scope:
     other updates. The week's wait is handed to pnpm for those too, and a rule
     holds that it is: without it pnpm's own wait of a day is all there is. A
     fix for one of them therefore waits a week, where a fix for a package
-    `package.json` names does not.
+    `package.json` names does not. Dependabot's entry for it left after it,
+    with the rule that held its cooldown.
   - **What is left:** the workflows' actions, what waits above,
     and a site's pin (epoch 16, piece 14). Each leaves
     `.github/dependabot.yml` in the pull request that brings it here.
