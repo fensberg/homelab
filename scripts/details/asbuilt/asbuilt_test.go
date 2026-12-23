@@ -286,6 +286,31 @@ func TestACertificateOrKeyIsReplacedWithOneOfTheSameKind(t *testing.T) {
 	}
 }
 
+// A sensitive web address is replaced with one, because the Kubernetes
+// provider refuses a host that is not (#1203), and with nothing of it but the
+// scheme: not its port, not how many parts it had, not who it signs in as.
+func TestASensitiveAddressIsReplacedWithOneThatSaysNothingOfIt(t *testing.T) {
+	f := mustFingerprinter(t, 1)
+	for real, want := range map[string]string{
+		"https://192.0.2.10:6443":                      `^https://r[0-9a-f]{12}\.invalid$`,
+		"http://192.0.2.10:9000":                       `^http://r[0-9a-f]{12}\.invalid$`,
+		"https://user:pass@git.example/owner/repo?k=v": `^https://r[0-9a-f]{12}\.invalid$`,
+		"postgres://user:pass@192.0.2.10/state":        `^r[0-9a-f]{12}$`,
+	} {
+		r := NewReplacements()
+		marked(f, r, map[string]any{"host": real}, true)
+		state := mustDecode(t, `{"outputs": {"access": {"value": {"host": "`+real+`"}, "sensitive": true}}}`)
+		Scrub(state, r)
+		got := state["outputs"].(map[string]any)["access"].(map[string]any)["value"].(map[string]any)["host"].(string)
+		if !regexp.MustCompile(want).MatchString(got) {
+			t.Errorf("%q stands in as %q, want %s", real, got, want)
+		}
+		if found := Scan(state, r.Secrets()); len(found) != 0 {
+			t.Errorf("the scan still finds %q in the record: %v", real, found)
+		}
+	}
+}
+
 const machineState = `{
   "serial": 7,
   "resources": [
