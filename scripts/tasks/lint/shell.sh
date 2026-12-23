@@ -13,7 +13,7 @@ done < <(git ls-files -z -- '*.sh' '*.bash' '*.ksh' '*.zsh')
 while IFS= read -r -d '' f; do
 	case "${f##*/}" in *.*) continue ;; esac
 	[ -x "$f" ] || continue
-	if head -n1 "$f" | grep -Eqs '^#! */[^ ]*/(env *)?[abk]*sh'; then
+	if grep -Eqs '^#! */[^ ]*/(env *)?[abk]*sh' < <(head -n1 "$f"); then
 		files+=("$f")
 	fi
 done < <(git ls-files -z)

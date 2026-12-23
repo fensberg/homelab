@@ -306,7 +306,7 @@ if [ -n "$user_site" ] && [ -d "$user_site" ]; then
 		[ -d "$dist" ] || continue
 		name="$(basename "$dist" .dist-info)"
 		name="${name%-*}"
-		if printf '%s\n' "$locked_names" | grep -qx "$(printf '%s' "$name" | tr '[:upper:]_.' '[:lower:]--')"; then
+		if grep -qx "$(printf '%s' "$name" | tr '[:upper:]_.' '[:lower:]--')" <<<"$locked_names"; then
 			leftovers+=("$name")
 		fi
 	done
@@ -497,7 +497,7 @@ ok "trivy installed into ~/.local/bin"
 step "commit signing"
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 
-if git -C "$repo_root" config --get commit.gpgsign | grep -qx true; then
+if grep -qx true < <(git -C "$repo_root" config --get commit.gpgsign); then
 	skip "commit signing already configured"
 else
 	signing_key=""
@@ -525,7 +525,7 @@ else
 	if ! has gh || ! gh api user --jq .login >/dev/null 2>&1; then
 		info "no GitHub user account here, so nothing to register"
 		info "  (the agent signs through signedpush, not with a key)"
-	elif gh ssh-key list 2>/dev/null | grep -qF "$(awk '{print $2}' "$signing_key")"; then
+	elif grep -qF "$(awk '{print $2}' "$signing_key")" < <(gh ssh-key list 2>/dev/null); then
 		skip "that key is already registered with GitHub"
 	elif gh ssh-key add "$signing_key" --type signing --title "$(hostname -s) git signing" >/dev/null 2>&1; then
 		ok "registered it with GitHub as a signing key"

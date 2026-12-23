@@ -26,10 +26,7 @@ step build/pins
 PINS="$(output build/pins args)" step build/reuse
 step build/reads
 echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-PINS="$(output build/pins args)" \
-FINGERPRINT="$(output build/reuse fingerprint)" \
-REUSED="$(output build/reuse digest)" \
-READS_DIR="$(output build/reads dir)" \
+PINS="$(output build/pins args)" FINGERPRINT="$(output build/reuse fingerprint)" REUSED="$(output build/reuse digest)" READS_DIR="$(output build/reads dir)" \
 	step build/publish
 
 [ "$RELEASE" != null ] || exit 0

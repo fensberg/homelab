@@ -302,7 +302,7 @@ install_tunnel() {
 	# An address this machine already has on its network is the house's to
 	# hand out, and the route would break the day the router hands out
 	# another.
-	if ip -4 -o addr show scope global | awk '{ sub(/\/.*/, "", $4); print $4 }' | grep -qxF "$address"; then
+	if grep -qxF "$address" < <(ip -4 -o addr show scope global | awk '{ sub(/\/.*/, "", $4); print $4 }'); then
 		fail "the workstation's address in the estate's config is one this machine's network gave it. Use an address of the workstation's own, which the lock puts on loopback"
 	fi
 
