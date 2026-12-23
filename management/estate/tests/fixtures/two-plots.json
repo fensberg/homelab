@@ -8,6 +8,7 @@
     "url": "https://github.com/example/homelab",
     "app_id": "1",
     "renovate_app_id": "3",
+    "claude_app_id": "4",
     "installation_id": "1",
     "private_key": "Zml4dHVyZQ==",
     "billing_email": "billing@example.com",

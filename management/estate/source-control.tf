@@ -67,6 +67,7 @@ module "repository" {
   name              = each.key
   default_branch    = local.read.default_branch
   proposes_versions = tonumber(local.source_control.renovate_app_id)
+  finishes_updates  = tonumber(local.source_control.claude_app_id)
 
   delivers_unreviewed = tonumber(local.source_control.procurement_app_id)
 }

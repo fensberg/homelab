@@ -449,12 +449,13 @@ run "a_workflows_token_reads_and_approves_nothing" {
 
 # No rule the estate sets on a repository's branches and tags has anybody
 # who may pass it by, but the review, which the App that delivers passes,
-# and a bot's own branches, which only that bot may write (#871, #1098).
+# and a bot's own branches, which that bot writes (#871), and on Renovate's
+# the agent adds a commit (#1098).
 run "nobody_passes_a_rule_on_the_repository_by" {
   command = plan
 
   assert {
-    condition     = length(module.repository["homelab"].rules) == 7 && alltrue([for name, passers in module.repository["homelab"].rules : passers == (contains(["review", "dependabot_branches", "renovate_branches"], name) ? 1 : 0)])
+    condition     = length(module.repository["homelab"].rules) == 9 && alltrue([for name, passers in module.repository["homelab"].rules : passers == lookup({ review = 1, dependabot_branches = 1, renovate_branches = 1, renovate_commits = 2 }, name, 0)])
     error_message = "somebody may pass a rule on the repository's branches by"
   }
 }
@@ -476,8 +477,16 @@ run "a_bots_branches_are_moved_by_that_bot_and_nobody_else" {
   command = plan
 
   assert {
-    condition     = module.repository["homelab"].bots_branches.own.renovate.branches == tolist(["refs/heads/renovate/**/*"]) && module.repository["homelab"].bots_branches.own.renovate.moved_by == 3
-    error_message = "the branches Renovate makes are not Renovate's to move"
+    condition     = module.repository["homelab"].bots_branches.own.renovate.branches == tolist(["refs/heads/renovate/**/*"]) && module.repository["homelab"].bots_branches.own.renovate.made_by == [3]
+    error_message = "the branches Renovate makes are not Renovate's alone to make and rewrite"
+  }
+  assert {
+    condition     = toset(module.repository["homelab"].bots_branches.own.renovate.moved_by) == toset([3, 4])
+    error_message = "somebody besides Renovate and the agent may add a commit to Renovate's branches, or one of them may not"
+  }
+  assert {
+    condition     = alltrue([for rule in values(module.repository["homelab"].bots_branches.own) : rule.the_same && rule.rewritten_by_its_bot_alone])
+    error_message = "whoever may add a commit to a bot's branch may rewrite the bot's own, or the rules on it name different branches"
   }
   assert {
     condition     = toset(module.repository["homelab"].bots_branches.left_out) == toset(flatten([for rule in values(module.repository["homelab"].bots_branches.own) : rule.branches]))
@@ -485,7 +494,7 @@ run "a_bots_branches_are_moved_by_that_bot_and_nobody_else" {
   }
   assert {
     condition     = alltrue([for rule in values(module.repository["homelab"].bots_branches.own) : rule.only])
-    error_message = "a bot's branches may be made or moved by somebody else, or hold a commit nobody signed"
+    error_message = "a bot's branches may be made or moved by anybody, or hold a commit nobody signed"
   }
 }
 

@@ -162,6 +162,13 @@ In scope:
     refused that, silently. So its branches have a rule of their own, as
     Dependabot's do: only its App makes or moves them, and every commit is
     signed. The job fails when GitHub refuses a commit.
+    - **The agent may add a commit to one (2026-12-23, the operator).** What
+      a refused update needs is built on its own pull request, not in another
+      one and a run after it. The agent's App adds signed commits, and cannot
+      make one of these branches or rewrite Renovate's commits. Nobody may
+      leave a commit unsigned there, Renovate included. Renovate
+      leaves a branch alone once somebody else has committed to it: it can
+      only replace what is there, never add to it.
   - **No version is out of its reach (2026-12-23, the operator).** Every
     version is locked to a fingerprint where its format allows it, and
     Renovate can move both together. `task validate:updates` fails while there
