@@ -69,6 +69,7 @@ module "repository" {
 
   pull_request_runners_site = local.source_control.pull_request_runners_site
   delivers_unreviewed       = tonumber(local.source_control.procurement_app_id)
+  proposes_versions         = tonumber(local.source_control.renovate_app_id)
 }
 
 data "github_repository" "estate" {

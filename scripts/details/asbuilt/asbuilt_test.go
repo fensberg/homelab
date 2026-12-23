@@ -119,7 +119,7 @@ func TestAFieldNotYetFilledInStandsInWithItsShape(t *testing.T) {
 	if token := f.Field("api_token", "{{ op://vault/item/api_token }}"); len(token) != 40 {
 		t.Errorf("the api token stand-in is %d characters, and Cloudflare takes forty", len(token))
 	}
-	for _, field := range []string{"procurement_app_id"} {
+	for _, field := range []string{"procurement_app_id", "renovate_app_id"} {
 		if id := f.Field(field, "{{ op://vault/item/"+field+" }}"); len(id) != 8 || strings.Trim(id, "0123456789") != "" || id[0] == '0' {
 			t.Errorf("the %s stand-in is %q, which is not a number", field, id)
 		}

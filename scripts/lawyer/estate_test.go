@@ -54,6 +54,7 @@ func validConfig() config {
 	c.SourceControl.PrivateKey = "Zml4dHVyZQ=="
 	c.SourceControl.BillingEmail = "billing@example.com"
 	c.SourceControl.ProcurementAppID = "2"
+	c.SourceControl.RenovateAppID = "3"
 	c.Plots = map[string]struct {
 		Name string `json:"name"`
 	}{"site0": {Name: "Placeholder Site"}}

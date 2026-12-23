@@ -45,14 +45,24 @@ output "rules" {
       checks              = github_repository_ruleset.checks
       review              = github_repository_ruleset.review
       dependabot_branches = github_repository_ruleset.dependabot_branches
+      renovate_branches   = github_repository_ruleset.renovate_branches
     } : name => length(rule.bypass_actors)
   }
 }
 
-output "dependabot_branches" {
-  description = "The branches that are Dependabot's, as the rule that takes them in and the rule that leaves them out each name them: for the root's tests."
+output "bots_branches" {
+  description = "The branches that are a bot's own, as the rule that takes them in names them and by whom they may be moved, and what the rule for every other branch leaves out: for the root's tests."
   value = {
-    own_rules_take_in    = one(one(github_repository_ruleset.dependabot_branches.conditions).ref_name).include
-    all_branches_excepts = one(one(github_repository_ruleset.all_branches.conditions).ref_name).exclude
+    left_out = one(one(github_repository_ruleset.all_branches.conditions).ref_name).exclude
+    own = {
+      for bot, rule in {
+        dependabot = github_repository_ruleset.dependabot_branches
+        renovate   = github_repository_ruleset.renovate_branches
+        } : bot => {
+        branches = one(one(rule.conditions).ref_name).include
+        moved_by = one(rule.bypass_actors).actor_id
+        only     = one(rule.rules).creation && one(rule.rules).update && one(rule.rules).required_signatures
+      }
+    }
   }
 }

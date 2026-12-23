@@ -1,0 +1,9 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "\tdone <<<\"$unpushed\"\n\texit 1\n"
+replace: "\tdone <<<\"$unpushed\"\n"
+mentions: "a_commit_GitHub_refused"
+why: >
+  Renovate took the operator's request to bring three pull requests up to
+  date, was refused by a ruleset each time, and the run was green
+  (2026-12-23). Its report says nothing of it.

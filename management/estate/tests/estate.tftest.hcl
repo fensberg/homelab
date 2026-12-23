@@ -449,12 +449,12 @@ run "a_workflows_token_reads_and_approves_nothing" {
 
 # No rule the estate sets on a repository's branches and tags has anybody
 # who may pass it by, but the review, which the App that delivers passes,
-# and Dependabot's own branches, which only Dependabot may write (#871).
+# and a bot's own branches, which only that bot may write (#871, #1098).
 run "nobody_passes_a_rule_on_the_repository_by" {
   command = plan
 
   assert {
-    condition     = length(module.repository["homelab"].rules) == 6 && alltrue([for name, passers in module.repository["homelab"].rules : passers == (contains(["review", "dependabot_branches"], name) ? 1 : 0)])
+    condition     = length(module.repository["homelab"].rules) == 7 && alltrue([for name, passers in module.repository["homelab"].rules : passers == (contains(["review", "dependabot_branches", "renovate_branches"], name) ? 1 : 0)])
     error_message = "somebody may pass a rule on the repository's branches by"
   }
 }
@@ -465,10 +465,27 @@ run "dependabots_branches_are_named_at_every_depth" {
   command = plan
 
   assert {
-    condition = alltrue([for refs in values(module.repository["homelab"].dependabot_branches) :
-      length(refs) == 1 && alltrue([for ref in refs : ref == "refs/heads/dependabot/**/*"])
-    ])
+    condition     = module.repository["homelab"].bots_branches.own.dependabot.branches == tolist(["refs/heads/dependabot/**/*"])
     error_message = "a rule names Dependabot's branches by a pattern that does not reach the ones it makes"
+  }
+}
+
+# A bot brings a pull request up to date by rewriting its branch, so that
+# branch is held by the bot's own rule and not by the one for every other.
+run "a_bots_branches_are_moved_by_that_bot_and_nobody_else" {
+  command = plan
+
+  assert {
+    condition     = module.repository["homelab"].bots_branches.own.renovate.branches == tolist(["refs/heads/renovate/**/*"]) && module.repository["homelab"].bots_branches.own.renovate.moved_by == 3
+    error_message = "the branches Renovate makes are not Renovate's to move"
+  }
+  assert {
+    condition     = toset(module.repository["homelab"].bots_branches.left_out) == toset(flatten([for rule in values(module.repository["homelab"].bots_branches.own) : rule.branches]))
+    error_message = "the rule that refuses a rewrite holds a bot's own branches, or leaves out one that is nobody's"
+  }
+  assert {
+    condition     = alltrue([for rule in values(module.repository["homelab"].bots_branches.own) : rule.only])
+    error_message = "a bot's branches may be made or moved by somebody else, or hold a commit nobody signed"
   }
 }
 

@@ -12,6 +12,7 @@
     "private_key": "{{ op://estate/source-control/private_key }}",
     "billing_email": "{{ op://estate/source-control/billing_email }}",
     "procurement_app_id": "{{ op://estate-shared/source-control/procurement-bot/app_id }}",
+    "renovate_app_id": "{{ op://estate-shared/source-control/renovate-bot/app_id }}",
     "pull_request_runners_site": "site0"
   },
 

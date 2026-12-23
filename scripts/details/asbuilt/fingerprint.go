@@ -59,9 +59,10 @@ var shapes = map[string]func(f *Fingerprinter, v string) string{
 	// Cloudflare checks the token's format when the provider configures:
 	// forty characters.
 	"api_token": func(f *Fingerprinter, v string) string { return f.hex(v, 40) },
-	// The App that delivers unreviewed, whose id the OpenTofu takes as a
-	// number.
+	// The App that delivers unreviewed and Renovate's, whose ids the OpenTofu
+	// takes as numbers.
 	"procurement_app_id": (*Fingerprinter).digits,
+	"renovate_app_id":    (*Fingerprinter).digits,
 	// Proxmox checks the token's format when the provider configures.
 	"token_id":     (*Fingerprinter).proxmoxTokenID,
 	"token_secret": (*Fingerprinter).uuid,

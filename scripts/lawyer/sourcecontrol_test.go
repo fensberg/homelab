@@ -50,6 +50,7 @@ func TestTheSourceControlIsReadOutOfTheAddressAndRefusedWhenMisshapen(t *testing
 		"no installation":               {func(c *config) { c.SourceControl.InstallationID = " " }, "source-control/installation_id"},
 		"nobody to bill":                {func(c *config) { c.SourceControl.BillingEmail = "" }, "source-control/billing_email"},
 		"no App that delivers":          {func(c *config) { c.SourceControl.ProcurementAppID = "" }, "source-control/procurement-bot/app_id"},
+		"no App that proposes versions": {func(c *config) { c.SourceControl.RenovateAppID = "" }, "source-control/renovate-bot/app_id"},
 	} {
 		cfg := validConfig()
 		c.mutate(&cfg)
