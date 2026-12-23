@@ -198,3 +198,41 @@ func TestTheVerbPassesOnlyWhatItRead(t *testing.T) {
 		t.Errorf("exits %d on a flag it does not have", got)
 	}
 }
+
+// The images a chart ships move with it, by our own command, so they are not
+// Renovate's to move alone. Only where the command runs, only while the chart
+// moves, and only what is locked: the command moves nothing else.
+func TestAnImageMovesWithItsChartOnlyWhereOurCommandWritesIt(t *testing.T) {
+	no := false
+	chart := from("flux", "a.yaml", dependency{Name: "thing", Version: "1", Datasource: "helm"})
+	image := from("flux", "a.yaml", dependency{Name: "reg/a/b", Version: "v1", Datasource: "docker"})
+	locked := "values:\n  image:\n    repository: a/b\n    tag: v1\n    digest: sha256:" + oneHash + "\nother: 1\n"
+	runs := rule{Managers: []string{"flux"}, Datasources: []string{"helm"}}
+	runs.After.Commands = []string{"/x/procurement render-image-digests {{{packageFile}}}"}
+	another, narrower := runs, runs
+	another.After.Commands = []string{"/x/procurement order"}
+	narrower.narrower = true
+	for name, c := range map[string]struct {
+		rules []rule
+		chart dependency
+		text  string
+		found string
+		gaps  int
+	}{
+		"moved with its chart":             {[]rule{runs}, chart, locked, "digest: sha256:" + oneHash, 0},
+		"no command":                       {nil, chart, locked, "digest: sha256:" + oneHash, 2},
+		"another command":                  {[]rule{another}, chart, locked, "digest: sha256:" + oneHash, 2},
+		"a command for some charts":        {[]rule{narrower}, chart, locked, "digest: sha256:" + oneHash, 2},
+		"a chart switched off":             {[]rule{runs, {Names: []string{"thing"}, On: &no}}, chart, locked, "digest: sha256:" + oneHash, 2},
+		"a chart in another file":          {[]rule{runs}, from("flux", "b.yaml", chart), locked, "digest: sha256:" + oneHash, 2},
+		"a version with no fingerprint":    {[]rule{runs}, chart, "image:\n  repository: a/b\n  tag: v1\ndigest: sha256:" + oneHash + "\n", "digest: sha256:" + oneHash, 1},
+		"an image the file does not name":  {[]rule{runs}, chart, "image: reg/a/b:v1\n", "digest: sha256:" + oneHash, 1},
+		"a fingerprint that is no image's": {[]rule{runs}, chart, locked, "checksum/sha256: " + oneHash, 1},
+	} {
+		moved := reading{c.chart, image}
+		got := immovable(moved, moved, c.rules, []fingerprint{{"a.yaml", "5", oneHash, c.found}}, "", func(string) string { return c.text })
+		if len(got) != c.gaps {
+			t.Errorf("%s: %d gaps, want %d: %q", name, len(got), c.gaps, got)
+		}
+	}
+}

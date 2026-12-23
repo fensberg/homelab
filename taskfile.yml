@@ -445,6 +445,14 @@ tasks:
       - go run -C scripts/procurement . order
       - go run -C scripts/security . guard-deliveries -before-install
 
+  render-image-digests:
+    desc: "Write each image a chart ships beside the chart: task render-image-digests -- <file>..."
+    cmds:
+      # Renovate runs the same verb on the file whose chart it moved, before it
+      # commits (.github/renovate.json), so a chart and its images are one
+      # commit. By hand it is for a chart somebody moved themselves.
+      - go run -C scripts/procurement . render-image-digests {{.CLI_ARGS}}
+
   render-flux-digests:
     desc: "Render Flux's install from the pinned CLI, with its controllers pinned by digest"
     cmds:

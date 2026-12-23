@@ -110,8 +110,7 @@
         "cert-manager",
         "cloudnative-pg",
         "kube-prometheus-stack",
-        "proxmox-csi-plugin",
-        "traefik"
+        "proxmox-csi-plugin"
       ],
       "enabled": false
     },
@@ -132,6 +131,18 @@
       "overridePackageName": "actions/actions-runner-controller",
       "extractVersion": "^gha-runner-scale-set-(?<version>.+)$",
       "enabled": true
+    },
+    {
+      "description": "The images a chart ships move in the commit that moves the chart",
+      "matchManagers": ["flux"],
+      "matchDatasources": ["helm"],
+      "postUpgradeTasks": {
+        "commands": [
+          "/procurement/procurement render-image-digests {{{packageFile}}}"
+        ],
+        "fileFilters": ["infrastructure/**/*.yaml"],
+        "executionMode": "update"
+      }
     },
     {
       "description": "Every chart has a pull request of its own, refused until somebody has read the new chart: tests/go/repo/workload_placement_test.go holds each to the version its values were checked against",

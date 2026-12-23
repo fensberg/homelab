@@ -13,6 +13,7 @@ import (
 
 	"homelab/contractor/config"
 	"homelab/details/deliveries"
+	"homelab/details/flux"
 	"homelab/tests/parsed"
 )
 
@@ -298,7 +299,7 @@ func TestValidationResolvesEveryRootEveryLayerAndEveryApplication(t *testing.T) 
 	root := repository(t).CopyOf(t, "scripts/tasks/validate/infrastructure.sh", "scripts/tasks/validate/manifests.sh")
 	root.WriteExecutable(t, ".github/scripts/placeholder-config.sh", "mkdir -p config && echo '{}' > config/management.placeholder.json\n")
 	root.WriteExecutable(t, ".github/scripts/application-standins.sh", "echo STANDIN=from-the-applications\n")
-	root.Write(t, "tests/flux-substitutions.env", "SUBSTITUTED=from-flux\n")
+	root.Write(t, flux.StandInsPath, "SUBSTITUTED=from-flux\n")
 	root.Write(t, "scripts/versions.env", "KUBERNETES_VERSION=1.2.3\n")
 	for _, rel := range []string{fluxCore + "controllers/kustomization.yaml", fluxTree + "/site0/kustomization.yaml",
 		"modules/applications/app/base/kustomization.yaml", "modules/applications/app/staging/kustomization.yaml"} {

@@ -163,7 +163,10 @@ type rule struct {
 	Kinds       []string `json:"matchDepTypes"`
 	Names       []string `json:"matchDepNames"`
 	On          *bool    `json:"enabled"`
-	narrower    bool
+	After       struct {
+		Commands []string `json:"commands"`
+	} `json:"postUpgradeTasks"`
+	narrower bool
 }
 
 func rulesIn(settings []byte) ([]rule, error) {
@@ -192,11 +195,66 @@ func rulesIn(settings []byte) ([]rule, error) {
 // switchesOn is whether a rule turns on what Renovate leaves off by itself. A
 // rule that matches on anything not read here is not taken to.
 func switchesOn(rules []rule, d dependency) bool {
+	return slices.ContainsFunc(rules, func(r rule) bool { return r.On != nil && *r.On && !r.narrower && r.over(d) })
+}
+
+// over is whether what a rule matches on that is read here matches a version.
+func (r rule) over(d dependency) bool {
 	matches := func(names []string, name string) bool { return names == nil || slices.Contains(names, name) }
-	return slices.ContainsFunc(rules, func(r rule) bool {
-		return r.On != nil && *r.On && !r.narrower && matches(r.Managers, d.manager) &&
-			matches(r.Datasources, d.Datasource) && matches(r.Kinds, d.Kind) && matches(r.Names, d.Name)
-	})
+	return matches(r.Managers, d.manager) && matches(r.Datasources, d.Datasource) && matches(r.Kinds, d.Kind) && matches(r.Names, d.Name)
+}
+
+// bringsImages is the files whose chart Renovate moves with the images it
+// ships: a rule over the chart has our command run on its file, and none
+// switches the chart off.
+func bringsImages(rules []rule, moved reading) map[string]bool {
+	files := map[string]bool{}
+	for _, d := range moved {
+		if d.manager != "flux" || d.Datasource != "helm" || d.left() {
+			continue
+		}
+		over := func(wanted func(rule) bool) bool {
+			return slices.ContainsFunc(rules, func(r rule) bool { return wanted(r) && r.over(d) })
+		}
+		brings := over(func(r rule) bool {
+			return !r.narrower && slices.ContainsFunc(r.After.Commands, func(c string) bool {
+				return strings.HasSuffix(c, " "+deliveries.ImageDigestsVerb+" {{{packageFile}}}")
+			})
+		})
+		if brings && !over(func(r rule) bool { return r.On != nil && !*r.On }) {
+			files[d.file] = true
+		}
+	}
+	return files
+}
+
+var besideAnImage = regexp.MustCompile(`^(tag|digest|sha): `)
+
+var anImage = regexp.MustCompile(`^ *repository: *["']?([^"'\s]+)`)
+
+// pinnedBeside is whether a release names an image with a fingerprint beside
+// it, which is what our command moves. One with a version alone is not.
+func pinnedBeside(text, image string) bool {
+	lines, found := strings.Split(text, "\n"), false
+	indent := func(i int) int { return len(lines[i]) - len(strings.TrimLeft(lines[i], " ")) }
+	for at, line := range lines {
+		m := anImage.FindStringSubmatch(line)
+		if m == nil || image != m[1] && !strings.HasSuffix(image, "/"+m[1]) {
+			continue
+		}
+		from, to := at, at
+		for from > 0 && indent(from-1) >= indent(at) {
+			from--
+		}
+		for to < len(lines)-1 && indent(to+1) >= indent(at) {
+			to++
+		}
+		if !slices.ContainsFunc(lines[from:to+1], hashed.MatchString) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // immovable lists each version Renovate does not move, and each that is not
@@ -224,7 +282,12 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 		hashes[[2]string{d.file, bare(d.Digest)}] = true
 		elsewhere[d.Datasource+" "+path.Base(d.Package)] = true
 	}
+	brings := bringsImages(rules, moved)
 	for _, d := range everything {
+		if brings[d.file] && d.manager == "flux" && d.Datasource == "docker" && pinnedBeside(text(d.file), d.called()) {
+			// It moves with its chart.
+			continue
+		}
 		hash := bare(d.Digest)
 		if m := hashed.FindStringSubmatch(d.Written); m != nil {
 			hash = m[1]
@@ -251,7 +314,7 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 		}
 	}
 	for _, f := range found {
-		if !hashes[[2]string{f.file, f.hash}] {
+		if !hashes[[2]string{f.file, f.hash}] && !(brings[f.file] && besideAnImage.MatchString(f.text)) {
 			gaps = append(gaps, fmt.Sprintf("%s:%s: Renovate does not move this fingerprint: %.110s", f.file, f.line, f.text))
 		}
 	}

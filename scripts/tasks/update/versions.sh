@@ -24,7 +24,7 @@ chmod 0755 "$work" "$work/bin"
 chmod 0777 "$work/out"
 
 # Built here, from this checkout, and mounted read-only: a branch Renovate is
-# working on cannot change the one command it may run. Static, because it runs
+# working on cannot change the one program it may run. Static, because it runs
 # in an image this did not build it for.
 #
 # The checkout is mounted too, read-only and where it is here: the program
@@ -51,7 +51,7 @@ docker run --rm \
 	--env RENOVATE_ONBOARDING=false \
 	--env RENOVATE_REQUIRE_CONFIG=required \
 	--env RENOVATE_BINARY_SOURCE=global \
-	--env RENOVATE_ALLOWED_COMMANDS='["^/procurement/procurement order$"]' \
+	--env RENOVATE_ALLOWED_COMMANDS='["^/procurement/procurement order$","^/procurement/procurement render-image-digests infrastructure/[a-z0-9/-]+[.]yaml$"]' \
 	--env RENOVATE_REPORT_TYPE=file \
 	--env RENOVATE_REPORT_PATH=/out/report.json \
 	--env LOG_FILE=/out/log.json \
