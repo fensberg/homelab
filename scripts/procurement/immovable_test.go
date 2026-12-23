@@ -1,0 +1,165 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+const (
+	oneHash     = "1111111111111111111111111111111111111111111111111111111111111111"
+	anotherHash = "2222222222222222222222222222222222222222222222222222222222222222"
+)
+
+func from(manager, file string, d dependency) dependency {
+	d.manager, d.file = manager, file
+	return d
+}
+
+// A version is found wanting when Renovate leaves it, cannot read it, moves it
+// without its fingerprint, or moves a fingerprint with no version to go by.
+func TestAVersionRenovateDoesNotMoveIsListed(t *testing.T) {
+	no, yes := false, true
+	image := func(d dependency) dependency { d.Datasource = "docker"; return from("flux", "a.yaml", d) }
+	plain := image(dependency{Name: "r/a", Version: "1"})
+	pinned := image(dependency{Name: "r/a", Version: "1", Digest: "sha256:" + oneHash})
+	unread := from("dockerfile", "Dockerfile", dependency{Skipped: "contains-variable", Datasource: "docker", Written: "a:${V}@sha256:" + oneHash})
+	indirect := from("gomod", "go.mod", dependency{Name: "g/x", Version: "v1.0.0", Kind: "indirect", Datasource: "go", On: &no})
+	provider := from("terraform", "root.tf", dependency{Name: "p", Package: "maker/p", Version: "~> 1", Datasource: "terraform-provider"})
+	unsaid := from("terraform", "module.tf", dependency{Name: "p", Package: "hashicorp/p", Datasource: "terraform-provider", Skipped: "unspecified-version"})
+	at := func(file, hash string) []fingerprint { return []fingerprint{{file, "3", hash, "digest: " + hash}} }
+	for name, c := range map[string]struct {
+		everything, moved reading
+		rules             []rule
+		found             []fingerprint
+		want              string
+	}{
+		"moved with its fingerprint":            {reading{pinned}, reading{pinned}, nil, at("a.yaml", oneHash), ""},
+		"left out by the settings":              {reading{provider}, nil, nil, nil, "root.tf: p ~> 1: .github/renovate.json leaves it out"},
+		"moved with no fingerprint":             {reading{plain}, reading{plain}, nil, nil, "a.yaml: r/a 1: not locked to a fingerprint"},
+		"locked by a manager of our own":        {reading{plain}, reading{plain, from("regex", "a.yaml", pinned)}, nil, at("a.yaml", oneHash), ""},
+		"a pin whose lock is another file":      {reading{from("regex", versionsPath, plain)}, reading{from("regex", versionsPath, plain)}, nil, nil, ""},
+		"unread":                                {reading{unread}, nil, nil, nil, "Renovate cannot read it (contains-variable)"},
+		"unread, and moved by our own":          {reading{unread}, reading{from("regex", "Dockerfile", pinned)}, nil, at("Dockerfile", oneHash), ""},
+		"a fingerprint nothing reads":           {nil, reading{pinned}, nil, at("b.sh", oneHash), "b.sh:3: Renovate does not move this fingerprint"},
+		"another file's fingerprint":            {nil, reading{pinned}, nil, at("a.yaml", anotherHash), "a.yaml:3: Renovate does not move"},
+		"a fingerprint with no version":         {nil, reading{image(dependency{Name: "r/a", Digest: "sha256:" + oneHash})}, nil, at("a.yaml", oneHash), "a.yaml:3: Renovate does not move"},
+		"left alone by Renovate itself":         {reading{indirect}, reading{indirect}, nil, nil, "unless a rule in .github/renovate.json switches it on"},
+		"switched on":                           {reading{indirect}, reading{indirect}, []rule{{Managers: []string{"gomod"}, Kinds: []string{"indirect"}, On: &yes}}, nil, ""},
+		"switched on for something else":        {reading{indirect}, reading{indirect}, []rule{{Managers: []string{"npm"}, On: &yes}}, nil, "unless a rule"},
+		"switched on for some, by another word": {reading{indirect}, reading{indirect}, []rule{{On: &yes, narrower: true}}, nil, "unless a rule"},
+		"a module, which its root's covers":     {reading{provider, unsaid}, reading{provider}, nil, nil, ""},
+		"a module no root says a version for":   {reading{unsaid}, nil, nil, nil, "module.tf: p: Renovate cannot read it"},
+		"no token of GitHub's":                  {reading{provider}, reading{func() dependency { d := provider; d.Skipped = "github-token-required"; return d }()}, nil, nil, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := strings.Join(immovable(c.everything, c.moved, c.rules, c.found, func(string) string { return "" }), "\n")
+			if (c.want == "") != (got == "") || !strings.Contains(got, c.want) || strings.Contains(got, "\n") {
+				t.Errorf("lists %q, want one line of %q", got, c.want)
+			}
+		})
+	}
+}
+
+// What names no version of a publisher's is not asked for one, and what only
+// looks like it is.
+func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
+	const drawn = "FROM base\nRUN --mount=type=bind,from=reads,target=/reads true\n"
+	replaced := from("gomod", "go.mod", dependency{Name: "../beside", Skipped: "local-dependency"})
+	for name, c := range map[string]struct {
+		d    dependency
+		none bool
+	}{
+		"a directory of ours":        {from("terraform", "a.tf", dependency{Skipped: "local"}), true},
+		"a module beside it":         {from("gomod", "go.mod", dependency{Name: "ours/beside", Version: "v0.0.0"}), true},
+		"a module that is not":       {from("gomod", "go.mod", dependency{Name: "theirs/far", Version: "v0.0.0-2026-abc"}), false},
+		"a version said elsewhere":   {from("github-actions", "a.yml", dependency{Name: "go", Version: "${{ env.GO_VERSION }}"}), true},
+		"our own release":            {from("terraform", "a.tf", dependency{Name: "${var.a}/x", Datasource: "terraform-module"}), true},
+		"a package of the base's":    {from("dockerfile", "Dockerfile", dependency{Name: "curl", Datasource: "deb"}), true},
+		"which versions to take":     {from("renovate-config", ".github/renovate.json", dependency{Name: "python", Version: "3.12"}), true},
+		"a build context":            {from("dockerfile", "Dockerfile", dependency{Name: "reads"}), true},
+		"a base with no version":     {from("dockerfile", "Dockerfile", dependency{Name: "base"}), false},
+		"a chart by a plain version": {from("flux", "a.yaml", dependency{Name: "c", Version: "1"}), false},
+	} {
+		if got := noVersion(c.d, reading{replaced}, func(string) string { return drawn }); got != c.none {
+			t.Errorf("%s: names no version is %v, want %v", name, got, c.none)
+		}
+	}
+}
+
+// A version the settings hold still is read all the same, so they are read
+// for it at any depth.
+func TestWhatTheSettingsSwitchOffIsListed(t *testing.T) {
+	var settings any
+	if err := json.Unmarshal([]byte(`{"dependencyDashboard":false,"ignoreDeps":["i"],"major":{"enabled":false},
+		"packageRules":[{"matchDepNames":["a","b"],"enabled":false},{"matchPackageNames":["c"],"allowedVersions":"<2"},{"enabled":true}]}`), &settings); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		".github/renovate.json: held to <2: c",
+		".github/renovate.json: ignored: i",
+		".github/renovate.json: switched off: a b",
+		".github/renovate.json: switched off: everything it matches",
+	}
+	if got := switchedOff(settings); !reflect.DeepEqual(got, want) {
+		t.Errorf("lists %q, want %q", got, want)
+	}
+}
+
+func TestARuleThatMatchesOnMoreIsNotTakenToSwitchAKindOn(t *testing.T) {
+	rules, err := rulesIn([]byte(`{"packageRules":[{"matchManagers":["gomod"],"enabled":true},{"matchFileNames":["a"],"enabled":true}]}`))
+	if err != nil || len(rules) != 2 || rules[0].narrower || !rules[1].narrower {
+		t.Errorf("read %+v, %v", rules, err)
+	}
+	if _, err := rulesIn([]byte(`{`)); err == nil {
+		t.Error("settings that are no JSON were read")
+	}
+}
+
+// The verb, on a repository of its own: a clean one passes, and one it could
+// not read is no pass.
+func TestTheVerbPassesOnlyWhatItRead(t *testing.T) {
+	const has = `{"repositories":{"local":{"packageFiles":{"npm":[{"packageFile":"package.json","deps":[{"depName":"a","currentValue":"1"}]}],
+		"flux":[{"packageFile":"a.yaml","deps":[{"depName":"i","currentValue":"1","datasource":"docker","currentDigest":"sha256:` + oneHash + `"}]}]}}}}`
+	const less = `{"repositories":{"local":{"packageFiles":{"flux":[{"packageFile":"a.yaml","deps":[{"depName":"i","currentValue":"1","datasource":"docker","currentDigest":"sha256:` + oneHash + `"}]}]}}}}`
+	const none = `{"repositories":{"local":{"packageFiles":{}}}}`
+	const line = "a.yaml:3:  image: i:1@sha256:" + oneHash + "\n"
+	for name, c := range map[string]struct {
+		everything, moved, found, settings string
+		want                               int
+	}{
+		"all of it moves":                 {has, has, line, `{}`, 0},
+		"one is left out":                 {has, less, line, `{}`, 1},
+		"one is switched off":             {has, has, line, `{"packageRules":[{"enabled":false}]}`, 1},
+		"nothing was read":                {none, none, line, `{}`, 1},
+		"nothing is moved":                {has, none, line, `{}`, 1},
+		"the first reading missed some":   {less, has, line, `{}`, 1},
+		"no fingerprint was found":        {has, has, "", `{}`, 1},
+		"a line of something else's":      {has, has, "words\n", `{}`, 1},
+		"settings that are no JSON":       {has, has, line, `{`, 1},
+		"a report that is no JSON":        {`{`, has, line, `{}`, 1},
+		"rules that are not what is read": {has, has, line, `{"packageRules":[1]}`, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			for file, body := range map[string]string{"everything": c.everything, "moved": c.moved, "found": c.found, ".github/renovate.json": c.settings, ".git/HEAD": ""} {
+				if err := os.MkdirAll(filepath.Dir(filepath.Join(root, file)), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(root, file), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(root)
+			if got := immovableVerb([]string{"-everything", "everything", "-moved", "moved", "-fingerprints", "found"}); got != c.want {
+				t.Errorf("exits %d, want %d", got, c.want)
+			}
+		})
+	}
+	if got := immovableVerb([]string{"-unknown"}); got != 2 {
+		t.Errorf("exits %d on a flag it does not have", got)
+	}
+}

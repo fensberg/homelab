@@ -1,0 +1,8 @@
+guard: TestRenovateReadsEveryVersionWithNothingHeldBack
+file: scripts/tasks/validate/updates.sh
+find: "docker run --rm --network none"
+replace: "docker run --rm"
+mentions: "has a network"
+why: >
+  It reads a pull request's settings, which may name a preset or a manager
+  that fetches. With no network there is nowhere to send what it read.

@@ -810,6 +810,11 @@ tasks:
     cmds:
       - bash scripts/tasks/validate/infrastructure.sh
 
+  validate:updates:
+    desc: "Prove Renovate can move every version here, and its fingerprint with it"
+    cmds:
+      - bash scripts/tasks/validate/updates.sh
+
   test:unit:
     desc: "Go unit and contract tests with coverage floors, and tofu test"
     cmds:
