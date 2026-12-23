@@ -1,0 +1,9 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "\t--volume \"$PWD:$PWD:ro\" \\\n"
+replace: "\t--env LOG_LEVEL=info \\\n"
+mentions: "nothing mounts the checkout read-only"
+why: >
+  Ordering runs the drafter from source, and with no source in the image every
+  lock failed on Renovate's first run, while its pull requests opened all the
+  same.
