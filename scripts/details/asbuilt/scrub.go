@@ -162,10 +162,13 @@ func leaves(v any, visit func(string)) {
 	}
 }
 
-// standInFor keeps the one shape that is parsed at plan time: a PEM
-// certificate or key, bare or base64-encoded. The Kubernetes provider decodes
-// the client credentials it is configured with, so an opaque token there
-// fails the plan before it starts.
+// standInFor keeps the two shapes that are parsed at plan time: a PEM
+// certificate or key, bare or base64-encoded, and a web address. The
+// Kubernetes provider reads the access it is configured with, so an opaque
+// token there fails the plan before it starts (#1203).
+//
+// Of an address only the scheme is kept. How many parts it had, and whether
+// it held a name and a password, is not the record's to tell.
 func standInFor(f *Fingerprinter, s string) string {
 	if kind := pemKind(s); kind != "" {
 		return throwawayPEM(kind)
@@ -173,6 +176,11 @@ func standInFor(f *Fingerprinter, s string) string {
 	if raw, err := base64.StdEncoding.DecodeString(s); err == nil {
 		if kind := pemKind(string(raw)); kind != "" {
 			return base64.StdEncoding.EncodeToString([]byte(throwawayPEM(kind)))
+		}
+	}
+	for _, scheme := range []string{"https://", "http://"} {
+		if strings.HasPrefix(s, scheme) {
+			return scheme + f.Opaque(s) + ".invalid"
 		}
 	}
 	return f.Opaque(s)
