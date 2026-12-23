@@ -1042,6 +1042,14 @@ rewrite a resource's values on an apply that changes nothing, so a test
 passed against the old form too. No site has a zone now, so this is seen to
 work before one is declared again.
 
+**A converge that deletes a machine records the hypervisor without it
+(2026-12-23, #1224).** The cluster root stores what each hypervisor holds,
+for the as-built record. #1000 had it read again once machines are built,
+but a machine is deleted later, by the apply that finishes the root, so
+removing the untrusted worker left a record that still held it. The
+hypervisors are read once more after that apply, and it is made again when
+they differ, which changes that one output.
+
 **Designed and parked (#1103).** Only a release changes a machine, with no
 bypass: the config validated offline on the pull request, the dry run of
 every machine's new configuration before any is touched, a converge that

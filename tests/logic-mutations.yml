@@ -45,7 +45,7 @@
 #   why        what goes wrong in the estate if nothing notices.
 
 # The number of entries may not fall below this.
-floor: 9
+floor: 10
 
 logic:
   - decision: judgeEtcd, on the member count
@@ -163,3 +163,14 @@ logic:
       Flux follows main. Once something later has merged it is never again at
       exactly the commit a converge runs, so a converge that asks for that one
       waits ten minutes and halts, having applied nothing (#1220).
+
+  - decision: applySteps, on what the last apply deleted
+    file: internal/phases/cluster.go
+    find: 'if os.Getenv("TF_VAR_"+hardwareInput) == handed {'
+    replace: 'if os.Getenv("TF_VAR_"+hardwareInput) == handed || handed != "" {'
+    must_fail: TestAConvergeThatDeletesAMachineRecordsTheHypervisorWithoutIt
+    why: >
+      The apply that finishes the cluster root deletes what the config no
+      longer has, and stores a reading of the hypervisor from before it. Not
+      applied again, the record taken next is refused for a machine that is
+      gone (#1224).

@@ -62,6 +62,9 @@ Nothing has been changed`, err)
 // hardware (#1000). Asked again here, the untargeted apply that finishes the
 // cluster root records the host as the run left it.
 //
+// And asked once more after that apply, because it is the one that deletes a
+// machine the config no longer has (recordWhatWasDeleted, #1224).
+//
 // Not held against the budget again: the machines are already there, and a
 // refusal now would fail a converge that landed.
 func handOverHardwareAsBuilt(ctx *run.Context) error {
