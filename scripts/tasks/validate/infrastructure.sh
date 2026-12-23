@@ -59,14 +59,14 @@ kubernetes="$(sed -n 's/^KUBERNETES_VERSION=//p' scripts/versions.env)"
 bash scripts/tasks/validate/manifests.sh "$scratch/manifests"
 for manifest in "$scratch"/manifests/*.yaml; do
 	echo "==> $(head -1 "$manifest" | cut -c3-)"
-	kubeconform -strict -summary -kubernetes-version "${kubernetes}" \
+	if ! kubeconform -strict -summary -kubernetes-version "${kubernetes}" \
 		-skip CustomResourceDefinition \
 		-schema-location "${schemas}/kubernetes-json-schema/{{ .NormalizedKubernetesVersion }}-standalone{{ .StrictSuffix }}/{{ .ResourceKind }}{{ .KindSuffix }}.json" \
 		-schema-location "scripts/tasks/validate/crds/{{ .Group }}-{{ .ResourceKind }}-{{ .ResourceAPIVersion }}.json" \
-		"$manifest" || {
+		"$manifest"; then
 		echo "::error::$(head -1 "$manifest" | cut -c3-) does not hold to its schemas. A kind with no schema: run task render-crds."
 		exit 1
-	}
+	fi
 done
 
 # Formatting, with the pinned toolchain: task lint:format skips go-fmt and

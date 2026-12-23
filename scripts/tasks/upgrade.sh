@@ -18,7 +18,7 @@ set -euo pipefail
 workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
 printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" >"$workdir/vault.env"
-ROLL_REPLACE_WORKERS="$(cat "behind/$SITE.json" 2>/dev/null || echo '[]')" \
 CONTRACTOR="$PWD/toolshed/contractor" \
-ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
+	ROLL_REPLACE_WORKERS="$(cat "behind/$SITE.json" 2>/dev/null || echo '[]')" \
+	ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
 	ansible-playbook management/roll/talos-upgrade.yml

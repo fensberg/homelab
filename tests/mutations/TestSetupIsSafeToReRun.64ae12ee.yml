@@ -1,6 +1,6 @@
 guard: TestSetupIsSafeToReRun
 file: scripts/install-dependencies.sh
-find: "if git -C \"$repo_root\" config --get commit.gpgsign | grep -qx true; then\n\tskip \"commit signing already configured\""
+find: "if grep -qx true < <(git -C \"$repo_root\" config --get commit.gpgsign); then\n\tskip \"commit signing already configured\""
 replace: "if false; then\n\tskip \"commit signing already configured\""
 mentions: "did not recognise that signing was already set up"
 why: >
