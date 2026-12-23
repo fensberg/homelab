@@ -41,14 +41,14 @@ func TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds(t *testing.T) {
 		}
 		return strings.TrimSpace(string(out))
 	}
-	pool := func(digests ...string) string {
-		body := "kind: HelmRelease\nmetadata:\n  name: pull-requests-builds\n"
+	pins := func(digests ...string) string {
+		body := ""
 		for _, d := range digests {
-			body += "      image: ghcr.io/o/checks@sha256:" + strings.Repeat(d, 64) + "\n"
+			body += "image: ghcr.io/o/checks@sha256:" + strings.Repeat(d, 64) + "\n"
 		}
 		return body
 	}
-	root.Write(t, fluxTree+"/site0/pools.yaml", pool("a"))
+	root.Write(t, checksImagePin, pins("a"))
 	root.Write(t, ".github/workflows/w.yml", "on: push\n")
 	root.Commit(t, "main")
 	branch := git("branch", "--show-current")
@@ -61,7 +61,7 @@ func TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds(t *testing.T) {
 		return strings.TrimSpace(string(out) + string(errs)), err
 	}
 	if got, err := image("HEAD"); err != nil || got != "ghcr.io/o/checks@sha256:"+strings.Repeat("a", 64) {
-		t.Errorf("the image the builds pool is pinned to was not found, alone: %v\n%s", err, got)
+		t.Errorf("the image the checks are pinned to was not found, alone: %v\n%s", err, got)
 	}
 
 	bin := t.TempDir()
@@ -146,7 +146,7 @@ esac
 	}
 
 	git("checkout", "-q", "-B", "moved", branch)
-	root.Write(t, fluxTree+"/site0/pools.yaml", pool("b"))
+	root.Write(t, checksImagePin, pins("b"))
 	root.Commit(t, "the change moves the pin")
 	out, _, err = scan("moved-scan", "moved", "["+hidden+"]", "[]")
 	if err != nil || !strings.Contains(out, "template-injection .github/workflows/w.yml:3") {
@@ -154,14 +154,14 @@ esac
 	}
 
 	git("checkout", "-q", "-B", "two", branch)
-	root.Write(t, fluxTree+"/site0/pools.yaml", pool("b", "c"))
+	root.Write(t, checksImagePin, pins("b", "c"))
 	root.Commit(t, "the change pins two")
 	if got, err := image("HEAD"); err == nil || !strings.Contains(got, "2 image(s)") {
-		t.Errorf("a commit pinning two images for the builds pool was taken to pin one: %v\n%s", err, got)
+		t.Errorf("a commit pinning two images was taken to pin one: %v\n%s", err, got)
 	}
 	out, _, err = scan("two-scan", "two", "[]", "[]")
 	if err == nil || !strings.Contains(out, "2 image(s)") {
-		t.Errorf("a change pinning two images for the builds pool was scanned anyway: %v\n%s", err, out)
+		t.Errorf("a change pinning two images was scanned anyway: %v\n%s", err, out)
 	}
 }
 

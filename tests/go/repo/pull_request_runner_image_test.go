@@ -34,8 +34,8 @@ const takeDelivery = "scripts/take-delivery.sh"
 // the operator agreed on 2026-10-15 to hold the image to what its jobs take
 // instead, so that it can be neither more nor less than they need.
 //
-// FOUND BY WHAT IT IS. The image is whichever one the pools' releases run,
-// and its Dockerfile is the one the work order of that name builds. The jobs
+// FOUND BY WHAT IT IS. The image is the one the checks are pinned to, which
+// the pools' releases run too, and its Dockerfile is the one the work order of that name builds. The jobs
 // are the ones the suppliers list says are of a pool.
 
 // takes is every delivery a script asks take-delivery.sh for: the words
@@ -156,12 +156,24 @@ func runs(instructions []dockerInstruction) string {
 	return b.String()
 }
 
-// pullRequestRunnerOrder is the work order that builds the image the pools
-// of pull-request runners run: one image for all of them, built here.
+// checksImagePin is the file pinning the image every offline check runs in.
+const checksImagePin = ".github/workflows/offline/image.yml"
+
+// pullRequestRunnerOrder is the work order that builds the image the checks
+// are pinned to, and the pools of pull-request runners run: one image for all
+// of them, built here.
 func pullRequestRunnerOrder(t *testing.T) workorders.Order {
 	t.Helper()
 	orders := workOrders(t)
-	images := map[string]bool{}
+	var pin struct {
+		Image string `yaml:"image"`
+	}
+	repository(t).YAMLInto(t, checksImagePin, &pin)
+	if pin.Image == "" {
+		t.Fatalf("%s names no image, so the offline checks have nothing to run in", checksImagePin)
+	}
+	checks, _, _ := strings.Cut(pin.Image, "@")
+	images := map[string]bool{checks: true}
 	for _, release := range runnerSets(t) {
 		_, manifest := fluxObject(t, kindHelmRelease, release)
 		set, ok := scalarAt(manifest, "runnerScaleSetName")
@@ -176,7 +188,7 @@ func pullRequestRunnerOrder(t *testing.T) workorders.Order {
 		images[image] = true
 	}
 	if len(images) != 1 {
-		t.Fatalf("the pools of pull-request runners run %d image(s) (%v). One image is what every pool's jobs are held to; a second is a set of tools nothing here reads.", len(images), images)
+		t.Fatalf("the offline checks and the pools of pull-request runners run %d image(s) (%v). One image is what all their jobs are held to; a second is a set of tools nothing here reads.", len(images), images)
 	}
 	var found workorders.Order
 	for image := range images {
@@ -187,7 +199,7 @@ func pullRequestRunnerOrder(t *testing.T) workorders.Order {
 			}
 		}
 		if found.Name == "" {
-			t.Fatalf("the pools run %s, which no work order here builds, so what is in it is not this repository's to say", image)
+			t.Fatalf("the checks run in %s, which no work order here builds, so what is in it is not this repository's to say", image)
 		}
 	}
 	return found

@@ -321,12 +321,11 @@ jobs:
     environment: management
     permissions:
       contents: read
-      # To start the integration tier against the site and read how it went,
-      # and to read which jobs passed on the canary.
+      # To start the integration tier against the site and read how it went.
       actions: write
       # The contractor fetches the release of the platform the site runs.
       packages: read
-    # Three machines, a soak and two runs of the integration tier, with room.
+    # Three machines and two runs of the integration tier, with room.
     timeout-minutes: 180
     strategy:
       fail-fast: false

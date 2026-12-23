@@ -52,9 +52,9 @@
 # reach anything. It reads the checkout, the modules and the providers, and
 # writes only into the checkout and this run's own directories.
 #
-# THE IMAGE is the one the pull-request pools run, by the digest the builds
-# pool is pinned to: built by the fabricator from main, and named in git, so
-# what a check ran in is what a reviewer read. A pull request never builds
+# THE IMAGE is the one image.yml, beside this file, pins by its digest: built
+# by the fabricator from main, and named in git, so what a check ran in is
+# what a reviewer read. A pull request never builds
 # the environment it is judged in; one that changes the image is checked in
 # main's until #877. It is public, so pulling it needs no credential.
 #
@@ -75,7 +75,7 @@
 name: "Offline"
 description: >-
   Fetch what the lockfiles name, then run a check with no network, in the
-  image the pull-request pools run.
+  image pinned beside this action.
 
 inputs:
   run:
@@ -158,20 +158,20 @@ runs:
           exit 1
         fi
 
-    - name: Find the image the pull-request pools run
+    - name: Read which image the checks run in
       id: image
       shell: bash
       run: |
         set -euo pipefail
-        # Every HelmRelease of the builds pool the Flux tree holds, by what
-        # it is, wherever it is; exactly one, and one image in it.
-        mapfile -t found < <(git ls-files -z -- 'clusters/*.yaml' 'infrastructure/*.yaml' | xargs -0 yq ea -N \
-          'select(.kind == "HelmRelease" and .metadata.name == "pull-requests-builds") | .spec.values.template.spec.containers[] | select(.name == "runner") | .image')
-        if [ "${#found[@]}" -ne 1 ] || [[ ! "${found[0]}" =~ ^ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}$ ]]; then
-          echo "::error::offline found ${#found[@]} runner image(s) for the builds pool where it needs exactly one, pinned by digest: ${found[*]:-none}"
+        # From the checkout, after the merge above, so it is the merged
+        # tree's.
+        pin=.github/workflows/offline/image.yml
+        image="$(yq '.image' "$pin")"
+        if [[ ! "$image" =~ ^ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}$ ]]; then
+          echo "::error::$pin names no image pinned by digest, and the checks need one: $image"
           exit 1
         fi
-        echo "ref=${found[0]}" >> "$GITHUB_OUTPUT"
+        echo "ref=$image" >> "$GITHUB_OUTPUT"
 
     - name: Take delivery of the image
       shell: bash
