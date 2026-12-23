@@ -1,0 +1,8 @@
+guard: TestTheUnitTierTestsEveryModuleAndHoldsEachToItsFloor
+file: scripts/tasks/test/unit.sh
+find: 'then cp "$lock" "$root/"; fi'
+replace: "then :; fi"
+mentions: "not of the root that runs it"
+why: >-
+  A module with a lock of its own was tested on Proxmox's provider 0.114.0
+  while the site ran 0.111.1, and nothing said so (2026-12-23).

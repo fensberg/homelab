@@ -12,10 +12,10 @@ packages:
 # What pnpm takes, beyond what the lockfile names.
 #
 # A version published less than a day ago is refused: a malicious release is
-# usually found and pulled within hours. A day and not Dependabot's seven,
+# usually found and pulled within hours. A day and not Renovate's seven,
 # because a security update aims at a package's newest version, and at seven
 # days a package that releases weekly could never be fixed (the operator,
-# 2026-12-17). Routine updates still wait seven days, by Dependabot's cooldown.
+# 2026-12-17). Routine updates still wait seven days, by Renovate's.
 # Semgrep's rule asks seven days here; proved by TestTheConfigurationRulesHold
 # (policy/conftest/rules/release_age), which holds both waits.
 # nosemgrep: package_managers.pnpm.pnpm-missing-minimum-release-age.pnpm-minimum-release-age

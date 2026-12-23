@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 
 	"homelab/contractor/config"
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 )
 
@@ -62,7 +63,7 @@ type rootSightings struct {
 	tracked []string
 	tofu    []parsed.OpenTofuFile
 	// Each directory the pull request checks validate OpenTofu in, each
-	// `task validate:infrastructure` does, each Dependabot watches, and each
+	// `task validate:infrastructure` does, each Renovate reads, and each
 	// path .gitignore leaves out.
 	checkedIn, validatedIn, watched, ignored map[string]bool
 }
@@ -89,14 +90,15 @@ func sightingsOf(t *testing.T, tree *parsed.Tree, files []string) rootSightings 
 		}
 	}
 
-	var dependabot struct {
-		Updates []struct {
-			Directory string `yaml:"directory"`
-		} `yaml:"updates"`
+	var updates struct {
+		Managers []string `json:"enabledManagers"`
+		Included []string `json:"includePaths"`
 	}
-	tree.YAMLInto(t, ".github/dependabot.yml", &dependabot)
-	for _, u := range dependabot.Updates {
-		s.watched[strings.TrimPrefix(u.Directory, "/")] = true
+	tree.JSONInto(t, deliveries.UpdatesPath, &updates)
+	for _, p := range updates.Included {
+		if dir, whole := strings.CutSuffix(p, "/**"); whole && slices.Contains(updates.Managers, "terraform") {
+			s.watched[dir] = true
+		}
 	}
 
 	entries, _ := tree.Conftest(t, ".gitignore", "ignore").([]any)
@@ -141,7 +143,7 @@ func (s rootSightings) problems(root string) []string {
 		say("is not validated by `task validate:infrastructure`, so a run of it before a push passes a change that does not parse there.")
 	}
 	if !s.watched[root] {
-		say("has no entry in .github/dependabot.yml, so its providers are never offered an update and a vulnerable one stays pinned.")
+		say("is not in what %s includes, so its providers are never offered an update and a vulnerable one stays pinned.", deliveries.UpdatesPath)
 	}
 
 	// A backend a run switches on by copying a file into place is a file a
@@ -241,7 +243,7 @@ func TestRootSightingsNamesEachThingThatCannotSeeARoot(t *testing.T) {
 		"no lock file":          {func(s *rootSightings) { s.tracked = s.tracked[1:] }, "no committed .terraform.lock.hcl"},
 		"not validated in CI":   {func(s *rootSightings) { s.checkedIn = set("management/other") }, "not validated by the pull request checks"},
 		"not validated locally": {func(s *rootSightings) { s.validatedIn = nil }, "not validated by `task validate:infrastructure`"},
-		"no provider updates":   {func(s *rootSightings) { s.watched = set(r + "-other") }, "no entry in .github/dependabot.yml"},
+		"no provider updates":   {func(s *rootSightings) { s.watched = set(r + "-other") }, "not in what .github/renovate.json includes"},
 		"backend not ignored":   {func(s *rootSightings) { s.ignored = nil }, "does not list " + r + "/backend_pg.tf"},
 		"asserts and untested": {func(s *rootSightings) {
 			s.tracked = []string{r + "/.terraform.lock.hcl", r + "/backend_pg.tf.disabled"}
