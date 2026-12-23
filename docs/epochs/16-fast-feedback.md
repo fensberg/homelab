@@ -738,7 +738,9 @@ layer, unverified and with no network.
       one pull request, since a machine that stands is changed only with its
       release (#1103). Before it, the rule that judges a zone's machine
       (`plan_zone_dedication`) is given a site with a zone to judge: it
-      refuses a plan holding none, as one that was not read.
+      refuses a plan holding none, as one that was not read. With no site
+      declaring one, the checks plan the first site a second time with an
+      example zone added, and judge that plan too.
    5. What Ansible made on the hypervisor is cleared by hand (03).
 
    _The wipe is not kept for a later untrusted worker (operator,

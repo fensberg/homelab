@@ -1037,7 +1037,10 @@ module now keeps the machine's network address, which each new machine is
 given afresh, and sends the configuration again when it changes. Checked
 on a stand-in of the same shape, built in one apply and configured in the
 next: the old form planned nothing and this one planned the resend. Not yet
-seen on a real machine.
+seen on a real machine, and no test holds it: OpenTofu's mocked providers
+rewrite a resource's values on an apply that changes nothing, so a test
+passed against the old form too. No site has a zone now, so this is seen to
+work before one is declared again.
 
 **Designed and parked (#1103).** Only a release changes a machine, with no
 bypass: the config validated offline on the pull request, the dry run of

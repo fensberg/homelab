@@ -778,8 +778,13 @@ must be a config change and a converge, never a rebuild, and this is the path.
    `./clusters/management` with `prune: true`, so the objects go with it. This
    is the only step that needs no privilege beyond a merge.
 2. **The machine.** Remove that workload's entry from the site's `dmz_zones`,
-   then `contractor converge`. A machine in a zone is not an etcd member, so
-   this is a drain and one destroy rather than a quorum event. Removing one
+   in the pull request that moves the site's line in
+   `management/versions.json`, since a machine that stands is changed only
+   with its release (#1103), and the converge destroys it. A machine in a
+   zone is not an etcd member, so this is one destroy, with no drain, rather
+   than a quorum event. The converge then waits for the cluster to hold only
+   the machines it should, which is until the cloud controller has deleted
+   the removed machine's Node. Removing one
    zone renumbers no other: the zones are sorted by name and each keeps the
    subnet it was given, so a neighbour being deprecated never moves a surviving
    workload's addresses out from under its firewall rules.
@@ -809,13 +814,16 @@ looks guarded.
 
 #### What is left behind, and how to clear it
 
-**Ansible creates and never removes.** So three things survive
-`dmz_count: 0`, all inert, none of them dangerous, and none of them obvious to
-whoever finds them later:
+**Ansible creates and never removes.** So these survive the last zone's
+entry, all inert, none of them dangerous, and none of them obvious to whoever
+finds them later:
 
 - each zone's vnet (`vnetdmz0`, `vnetdmz1`, ...)
 - each of their subnets
 - the second Talos image in `local-iso`, once no zone is left
+- the zone's `iptables` rules in the `FORWARD` chain, which name its subnet.
+  They are added to the running host and saved nowhere, so its next restart
+  clears them
 
 Clearing them is a hypervisor operation, listed before deleted because the
 subnet id is generated and should be read rather than guessed:
