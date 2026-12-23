@@ -41,22 +41,34 @@ output "rules" {
       review              = github_repository_ruleset.review
       dependabot_branches = github_repository_ruleset.dependabot_branches
       renovate_branches   = github_repository_ruleset.renovate_branches
+      renovate_commits    = github_repository_ruleset.renovate_branches_commits
     } : name => length(rule.bypass_actors)
   }
 }
 
 output "bots_branches" {
-  description = "The branches that are a bot's own, as the rule that takes them in names them and by whom they may be moved, and what the rule for every other branch leaves out: for the root's tests."
+  description = "The branches that are a bot's own, as the rules that take them in name them: by whom one may be made and rewritten, by whom a commit may be added, and what the rule for every other branch leaves out. For the root's tests."
   value = {
     left_out = one(one(github_repository_ruleset.all_branches.conditions).ref_name).exclude
     own = {
-      for bot, rule in {
-        dependabot = github_repository_ruleset.dependabot_branches
-        renovate   = github_repository_ruleset.renovate_branches
+      for bot, held in {
+        dependabot = {
+          made  = github_repository_ruleset.dependabot_branches
+          moved = github_repository_ruleset.dependabot_branches
+        }
+        renovate = {
+          made  = github_repository_ruleset.renovate_branches
+          moved = github_repository_ruleset.renovate_branches_commits
+        }
         } : bot => {
-        branches = one(one(rule.conditions).ref_name).include
-        moved_by = one(rule.bypass_actors).actor_id
-        only     = one(rule.rules).creation && one(rule.rules).update && one(rule.rules).required_signatures
+        branches = one(one(held.made.conditions).ref_name).include
+        the_same = one(one(held.made.conditions).ref_name).include == one(one(held.moved.conditions).ref_name).include
+        made_by  = [for actor in held.made.bypass_actors : actor.actor_id]
+        moved_by = [for actor in held.moved.bypass_actors : actor.actor_id]
+        only     = one(held.made.rules).creation && one(held.made.rules).required_signatures && one(held.moved.rules).update
+        # Somebody besides the bot may add a commit, so a rewrite needs a rule
+        # that party does not pass.
+        rewritten_by_its_bot_alone = length(held.moved.bypass_actors) == 1 || one(held.made.rules).non_fast_forward == true
       }
     }
   }

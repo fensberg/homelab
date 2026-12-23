@@ -90,10 +90,10 @@ resource "github_repository_ruleset" "dependabot_branches" {
   }
 }
 
-# Renovate's branches: only Renovate's App makes or moves them. It adds to a
-# pull request by replacing its commit, and refused that, it could open one
-# and never bring it up to date (#1098). What it proposes still reaches the
-# branch the estate is built from only past the review and the checks.
+# Renovate's branches: only Renovate's App makes one or rewrites one. It adds
+# to a pull request by replacing its commit, and refused that, it could open
+# one and never bring it up to date (#1098). What it proposes still reaches
+# the branch the estate is built from only past the review and the checks.
 locals {
   renovate_branches = "refs/heads/renovate/**/*"
 }
@@ -119,8 +119,42 @@ resource "github_repository_ruleset" "renovate_branches" {
 
   rules {
     creation            = true
-    update              = true
+    non_fast_forward    = true
     required_signatures = true
+  }
+}
+
+# And the agent's App may add a commit to one, so what an update needs is
+# built on the update's own pull request (#1098). A rule apart, because who
+# may pass one by passes the whole of it: in the rule above, the agent could
+# rewrite Renovate's commits and leave its own unsigned.
+resource "github_repository_ruleset" "renovate_branches_commits" {
+  repository  = var.name
+  name        = "renovate branches - commits"
+  target      = "branch"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = [local.renovate_branches]
+      exclude = []
+    }
+  }
+
+  bypass_actors {
+    actor_type  = "Integration"
+    actor_id    = var.proposes_versions
+    bypass_mode = "always"
+  }
+
+  bypass_actors {
+    actor_type  = "Integration"
+    actor_id    = var.finishes_updates
+    bypass_mode = "always"
+  }
+
+  rules {
+    update = true
   }
 }
 
