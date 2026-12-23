@@ -1,7 +1,11 @@
 package steps
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -89,11 +93,42 @@ var (
 
 func plannedFromNothing(t *testing.T, repo, site string) []Unbuilt {
 	t.Helper()
-	unbuiltOnce.Do(func() { unbuiltPlans, unbuiltErr = PlanUnbuilt(repo, site, "") })
+	unbuiltOnce.Do(func() {
+		var committed []byte
+		if committed, unbuiltErr = withAZone(repo, site); unbuiltErr == nil {
+			unbuiltPlans, unbuiltErr = planUnbuilt(repo, committed, site, "", Released{})
+		}
+	})
 	if unbuiltErr != nil {
 		t.Fatal(unbuiltErr)
 	}
 	return unbuiltPlans
+}
+
+// withAZone is the repository's own template, with an untrusted zone added to
+// the site when it declares none. The zone's machine, network and image are
+// the modules' to make whether or not a site has a zone today, and with none
+// they would be planned by nothing until the day one does (epoch 16,
+// decision 16).
+func withAZone(repo, site string) ([]byte, error) {
+	committed, err := os.ReadFile(filepath.Join(repo, "config", "management.tpl.json"))
+	if err != nil {
+		return nil, err
+	}
+	var tpl map[string]any
+	if err := json.Unmarshal(committed, &tpl); err != nil {
+		return nil, err
+	}
+	sites, _ := tpl["sites"].(map[string]any)
+	settings, ok := sites[site].(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("the config template holds no settings for %s, so no zone could be added to them", site)
+	}
+	if held, _ := settings["dmz_zones"].(map[string]any); len(held) > 0 {
+		return committed, nil
+	}
+	settings["dmz_zones"] = map[string]any{"example": map[string]any{}}
+	return json.Marshal(tpl)
 }
 
 // Every machine a site would build is built by a step of its own, in the
@@ -120,7 +155,7 @@ func TestEveryMachineIsBuiltByAStepBeforeItIsWaitedFor(t *testing.T) {
 			built[target] = true
 		}
 	}
-	machines := 0
+	machines, zones := 0, 0
 	for _, root := range plannedFromNothing(t, repo, "site0") {
 		if root.Root != config.ClusterRoot {
 			continue
@@ -137,6 +172,9 @@ func TestEveryMachineIsBuiltByAStepBeforeItIsWaitedFor(t *testing.T) {
 				continue
 			}
 			machines++
+			if strings.HasSuffix(ZoneMachines, "."+kind) {
+				zones++
+			}
 			named := false
 			for target := range built {
 				named = named || strings.HasSuffix(target, "."+kind)
@@ -148,5 +186,8 @@ func TestEveryMachineIsBuiltByAStepBeforeItIsWaitedFor(t *testing.T) {
 	}
 	if machines == 0 {
 		t.Fatalf("the plan would build no %s, so this checked nothing", MachineResource)
+	}
+	if zones == 0 {
+		t.Errorf("the plan holds no %s, so the step that builds an untrusted zone's machines was not checked", ZoneMachines)
 	}
 }

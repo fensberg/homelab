@@ -31,7 +31,7 @@ import (
 // UnbuiltPlans is every site's roots planned from nothing, as files a policy
 // engine is handed: one plan as `tofu show -json` writes it per site and
 // root, made with the real providers and a stand-in for every value the
-// vault supplies (steps.PlanUnbuilt). The sites are the ones the config
+// vault supplies (steps.PlanUnbuiltAt). The sites are the ones the config
 // template declares. A root that does not plan fails the test: a rule over
 // a plan that was never made would judge nothing and pass. It fails it and
 // goes on, with the plans that were made: a change that stops a root

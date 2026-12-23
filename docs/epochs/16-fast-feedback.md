@@ -740,7 +740,8 @@ layer, unverified and with no network.
       (`plan_zone_dedication`) is given a site with a zone to judge: it
       refuses a plan holding none, as one that was not read. With no site
       declaring one, the checks plan the first site a second time with an
-      example zone added, and judge that plan too.
+      example zone added, and judge that plan too. The contractor's own
+      plan from nothing (`steps.PlanUnbuiltAt`) is given one the same way.
    5. What Ansible made on the hypervisor is cleared by hand (03).
 
    _The wipe is not kept for a later untrusted worker (operator,

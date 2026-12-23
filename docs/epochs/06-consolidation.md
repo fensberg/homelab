@@ -448,6 +448,16 @@ a guarantee written after the move is one nobody saw fail (the operator,
   (#965). **Withdrawn 2026-12-07:** the signal it was for already exists, and
   a gate costs more than it buys. See
   [A stuck site is told, not gated](#a-stuck-site-is-told-not-gated).
+- **19. OpenTofu owns an untrusted zone's network** (#1216, agreed
+  2026-12-23), as it owns the zone's machine, so a zone taken out of the
+  config takes its network away with nothing run by hand. A cleanup in the
+  playbook would run first and take the network from under a machine still
+  running. _Keeps:_ the isolation rules are in place before the machine
+  starts, and the host's network is reloaded only when something changed.
+  _Replaces:_ the playbook's vnet and subnet tasks, and the list in
+  [03](03-workload.md) to clear by hand. To settle first: the provisioning
+  token may only use networks today. It comes in this epoch's order, and
+  before a site next declares a zone.
 
 Epoch 05's roll of machines is the first piece built the new way: an
 Ansible play, one machine at a time, and not a phase of the contractor
@@ -1011,7 +1021,7 @@ every object already there.
 **How it got here (2026-12-08).** The first version had the platform root
 create both through the Kubernetes provider. The step check on #963 showed
 that `kubernetes_manifest` asks the API server for each kind's schema when it
-plans, so it cannot plan from nothing, and `steps.PlanUnbuilt` would go red.
+plans, so it cannot plan from nothing, and `steps.PlanUnbuiltAt` would go red.
 The provider has no typed resource for a custom resource definition or a
 custom resource. `alekc/kubectl` plans one with no cluster, but it is a new
 third-party supplier. The pinned kubectl binary run from Go by the

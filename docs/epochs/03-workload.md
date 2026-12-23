@@ -820,10 +820,13 @@ finds them later:
 
 - each zone's vnet (`vnetdmz0`, `vnetdmz1`, ...)
 - each of their subnets
-- the second Talos image in `local-iso`, once no zone is left
 - the zone's `iptables` rules in the `FORWARD` chain, which name its subnet.
   They are added to the running host and saved nowhere, so its next restart
   clears them
+
+The zone's Talos image is not among them: OpenTofu made it and removes it.
+Making the network OpenTofu's too, so that nothing here is cleared by hand,
+is [06](06-consolidation.md)'s criterion 19 (#1216).
 
 Clearing them is a hypervisor operation, listed before deleted because the
 subnet id is generated and should be read rather than guessed:
@@ -832,14 +835,11 @@ subnet id is generated and should be read rather than guessed:
 # What is actually there
 pvesh get /cluster/sdn/vnets --output-format json | grep vnetdmz
 pvesh get /cluster/sdn/vnets/<vnet from the listing>/subnets --output-format json
-pvesm list local-iso | grep '/dmz-'
 
 # Remove, innermost first, then apply the SDN change
 pvesh delete /cluster/sdn/vnets/<vnet>/subnets/<id from the listing>
 pvesh delete /cluster/sdn/vnets/<vnet>
 pvesh set /cluster/sdn
-
-pvesm free local-iso:iso/<image from the listing>
 ```
 
 `pvesh set /cluster/sdn` performs a network reload on the hypervisor - see the

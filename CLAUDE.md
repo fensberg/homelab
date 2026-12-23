@@ -740,7 +740,7 @@ runs a build, a converge and a teardown through the real phases with `tofu`,
 `op`, `age` and `rclone` replaced on PATH by programs that log what they were
 asked. It asserts what reaches tofu and in which root, not what a phase
 prints. A phase added to a verb has to be run there or declared not to be.
-`steps.PlanUnbuilt` plans both roots from nothing with the real providers
+`steps.PlanUnbuiltAt` plans both roots from nothing with the real providers
 and a stand-in for every vault value; its test holds the plan to that, and
 the configuration rules judge OpenTofu on the plan it makes.
 
