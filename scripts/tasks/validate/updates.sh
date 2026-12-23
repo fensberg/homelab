@@ -65,5 +65,6 @@ git grep -nIiE "sha(256)?[\"']?[:= ]+[\"']?(sha256:)?[0-9a-f]{64}" -- . ':!docs'
 	awk -F: 'NR == FNR { rendered[$0]; next } !($1 in rendered)' "$work/rendered" - |
 	grep -vF "ghcr.io/${owner}/" >"$work/fingerprints"
 
-go run -C scripts/procurement . immovable \
-	-everything "$work/everything/report.json" -moved "$work/moved/report.json" -fingerprints "$work/fingerprints"
+go run -C scripts/security . guard-updates \
+	-everything "$work/everything/report.json" -moved "$work/moved/report.json" -fingerprints "$work/fingerprints" \
+	-built "ghcr.io/${owner}/"

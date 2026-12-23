@@ -9,6 +9,8 @@
 //	guard-deliveries  what comes in - a commit hook from an unapproved supplier,
 //	                  or a tool that scripts/deliveries.lock does not pin by hash
 //	guard-egress      where anything may go out to - the declared endpoints
+//	guard-updates     what is here and falls behind - a version Renovate cannot
+//	                  move, or that no fingerprint locks
 //	patrol            the estate itself, watched from outside
 //
 // A key handed out was asked about here by challenge-keys, in a conversation
@@ -63,6 +65,7 @@ func verbs() []verb {
 		{"guard-deliveries", "refuse a delivery from an unapproved supplier, or one the lock does not pin by hash", guardDeliveries},
 		{"guard-egress", "refuse a job whose outbound reach is not what the suppliers list declares", guardEgress},
 		{"guard-secrets", "refuse a secret in the commits between two points, before a push and on a pull request", guardSecrets},
+		{"guard-updates", "refuse a version Renovate cannot move, or that no fingerprint locks", guardUpdates},
 		{"patrol", "check from outside that the estate is still answering", patrol},
 	}
 }
