@@ -635,13 +635,20 @@ endpoints:
       list is not on GitHub or PyPI: Docker Hub for Trivy, and a chart's own
       repository. Renovate reads names, versions and dates here and takes no
       code. get.helm.sh is Helm's own download site, asked for the file whose
-      hash the tools' lock then holds.
+      hash the tools' lock then holds. The charts' publishers are asked for
+      their lists and the charts themselves, and quay.io, which most of the
+      images those ship are on, for an image's fingerprint.
     hosts:
       - auth.docker.io:443
       - hub.docker.com:443
       - index.docker.io:443
       - openebs.github.io:443
       - get.helm.sh:443
+      - charts.jetstack.io:443
+      - cloudnative-pg.github.io:443
+      - prometheus-community.github.io:443
+      - quay.io:443
+      - traefik.github.io:443
 
 # Which job may call out, and to what.
 #
@@ -1499,6 +1506,8 @@ egress:
     hosts:
       - api.github.com:443
       - auth.docker.io:443
+      - charts.jetstack.io:443
+      - cloudnative-pg.github.io:443
       - dl.k8s.io:443
       - files.pythonhosted.org:443
       - get.helm.sh:443
@@ -1510,14 +1519,17 @@ egress:
       - objects.githubusercontent.com:443
       - openebs.github.io:443
       - pkg-containers.githubusercontent.com:443
+      - prometheus-community.github.io:443
       - proxy.golang.org:443
       - pypi.org:443
+      - quay.io:443
       - raw.githubusercontent.com:443
       - registry.npmjs.org:443
       - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
       - sum.golang.org:443
+      - traefik.github.io:443
 
   - job: security-patrol.yml/patrol
     policy: block
