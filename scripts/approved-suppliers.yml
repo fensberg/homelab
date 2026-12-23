@@ -637,7 +637,11 @@ endpoints:
       code. get.helm.sh is Helm's own download site, asked for the file whose
       hash the tools' lock then holds. The charts' publishers are asked for
       their lists and the charts themselves, and quay.io, which most of the
-      images those ship are on, for an image's fingerprint.
+      images those ship are on, for an image's fingerprint. registry.k8s.io
+      is asked for the same, and sends whoever asks to the Google region
+      nearest them: the seven below are every region in the United States its
+      own configuration names, which is where GitHub's runners are. An answer
+      from any other region is a host to add here.
     hosts:
       - auth.docker.io:443
       - hub.docker.com:443
@@ -649,6 +653,14 @@ endpoints:
       - prometheus-community.github.io:443
       - quay.io:443
       - traefik.github.io:443
+      - registry.k8s.io:443
+      - us-central1-docker.pkg.dev:443
+      - us-east1-docker.pkg.dev:443
+      - us-east4-docker.pkg.dev:443
+      - us-east5-docker.pkg.dev:443
+      - us-south1-docker.pkg.dev:443
+      - us-west1-docker.pkg.dev:443
+      - us-west2-docker.pkg.dev:443
 
 # Which job may call out, and to what.
 #
@@ -1524,12 +1536,20 @@ egress:
       - pypi.org:443
       - quay.io:443
       - raw.githubusercontent.com:443
+      - registry.k8s.io:443
       - registry.npmjs.org:443
       - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
       - sum.golang.org:443
       - traefik.github.io:443
+      - us-central1-docker.pkg.dev:443
+      - us-east1-docker.pkg.dev:443
+      - us-east4-docker.pkg.dev:443
+      - us-east5-docker.pkg.dev:443
+      - us-south1-docker.pkg.dev:443
+      - us-west1-docker.pkg.dev:443
+      - us-west2-docker.pkg.dev:443
 
   - job: security-patrol.yml/patrol
     policy: block
