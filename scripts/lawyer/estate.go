@@ -55,6 +55,7 @@ type config struct {
 		BillingEmail     string `json:"billing_email"`
 		ProcurementAppID string `json:"procurement_app_id"`
 		RenovateAppID    string `json:"renovate_app_id"`
+		ClaudeAppID      string `json:"claude_app_id"`
 	} `json:"source_control"`
 	State struct {
 		Bucket          string `json:"bucket"`
@@ -97,7 +98,10 @@ func (c config) validate() error {
 		return errors.New("source-control/procurement-bot/app_id in the estate-shared vault is empty, and it is the one party that passes the review by")
 	}
 	if strings.TrimSpace(c.SourceControl.RenovateAppID) == "" {
-		return errors.New("source-control/renovate-bot/app_id in the estate-shared vault is empty, and it is the one party that may move Renovate's branches")
+		return errors.New("source-control/renovate-bot/app_id in the estate-shared vault is empty, and it is the one party that may make Renovate's branches")
+	}
+	if strings.TrimSpace(c.SourceControl.ClaudeAppID) == "" {
+		return errors.New("source-control/claude-bot/app_id in the estate-shared vault is empty, and it may add a commit to Renovate's branches")
 	}
 	if strings.TrimSpace(c.Organization.Name) == "" {
 		return errors.New("organization/name in the estate-shared vault is empty, and it names every bucket the estate creates")

@@ -14,6 +14,11 @@ variable "delivers_unreviewed" {
 }
 
 variable "proposes_versions" {
-  description = "Renovate's App, as the platform numbers it: the one party that may make or move a branch under renovate/."
+  description = "Renovate's App, as the platform numbers it: the one party that may make a branch under renovate/ or rewrite one."
+  type        = number
+}
+
+variable "finishes_updates" {
+  description = "The agent's App, as the platform numbers it: beside Renovate, the one party that may add a commit to a branch under renovate/."
   type        = number
 }
