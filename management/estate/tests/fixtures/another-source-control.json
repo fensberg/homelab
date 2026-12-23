@@ -7,12 +7,12 @@
     "provider": "gitlab",
     "url": "https://github.com/example/homelab",
     "app_id": "1",
+    "renovate_app_id": "3",
     "installation_id": "1",
     "private_key": "Zml4dHVyZQ==",
     "billing_email": "billing@example.com",
-    "procurement_app_id": "2",
-    "renovate_app_id": "3",
-    "pull_request_runners_site": "site0"
+    "pull_request_runners_site": "site0",
+    "procurement_app_id": "2"
   },
   "access": {
     "provider": "cloudflare",

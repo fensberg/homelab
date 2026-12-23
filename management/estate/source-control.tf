@@ -64,12 +64,13 @@ module "repository" {
   source   = "./repository"
   for_each = toset([local.source_control_repository])
 
-  name           = each.key
-  default_branch = local.read.default_branch
+  name              = each.key
+  default_branch    = local.read.default_branch
+  proposes_versions = tonumber(local.source_control.renovate_app_id)
 
   pull_request_runners_site = local.source_control.pull_request_runners_site
-  delivers_unreviewed       = tonumber(local.source_control.procurement_app_id)
-  proposes_versions         = tonumber(local.source_control.renovate_app_id)
+
+  delivers_unreviewed = tonumber(local.source_control.procurement_app_id)
 }
 
 data "github_repository" "estate" {
