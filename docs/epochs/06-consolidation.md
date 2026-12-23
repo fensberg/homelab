@@ -181,7 +181,8 @@ In scope:
   they can: the pools, and what they need around them - the sweeper, its
   namespace and its alerts - live where that variable says and nowhere else.
   The operator's ruling, 2026-10-15: this is consolidation, not the second
-  site's work.
+  site's work. **Overtaken: the pools are deleted
+  ([16](16-fast-feedback.md), decision 16).**
 
 - **A register of every total override, against question 5.** The audit's own
   output rather than a check: each override named, with what it displaces and

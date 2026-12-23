@@ -736,7 +736,9 @@ layer, unverified and with no network.
       be written and takes no check away, the second only deletes.
    4. site0's line moves to the release without them and its zone goes, in
       one pull request, since a machine that stands is changed only with its
-      release (#1103).
+      release (#1103). Before it, the rule that judges a zone's machine
+      (`plan_zone_dedication`) is given a site with a zone to judge: it
+      refuses a plan holding none, as one that was not read.
    5. What Ansible made on the hypervisor is cleared by hand (03).
 
    _The wipe is not kept for a later untrusted worker (operator,
