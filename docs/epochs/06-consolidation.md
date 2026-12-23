@@ -444,6 +444,11 @@ a guarantee written after the move is one nobody saw fail (the operator,
   _Keeps:_ #690's protection, that nothing is applied against a database
   being restarted. _Replaces:_ the wait for Flux to have applied the
   converge's commit, which left the two waiting on each other (#956).
+  _Amended 2026-12-23 (#1220):_ the layers the database rests on have
+  applied a converge's commit when they are at one that holds it, not only
+  at that one. Flux follows main and does not go back, so a converge that
+  main had moved past halted, though #957 had it go ahead. GitHub says
+  whether one commit holds another; unanswered, the converge still waits.
 - ~~**18. A merge waits until the site has taken the one before it**~~
   (#965). **Withdrawn 2026-12-07:** the signal it was for already exists, and
   a gate costs more than it buys. See

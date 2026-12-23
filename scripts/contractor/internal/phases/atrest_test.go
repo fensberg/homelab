@@ -6,6 +6,8 @@ import (
 	"homelab/details/capacity"
 	"homelab/details/console"
 	"homelab/details/flux"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -55,22 +57,25 @@ func kustomizations(revisions ...string) string {
 	return `{"items":[` + strings.Join(items, ",") + `]}`
 }
 
+// holdsNothing is GitHub saying no commit asked about holds this one.
+func holdsNothing(string) (bool, error) { return false, nil }
+
 // Flux has applied a commit when every Kustomization that follows the
 // repository says it has. One that follows something else is not asked, and
 // none following the repository is not the same as all of them being there.
 func TestFluxHasAppliedACommitWhenEveryFollowerOfTheRepositorySaysSo(t *testing.T) {
 	const commit = "c4e28c649222bb817318477ba8422f2936a6fb02"
-	if err := fluxBehind([]byte(kustomizations("main@sha1:"+commit, "main@sha1:"+commit, "sha256:2b5f20aa")), commit); err != nil {
+	if err := fluxBehind([]byte(kustomizations("main@sha1:"+commit, "main@sha1:"+commit, "sha256:2b5f20aa")), commit, holdsNothing); err != nil {
 		t.Errorf("every follower of the repository is at the commit, and Flux is said to be behind: %v", err)
 	}
-	err := fluxBehind([]byte(kustomizations("main@sha1:"+commit, "main@sha1:6237ef6000000000000000000000000000000000")), commit)
+	err := fluxBehind([]byte(kustomizations("main@sha1:"+commit, "main@sha1:6237ef6000000000000000000000000000000000")), commit, holdsNothing)
 	if err == nil || !strings.Contains(err.Error(), "k1 is at 6237ef6") || strings.Contains(err.Error(), "k0") {
 		t.Errorf("the one Kustomization still at the commit before was not named, or the other was: %v", err)
 	}
-	if err := fluxBehind([]byte(kustomizations("sha256:2b5f20aa")), commit); err == nil || !strings.Contains(err.Error(), "none can be shown") {
+	if err := fluxBehind([]byte(kustomizations("sha256:2b5f20aa")), commit, holdsNothing); err == nil || !strings.Contains(err.Error(), "none can be shown") {
 		t.Errorf("no Kustomization following the repository was read as Flux having applied the commit: %v", err)
 	}
-	if err := fluxBehind([]byte(`no`), commit); err == nil {
+	if err := fluxBehind([]byte(`no`), commit, holdsNothing); err == nil {
 		t.Error("an answer that is not a list was read as Flux having applied the commit")
 	}
 }
@@ -170,7 +175,7 @@ func TestALayerBehindSaysWhatItWasRefusedOrWhatItWaitsOn(t *testing.T) {
 	const commit = "c4e28c649222bb817318477ba8422f2936a6fb02"
 	layer := func(name, reason, message string) string {
 		return `{"kind":"Kustomization","metadata":{"name":"` + name + `"},"status":{"inventory":{"entries":[{"id":"` + holdsTheDatabase + `"}]},"lastAppliedRevision":"main@sha1:6237ef6000000000000000000000000000000000",
-			"conditions":[{"type":"Healthy","reason":"x","message":"not this one"},{"type":"Ready","reason":"` + reason + `","message":` + strconv.Quote(message) + `}]}}`
+			"conditions":[{"type":"Healthy","reason":"x","message":"not this one"},{"type":"Ready","status":"False","reason":"` + reason + `","message":` + strconv.Quote(message) + `}]}}`
 	}
 	body := `{"items":[` + strings.Join([]string{
 		layer("controllers", "ReconciliationFailed", `StorageClass/kept dry-run failed (Invalid): StorageClass.storage.k8s.io "kept" is invalid: parameters: Forbidden: updates to parameters are forbidden, provisioner: Invalid value: "a-provisioner-never-said": field is immutable`),
@@ -179,7 +184,7 @@ func TestALayerBehindSaysWhatItWasRefusedOrWhatItWaitsOn(t *testing.T) {
 		layer("sources", "ArtifactFailed", flux.PathNotFound+" stat /tmp/kustomization-42/clusters/south: no such file or directory"),
 		layer("odd", "not a reason", `connection reset by peer`),
 	}, ",") + `]}`
-	err := fluxBehind([]byte(body), commit)
+	err := fluxBehind([]byte(body), commit, holdsNothing)
 	if err == nil {
 		t.Fatal("three layers behind were read as Flux having applied the commit")
 	}
@@ -233,14 +238,14 @@ func TestOnlyTheLayersTheStateDatabaseRestsOnAreWaitedFor(t *testing.T) {
 		}, ",") + `]}`)
 	}
 
-	if err := fluxBehind(site(before, commit, commit), commit); err != nil {
+	if err := fluxBehind(site(before, commit, commit), commit, holdsNothing); err != nil {
 		t.Errorf("the layer Flux starts from was behind and the database's layers were not, and the converge was held: %v", err)
 	}
 	for name, s := range map[string][]byte{
 		"configs":     site(commit, commit, before),
 		"controllers": site(commit, before, commit),
 	} {
-		err := fluxBehind(s, commit)
+		err := fluxBehind(s, commit, holdsNothing)
 		if err == nil || !strings.Contains(err.Error(), name+" is at 6237ef60") {
 			t.Errorf("%s, which the state database rests on, was behind and not named: %v", name, err)
 		}
@@ -249,7 +254,79 @@ func TestOnlyTheLayersTheStateDatabaseRestsOnAreWaitedFor(t *testing.T) {
 		}
 	}
 	noDatabase := []byte(`{"items":[` + layer("configs", commit, "") + `]}`)
-	if err := fluxBehind(noDatabase, commit); err == nil || !strings.Contains(err.Error(), "holds the state database") {
+	if err := fluxBehind(noDatabase, commit, holdsNothing); err == nil || !strings.Contains(err.Error(), "holds the state database") {
 		t.Errorf("no layer holding the state database was read as Flux having applied the commit: %v", err)
+	}
+}
+
+// A layer that has gone past this commit has applied it. On 2026-12-23 a
+// converge run again after another merge waited ten minutes for Flux to come
+// back to it, and said Flux had been refused (#1220).
+func TestALayerAtALaterCommitHasAppliedThisOne(t *testing.T) {
+	const (
+		commit = "c4e28c649222bb817318477ba8422f2936a6fb02"
+		later  = "3b0586e300000000000000000000000000000000"
+		before = "6237ef6000000000000000000000000000000000"
+	)
+	holds := func(at string) (bool, error) { return at == later, nil }
+	if err := fluxBehind([]byte(kustomizations("main@sha1:"+later, "main@sha1:"+commit)), commit, holds); err != nil {
+		t.Errorf("a layer at a later commit held the converge: %v", err)
+	}
+	err := fluxBehind([]byte(kustomizations("main@sha1:"+later, "main@sha1:"+before)), commit, holds)
+	if err == nil || !strings.Contains(err.Error(), "k1 is at 6237ef60") || strings.Contains(err.Error(), "k0") {
+		t.Errorf("the one layer still behind was not named, or the one ahead was: %v", err)
+	}
+	// Not being able to ask is not an answer.
+	unasked := func(string) (bool, error) { return false, errors.New("GitHub answered 403") }
+	if err := fluxBehind([]byte(kustomizations("main@sha1:"+later)), commit, unasked); err == nil || !strings.Contains(err.Error(), "could not be compared with this commit (GitHub answered 403)") {
+		t.Errorf("a commit nobody could compare was read as holding this one, or it was not said: %v", err)
+	}
+	// And a layer that is ready is behind, but was refused nothing.
+	ready := `{"items":[{"kind":"Kustomization","metadata":{"name":"configs"},"status":{"inventory":{"entries":[{"id":"` + holdsTheDatabase + `"}]},"lastAppliedRevision":"main@sha1:` + before + `",
+		"conditions":[{"type":"Ready","status":"True","reason":"ReconciliationSucceeded","message":"Applied revision"}]}}]}`
+	if err := fluxBehind([]byte(ready), commit, holds); err == nil || strings.Contains(err.Error(), "refused") {
+		t.Errorf("a ready layer at the commit before was not behind, or was called refused: %v", err)
+	}
+}
+
+// Which commits hold this one is GitHub's to say, each asked about once, and
+// one it did not answer for is asked again.
+func TestGitHubSaysWhichCommitsHoldThisOne(t *testing.T) {
+	asked := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		at := strings.TrimPrefix(r.URL.Path, "/repos/example/yard/compare/ours...")
+		asked[at]++
+		// The first page carries every changed file, more than is read.
+		if r.URL.Query().Get("page") != "2" {
+			t.Errorf("asked for %s, whose size grows with the change", r.URL)
+		}
+		if at == "unanswered" && asked[at] == 1 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		status := map[string]string{"later": "ahead", "ours": "identical", "earlier": "behind", "beside": "diverged", "unanswered": "ahead"}[at]
+		_, _ = fmt.Fprintf(w, `{"status":%q}`, status)
+	}))
+	defer srv.Close()
+	defer pointAt(t, srv.URL, "example/yard")()
+
+	holds := remembered(func(at string) (bool, error) { return commitHolds(at, "ours") })
+	for range 2 {
+		for at, want := range map[string]bool{"later": true, "ours": true, "earlier": false, "beside": false} {
+			if got, err := holds(at); err != nil || got != want {
+				t.Errorf("the commit %s holds ours = %v, %v", at, got, err)
+			}
+		}
+	}
+	for at, n := range asked {
+		if n != 1 {
+			t.Errorf("GitHub was asked about %s %d times", at, n)
+		}
+	}
+	if _, err := holds("unanswered"); err == nil {
+		t.Error("an answer that never came was read as one")
+	}
+	if held, err := holds("unanswered"); err != nil || !held {
+		t.Errorf("a question that failed was not asked again: %v, %v", held, err)
 	}
 }

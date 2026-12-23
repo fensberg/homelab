@@ -66,12 +66,13 @@ func awaitRest(ctx *run.Context) error {
 			return fmt.Errorf("could not read this checkout's commit, so Flux cannot be shown to have applied it: %w", err)
 		}
 		requestFluxReconcile(ctx, kubeconfig, time.Now())
+		holds := remembered(func(at string) (bool, error) { return commitHolds(at, strings.TrimSpace(head)) })
 		applied := func(ctx *run.Context, kubeconfig string) error {
 			out, err := kubectl(ctx, kubeconfig, "get", flux.Kustomizations, "-A", "-o", "json")
 			if err != nil {
 				return err
 			}
-			return fluxBehind(out, strings.TrimSpace(head))
+			return fluxBehind(out, strings.TrimSpace(head), holds)
 		}
 		if err := waitUntil(ctx, kubeconfig, "Flux to have applied this commit where the state database rests", 10*time.Minute, applied, nothingApplied); err != nil {
 			return &NotAtRestError{Err: err}
@@ -128,7 +129,13 @@ const stateDatabase = "_postgresql.cnpg.io_Cluster"
 // left out. None holding the database, or none of those following the
 // repository, is an error: it would otherwise read as every one of them
 // being up to date.
-func fluxBehind(body []byte, commit string) error {
+//
+// One at another commit has applied this one if that commit holds it, which
+// is what holds answers: Flux follows main, and once something later has
+// merged it is never again at exactly this commit. Asked for equality, a
+// converge that main had moved past waited for Flux to go back (#1220). One
+// whose commit could not be compared is behind until it can be.
+func fluxBehind(body []byte, commit string, holds func(at string) (bool, error)) error {
 	var list struct {
 		Items []struct {
 			Kind     string `json:"kind"`
@@ -151,6 +158,7 @@ func fluxBehind(body []byte, commit string) error {
 				LastAppliedRevision string `json:"lastAppliedRevision"`
 				Conditions          []struct {
 					Type    string `json:"type"`
+					Status  string `json:"status"`
 					Reason  string `json:"reason"`
 					Message string `json:"message"`
 				} `json:"conditions"`
@@ -208,8 +216,15 @@ func fluxBehind(body []byte, commit string) error {
 			continue
 		}
 		following++
-		if at[cut+len(ofACommit):] != commit {
-			line := fmt.Sprintf("%s is at %s", k.Metadata.Name, short(at[cut+len(ofACommit):]))
+		if at = at[cut+len(ofACommit):]; at != commit {
+			held, err := holds(at)
+			if held {
+				continue
+			}
+			line := fmt.Sprintf("%s is at %s", k.Metadata.Name, short(at))
+			if err != nil {
+				line += fmt.Sprintf(", which could not be compared with this commit (%v)", err)
+			}
 			// And why, where Flux says: what it was refused, said as the
 			// object, the field and the rule (flux.Refusal), since this is
 			// read in a public log; or which layer it waits behind. Without
@@ -218,7 +233,9 @@ func fluxBehind(body []byte, commit string) error {
 			// one of its own words, so a refusal the reader cannot say is
 			// still said as the kind of thing it was (#956).
 			for _, c := range k.Status.Conditions {
-				if c.Type != "Ready" || c.Message == "" {
+				// One that is ready was refused nothing: it is at the commit
+				// it was given.
+				if c.Type != "Ready" || c.Status == "True" || c.Message == "" {
 					continue
 				}
 				if m := waitsOn.FindStringSubmatch(c.Message); m != nil {
@@ -241,6 +258,41 @@ func fluxBehind(body []byte, commit string) error {
 		return fmt.Errorf("%d Kustomization(s) have not applied %s yet:\n  %s", len(behind), short(commit), strings.Join(behind, "\n  "))
 	}
 	return nil
+}
+
+// commitHolds is whether the commit at holds ours: it is ours, or ours is one
+// of its ancestors. GitHub is asked, because a converge's checkout is one
+// commit deep and cannot say. The second page, because the first carries
+// every changed file, which forty merges make larger than is read.
+func commitHolds(at, ours string) (bool, error) {
+	slug, err := repoSlug()
+	if err != nil {
+		return false, err
+	}
+	var compared struct {
+		Status string `json:"status"`
+	}
+	if err := getJSON(fmt.Sprintf("%s/repos/%s/compare/%s...%s?per_page=1&page=2", githubAPI, slug, ours, at), &compared); err != nil {
+		return false, err
+	}
+	return compared.Status == "ahead" || compared.Status == "identical", nil
+}
+
+// remembered asks about each commit once: which commits one holds never
+// changes, and the wait looks every few seconds. A question that failed is
+// asked again.
+func remembered(ask func(at string) (bool, error)) func(at string) (bool, error) {
+	known := map[string]bool{}
+	return func(at string) (bool, error) {
+		if held, ok := known[at]; ok {
+			return held, nil
+		}
+		held, err := ask(at)
+		if err == nil {
+			known[at] = held
+		}
+		return held, err
+	}
 }
 
 // databaseMoving says what the state database is in the middle of, and is

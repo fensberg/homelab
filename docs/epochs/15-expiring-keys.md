@@ -202,6 +202,12 @@ OpenBao when a job runs and from 1Password at ignition. The right end state,
 and every value is at last short-lived or audited. Needs a small reader in the
 contractor, and two stores can drift.
 
+_A second reason for B (2026-12-23, #1211):_ 1Password allows the account
+1,000 requests a day across every token, and a busy day of converges used
+them all and stopped the next. A only fetches the token elsewhere and asks
+1Password as often. OpenBao has no such quota. Asking less often is #1211's,
+recorded and not scheduled.
+
 **Recommend A first, then B secret by secret.** A proves the auth path and
 removes the GitHub secret early. B follows until the token has nothing left to
 read. Ignition keeps `op inject` throughout.
