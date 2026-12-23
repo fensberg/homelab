@@ -1,0 +1,8 @@
+guard: TestATrialHoldsOneUpdateAlone
+file: scripts/tasks/update/take.sh
+find: 'cat "$work/lock" >"$lock"'
+replace: ': "$lock"'
+mentions: "A_VERSION: scripts/deliveries.lock is"
+why: >
+  A pin moved without its section of the lock installs the old version, so the
+  trial would pass and the update that breaks the check would stay unfound.

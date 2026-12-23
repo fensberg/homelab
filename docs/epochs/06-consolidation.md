@@ -170,19 +170,29 @@ In scope:
     Five charts leave something behind when they move: the digests their
     values pin, or a rendered schema. Ten tools are written down a second
     time.
-  - **An update our checks refuse gets a pull request of its own
-    (2026-12-23).** One refused version held up all the rest. It stays
-    open and red until the work is done, which shows what is waiting on it
-    (the operator). Which update that will be is known beforehand only for a
-    chart: `workload_placement_test.go` refuses every chart's new version
-    until somebody has read it, so each chart is apart from the start. For
-    the rest it is learned: they share one pull request, and when that is
-    red the culprit is named in `.github/renovate.json`. One pull request
-    for each update would need no names, and was not chosen: they all change
-    the same two files, so each merge would rebuild the others and run every
-    check again. OpenTofu is the first name. From 1.13 a plan no longer says
-    what a scripted step runs under, and the rule that reads it now refuses
-    a plan that does not say.
+  - **An update our checks refuse gets a pull request of its own, and
+    Renovate's run finds which one it is (2026-12-23).** One refused version
+    held up all the rest. Now, when the shared pull request is red, the run
+    tries each update alone against each check that failed, if the check takes
+    the tool it moves: on main, with no network and no credential. One that is
+    refused gets its own pull request, which stays open and red until the work
+    is done and so shows what is waiting on it (the operator), and the shared
+    one is built again without it. Nothing is written down: while that pull
+    request is open its update is set aside, and once it is merged the tool is
+    back with the rest. If no update fails alone, the run says so, and builds
+    the shared one again on main as it is.
+    - **Why not a pull request for each update:** the twenty runners. A pull
+      request that moves a tool took 199 runner-minutes, 157 of them mutation
+      tests, and all of them change the same two files, so each merge would
+      check the others again.
+    - **Mutation tests** are not run on the pull request of an update that
+      was set aside; the merge queue runs them before it lands. They are tried
+      only when nothing else failed, since they fail with any test that does.
+    - **Charts have one each from the start.** `workload_placement_test.go`
+      refuses every chart's new version until somebody has read it.
+    - **OpenTofu is the first.** From 1.13 a plan no longer says what a
+      scripted step runs under, and the rule that reads it refuses a plan that
+      does not say.
   - **Renovate's own image waits too.** GitHub's registry gives no dates, so
     the seven days cannot be held to it.
   - **What is left:** Go and npm, the workflows' actions, what waits above,

@@ -1,0 +1,9 @@
+guard: TestTheGatePassesOnlyWhatEveryOwedLaneSays
+file: scripts/tasks/gate/all-passed.sh
+find: '$event == "pull_request" and ($branch'
+replace: "($branch"
+mentions: "the queue, where that update owes it"
+why: >
+  An update that was set aside skips the mutation tests on its pull request,
+  because the queue runs them. If the queue were let off as well, a branch
+  of that name would land with no mutant killed.

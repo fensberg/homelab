@@ -1,0 +1,464 @@
+// Which update made the shared pull request red (#1098).
+//
+// Renovate keeps every routine update in one pull request, and one update our
+// checks refuse turns all of it red. Two verbs find it and part it from the
+// rest. trials reads which checks failed and says what to try: each update
+// whose tool the check takes, alone, against that check. set-aside reads how
+// those trials ended and writes the rules that give a refused update a pull
+// request of its own.
+//
+// Nothing remembers which updates are set aside but the pull requests
+// themselves: one that is open keeps its update out of the shared one, and
+// once it merges the update's tool is back with the rest.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+
+	"homelab/details/drafter"
+)
+
+const (
+	validationPath = ".github/workflows/pr-validation.yml"
+
+	// parkedPrefix starts the branch of every update that was set aside.
+	parkedPrefix = "renovate/parked-"
+
+	// mainAlone is the trial of a check with no update in it.
+	mainAlone = "none"
+
+	// mutationTask fails whenever a test does, on top of what it proves
+	// itself, and is most of what a run costs.
+	mutationTask = "test:mutation"
+)
+
+// workflowJobs is what GitHub says of a run's jobs.
+type workflowJobs struct {
+	Jobs []struct {
+		Name       string `json:"name"`
+		Conclusion string `json:"conclusion"`
+	} `json:"jobs"`
+}
+
+// lane is one check a pull request runs with no network, as the workflow
+// declares it.
+type lane struct {
+	Task  string
+	Tools []string
+	Env   []string
+	name  *regexp.Regexp
+}
+
+// trial is one update tried alone against one check that failed.
+type trial struct {
+	Name   string `json:"name"`
+	Update string `json:"update"`
+	Check  string `json:"check"`
+	Shard  string `json:"shard"`
+	Tools  string `json:"tools"`
+}
+
+var matrixValue = regexp.MustCompile(`\\\$\\\{\\\{ matrix\\\.([in]) \\\}\\\}`)
+
+// lanesOf reads the checks out of a workflow, as the drafter redraws it, and
+// the names of the jobs that only gather what others found.
+func lanesOf(drawn json.RawMessage) ([]lane, []string, error) {
+	var docs []struct {
+		Jobs map[string]map[string]any `json:"jobs"`
+	}
+	if err := json.Unmarshal(drawn, &docs); err != nil {
+		return nil, nil, fmt.Errorf("reading %s: %w", validationPath, err)
+	}
+	var lanes []lane
+	var gates []string
+	text := func(v any) string { s, _ := v.(string); return s }
+	for _, doc := range docs {
+		for _, job := range doc.Jobs {
+			called := text(job["name"])
+			steps, _ := job["steps"].([]any)
+			for _, s := range steps {
+				step, _ := s.(map[string]any)
+				with, _ := step["with"].(map[string]any)
+				// By the action's own directory, wherever it is kept.
+				switch path.Base(text(step["uses"])) {
+				case "main-gate":
+					gates = append(gates, called)
+				case "offline":
+					pattern := matrixValue.ReplaceAllString(regexp.QuoteMeta(called), `(?P<$1>[0-9]+)`)
+					name, err := regexp.Compile("^" + pattern + "$")
+					if err != nil {
+						return nil, nil, fmt.Errorf("the job named %q: %w", called, err)
+					}
+					lanes = append(lanes, lane{
+						Task:  strings.TrimPrefix(text(with["run"]), "task "),
+						Tools: strings.Fields(text(with["tools"])),
+						Env:   strings.Fields(text(with["env"])),
+						name:  name,
+					})
+				}
+			}
+		}
+	}
+	if len(lanes) == 0 {
+		return nil, nil, fmt.Errorf("%s runs no check with no network, so there is nothing to try an update against", validationPath)
+	}
+	return lanes, gates, nil
+}
+
+var lockHeader = regexp.MustCompile(`(?m)^# \[[a-z]+: (\S+) ([A-Z][A-Z0-9_]*)=`)
+
+// toolsOf is the tools an update moves: those the lock orders at its version,
+// or OpenTofu for a directory, whose providers only OpenTofu reads.
+func toolsOf(update, lock string) []string {
+	if strings.ToUpper(update) != update {
+		return []string{"opentofu"}
+	}
+	var out []string
+	for _, m := range lockHeader.FindAllStringSubmatch(lock, -1) {
+		if m[2] == update {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
+
+// trialsFor is what to try, and what to say about each failure that cannot be.
+// carries is what a trial can hand a check; one that asks for anything else
+// is not tried.
+func trialsFor(run workflowJobs, lanes []lane, gates, updates, carries []string, lock string) ([]trial, []string) {
+	type failure struct {
+		job   string
+		lane  lane
+		shard string
+	}
+	var failures []failure
+	var notes []string
+	for _, job := range run.Jobs {
+		if job.Conclusion != "failure" && job.Conclusion != "timed_out" || slices.Contains(gates, job.Name) {
+			continue
+		}
+		found := false
+		for _, l := range lanes {
+			m := l.name.FindStringSubmatch(job.Name)
+			if m == nil {
+				continue
+			}
+			found = true
+			f := failure{job: job.Name, lane: l}
+			if i, n := l.name.SubexpIndex("i"), l.name.SubexpIndex("n"); i > 0 && n > 0 {
+				f.shard = m[i] + "/" + m[n]
+			}
+			failures = append(failures, f)
+		}
+		if !found {
+			notes = append(notes, job.Name+": not a check that runs with no network, so no update was tried against it")
+		}
+	}
+	others := slices.ContainsFunc(failures, func(f failure) bool { return f.lane.Task != mutationTask })
+	trials := []trial{}
+	for _, f := range failures {
+		if f.lane.Task == mutationTask && others {
+			notes = append(notes, f.job+": not tried, because it fails with any other check that does")
+			continue
+		}
+		if i := slices.IndexFunc(f.lane.Env, func(e string) bool { return !slices.Contains(carries, e) }); i >= 0 {
+			notes = append(notes, f.job+": asks for "+f.lane.Env[i]+", which a trial does not hand on")
+			continue
+		}
+		var suspects []string
+		for _, u := range updates {
+			if slices.ContainsFunc(toolsOf(u, lock), func(tool string) bool { return slices.Contains(f.lane.Tools, tool) }) {
+				suspects = append(suspects, u)
+			}
+		}
+		if len(suspects) == 0 {
+			notes = append(notes, f.job+": takes none of the tools that moved")
+			continue
+		}
+		// Many that all fail say it is not the update. One or two cannot, so
+		// main is tried beside them.
+		if len(suspects) <= 2 {
+			suspects = append(suspects, mainAlone)
+		}
+		for _, u := range suspects {
+			trials = append(trials, trial{
+				Name: "try " + u + " against " + f.job, Update: u,
+				Check: f.lane.Task, Shard: f.shard, Tools: strings.Join(f.lane.Tools, " "),
+			})
+		}
+	}
+	return trials, notes
+}
+
+// verdict is what the trials found.
+type verdict struct {
+	// Refused is each update a check refuses alone.
+	Refused []string
+	// Settled is that every check that was tried passes now, so the shared
+	// pull request only has to be built again.
+	Settled bool
+	Notes   []string
+}
+
+// judge reads how each trial's job ended.
+func judge(trials []trial, run workflowJobs) verdict {
+	ended := map[string]string{}
+	for _, j := range run.Jobs {
+		ended[j.Name] = j.Conclusion
+	}
+	checks := map[string][]trial{}
+	var order []string
+	for _, t := range trials {
+		key := strings.TrimSpace(t.Check + " " + t.Shard)
+		if checks[key] == nil {
+			order = append(order, key)
+		}
+		checks[key] = append(checks[key], t)
+	}
+	v := verdict{Settled: len(trials) > 0}
+	refused := map[string]bool{}
+	for _, key := range order {
+		var failed []string
+		unknown := ""
+		for _, t := range checks[key] {
+			switch ended[t.Name] {
+			case "success":
+			case "failure":
+				failed = append(failed, t.Update)
+			default:
+				unknown = t.Name
+			}
+		}
+		switch {
+		case unknown != "":
+			v.Settled = false
+			v.Notes = append(v.Notes, fmt.Sprintf("%s: %q did not finish, so nothing is set aside for this check", key, unknown))
+		case len(failed) == 0:
+			v.Notes = append(v.Notes, key+": passes with each update alone")
+		case len(failed) == len(checks[key]):
+			v.Settled = false
+			v.Notes = append(v.Notes, key+": fails whichever update is in it, so it is not an update that breaks it")
+		case slices.Contains(failed, mainAlone):
+			v.Settled = false
+			v.Notes = append(v.Notes, key+": fails on main with no update in it")
+		default:
+			v.Settled = false
+			for _, u := range failed {
+				refused[u] = true
+				v.Notes = append(v.Notes, key+": refuses "+u)
+			}
+		}
+	}
+	for u := range refused {
+		v.Refused = append(v.Refused, u)
+	}
+	sort.Strings(v.Refused)
+	return v
+}
+
+var notInABranch = regexp.MustCompile(`[^a-z0-9]+`)
+
+// parkedSlug names the branch of an update that was set aside.
+func parkedSlug(update string) string {
+	return "parked-" + strings.Trim(notInABranch.ReplaceAllString(strings.ToLower(update), "-"), "-")
+}
+
+var annotated = regexp.MustCompile(`(?m)^# renovate: datasource=\S+ depName=(\S+).*\n(?:#.*\n)*([A-Z][A-Z0-9_]*)=`)
+
+// movable is every update Renovate can propose here, with what it calls it: a
+// pin in versions.env, or a directory with a provider lock.
+func movable(versions string, locks []string) map[string]string {
+	out := map[string]string{}
+	for _, m := range annotated.FindAllStringSubmatch(versions, -1) {
+		out[m[2]] = m[1]
+	}
+	for _, lock := range locks {
+		out[filepath.ToSlash(filepath.Dir(lock))] = ""
+	}
+	return out
+}
+
+// packageRule is one of Renovate's. What Force holds wins over every rule in
+// .github/renovate.json, which come after these.
+type packageRule struct {
+	Description      string            `json:"description"`
+	MatchFileNames   []string          `json:"matchFileNames"`
+	MatchDepNames    []string          `json:"matchDepNames,omitempty"`
+	MatchUpdateTypes []string          `json:"matchUpdateTypes"`
+	Force            map[string]string `json:"force"`
+}
+
+var routine = []string{"minor", "patch"}
+
+// rulesFor is what Renovate is told on top of its settings: each update set
+// aside has a pull request of its own, for as long as that one is open.
+func rulesFor(v verdict, parkedBranches []string, known map[string]string) ([]packageRule, error) {
+	aside := map[string]bool{}
+	for _, u := range v.Refused {
+		if _, ok := known[u]; !ok {
+			return nil, fmt.Errorf("%s was refused, and is no update Renovate proposes here", u)
+		}
+		aside[u] = true
+	}
+	for _, branch := range parkedBranches {
+		found := false
+		for u := range known {
+			if branch == "renovate/"+parkedSlug(u) {
+				aside[u], found = true, true
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("%s is open and names no update Renovate proposes here, so what it keeps out of the shared pull request is unknown. Close it", branch)
+		}
+	}
+	rules := []packageRule{}
+	if v.Settled {
+		rules = append(rules, packageRule{
+			Description:      "What failed passes now, so the shared pull request is built again on main as it is",
+			MatchFileNames:   []string{"**"},
+			MatchUpdateTypes: routine,
+			Force:            map[string]string{"rebaseWhen": "behind-base-branch"},
+		})
+	}
+	names := make([]string, 0, len(aside))
+	for u := range aside {
+		names = append(names, u)
+	}
+	sort.Strings(names)
+	for _, u := range names {
+		r := packageRule{
+			Description:      "Refused by our checks, so apart from the rest until its pull request is merged",
+			MatchFileNames:   []string{versionsPath},
+			MatchUpdateTypes: routine,
+			Force:            map[string]string{"groupName": known[u], "groupSlug": parkedSlug(u), "rebaseWhen": "conflicted"},
+		}
+		if known[u] == "" {
+			r.MatchFileNames = []string{u + "/**"}
+			r.Force["groupName"] = u
+		} else {
+			r.MatchDepNames = []string{known[u]}
+		}
+		rules = append(rules, r)
+	}
+	return rules, nil
+}
+
+// readJSON reads a file of JSON into v.
+func readJSON(file string, v any) error {
+	body, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(body, v); err != nil {
+		return fmt.Errorf("%s: %w", file, err)
+	}
+	return nil
+}
+
+func say(notes []string) {
+	for _, n := range notes {
+		fmt.Fprintln(os.Stderr, n)
+	}
+}
+
+func trialsVerb(args []string) int {
+	fs := flag.NewFlagSet("trials", flag.ContinueOnError)
+	jobs := fs.String("jobs", "", "what GitHub says of the failed run's jobs")
+	moved := fs.String("updates", "", "the updates in the shared pull request, separated by spaces")
+	carries := fs.String("carries", "", "the variables a trial can hand a check, separated by spaces")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	out, err := listTrials(*jobs, strings.Fields(*moved), strings.Fields(*carries))
+	if err != nil {
+		return refuses("trials", err)
+	}
+	fmt.Println(out)
+	return 0
+}
+
+func listTrials(jobs string, updates, carries []string) (string, error) {
+	root, err := repositoryRoot()
+	if err != nil {
+		return "", err
+	}
+	var run workflowJobs
+	if err := readJSON(jobs, &run); err != nil {
+		return "", err
+	}
+	if len(updates) == 0 {
+		return "", errors.New("the shared pull request moves nothing, so there is nothing to try")
+	}
+	drawn, err := drafter.Draw(root, nil, validationPath)
+	if err != nil {
+		return "", err
+	}
+	lanes, gates, err := lanesOf(drawn[validationPath])
+	if err != nil {
+		return "", err
+	}
+	lock, err := os.ReadFile(filepath.Join(root, lockPath))
+	if err != nil {
+		return "", err
+	}
+	trials, notes := trialsFor(run, lanes, gates, updates, carries, string(lock))
+	say(notes)
+	body, err := json.Marshal(trials)
+	return string(body), err
+}
+
+func setAsideVerb(args []string) int {
+	fs := flag.NewFlagSet("set-aside", flag.ContinueOnError)
+	trials := fs.String("trials", "", "what was tried, as trials listed it")
+	jobs := fs.String("jobs", "", "what GitHub says of the jobs that tried it")
+	parked := fs.String("parked", "", "the branches of the open pull requests of updates set aside, separated by spaces")
+	locks := fs.String("locks", "", "every provider lock, separated by spaces")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	out, err := setAside(*trials, *jobs, strings.Fields(*parked), strings.Fields(*locks))
+	if err != nil {
+		return refuses("set-aside", err)
+	}
+	fmt.Println(out)
+	return 0
+}
+
+func setAside(trialsFile, jobsFile string, parked, locks []string) (string, error) {
+	root, err := repositoryRoot()
+	if err != nil {
+		return "", err
+	}
+	var tried []trial
+	var run workflowJobs
+	if err := errors.Join(readJSON(trialsFile, &tried), readJSON(jobsFile, &run)); err != nil {
+		return "", err
+	}
+	versions, err := os.ReadFile(filepath.Join(root, versionsPath))
+	if err != nil {
+		return "", err
+	}
+	v := judge(tried, run)
+	say(v.Notes)
+	rules, err := rulesFor(v, parked, movable(string(versions), locks))
+	if err != nil {
+		return "", err
+	}
+	body, err := json.Marshal(rules)
+	return string(body), err
+}
+
+func refuses(verb string, err error) int {
+	fmt.Fprintf(os.Stderr, "procurement %s: %v\n", verb, err)
+	return 1
+}

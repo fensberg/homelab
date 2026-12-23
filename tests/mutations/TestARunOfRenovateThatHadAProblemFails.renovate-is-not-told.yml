@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "\t--env RENOVATE_PACKAGE_RULES \\\n"
+replace: "\t--env GITHUB_RUN_ID \\\n"
+mentions: "Renovate is not told which updates are set aside"
+why: >
+  Worked out and never handed over, a refused update goes back into the shared
+  pull request, and holds up all the rest again.

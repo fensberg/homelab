@@ -1139,8 +1139,18 @@ tasks:
     cmds:
       - bash scripts/tasks/update/due.sh
 
+  update:trials:
+    desc: "List which update to try alone against each check the shared pull request failed (GITHUB_TOKEN, GITHUB_REPOSITORY)"
+    cmds:
+      - bash scripts/tasks/update/trials.sh
+
+  update:try:
+    desc: "Run one check on a checkout that holds one update alone (CHECK, SHARD)"
+    cmds:
+      - bash scripts/tasks/update/try.sh
+
   update:versions:
-    desc: "Propose newer versions of what this repository pins, with Renovate (RENOVATE_TOKEN, GITHUB_REPOSITORY)"
+    desc: "Propose newer versions of what this repository pins, with Renovate (RENOVATE_TOKEN, GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID)"
     cmds:
       - bash scripts/tasks/update/versions.sh
 

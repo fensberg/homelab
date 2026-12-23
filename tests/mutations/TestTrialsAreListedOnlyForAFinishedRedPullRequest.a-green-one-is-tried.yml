@@ -1,0 +1,8 @@
+guard: TestTrialsAreListedOnlyForAFinishedRedPullRequest
+file: scripts/tasks/update/trials.sh
+find: "= failure ] || nothing"
+replace: "= failure ] || echo"
+mentions: "want trials=[]"
+why: >
+  Every day the shared pull request is green, the run would still go looking
+  for a failure, on runners the pull requests' checks are waiting for.
