@@ -116,8 +116,6 @@ locals {
   runners_namespace       = local.runner_namespaces.runners
   runner_secret_name      = "github-app-credentials"
 
-  pull_request_runners_namespace = local.runner_namespaces.pull_request_runners
-
   # The scale set is registered against the organization, not the repository,
   # because that is the scope the App was granted. Derived from the repository
   # URL rather than declared again, so the two cannot disagree:

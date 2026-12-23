@@ -29,13 +29,6 @@ spec:
     - name: capacity.recorded
       interval: 1m
       rules:
-        # Each machine kept for an untrusted zone, by its node. A dashboard
-        # is not substituted into - its own variables would arrive blank - so
-        # what it shows of the zone's machine it selects by this, and the key
-        # the machine is known by is written where Flux fills it in.
-        - record: node:untrusted_zone:info
-          expr: max by (node) (kube_node_spec_taint{key="${UNTRUSTED_ZONE}"})
-
         # What the workers hold, and what they hold with the largest gone.
         #
         # A WORKER HERE IS ONE WORK THAT CANNOT WAIT MAY LAND ON. A machine in

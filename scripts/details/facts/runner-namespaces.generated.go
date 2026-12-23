@@ -2,6 +2,5 @@
 
 package facts
 
-const RunnerNamespacesPullRequestRunners = "pull-request-runners"
 const RunnerNamespacesRunners = "arc-runners"
 const RunnerNamespacesSystem = "arc-systems"

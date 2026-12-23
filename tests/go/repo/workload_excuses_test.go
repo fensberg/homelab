@@ -157,20 +157,25 @@ func TestNoSecretIsWrittenInTheTree(t *testing.T) {
 	}
 }
 
-// Every image this repository builds is run by a manifest in it.
+// Every image this repository builds is run by a manifest in it, or is the
+// one the offline checks run in.
 //
 // Checkov wants a HEALTHCHECK in every Dockerfile and is told not to ask,
 // because nothing built here runs anywhere but Kubernetes, and the kubelet
 // does not read that instruction: what decides whether a container is healthy
 // is the probes in its manifest. That is true of an image for as long as a
-// manifest here runs it. One built and run by nothing here is run somewhere
+// manifest here runs it. The checks image is run by `docker run`, one check to
+// a container that ends with it, so its health is the check's own result and
+// there is nothing a HEALTHCHECK would be asked for. One built and run by nothing here is run somewhere
 // this repository cannot see, and may be somewhere a HEALTHCHECK is all there
 // is.
 func TestEveryImageBuiltHereIsRunByAManifestHere(t *testing.T) {
 	light(t)
 	tree := repository(t)
 	tracked := tree.Files(t)
-	var images []string
+	var checks struct{ Image string }
+	tree.YAMLInto(t, checksImagePin, &checks)
+	images := []string{checks.Image}
 	for _, rel := range tracked {
 		if (strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml")) && !strings.HasPrefix(rel, ".github/") && !testMaterial.MatchString(rel) {
 			if docs, isYAML := tree.MaybeYAML(t, rel); isYAML {
@@ -197,7 +202,8 @@ func TestEveryImageBuiltHereIsRunByAManifestHere(t *testing.T) {
 		if !slices.ContainsFunc(images, regexp.MustCompile(`^\S*-`+regexp.QuoteMeta(name)+`[@:]`).MatchString) {
 			t.Errorf("%s builds an image named for %q, and no manifest here runs one.\n\n"+
 				"Checkov is told not to ask for a HEALTHCHECK because everything built here runs under "+
-				"Kubernetes, whose probes are in the manifest. An image nothing here runs is not known to.",
+				"Kubernetes, whose probes are in the manifest, or is what the offline checks run in. "+
+				"An image nothing here runs is not known to.",
 				rel, name)
 		}
 	}

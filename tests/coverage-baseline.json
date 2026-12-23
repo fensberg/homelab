@@ -83,11 +83,15 @@
     "posted \"no plan\" as a comment, and its four cases, went with it.",
     "The js coverage floor went 96.55 -> 95.3 with it: that script was all",
     "covered, and what is left is the commitlint and watchman configuration,",
-    "measured 95.34 on its own."
+    "measured 95.34 on its own.",
+    "",
+    "go/sweeper lowered 58.6 -> 47.9 when scrub-untrusted went (epoch 16,",
+    "decision 16): most of its functions were covered, and what is left is",
+    "clear-queue and clear-branches, measured on their own."
   ],
   "baselines": {
     "go/assessor": 94.1,
-    "go/sweeper": 58.6,
+    "go/sweeper": 47.9,
     "go/contractor": 65.8,
     "go/procurement": 79.3,
     "go/security": 67.5,

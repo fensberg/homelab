@@ -46,7 +46,7 @@ func TestAConvergeInFlightIsNotEvicted(t *testing.T) {
 				name, _ := walk(doc, "metadata", "name").(string)
 				classes[name] = doc
 			case "PodDisruptionBudget":
-				if walk(doc, "spec", "selector", "matchLabels", poolLabel) != set {
+				if walk(doc, "spec", "selector", "matchLabels", scaleSetLabel) != set {
 					continue
 				}
 				budgets++
@@ -84,3 +84,17 @@ func TestAConvergeInFlightIsNotEvicted(t *testing.T) {
 		t.Errorf("nothing is below %q, so there is no work that can wait for a converge to take room from", class)
 	}
 }
+
+// walk walks a decoded document by keys.
+func walk(v any, keys ...string) any {
+	for _, k := range keys {
+		m, _ := v.(map[string]any)
+		v = m[k]
+	}
+	return v
+}
+
+// scaleSetLabel is the label the controller puts on a runner, which is the
+// name of the set it is of and the only thing that tells one set's from
+// another.
+const scaleSetLabel = "actions.github.com/scale-set-name"

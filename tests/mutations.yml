@@ -284,8 +284,6 @@ unprovable:
     reason: table
   # The reader behind TestEveryConcurrencyGroupNamesWhatSupersedesIt, which
   # its own ledger entry proves. Its table holds each way to share a group.
-  - test: TestAPoolsPolicyIsHeldToItsListAndItsRunnersToNothingOfTheClusters
-    reason: table
   - test: TestTheLocalTableRuleIsJudgedByThePlaceItIsAddedAt
     reason: table
   # The reader behind TestEveryGuardOpensBySayingHowItRuns, which its own

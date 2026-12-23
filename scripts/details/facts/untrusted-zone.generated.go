@@ -3,4 +3,3 @@
 package facts
 
 const UntrustedZoneKey = "untrusted-zone"
-const UntrustedZoneNotYetClean = "untrusted-zone/not-yet-clean"

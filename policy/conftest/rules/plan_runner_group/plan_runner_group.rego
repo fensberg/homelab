@@ -11,16 +11,8 @@
 # IT ALSO HOLDS THE GROUP TO BEING A WALL: one that admits chosen repositories
 # and chosen workflows.
 #
-# ONE GROUP MAY TAKE ANY WORKFLOW, and only one kind: the group the pools of
-# pull-request runners join. A pull request runs its own copy of a workflow,
-# from its own ref, so no list of workflows at a branch can admit it. That
-# group is held another way - its runners are on a machine closed to the rest
-# of the estate - and it is allowed only while every set of runners that joins
-# it is a pull-request pool, and none of the estate's own does.
-#
 # ON WHAT TOFU WOULD MAKE. The groups are read off the estate's plan, with
-# every value worked out; the workflows off the workflows; and which group
-# each set of runners joins off the manifests Flux applies.
+# every value worked out, and the workflows off the workflows.
 package rules.plan_runner_group
 
 import data.lib
@@ -31,12 +23,6 @@ groups contains r if {
 	lib.plan_scope(path) == "estate"
 	r.mode == "managed"
 	r.type == "github_actions_runner_group"
-}
-
-# A group that takes any workflow is named, for what joins it to be judged.
-open_groups contains r.values.name if {
-	some r in groups
-	r.values.restricted_to_workflows == false
 }
 
 walled contains r if {
@@ -58,9 +44,8 @@ admitted contains file_of(w) if {
 	is_string(w)
 }
 
-# A label is the platform's, a pull-request pool's, or the estate's own:
-# anything else - a group, an expression - is the estate's own, since nothing
-# here can say it is not.
+# A label is the platform's or the estate's own: anything else - a group, an
+# expression - is the estate's own, since nothing here can say it is not.
 estates_own(runs_on) if {
 	runs_on != null
 	count(lib.runner_labels(runs_on)) == 0
@@ -69,7 +54,6 @@ estates_own(runs_on) if {
 estates_own(runs_on) if {
 	some label in lib.runner_labels(runs_on)
 	not lib.hosted_runner(label)
-	not label in lib.pull_request_pools
 }
 
 base(path) := parts[count(parts) - 1] if parts := split(path, "/")
@@ -77,35 +61,6 @@ base(path) := parts[count(parts) - 1] if parts := split(path, "/")
 asking contains base(file) if {
 	some [file, _, job] in lib.jobs
 	estates_own(object.get(job, "runs-on", null))
-}
-
-uses_a_pool if {
-	some [_, _, job] in lib.jobs
-	some label in lib.runner_labels(object.get(job, "runs-on", null))
-	label in lib.pull_request_pools
-}
-
-# Each set of runners, by the group it joins and whether it is a pool: a pool
-# is a set whose name begins as a pool's label does.
-sets contains [group, true] if {
-	some [group, set] in scale_sets
-	lib.pull_request_pool(set)
-}
-
-sets contains [group, false] if {
-	some [group, set] in scale_sets
-	not lib.pull_request_pool(set)
-}
-
-scale_sets contains [f.contents.spec.values.runnerGroup, f.contents.spec.values.runnerScaleSetName] if {
-	some f in lib.objects
-	f.contents.kind == "HelmRelease"
-	f.contents.spec.chart.spec.chart == "gha-runner-scale-set"
-}
-
-deny contains msg if {
-	count(lib.objects) == 0
-	msg := "nothing Flux applies was read, so no runner set was found for a workflow to ask for"
 }
 
 deny contains msg if {
@@ -121,33 +76,15 @@ deny contains msg if {
 }
 
 deny contains msg if {
+	some r in groups
+	r.values.restricted_to_workflows == false
+	msg := $"{r.address} admits any workflow, a pull request's own copy of one among them: restricted_to_workflows is false"
+}
+
+deny contains msg if {
 	some r in walled
 	count([w | some w in object.get(r.values, "selected_workflows", []); is_string(w)]) == 0
 	msg := $"{r.address} names no workflow it admits: selected_workflows is empty"
-}
-
-deny contains msg if {
-	some name in open_groups
-	count({s | some s in sets; s[0] == name}) == 0
-	msg := $"the group {name} takes any workflow and no set of runners joins it: a group for nothing"
-}
-
-deny contains msg if {
-	some name in open_groups
-	[name, false] in sets
-	msg := $"the group {name} takes any workflow, and a set of the estate's own runners joins it. Only the pull-request pools, on a machine of their own, may be in a group no list of workflows holds"
-}
-
-deny contains msg if {
-	some [group, true] in sets
-	not group in open_groups
-	msg := $"a pull-request pool joins the group {group}, which takes only named workflows from a branch. A pull request runs from neither, so its jobs would wait for a runner for ever"
-}
-
-deny contains msg if {
-	uses_a_pool
-	count(open_groups) == 0
-	msg := "a workflow asks for a pull-request pool and no group is declared for the pools to join"
 }
 
 deny contains msg if {

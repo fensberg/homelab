@@ -40,11 +40,6 @@
       "reads": ["scripts/take-delivery.sh", "scripts/deliveries.lock"]
     },
     {
-      "name": "sweeper",
-      "context": ".github/sweeper-image",
-      "reads": ["scripts/sweeper", "scripts/details"]
-    },
-    {
       "name": "platform",
       "package": "modules/infrastructure/release.json"
     }

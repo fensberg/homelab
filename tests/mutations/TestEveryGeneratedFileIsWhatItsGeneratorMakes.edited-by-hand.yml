@@ -1,8 +1,8 @@
 guard: TestEveryGeneratedFileIsWhatItsGeneratorMakes
 file: scripts/details/facts/untrusted-zone.generated.go
 reads_source: true
-find: '"untrusted-zone/not-yet-clean"'
-replace: '"untrusted-zone/unclean"'
+find: '"untrusted-zone"'
+replace: '"untrusted-zones"'
 mentions: "does not give what is committed"
 why: >
   reads_source: the guard regenerates the file in the copy and compares,
