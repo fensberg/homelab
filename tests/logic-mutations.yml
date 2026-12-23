@@ -45,7 +45,7 @@
 #   why        what goes wrong in the estate if nothing notices.
 
 # The number of entries may not fall below this.
-floor: 8
+floor: 9
 
 logic:
   - decision: judgeEtcd, on the member count
@@ -153,3 +153,13 @@ logic:
       apply, so the wait is for a machine nothing has built yet, and the
       converge stops after five minutes. The first untrusted machine did
       that (#733).
+
+  - decision: fluxBehind, on a layer at a later commit
+    file: internal/phases/atrest.go
+    find: "if held {"
+    replace: "if held && err != nil {"
+    must_fail: TestALayerAtALaterCommitHasAppliedThisOne
+    why: >
+      Flux follows main. Once something later has merged it is never again at
+      exactly the commit a converge runs, so a converge that asks for that one
+      waits ten minutes and halts, having applied nothing (#1220).
