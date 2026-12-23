@@ -1455,6 +1455,40 @@ egress:
       - tuf-repo-cdn.sigstore.dev:443
       - www.bestpractices.dev:443
 
+  - job: renovate.yml/trials
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - go.dev:443
+      - objects.githubusercontent.com:443
+      - proxy.golang.org:443
+      - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
+      - sum.golang.org:443
+
+  - job: renovate.yml/try
+    policy: offline
+    reason: >-
+      Runs whichever of a pull request's checks failed, so it reaches what any
+      of them does.
+    hosts:
+      - api.github.com:443
+      - dl.k8s.io:443
+      - files.pythonhosted.org:443
+      - ghcr.io:443
+      - github.com:443
+      - mirror.gcr.io:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
+      - pypi.org:443
+      - raw.githubusercontent.com:443
+      - registry.npmjs.org:443
+      - registry.opentofu.org:443
+      - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
+
   - job: renovate.yml/propose
     policy: block
     reason: >-

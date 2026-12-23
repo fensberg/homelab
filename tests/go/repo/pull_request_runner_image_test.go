@@ -63,11 +63,52 @@ func jobTakes(t *testing.T, workflow, id string) []string {
 			out = append(out, strings.Fields(step.With["deliveries"])...)
 		}
 		if step.Uses == offlineAction {
+			if step.With["tools"] == trialTools && listsTrials(t, workflow) {
+				out = append(out, checksTake(t)...)
+				continue
+			}
 			out = append(out, strings.Fields(step.With["tools"])...)
 		}
 	}
 	for _, c := range jobCommands(t, workflow)[id] {
 		out = append(out, takenBy(c)...)
+	}
+	return out
+}
+
+// trialTools is how a trial says what it takes: as task update:trials listed
+// it, which copies the tools of the check it runs again from that check's own
+// job. So a trial may take whatever any of a pull request's checks does, and
+// the image is held to carrying all of it.
+const trialTools = "${{ matrix.trial.tools }}"
+
+// listsTrials is whether a workflow has the job that lists them.
+func listsTrials(t *testing.T, workflow string) bool {
+	t.Helper()
+	for _, commands := range jobCommands(t, workflow) {
+		for _, c := range commands {
+			if task, ok := taskRun(c); ok && task == "update:trials" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// checksTake is every tool a pull request's own checks hand the offline
+// action.
+func checksTake(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	for _, job := range jobsOf(t, "pr-validation.yml") {
+		for _, step := range job.Steps {
+			if step.Uses == offlineAction {
+				out = append(out, strings.Fields(step.With["tools"])...)
+			}
+		}
+	}
+	if len(out) == 0 {
+		t.Fatal("no check of a pull request takes a tool, so what a trial takes was not read")
 	}
 	return out
 }
