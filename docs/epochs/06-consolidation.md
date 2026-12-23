@@ -170,6 +170,19 @@ In scope:
     Five charts leave something behind when they move: the digests their
     values pin, or a rendered schema. Ten tools are written down a second
     time.
+  - **An update our checks refuse gets a pull request of its own
+    (2026-12-23).** One refused version held up all the rest. It stays
+    open and red until the work is done, which shows what is waiting on it
+    (the operator). Which update that will be is known beforehand only for a
+    chart: `workload_placement_test.go` refuses every chart's new version
+    until somebody has read it, so each chart is apart from the start. For
+    the rest it is learned: they share one pull request, and when that is
+    red the culprit is named in `.github/renovate.json`. One pull request
+    for each update would need no names, and was not chosen: they all change
+    the same two files, so each merge would rebuild the others and run every
+    check again. OpenTofu is the first name. From 1.13 a plan no longer says
+    what a scripted step runs under, and the rule that reads it now refuses
+    a plan that does not say.
   - **Renovate's own image waits too.** GitHub's registry gives no dates, so
     the seven days cannot be held to it.
   - **What is left:** Go and npm, the workflows' actions, what waits above,

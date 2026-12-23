@@ -24,6 +24,10 @@ test_a_step_naming_sh_is_refused if {
 	denies(plan_scripted_steps.deny, "do not name bash as what runs them") with input as [configured([step({"interpreter": {"constant_value": ["/bin/sh", "-c"]}})])]
 }
 
+test_a_plan_that_does_not_say_is_refused if {
+	denies(plan_scripted_steps.deny, "module.cluster.terraform_data.step: the plan does not say what runs this scripted step") with input as [configured([{"type": "local-exec"}])]
+}
+
 test_no_step_is_refused if {
 	denies(plan_scripted_steps.deny, "checked nothing") with input as [configured([])]
 }
