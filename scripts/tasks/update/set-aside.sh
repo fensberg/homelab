@@ -29,4 +29,4 @@ fi
 parked="$(jq -r --arg repo "$GITHUB_REPOSITORY" \
 	'[.[].head | select(.repo.full_name == $repo) | .ref | select(startswith("renovate/parked-"))] | join(" ")' "$work/pulls")"
 go run -C scripts/procurement . set-aside -trials "$work/trials" -jobs "$work/jobs" -parked "$parked" \
-	-locks "$(git ls-files -- '*.terraform.lock.hcl' | xargs)"
+	-locks "$(git ls-files -- '*.terraform.lock.hcl' '*go.sum' | xargs)"

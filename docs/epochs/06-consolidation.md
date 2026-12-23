@@ -179,7 +179,10 @@ In scope:
     set, and what only the first finds is a version
     that would fall behind with nothing said. A fingerprint
     Renovate does not see at all is found in the files. There is no list of
-    versions to let off, and no setting may switch one off. Left out are what
+    versions to let off, and no setting may switch one off, but for two that
+    leave nothing behind: our own Go modules, which have no releases, and a
+    major version of a Go package taken in through another, which in Go is a
+    different package. Left out are what
     names no version of a publisher's, a file a program renders from a version
     that is held, and this estate's own images and releases, which what builds
     them moves.
@@ -216,7 +219,15 @@ In scope:
       does not say.
   - **Renovate's own image waits too.** GitHub's registry gives no dates, so
     the seven days cannot be held to it.
-  - **What is left:** Go and npm, the workflows' actions, what waits above,
+  - **Go moved here on 2026-12-23,** every package, those taken in through
+    another included, with `go mod tidy` run in the same commit. A release
+    that needs a newer Go than a `go.mod` says is not proposed until Go has
+    moved. Four packages have no releases, and Renovate does not look at which
+    Go they need, so they have one pull request between them. When one breaks
+    a check, its whole module is set aside, since what moves is one `go.sum`.
+    Dependabot's entries for it leave in the next pull request: the rule that
+    held them goes too, and a retirement comes alone.
+  - **What is left:** npm, the workflows' actions, what waits above,
     and a site's pin (epoch 16, piece 14). Each leaves
     `.github/dependabot.yml` in the pull request that brings it here.
 

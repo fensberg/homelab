@@ -117,6 +117,14 @@ func lanesOf(drawn json.RawMessage) ([]lane, []string, error) {
 
 var lockHeader = regexp.MustCompile(`(?m)^# \[[a-z]+: (\S+) ([A-Z][A-Z0-9_]*)=`)
 
+// takes is whether a check could be broken by an update. A pin's is one that
+// takes a tool the lock orders at it. A Go module's is any: its packages are
+// in no list of tools, and most checks run a program of ours.
+func takes(l lane, update, lock string, isGo func(string) bool) bool {
+	return isGo(update) ||
+		slices.ContainsFunc(toolsOf(update, lock), func(tool string) bool { return slices.Contains(l.Tools, tool) })
+}
+
 // toolsOf is the tools an update moves: those the lock orders at its version,
 // or OpenTofu for a directory, whose providers only OpenTofu reads.
 func toolsOf(update, lock string) []string {
@@ -135,7 +143,7 @@ func toolsOf(update, lock string) []string {
 // trialsFor is what to try, and what to say about each failure that cannot be.
 // carries is what a trial can hand a check; one that asks for anything else
 // is not tried.
-func trialsFor(run workflowJobs, lanes []lane, gates, updates, carries []string, lock string) ([]trial, []string) {
+func trialsFor(run workflowJobs, lanes []lane, gates, updates, carries []string, lock string, isGo func(string) bool) ([]trial, []string) {
 	type failure struct {
 		job   string
 		lane  lane
@@ -177,7 +185,7 @@ func trialsFor(run workflowJobs, lanes []lane, gates, updates, carries []string,
 		}
 		var suspects []string
 		for _, u := range updates {
-			if slices.ContainsFunc(toolsOf(u, lock), func(tool string) bool { return slices.Contains(f.lane.Tools, tool) }) {
+			if takes(f.lane, u, lock, isGo) {
 				suspects = append(suspects, u)
 			}
 		}
@@ -276,7 +284,8 @@ func parkedSlug(update string) string {
 var annotated = regexp.MustCompile(`(?m)^# renovate: datasource=\S+ depName=(\S+).*\n(?:#.*\n)*([A-Z][A-Z0-9_]*)=`)
 
 // movable is every update Renovate can propose here, with what it calls it: a
-// pin in versions.env, or a directory with a provider lock.
+// pin in versions.env, or a directory with a lock of its own: a root's
+// providers, or a Go module's packages.
 func movable(versions string, locks []string) map[string]string {
 	out := map[string]string{}
 	for _, m := range annotated.FindAllStringSubmatch(versions, -1) {
@@ -411,7 +420,10 @@ func listTrials(jobs string, updates, carries []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	trials, notes := trialsFor(run, lanes, gates, updates, carries, string(lock))
+	trials, notes := trialsFor(run, lanes, gates, updates, carries, string(lock), func(dir string) bool {
+		_, err := os.Stat(filepath.Join(root, dir, "go.mod"))
+		return err == nil
+	})
 	say(notes)
 	body, err := json.Marshal(trials)
 	return string(body), err
@@ -422,7 +434,7 @@ func setAsideVerb(args []string) int {
 	trials := fs.String("trials", "", "what was tried, as trials listed it")
 	jobs := fs.String("jobs", "", "what GitHub says of the jobs that tried it")
 	parked := fs.String("parked", "", "the branches of the open pull requests of updates set aside, separated by spaces")
-	locks := fs.String("locks", "", "every provider lock, separated by spaces")
+	locks := fs.String("locks", "", "every provider lock and go.sum, separated by spaces")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
