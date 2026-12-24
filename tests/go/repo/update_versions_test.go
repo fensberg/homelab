@@ -147,3 +147,40 @@ func TestEveryCommandRenovateIsToldToRunIsOneItMay(t *testing.T) {
 		t.Fatalf("%s names %d commands, and the tools' lock and the charts' images each have one, so this read the wrong thing", deliveries.UpdatesPath, len(commands))
 	}
 }
+
+// Renovate commits only the files a rule names of those a command wrote. One
+// the order writes and no name covers stays as it was, with nothing said: the
+// version moves and its fingerprint does not.
+func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
+	light(t)
+	var settings map[string]any
+	repository(t).JSONInto(t, deliveries.UpdatesPath, &settings)
+	writes := append([]string{deliveries.Path, deliveries.TrustFile, deliveries.WorkstationPath},
+		tracked(t, func(rel string) bool { return filepath.Base(rel) == "Dockerfile" })...)
+	for values := range deliveries.Controllers {
+		writes = append(writes, values)
+	}
+	if len(writes) < 7 {
+		t.Fatalf("only %v is written by an order, and two images are built here, so this found too little", writes)
+	}
+	orders := 0
+	rules, _ := settings["packageRules"].([]any)
+	for _, each := range rules {
+		rule, _ := each.(map[string]any)
+		after, _ := rule["postUpgradeTasks"].(map[string]any)
+		commands, _ := after["commands"].([]any)
+		files, _ := after["fileFilters"].([]any)
+		if !slices.ContainsFunc(commands, func(c any) bool { return strings.HasSuffix(c.(string), " "+deliveries.OrderVerb) }) {
+			continue
+		}
+		orders++
+		for _, file := range writes {
+			if !slices.ContainsFunc(files, func(glob any) bool { ok, _ := filepath.Match(glob.(string), file); return ok }) {
+				t.Errorf("an order writes %s, and %s names no file it matches for Renovate to commit, so it stays as it was", file, deliveries.UpdatesPath)
+			}
+		}
+	}
+	if orders == 0 {
+		t.Fatalf("no rule of %s has the lock ordered", deliveries.UpdatesPath)
+	}
+}

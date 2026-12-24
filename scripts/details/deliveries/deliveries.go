@@ -57,6 +57,15 @@ var Controllers = map[string]string{
 	"modules/infrastructure/cluster/cloud-controllers/machines-values.yaml":     MachinesChart,
 }
 
+// WorkstationPath installs what a workstation needs, Node among it, with the
+// checksum of each of Node's files written in it. The order writes those, and
+// security's guard counts them as moved with NodeVersion.
+const (
+	WorkstationPath = "scripts/install-dependencies.sh"
+	NodeVersion     = "NODE_VERSION"
+	NodeSum         = "NODE_SHA256="
+)
+
 // TrustFile is Sigstore's list of the authorities whose signatures count, as
 // kept here: the order writes it and every check of a signature reads it.
 const TrustFile = "scripts/tasks/signature/trusted-root.json"

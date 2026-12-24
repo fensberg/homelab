@@ -40,6 +40,7 @@
     "package.json",
     "pnpm-workspace.yaml",
     "scripts/tasks/build/**",
+    "scripts/tasks/update/versions.sh",
     "tests/go/integration/**"
   ],
   "ignorePaths": [],
@@ -84,6 +85,16 @@
         "(?<depName>(?:docker|quay|registry\\.k8s)\\.io/[a-z0-9/._-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Renovate itself. Its image comes from GitHub's registry, which gives no dates, so its versions, their dates and the digest are read from Docker Hub, where the same publisher puts the same image. This is the one version not dated by whatever serves it. A digest that differed would not be on GitHub's registry, and the run would stop there",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/tasks/update/versions\\.sh$/"],
+      "matchStrings": [
+        "image=\"(?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ],
+      "datasourceTemplate": "docker",
+      "packageNameTemplate": "renovate/renovate"
     }
   ],
   "hostRules": [
@@ -135,12 +146,13 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the digest of the image a cloud controller runs, and the list of authorities it is a version of",
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digest of the image a cloud controller runs, and the list of authorities it is a version of",
       "matchFileNames": ["scripts/versions.env"],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
         "fileFilters": [
           "scripts/deliveries.lock",
+          "scripts/install-dependencies.sh",
           "scripts/tasks/signature/trusted-root.json",
           ".github/*/Dockerfile",
           "modules/infrastructure/cluster/cloud-controllers/*-values.yaml"
@@ -165,7 +177,6 @@
       "matchDepNames": [
         "fluxcd/flux2",
         "kubernetes-sigs/gateway-api",
-        "node",
         "traefik-crds"
       ],
       "enabled": false
