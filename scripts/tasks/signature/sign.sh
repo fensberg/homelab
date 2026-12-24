@@ -3,9 +3,10 @@
 # task sign: sign what this run published (epoch 16, piece 13; #286).
 #
 # Reads published/, where each task that publishes writes what it pushed,
-# one <name>@<digest> a line, as the registry answered its own push. Signs
-# each by its digest, and checks the signature the way whatever uses it
-# will.
+# one a line: <name>@<digest>, as the registry answered its own push, and
+# what it was made from, a fingerprint of its inputs or the commit. Signs
+# each by its digest, with what it was made from under the signature, and
+# checks the signature the way whatever uses it will.
 #
 # For a job of its own, which builds nothing and is handed only digests:
 # whoever can sign is what the signature is worth. It holds no key. GitHub
@@ -26,10 +27,10 @@ if [ "${#files[@]}" -eq 0 ]; then
 	exit 0
 fi
 # Every line, before the first is signed.
-mapfile -t subjects < <(cat "${files[@]}")
-for subject in "${subjects[@]}"; do
-	if [[ ! $subject =~ ^ghcr\.io/([a-z0-9._/-]+)@sha256:[0-9a-f]{64}$ ]] || [[ ${BASH_REMATCH[1]} != "${GITHUB_REPOSITORY,,}"-* ]]; then
-		echo "::error::'${subject}' is not one of this repository's packages by its digest, so it is not signed" >&2
+mapfile -t lines < <(cat "${files[@]}")
+for line in "${lines[@]}"; do
+	if [[ ! $line =~ ^ghcr\.io/([a-z0-9._/-]+)@sha256:[0-9a-f]{64}" "(fp-[0-9a-f]{16}|[0-9a-f]{40})$ ]] || [[ ${BASH_REMATCH[1]} != "${GITHUB_REPOSITORY,,}"-* ]]; then
+		echo "::error::'${line}' is not one of this repository's packages by its digest and what it was made from, so it is not signed" >&2
 		exit 1
 	fi
 done
@@ -40,9 +41,10 @@ command -v cosign >/dev/null || {
 cosign login ghcr.io -u "${GITHUB_ACTOR:-x-access-token}" --password-stdin <<<"$GH_TOKEN"
 # The workflow file, out of owner/name/.github/workflows/<file>@<ref>.
 signer="${GITHUB_WORKFLOW_REF%%@*}"
-for subject in "${subjects[@]}"; do
-	cosign sign --yes "$subject"
-	SUBJECT="$subject" SIGNER="${signer##*/}" bash scripts/tasks/signature/verify.sh >/dev/null
+for line in "${lines[@]}"; do
+	read -r subject made_from <<<"$line"
+	cosign sign --yes --annotations "made-from=${made_from}" "$subject"
+	SUBJECT="$subject" MADE_FROM="$made_from" SIGNER="${signer##*/}" bash scripts/tasks/signature/verify.sh >/dev/null
 	echo "signed ${subject}"
 	echo "- signed \`${subject}\`" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
 done

@@ -56,7 +56,7 @@ if [ "$1" = login ]; then echo "login password $(cat)" >> "` + logs + `/ran"; fi
 			t.Errorf("publishing did not do %q:\n%s", want, ran)
 		}
 	}
-	if left := root.Script(t, "published/as-built-site0"); strings.TrimSpace(left) != "ghcr.io/owner/repo-as-built@"+digest {
+	if left := root.Script(t, "published/as-built-site0"); strings.TrimSpace(left) != "ghcr.io/owner/repo-as-built@"+digest+" c0ffee" {
 		t.Errorf("what was pushed is left to be signed as %q", left)
 	}
 	if root.Exists("record.tar") {

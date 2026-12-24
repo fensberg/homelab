@@ -1,7 +1,7 @@
 guard: TestThePackageTaskDescribesAVersionWhetherOrNotItPublished
 file: scripts/tasks/package/package.sh
-find: 'digest="$(ours "${ARTIFACT}:${fingerprint}")"'
-replace: 'digest="$(ours "${ARTIFACT}:${fingerprint}")"; digest="${digest:-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"'
+find: 'digest="$(ours "${ARTIFACT}:${fingerprint}" "$fingerprint")"'
+replace: 'digest="$(ours "${ARTIFACT}:${fingerprint}" "$fingerprint")"; digest="${digest:-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"'
 mentions: "what holds these files is not by main's"
 why: >
   The files a package will be made of are known before main builds it, so a

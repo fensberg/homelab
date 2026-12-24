@@ -27,7 +27,7 @@ step package/reuse
 fingerprint="$(output package/reuse fingerprint)"
 digest=""
 if [ "$(output package/reuse needed)" != true ]; then
-	digest="$(ours "${ARTIFACT}:${fingerprint}")"
+	digest="$(ours "${ARTIFACT}:${fingerprint}" "$fingerprint")"
 fi
 if [ -n "$digest" ]; then
 	# Its version and its commit are what it says inside, under the
@@ -41,6 +41,6 @@ else
 	version="$(output package/number version)"
 	VERSION="$version" FINGERPRINT="$fingerprint" step package/publish
 	digest="$(output package/publish digest)"
-	published "$NAME" "${ARTIFACT}@${digest}"
+	published "$NAME" "${ARTIFACT}@${digest}" "$fingerprint"
 fi
 VERSION="$version" DIGEST="$digest" SHA="$SHA" step package/describe

@@ -1555,7 +1555,7 @@ echo '{"annotations":{"org.opencontainers.image.version":"v2026.10.3","org.openc
 		ok, logs = runWithSteps(t, repo, "package/package.sh", map[string]string{
 			"build/targets.sh":    `echo 'orders=[{"name":"bundle","package":"pkg/release.json"}]' >> "$GITHUB_OUTPUT"`,
 			"package/reuse.sh":    `printf 'needed=%s\nfingerprint=fp-1\n' "` + needed + `" >> "$GITHUB_OUTPUT"`,
-			"signature/verify.sh": `[ "$SUBJECT" = ghcr.io/example/homelab-bundle-release:fp-1 ] || exit 64; ` + verify,
+			"signature/verify.sh": `[ "$SUBJECT $MADE_FROM" = "ghcr.io/example/homelab-bundle-release:fp-1 fp-1" ] || exit 64; ` + verify,
 			"package/number.sh":   `echo version=v2026.12.1 >> "$GITHUB_OUTPUT"`,
 			"package/publish.sh":  `echo digest=` + pushed + ` >> "$GITHUB_OUTPUT"`,
 			"package/describe.sh": `printf 'VERSION=%s DIGEST=%s SHA=%s\n' "$VERSION" "$DIGEST" "$SHA" > "` + log + `"`,
@@ -1573,7 +1573,7 @@ echo '{"annotations":{"org.opencontainers.image.version":"v2026.10.3","org.openc
 		if !ok || !strings.HasPrefix(described, "VERSION=v2026.12.1 DIGEST="+pushed+" SHA=") || strings.HasSuffix(described, "SHA=") {
 			t.Errorf("%s: it is described as %q (ok=%v), not by the version this run numbered, its digest and its commit:\n%s", name, described, ok, logs)
 		}
-		if published != "ghcr.io/example/homelab-bundle-release@"+pushed {
+		if published != "ghcr.io/example/homelab-bundle-release@"+pushed+" fp-1" {
 			t.Errorf("%s: what this run pushed is left to be signed as %q", name, published)
 		}
 	}
@@ -1653,7 +1653,7 @@ func TestTheBuildTaskHandsEachStepWhatTheOneBeforeFound(t *testing.T) {
 			"build/version.sh":       logged("version", "DIGEST") + "\necho 'version=1.2.3' >> \"$GITHUB_OUTPUT\"",
 			"build/number.sh":        logged("number", "VERSION") + "\necho 'tag=v1.2.3-2' >> \"$GITHUB_OUTPUT\"",
 			"build/release.sh":       logged("release", "ARTIFACT TAG FINGERPRINT DIGEST") + "\necho 'digest=" + released + "' >> \"$GITHUB_OUTPUT\"",
-			"signature/verify.sh":    `for s in ` + strings.Join(signed, " ") + `; do if [ "$SUBJECT" = "$s" ]; then echo reused; exit 0; fi; done; exit 1`,
+			"signature/verify.sh":    `for s in ` + strings.Join(signed, " ") + `; do if [ "$SUBJECT=$MADE_FROM" = "$s" ]; then echo reused; exit 0; fi; done; exit 1`,
 		}, path, "TARGET=kit")
 		steps, _ := os.ReadFile(filepath.Join(logs, "steps"))
 		return ok, string(steps), out
@@ -1668,17 +1668,17 @@ func TestTheBuildTaskHandsEachStepWhatTheOneBeforeFound(t *testing.T) {
 	made := looked + "version DIGEST=" + digest + "\n" +
 		"number VERSION=1.2.3\n" +
 		"release ARTIFACT=" + release + " TAG=v1.2.3-2 FINGERPRINT=rf DIGEST=" + digest + "\n"
-	ours, itsRelease := image+"@reused", release+":rf"
+	ours, itsRelease := image+"@reused=fp", release+":rf=rf"
 	for _, c := range []struct {
 		name, makes, needed string
 		signed              []string
 		want, toSign        string
 	}{
 		{"an order that makes no release", "null", "true", []string{ours}, upTo("reused"), ""},
-		{"an image of the same inputs main did not sign", "null", "true", nil, upTo(""), image + "@" + digest},
-		{"an order that makes a release", `{"version":"x"}`, "true", []string{ours}, upTo("reused") + made, release + "@" + released},
+		{"an image of the same inputs main did not sign", "null", "true", nil, upTo(""), image + "@" + digest + " fp"},
+		{"an order that makes a release", `{"version":"x"}`, "true", []string{ours}, upTo("reused") + made, release + "@" + released + " rf"},
 		{"a release of the same inputs exists", `{"version":"x"}`, "false", []string{ours, itsRelease}, upTo("reused") + looked, ""},
-		{"a release of the same inputs main did not sign", `{"version":"x"}`, "false", []string{ours}, upTo("reused") + made, release + "@" + released},
+		{"a release of the same inputs main did not sign", `{"version":"x"}`, "false", []string{ours}, upTo("reused") + made, release + "@" + released + " rf"},
 	} {
 		ok, steps, out := build(c.makes, c.needed, c.signed...)
 		if !ok || steps != c.want {

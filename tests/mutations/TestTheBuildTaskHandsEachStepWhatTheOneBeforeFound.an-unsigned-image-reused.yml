@@ -1,6 +1,6 @@
 guard: TestTheBuildTaskHandsEachStepWhatTheOneBeforeFound
 file: scripts/tasks/build/image.sh
-find: 'reused="$(ours "${IMAGE}@${reused}")"'
+find: 'reused="$(ours "${IMAGE}@${reused}" "$(output build/reuse fingerprint)")"'
 replace: "true"
 mentions: "an image of the same inputs main did not sign"
 why: >

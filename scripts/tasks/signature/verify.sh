@@ -20,6 +20,10 @@
 set -euo pipefail
 : "${SUBJECT:?name what to check: task verify-signature SUBJECT=ghcr.io/<owner>/<name>@sha256:<digest>}"
 SIGNER="${SIGNER:-fabricator.yml}"
+# What main signed last year it still signed. Whoever knows what the thing is
+# to have been made from says so, and an older one under its tag is refused.
+made=()
+[ -z "${MADE_FROM:-}" ] || made=(--annotations "made-from=${MADE_FROM}")
 repository="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 
 if ! command -v cosign >/dev/null; then
@@ -33,7 +37,7 @@ code=0
 checked="$(cosign verify "$SUBJECT" \
 	--certificate-identity "https://github.com/${repository}/.github/workflows/${SIGNER}@refs/heads/main" \
 	--certificate-oidc-issuer https://token.actions.githubusercontent.com \
-	--output json 2>"$said")" || code=$?
+	"${made[@]}" --output json 2>"$said")" || code=$?
 if [ "$code" -ne 0 ]; then
 	# cosign answers 10 for no signature at all. For one by somebody else
 	# it answers 1, as it does for anything that went wrong, so that is
