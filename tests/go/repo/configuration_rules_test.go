@@ -119,7 +119,8 @@ func TestTheConfigurationRulesHold(t *testing.T) {
 	// How it is run - every package, every file at once - is conftest.toml's
 	// to say, so this, the lane and a person at a terminal run it alike. The
 	// plans go with the files: OpenTofu is judged on what it would make, as
-	// it works that out, and not on its source. So do the layers Flux
+	// it works that out, and on its source only for what a plan leaves out.
+	// So do the layers Flux
 	// applies, as kustomize builds them.
 	args := append(append(append([]string{"test"}, conftestInputs(t)...), repository(t).UnbuiltPlans(t)...), repository(t).RenderedLayers(t, derivedStandIns(t))...)
 	// Which of the files are the ones Flux applies, found from each site's

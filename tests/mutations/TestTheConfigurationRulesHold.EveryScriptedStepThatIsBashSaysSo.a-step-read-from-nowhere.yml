@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_scripted_steps
+file: policy/conftest/rules/plan_scripted_steps/plan_scripted_steps.rego
+find: 'object.get(f.contents, "resource", {})'
+replace: 'object.get(f.contents, "resources", {})'
+mentions: "no .tf file here writes this scripted step"
+why: >
+  What runs a step is read from the source, since OpenTofu 1.13 leaves it out
+  of the plan. A reading that finds no step refuses none, so each one the plan
+  has must be found.

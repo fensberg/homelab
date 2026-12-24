@@ -213,9 +213,10 @@ In scope:
       only when nothing else failed, since they fail with any test that does.
     - **Charts have one each from the start.** `workload_placement_test.go`
       refuses every chart's new version until somebody has read it.
-    - **OpenTofu is the first.** From 1.13 a plan no longer says what a
-      scripted step runs under, and the rule that reads it refuses a plan that
-      does not say.
+    - **OpenTofu was the first.** From 1.13 a plan no longer says what a
+      scripted step runs under, and the rule that read it refused a plan that
+      does not say. The rule now takes from the plan which steps there are,
+      and from the `.tf` files what runs each (2026-12-24).
   - **Renovate's own image waits too.** GitHub's registry gives no dates, so
     the seven days cannot be held to it.
   - **Go moved here on 2026-12-23,** every package, those taken in through
