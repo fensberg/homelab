@@ -1,0 +1,15 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_keeps_a_sites_kubernetes
+file: tests/another-kubernetes.plan.json
+create: |
+  {"format_version": "1.2", "resource_changes": [
+    {"address": "kubernetes_config_map.machine_image", "mode": "managed",
+     "type": "kubernetes_config_map", "name": "machine_image",
+     "change": {"actions": ["update"],
+       "before": {"data": {"kubernetes_version": "1.2.3"}},
+       "after": {"data": {"kubernetes_version": "1.2.4"}}, "after_unknown": {}}}
+  ]}
+mentions: "from Kubernetes 1.2.3 to 1.2.4, which would reach every machine at once"
+why: >
+  A converge sends every machine its configuration at once, so every control
+  plane would restart its part of the cluster together.

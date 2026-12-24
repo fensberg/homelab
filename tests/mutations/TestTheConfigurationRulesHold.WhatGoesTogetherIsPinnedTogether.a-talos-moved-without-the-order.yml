@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: carried_versions
+file: scripts/carried-versions.json
+find: "\"TALOS_VERSION\": {\n      \"at\": \"v"
+replace: "\"TALOS_VERSION\": {\n      \"at\": \"v9"
+mentions: "Run task order-deliveries, which reads it again and pins what follows"
+why: >
+  What was read of one Talos says nothing of the next, and a Kubernetes held
+  to the last one's range would pass on the wrong list.

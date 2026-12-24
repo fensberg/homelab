@@ -3,6 +3,8 @@ package repo
 import (
 	"strings"
 	"testing"
+
+	"homelab/details/deliveries"
 )
 
 // The committed Gateway API definitions are the ones the pinned versions
@@ -26,7 +28,7 @@ func TestTheRenderedGatewayAPIDefinitionsMatchTheirPins(t *testing.T) {
 	const group = "gateway.networking.k8s.io"
 	path, body := fluxObject(t, "CustomResourceDefinition", "gateways."+group)
 
-	chart, api := pinned(t, "TRAEFIK_CRDS_VERSION"), pinned(t, "GATEWAY_API_VERSION")
+	chart, api := pinned(t, deliveries.GatewayDefinitions), pinned(t, deliveries.GatewayVersion)
 
 	if !strings.Contains(header(t, path), "traefik-crds "+chart+" ") {
 		t.Errorf("%s: its header does not name chart version %s.\n\nRe-render it with `task render-gateway-api`.", path, chart)

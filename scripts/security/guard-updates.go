@@ -414,9 +414,33 @@ func holdsNothing(rule map[string]any, everything reading) bool {
 	return matched > 0
 }
 
+// movesWithAnother is whether what a rule switches off is versions the order
+// pins itself, each when the version it comes with moves. That one has to be
+// moved and ordered: held still too, it would leave both behind.
+func movesWithAnother(rule map[string]any, ordered map[string]bool, versions string) bool {
+	for key := range rule {
+		if strings.HasPrefix(key, "match") && key != "matchFileNames" && key != "matchDepNames" {
+			return false
+		}
+	}
+	files, _ := rule["matchFileNames"].([]any)
+	names, _ := rule["matchDepNames"].([]any)
+	if len(files) != 1 || files[0] != versionsPath || len(names) == 0 {
+		return false
+	}
+	keys := map[any][]string{}
+	for _, m := range sourced.FindAllStringSubmatch(versions, -1) {
+		keys[m[1]] = append(keys[m[1]], m[2])
+	}
+	return !slices.ContainsFunc(names, func(name any) bool {
+		return len(keys[name]) == 0 || slices.ContainsFunc(keys[name], func(key string) bool { return !ordered[deliveries.Follows[key]] })
+	})
+}
+
 // switchedOff lists what the settings hold still by name. Renovate reads such
 // a version and proposes nothing for it, so a reading alone does not show it.
-func switchedOff(settings any, everything reading) []string {
+// harmless is whether a rule that switches something off leaves none behind.
+func switchedOff(settings any, harmless func(rule map[string]any) bool) []string {
 	var off []string
 	switch v := settings.(type) {
 	case map[string]any:
@@ -426,7 +450,7 @@ func switchedOff(settings any, everything reading) []string {
 				what = strings.Trim(fmt.Sprint(names), "[]")
 			}
 		}
-		if v["enabled"] == false && !holdsNothing(v, everything) {
+		if v["enabled"] == false && !harmless(v) {
 			off = append(off, ".github/renovate.json: switched off: "+what)
 		}
 		if allowed, ok := v["allowedVersions"]; ok {
@@ -436,11 +460,11 @@ func switchedOff(settings any, everything reading) []string {
 			off = append(off, ".github/renovate.json: ignored: "+strings.Trim(fmt.Sprint(ignored), "[]"))
 		}
 		for _, inner := range v {
-			off = append(off, switchedOff(inner, everything)...)
+			off = append(off, switchedOff(inner, harmless)...)
 		}
 	case []any:
 		for _, inner := range v {
-			off = append(off, switchedOff(inner, everything)...)
+			off = append(off, switchedOff(inner, harmless)...)
 		}
 	}
 	slices.Sort(off)
@@ -511,7 +535,11 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, built string) ([
 		body, _ := os.ReadFile(filepath.Join(root, file))
 		return string(body)
 	}
-	return append(switchedOff(settings, everything), immovable(everything, moved, rules, found, built, text)...), len(everything), nil
+	ordered := orderedWith(rules, moved, text(versionsPath))
+	harmless := func(rule map[string]any) bool {
+		return holdsNothing(rule, everything) || movesWithAnother(rule, ordered, text(versionsPath))
+	}
+	return append(switchedOff(settings, harmless), immovable(everything, moved, rules, found, built, text)...), len(everything), nil
 }
 
 func refusesUpdates(err error) int {

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: carried_versions
+file: policy/conftest/rules/carried_versions/carried_versions.rego
+find: 'versions_file := "scripts/versions.env"'
+replace: 'versions_file := "scripts/no-versions.env"'
+mentions: "scripts/versions.env was not read, so nothing was held to what it comes with"
+why: >
+  The rule compares two files, and one that is not there leaves it with
+  nothing to refuse.

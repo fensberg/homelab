@@ -146,14 +146,16 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digest of the image a cloud controller runs, and the list of authorities it is a version of",
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digest of the image a cloud controller runs, the list of authorities it is a version of, and the versions that come with it",
       "matchFileNames": ["scripts/versions.env"],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
         "fileFilters": [
+          "scripts/carried-versions.json",
           "scripts/deliveries.lock",
           "scripts/install-dependencies.sh",
           "scripts/tasks/signature/trusted-root.json",
+          "scripts/versions.env",
           ".github/*/Dockerfile",
           "modules/infrastructure/cluster/cloud-controllers/*-values.yaml"
         ],
@@ -161,24 +163,42 @@
       }
     },
     {
-      "description": "Which Kubernetes a machine can run is for its Talos to say, and nothing here refuses one it cannot. So these wait until something does",
+      "description": "What comes with another version is pinned with it by the order, from what its publisher says, and does not move by itself: etcd with Talos, kustomize with kubectl, and the Gateway API with the chart its definitions are from (scripts/carried-versions.json)",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": [
         "etcd-io/etcd",
-        "kubernetes/kubernetes",
-        "kubernetes-sigs/kustomize",
-        "siderolabs/talos"
+        "kubernetes-sigs/gateway-api",
+        "kubernetes-sigs/kustomize"
       ],
       "enabled": false
     },
     {
-      "description": "Written down in a second place as well, a checksum or an image's digest, that a run does not move yet",
+      "description": "Talos moves by itself, and Kubernetes by itself with its client. A patch has a pull request of its own, so that a minor version nobody has taken up yet does not hide it. Which Kubernetes our Talos runs is written by the order too, and scripts/tasks/update/set-aside.sh tells Renovate, so that one it does not run is not proposed",
       "matchFileNames": ["scripts/versions.env"],
-      "matchDepNames": [
-        "fluxcd/flux2",
-        "kubernetes-sigs/gateway-api",
-        "traefik-crds"
-      ],
+      "matchDepNames": ["siderolabs/talos"],
+      "separateMinorPatch": true,
+      "groupName": "Talos",
+      "groupSlug": "talos"
+    },
+    {
+      "description": "Kubernetes and kubectl. The plan refuses one for a site that stands (policy/conftest/rules/plan_keeps_a_sites_kubernetes), until machines can be moved to it one at a time",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": ["kubernetes/kubernetes"],
+      "separateMinorPatch": true,
+      "groupName": "Kubernetes",
+      "groupSlug": "kubernetes"
+    },
+    {
+      "description": "The Gateway API's definitions are rendered from this chart, and made again on its pull request (task render-gateway-api), which a run does not do",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": ["traefik-crds"],
+      "groupName": "Gateway API",
+      "groupSlug": "gateway-api"
+    },
+    {
+      "description": "Written down in a second place as well, an image's digest, that a run does not move yet",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": ["fluxcd/flux2"],
       "enabled": false
     },
     {

@@ -341,8 +341,9 @@ type packageRule struct {
 	Description string `json:"description"`
 	deliveries.RuleFiles
 	MatchDepNames    []string          `json:"matchDepNames,omitempty"`
-	MatchUpdateTypes []string          `json:"matchUpdateTypes"`
-	Force            map[string]string `json:"force"`
+	MatchUpdateTypes []string          `json:"matchUpdateTypes,omitempty"`
+	AllowedVersions  string            `json:"allowedVersions,omitempty"`
+	Force            map[string]string `json:"force,omitempty"`
 }
 
 var routine = []string{"minor", "patch"}
@@ -504,11 +505,20 @@ func setAside(trialsFile, jobsFile string, parked, locks []string) (string, erro
 	}
 	v := judge(tried, run)
 	say(v.Notes)
-	rules, err := rulesFor(v, parked, movable(string(versions), locks))
+	known := movable(string(versions), locks)
+	rules, err := rulesFor(v, parked, known)
 	if err != nil {
 		return "", err
 	}
-	body, err := json.Marshal(rules)
+	record, err := carriedIn(root)
+	if err != nil {
+		return "", err
+	}
+	bounds, err := withinWhatRuns(record, known)
+	if err != nil {
+		return "", err
+	}
+	body, err := json.Marshal(append(rules, bounds...))
 	return string(body), err
 }
 

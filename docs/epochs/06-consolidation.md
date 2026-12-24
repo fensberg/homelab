@@ -292,8 +292,8 @@ In scope:
     order writes the digest of the image each ships into the values it is
     rendered with. What is rendered is made again on the pull request, which
     fails until it is (`task render-cni`, `task render-cloud-controllers`).
-    Talos and Kubernetes wait: Talos says which Kubernetes it can run, and
-    nothing here refuses one it cannot. Kubernetes 1.38 was released on
+    Talos and Kubernetes came next (below), because Talos says which
+    Kubernetes it can run and nothing refused one it cannot: 1.38 was released on
     2026-12-16, and Talos 1.14 runs none newer than 1.37.
   - **A chart in a registry is locked to its fingerprint (2026-12-24, the
     operator).** The runner controller's, its runners' and the storage
@@ -309,6 +309,30 @@ In scope:
   - **A version Renovate could not look up fails the run (2026-12-24).** It
     writes that beside the version and not among its problems, so a run that
     found nothing for an image said it had no problem.
+  - **Talos and Kubernetes move, each by itself (2026-12-24, the operator).**
+    What fits together decides what can merge, and never what we are told. So
+    they are not a pair: a Kubernetes our Talos runs is proposed when it is a
+    week old, however old the Talos is. One it does not run is not proposed
+    until it fits. A fix for a vulnerability in the
+    version we have is to be proposed at once whether it fits or not, red and
+    saying what is in its way, which comes with the vulnerability check
+    (#1098).
+    - Talos writes the oldest and newest Kubernetes it runs in its source.
+      The order reads them when Talos moves, into
+      `scripts/carried-versions.json`; Renovate is told of them before each
+      run, and `policy/conftest/rules/carried_versions` refuses a pair that
+      does not fit, whichever of the two moved.
+    - Three versions are nobody's to choose, and the order pins them with the
+      one they come with: etcd with Talos, kustomize with kubectl, and the
+      Gateway API with the chart its definitions are rendered from. Two had
+      been left behind: etcd was 3.6.10 where Talos 1.14.7 runs 3.7.4, and
+      kustomize 5.7.1 where kubectl 1.36.4 has 5.8.1.
+    - **A site that stands keeps its Kubernetes** until epoch 05's Kubernetes
+      stage is built, because a converge sends it to every machine at once.
+      The plan refuses it on the pull request that moves the pin, and not only
+      on the release that would carry it: merged, it would be in every later
+      release of the platform, and each would be refused whatever else it
+      held (`policy/conftest/rules/plan_keeps_a_sites_kubernetes`).
   - **The workflows' actions and GitHub's runner images (2026-12-24, the
     operator: next and not last).** Renovate's App may change a workflow
     file from here on, on its own branches. The vault's credential goes to

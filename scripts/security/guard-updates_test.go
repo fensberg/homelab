@@ -203,7 +203,7 @@ func TestWhatTheSettingsSwitchOffIsListed(t *testing.T) {
 		".github/renovate.json: switched off: a b",
 		".github/renovate.json: switched off: everything it matches",
 	}
-	if got := switchedOff(settings, nil); !reflect.DeepEqual(got, want) {
+	if got := switchedOff(settings, func(map[string]any) bool { return false }); !reflect.DeepEqual(got, want) {
 		t.Errorf("lists %q, want %q", got, want)
 	}
 }
@@ -233,8 +233,40 @@ func TestARuleOverNoVersionHoldsNothingBack(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.rule), &rule); err != nil {
 			t.Fatal(err)
 		}
-		if got := switchedOff(rule, c.everything); (len(got) > 0) != c.held {
+		if got := switchedOff(rule, func(r map[string]any) bool { return holdsNothing(r, c.everything) }); (len(got) > 0) != c.held {
 			t.Errorf("%s: lists %q, want something listed to be %v", name, got, c.held)
+		}
+	}
+}
+
+// A version the order pins with another may be switched off, for as long as
+// that other one moves and is ordered.
+func TestAVersionPinnedWithAnotherMayBeSwitchedOff(t *testing.T) {
+	var follower, leader string
+	for follower, leader = range deliveries.Follows {
+	}
+	versions := "# renovate: datasource=x depName=leads\n" + leader + "=1\n# renovate: datasource=x depName=follows\n" + follower + "=1\n" +
+		"# renovate: datasource=x depName=alone\nSOME_VERSION=1\n"
+	for name, c := range map[string]struct {
+		rule    string
+		ordered map[string]bool
+		passes  bool
+	}{
+		"what it comes with moves":       {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["follows"]}`, map[string]bool{leader: true}, true},
+		"what it comes with is held too": {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["follows"]}`, map[string]bool{leader: false}, false},
+		"with one that follows nothing":  {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["follows","alone"]}`, map[string]bool{leader: true}, false},
+		"what the other comes with":      {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["leads"]}`, map[string]bool{leader: true}, false},
+		"a name nothing here has":        {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["gone"]}`, map[string]bool{leader: true}, false},
+		"every version there":            {`{"matchFileNames":["scripts/versions.env"]}`, map[string]bool{leader: true}, false},
+		"the same name in any file":      {`{"matchDepNames":["follows"]}`, map[string]bool{leader: true}, false},
+		"only some of its updates":       {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["follows"],"matchUpdateTypes":["major"]}`, map[string]bool{leader: true}, false},
+	} {
+		var rule map[string]any
+		if err := json.Unmarshal([]byte(c.rule), &rule); err != nil {
+			t.Fatal(err)
+		}
+		if got := movesWithAnother(rule, c.ordered, versions); got != c.passes {
+			t.Errorf("%s: may be switched off is %v, want %v", name, got, c.passes)
 		}
 	}
 }

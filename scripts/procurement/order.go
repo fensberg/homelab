@@ -114,6 +114,9 @@ func order(args []string) int {
 	if err != nil {
 		return orderRefuses(err.Error())
 	}
+	if err := orderCarried(root, readText, renderChart); err != nil {
+		return orderRefuses(err.Error())
+	}
 	body, err := renderDeliveriesLock(root, pipResolve, pypiHashes, fetchHash)
 	if err != nil {
 		return orderRefuses(err.Error())
