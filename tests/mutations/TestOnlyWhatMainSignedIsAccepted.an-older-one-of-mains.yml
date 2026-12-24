@@ -1,0 +1,9 @@
+guard: TestOnlyWhatMainSignedIsAccepted
+file: scripts/tasks/signature/verify.sh
+find: 'made=(--annotations "made-from=${MADE_FROM}")'
+replace: "true"
+mentions: "so an older thing main signed passes for this one"
+why: >
+  A signature by main is good for as long as the thing exists. A workflow on
+  a branch can move a tag onto an old one, with whatever was wrong with it,
+  and it passes for what main would build today.

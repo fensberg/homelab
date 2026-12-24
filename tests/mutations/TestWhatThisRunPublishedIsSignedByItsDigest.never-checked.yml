@@ -1,6 +1,6 @@
 guard: TestWhatThisRunPublishedIsSignedByItsDigest
 file: scripts/tasks/signature/sign.sh
-find: 'SUBJECT="$subject" SIGNER="${signer##*/}" bash scripts/tasks/signature/verify.sh >/dev/null'
+find: 'SUBJECT="$subject" MADE_FROM="$made_from" SIGNER="${signer##*/}" bash scripts/tasks/signature/verify.sh >/dev/null'
 replace: "true"
 mentions: "a signature nothing would accept was taken for one"
 why: >

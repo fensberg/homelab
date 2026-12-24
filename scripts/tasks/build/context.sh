@@ -6,8 +6,9 @@
 #
 # Also: order NAME, which prints the work order named NAME, and step, which
 # runs one of a task's steps and keeps what it writes to $GITHUB_OUTPUT; ours
-# REF, whether main's fabricator signed it; and published NAME REF, which
-# leaves what this run pushed for the job that signs.
+# REF FINGERPRINT, whether main's fabricator signed it as made from that; and
+# published NAME REF FINGERPRINT, which leaves what this run pushed for the
+# job that signs.
 REPO="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 OWNER="${REPO%%/*}"
 REPO_NAME="${REPO#*/}"
@@ -40,19 +41,21 @@ output() {
 	sed -n "s/^$2=//p" "${outputs}/${1//\//-}" 2>/dev/null | tail -n 1
 }
 
-# ours REF: the digest of an image or a package main's fabricator signed, and
-# nothing for one it did not, which is as good as not there: whatever is
-# under a tag here may have been put there by a workflow on a branch (#286).
-# Fails when it cannot be told.
+# ours REF FINGERPRINT: the digest of an image or a package main's fabricator
+# signed as made from the inputs of that fingerprint, and nothing for any
+# other, which is as good as not there: whatever is under a tag here may have
+# been put there by a workflow on a branch, an older one main did sign
+# included (#286). Fails when it cannot be told.
 ours() {
 	local code=0
-	SUBJECT="$1" bash "${tasks}/signature/verify.sh" || code=$?
+	SUBJECT="$1" MADE_FROM="${2:?what it is to have been made from}" bash "${tasks}/signature/verify.sh" || code=$?
 	[ "$code" -le 1 ]
 }
 
-# published NAME REF: write down what this run pushed, by its digest, for
-# task sign, which a job of its own runs.
+# published NAME REF FINGERPRINT: write down what this run pushed, by its
+# digest, and what it was made from, for task sign, which a job of its own
+# runs.
 published() {
 	mkdir -p published
-	echo "$2" >"published/$1"
+	echo "$2 ${3:?what it was made from}" >"published/$1"
 }

@@ -27,10 +27,10 @@ PINS="$(output build/pins args)" step build/reuse
 step build/reads
 echo "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
 reused="$(output build/reuse digest)"
-[ -z "$reused" ] || reused="$(ours "${IMAGE}@${reused}")"
+[ -z "$reused" ] || reused="$(ours "${IMAGE}@${reused}" "$(output build/reuse fingerprint)")"
 PINS="$(output build/pins args)" FINGERPRINT="$(output build/reuse fingerprint)" REUSED="$reused" READS_DIR="$(output build/reads dir)" \
 	step build/publish
-[ -n "$reused" ] || published "$name" "${IMAGE}@$(output build/publish digest)"
+[ -n "$reused" ] || published "$name" "${IMAGE}@$(output build/publish digest)" "$(output build/reuse fingerprint)"
 
 [ "$RELEASE" != null ] || exit 0
 PACKAGE="${REPO_NAME}-${name}-release"
@@ -38,7 +38,7 @@ DIGEST="$(output build/publish digest)"
 export DIGEST
 step build/release-reuse
 if [ "$(output build/release-reuse needed)" != true ]; then
-	released="$(ours "${IMAGE}-release:$(output build/release-reuse fingerprint)")"
+	released="$(ours "${IMAGE}-release:$(output build/release-reuse fingerprint)" "$(output build/release-reuse fingerprint)")"
 	[ -z "$released" ] || exit 0
 fi
 step build/version
@@ -47,4 +47,4 @@ ARTIFACT="${IMAGE}-release" \
 	TAG="$(output build/number tag)" \
 	FINGERPRINT="$(output build/release-reuse fingerprint)" \
 	step build/release
-published "${name}-release" "${IMAGE}-release@$(output build/release digest)"
+published "${name}-release" "${IMAGE}-release@$(output build/release digest)" "$(output build/release-reuse fingerprint)"

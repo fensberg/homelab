@@ -20,6 +20,7 @@ set -eo pipefail
 : "${GH_TOKEN:?GH_TOKEN pushes to the registry}"
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY names the repository the record is of}"
 record="as-built/${SITE}"
+commit="${GITHUB_SHA:-$(git rev-parse HEAD)}"
 if [ ! -d "${record}" ] || [ -z "$(ls -A "${record}")" ]; then
 	echo "no record of ${SITE} was taken, so none is published; plans read the one before"
 	exit 0
@@ -38,7 +39,7 @@ digest="$(
 		--format json \
 		--artifact-type application/vnd.homelab.as-built.record \
 		--annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-		--annotation "org.opencontainers.image.revision=${GITHUB_SHA:-$(git rev-parse HEAD)}" \
+		--annotation "org.opencontainers.image.revision=${commit}" \
 		record.tar:application/x-tar | jq -r .digest
 )"
 if [[ ! ${digest} =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -46,5 +47,5 @@ if [[ ! ${digest} =~ ^sha256:[0-9a-f]{64}$ ]]; then
 	exit 1
 fi
 mkdir -p published
-echo "${package}@${digest}" >"published/as-built-${SITE}"
+echo "${package}@${digest} ${commit}" >"published/as-built-${SITE}"
 echo "published the record of ${SITE} as ${package}:${SITE}"

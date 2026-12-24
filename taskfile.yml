@@ -1132,11 +1132,11 @@ tasks:
       - bash scripts/tasks/signature/sign.sh
 
   verify-signature:
-    desc: "Refuse an image or a package main did not sign (SUBJECT=<ref> [SIGNER=<workflow file>])"
+    desc: "Refuse an image or a package main did not sign (SUBJECT=<ref> [SIGNER=<workflow file>] [MADE_FROM=<fingerprint or commit>])"
     requires:
       vars: [SUBJECT]
     cmds:
-      - SUBJECT="{{.SUBJECT}}" SIGNER="{{.SIGNER}}" bash scripts/tasks/signature/verify.sh
+      - SUBJECT="{{.SUBJECT}}" SIGNER="{{.SIGNER}}" MADE_FROM="{{.MADE_FROM}}" bash scripts/tasks/signature/verify.sh
 
   promote:
     desc: "Open a pull request moving each site that follows a release to it"
