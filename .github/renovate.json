@@ -135,12 +135,13 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, and the list of authorities it is a version of",
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, and the list of authorities it is a version of",
       "matchFileNames": ["scripts/versions.env"],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
         "fileFilters": [
           "scripts/deliveries.lock",
+          "scripts/install-dependencies.sh",
           "scripts/tasks/signature/trusted-root.json",
           ".github/*/Dockerfile"
         ],
@@ -167,7 +168,6 @@
       "matchDepNames": [
         "fluxcd/flux2",
         "kubernetes-sigs/gateway-api",
-        "node",
         "traefik-crds"
       ],
       "enabled": false

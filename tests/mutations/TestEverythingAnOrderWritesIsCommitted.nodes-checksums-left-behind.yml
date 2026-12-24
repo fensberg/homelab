@@ -1,0 +1,9 @@
+guard: TestEverythingAnOrderWritesIsCommitted
+file: .github/renovate.json
+find: '"scripts/install-dependencies.sh",'
+replace: '"scripts/install-dependencies.txt",'
+mentions: "an order writes scripts/install-dependencies.sh"
+why: >
+  Renovate leaves out a file its command wrote and no rule names, and says
+  nothing. Node would move and its checksums would not, so a new workstation
+  could not install it.

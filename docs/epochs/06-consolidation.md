@@ -290,8 +290,8 @@ In scope:
   - **An image a Dockerfile starts from moves with its version
     (2026-12-24).** The version is in `versions.env` and the digest in the
     Dockerfile, so the order that writes the tools' lock writes it as well:
-    Go's and the runner's. Node waits for the job to be let ask
-    `nodejs.org`, where its checksums are.
+    Go's and the runner's, and Node's with the checksums of its files, which
+    the workstation's install script holds them to.
   - **What is left:** what waits above, `.github/dependabot.yml` and the rule
     that reads it, which go together once a run has moved an action, and a
     site's pin (epoch 16, piece 14).
