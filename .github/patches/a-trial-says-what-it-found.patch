@@ -1,0 +1,118 @@
+diff --git a/.github/workflows/offline/action.yml b/.github/workflows/offline/action.yml
+index 261fb34b..2c0e7f13 100644
+--- a/.github/workflows/offline/action.yml
++++ b/.github/workflows/offline/action.yml
+@@ -398,7 +398,7 @@ runs:
+             if [ -n "$PINNED" ]; then
+               go -C "$GITHUB_WORKSPACE/.github/workflows/offline/pinnedactions" build -o "$OFFLINE/pinnedactions" .
+               cd "$GITHUB_WORKSPACE"
+-              "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json"
++              "$retry" 3 15 "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json"
+             fi
+             # The Node packages the lockfile names, into a store of this
+             # run, each checked against its integrity hash as it lands.
+diff --git a/.github/workflows/offline/pinnedactions/main.go b/.github/workflows/offline/pinnedactions/main.go
+index 4befc8cd..43dd3cdc 100644
+--- a/.github/workflows/offline/pinnedactions/main.go
++++ b/.github/workflows/offline/pinnedactions/main.go
+@@ -145,7 +145,9 @@ func fetchAll(named []string, fetch func(ref string) ([]byte, error)) (map[strin
+ 	return graph, nil
+ }
+ 
+-// metadata is an action's action.yml, or action.yaml, at its commit.
++// metadata is an action's action.yml, or action.yaml, at its commit. One the
++// source says it has neither of is missing. Any other answer, or none, says
++// nothing about the action, and is said as what it was.
+ func metadata(c *http.Client, source, ref string) ([]byte, error) {
+ 	name, sha, _ := strings.Cut(ref, "@")
+ 	parts := strings.SplitN(name, "/", 3)
+@@ -156,12 +158,19 @@ func metadata(c *http.Client, source, ref string) ([]byte, error) {
+ 	for _, file := range []string{"action.yml", "action.yaml"} {
+ 		resp, err := c.Get(at + "/" + file)
+ 		if err != nil {
+-			continue
++			return nil, fmt.Errorf("could not ask what %s runs: %w", ref, err)
+ 		}
+-		body, readErr := io.ReadAll(resp.Body)
++		body, err := io.ReadAll(resp.Body)
+ 		_ = resp.Body.Close()
+-		if readErr == nil && resp.StatusCode == http.StatusOK {
++		if err != nil {
++			return nil, fmt.Errorf("could not ask what %s runs: %w", ref, err)
++		}
++		switch resp.StatusCode {
++		case http.StatusOK:
+ 			return body, nil
++		case http.StatusNotFound:
++		default:
++			return nil, fmt.Errorf("could not ask what %s runs: %s for %s", ref, resp.Status, file)
+ 		}
+ 	}
+ 	return nil, fmt.Errorf("no action.yml or action.yaml at %s, so what it runs is unknown", ref)
+diff --git a/.github/workflows/offline/pinnedactions/main_test.go b/.github/workflows/offline/pinnedactions/main_test.go
+index d36a75e5..7d3516ad 100644
+--- a/.github/workflows/offline/pinnedactions/main_test.go
++++ b/.github/workflows/offline/pinnedactions/main_test.go
+@@ -3,6 +3,8 @@ package main
+ import (
+ 	"encoding/json"
+ 	"errors"
++	"net/http"
++	"net/http/httptest"
+ 	"os"
+ 	"os/exec"
+ 	"path/filepath"
+@@ -148,12 +150,19 @@ func TestAFailedFetchOrUnreadableMetadataStopsIt(t *testing.T) {
+ 	}
+ }
+ 
+-// A source that does not answer is refused by name, the same as one that
+-// answers without the action: neither is an action that runs nothing.
++// A source that does not answer, or answers with trouble of its own, is
++// refused as that and not as an action that is missing: the first is asked
++// again, and only the second is the change's to mend.
+ func TestASourceThatDoesNotAnswerIsRefused(t *testing.T) {
+ 	ref := "owner/outer@" + outerSHA
+-	_, err := metadata(client(), "unknown-scheme://nowhere", ref)
+-	if err == nil || !strings.Contains(err.Error(), "no action.yml or action.yaml at "+ref) {
+-		t.Errorf("a source that did not answer was not refused by name: %v", err)
++	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
++		w.WriteHeader(http.StatusBadGateway)
++	}))
++	defer broken.Close()
++	for _, source := range []string{"unknown-scheme://nowhere", broken.URL} {
++		_, err := metadata(client(), source, ref)
++		if err == nil || !strings.Contains(err.Error(), "could not ask what "+ref+" runs") {
++			t.Errorf("%s did not answer, and was not refused as that: %v", source, err)
++		}
+ 	}
+ }
+diff --git a/.github/workflows/renovate.yml b/.github/workflows/renovate.yml
+index e6e40d60..947dfaf2 100644
+--- a/.github/workflows/renovate.yml
++++ b/.github/workflows/renovate.yml
+@@ -71,11 +71,11 @@ jobs:
+   try:
+     needs: trials
+     if: ${{ needs.trials.outputs.trials != '[]' }}
+-    # The name the trial was listed under, which is how the next job reads
+-    # how it ended.
++    # The name the trial was listed under, which is how the next job finds
++    # it. What it found it says as a notice, and it passes whether its check
++    # refused the update or not: one that fails is a trial that broke, and
++    # blames no update.
+     name: "${{ matrix.trial.name }}"
+-    # A trial that fails has found something, and is no failure of this run.
+-    continue-on-error: true
+     strategy:
+       fail-fast: false
+       # The runners are shared with every pull request's checks.
+@@ -125,6 +125,8 @@ jobs:
+       # How the trials ended, and which updates are set aside.
+       actions: read
+       pull-requests: read
++      # What each trial said it found, which GitHub keeps with its job.
++      checks: read
+       # To say which workflow and branch this is, which is how it signs in
+       # to the App: no key is stored.
+       id-token: write
