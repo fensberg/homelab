@@ -41,7 +41,7 @@ spec:
   chart:
     spec:
       chart: kube-prometheus-stack
-      version: "91.4.1"
+      version: "91.9.0"
       sourceRef:
         kind: HelmRepository
         name: prometheus-community
@@ -85,14 +85,14 @@ spec:
       image:
         registry: quay.io
         repository: prometheus-operator/prometheus-operator
-        tag: v0.94.0
-        sha: cf153f64d6c38113fceb2cda7642365ea887f71edd7888f054e43e54cf177e55
+        tag: v0.94.1
+        sha: 7c88d4e7bae63bd8d0f8da986054337c23b4472fa8d3c6817f5bc4b8407a2d6a
       prometheusConfigReloader:
         image:
           registry: quay.io
           repository: prometheus-operator/prometheus-config-reloader
-          tag: v0.94.0
-          sha: 142a1f11df8dd165f00375b0b1826aecb9c9adeb05c39855893138d7c7575ff7
+          tag: v0.94.1
+          sha: 06b52bd4dbe3ed6dd5905aadaf8b9987d9da4c31d37bb86deaadae68cee2d26b
         # Runs beside Prometheus and beside Alertmanager, so it is reserved
         # twice. An estimate from a week's peak of 29 MiB, not yet a
         # measurement under load.
@@ -145,8 +145,8 @@ spec:
         image:
           registry: quay.io
           repository: prometheus/prometheus
-          tag: v3.14.0-distroless
-          sha: 50c707e96da5ade383cb1707790576480485e93de06aa60ad8802cb5f744bd0a
+          tag: v3.15.0-distroless
+          sha: b2a413d5a03ea6a76782a508d1c7947440bba3b973931a25676e278431891b01
         # Fifteen days, on a 20 GiB volume. The estimate for a cluster this
         # size is 2-5 GiB - roughly 15-20k active series at a sample every 15
         # seconds, at about two bytes a sample - so this is four to five times
@@ -209,8 +209,8 @@ spec:
         image:
           registry: quay.io
           repository: prometheus/alertmanager
-          tag: v0.34.0
-          sha: 690c7b525f4367aa91f73e2f91c632206d32e97c6384bdbf2fb7a861b420340d
+          tag: v0.34.1
+          sha: e9733bafb1bdef9b00e25a21f8f99dc26a22224bf16641ad754d1649f4c3357a
         securityContext:
           runAsNonRoot: true
           runAsUser: 1000
@@ -328,8 +328,8 @@ spec:
       image:
         registry: docker.io
         repository: grafana/grafana
-        tag: 13.2.2-distroless
-        sha: 69a5d2d957ca0bba434c160dcd4f2d07de9d6c756a0ba10ae7f52b72ced1e4cc
+        tag: 13.2.3-distroless
+        sha: 202e5d5b3f8499e70ccac7991eea6d7da72d2790eb2e0597e7987acf724e7180
       # NO PASSWORD, AND THAT IS THE SAFER OF THE TWO OPTIONS TODAY.
       #
       # The chart's default admin password is a well-known string, and a
