@@ -1,9 +1,8 @@
 guard: TestAConvergeInAWorkflowPublishesItsRecordAndNoOtherDoes
 file: scripts/tasks/converge/site.sh
-find: 'if [ "$code" = 0 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then'
-replace: 'if [ -n "${GITHUB_ACTIONS:-}" ]; then'
-mentions: "a failed converge published a record, or did not fail"
+find: "code=$?"
+replace: 'code=$?; [ -z "${GITHUB_ACTIONS:-}" ] || SITE="$SITE" bash scripts/tasks/record/publish.sh'
+mentions: "the converge failed, published a record itself"
 why: >
-  A converge that failed took no record of the estate as main has it, and
-  whatever it left in as-built/ is not one. Published, every pull request's
-  plan would be weighed against it.
+  The converge holds the site's vault. Publishing needs a token that writes
+  to the registry, and the job that holds the one holds no other.

@@ -6,14 +6,19 @@
 # their own copy of the credential - see modules/infrastructure/platform/runner.tf for why
 # that separation is the point rather than an accident.
 apiVersion: source.toolkit.fluxcd.io/v1
-kind: HelmRepository
+kind: OCIRepository
 metadata:
-  name: actions-runner-controller
+  name: gha-runner-scale-set-controller
   namespace: flux-system
 spec:
-  type: oci
   interval: 24h
-  url: oci://ghcr.io/actions/actions-runner-controller-charts
+  url: oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    tag: "0.14.2"
+    digest: sha256:3081ba15c41f0aa791058dedd2a7406fece24c9aeaa94956c268e5099427a452
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -22,15 +27,10 @@ metadata:
   namespace: arc-systems
 spec:
   interval: 30m
-  chart:
-    spec:
-      chart: gha-runner-scale-set-controller
-      version: "0.14.2"
-      sourceRef:
-        kind: HelmRepository
-        name: actions-runner-controller
-        namespace: flux-system
-      interval: 12h
+  chartRef:
+    kind: OCIRepository
+    name: gha-runner-scale-set-controller
+    namespace: flux-system
     # RETRIES RATHER THAN STALLING FOR A HUMAN, AND WITHOUT TEARING ITSELF DOWN.
     #
     # The default strategy, RemediateOnFailure, gives up after `retries`

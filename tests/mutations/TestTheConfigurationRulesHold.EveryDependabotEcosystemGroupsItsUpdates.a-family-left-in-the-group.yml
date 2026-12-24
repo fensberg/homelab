@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: dependabot
 file: .github/dependabot.yml
-find: "        exclude-patterns:\n          - vitest\n          - \"@vitest/*\"\n"
-replace: "        exclude-patterns:\n          - vitest\n"
+find: "    groups:\n      actions:\n"
+replace: "    groups:\n      docker:\n        applies-to: version-updates\n        patterns:\n          - \"docker/*\"\n      actions:\n"
 mentions: 'which the group with patterns ["*"] does not exclude'
 why: >
   A family the group taking everything still matches can be split between

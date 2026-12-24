@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_keeps_a_sites_kubernetes
+file: policy/conftest/lib/lib.rego
+find: "\tc.name == \"machine_image\"\n"
+replace: "\tc.name == \"machine_images\"\n"
+mentions: "no plan says which Kubernetes the site's machines are to run"
+why: >
+  What tells the site its Kubernetes can be renamed, and the rule would then
+  find no site to hold to one and pass every plan.

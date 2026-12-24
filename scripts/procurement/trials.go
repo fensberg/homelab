@@ -25,6 +25,7 @@ import (
 	"sort"
 	"strings"
 
+	"homelab/details/deliveries"
 	"homelab/details/drafter"
 )
 
@@ -37,6 +38,10 @@ const (
 	// mainAlone is the trial of a check with no update in it.
 	mainAlone = "none"
 
+	// nodePackages is the update of the Node packages: they are at the top of
+	// the repository, so no directory of theirs names them.
+	nodePackages = "npm"
+
 	// mutationTask fails whenever a test does, on top of what it proves
 	// itself, and is most of what a run costs.
 	mutationTask = "test:mutation"
@@ -44,10 +49,31 @@ const (
 
 // workflowJobs is what GitHub says of a run's jobs.
 type workflowJobs struct {
-	Jobs []struct {
-		Name       string `json:"name"`
-		Conclusion string `json:"conclusion"`
-	} `json:"jobs"`
+	Jobs []workflowJob `json:"jobs"`
+}
+
+type workflowJob struct {
+	Name       string `json:"name"`
+	Conclusion string `json:"conclusion"`
+	// Said is what a trial said its check made of the update
+	// (scripts/tasks/update/try.sh), which set-aside.sh adds.
+	Said []string `json:"said,omitempty"`
+}
+
+// What a trial says.
+const (
+	trialPassed  = "passed"
+	trialRefused = "refused"
+)
+
+// found is what a trial's job found, or nothing when it cannot be told: it
+// failed, which is the trial that broke and not the update that was refused,
+// or it did not say one thing.
+func (j workflowJob) found() string {
+	if j.Conclusion != "success" || len(j.Said) != 1 {
+		return ""
+	}
+	return j.Said[0]
 }
 
 // lane is one check a pull request runs with no network, as the workflow
@@ -125,9 +151,16 @@ func takes(l lane, update, lock string, isGo func(string) bool) bool {
 		slices.ContainsFunc(toolsOf(update, lock), func(tool string) bool { return slices.Contains(l.Tools, tool) })
 }
 
+// nodeFiles is where Renovate finds a version of a Node package.
+var nodeFiles = []string{deliveries.NodePath, "pnpm-workspace.yaml"}
+
 // toolsOf is the tools an update moves: those the lock orders at its version,
-// or OpenTofu for a directory, whose providers only OpenTofu reads.
+// or, where only one tool reads the lock, that one: pnpm for the Node
+// packages, and OpenTofu for a directory's providers.
 func toolsOf(update, lock string) []string {
+	if update == nodePackages {
+		return []string{"pnpm"}
+	}
 	if strings.ToUpper(update) != update {
 		return []string{"opentofu"}
 	}
@@ -218,11 +251,11 @@ type verdict struct {
 	Notes   []string
 }
 
-// judge reads how each trial's job ended.
+// judge reads what each trial found.
 func judge(trials []trial, run workflowJobs) verdict {
-	ended := map[string]string{}
+	found := map[string]string{}
 	for _, j := range run.Jobs {
-		ended[j.Name] = j.Conclusion
+		found[j.Name] = j.found()
 	}
 	checks := map[string][]trial{}
 	var order []string
@@ -239,9 +272,9 @@ func judge(trials []trial, run workflowJobs) verdict {
 		var failed []string
 		unknown := ""
 		for _, t := range checks[key] {
-			switch ended[t.Name] {
-			case "success":
-			case "failure":
+			switch found[t.Name] {
+			case trialPassed:
+			case trialRefused:
 				failed = append(failed, t.Update)
 			default:
 				unknown = t.Name
@@ -250,7 +283,7 @@ func judge(trials []trial, run workflowJobs) verdict {
 		switch {
 		case unknown != "":
 			v.Settled = false
-			v.Notes = append(v.Notes, fmt.Sprintf("%s: %q did not finish, so nothing is set aside for this check", key, unknown))
+			v.Notes = append(v.Notes, fmt.Sprintf("%s: %q did not say what it found, so nothing is set aside for this check", key, unknown))
 		case len(failed) == 0:
 			v.Notes = append(v.Notes, key+": passes with each update alone")
 		case len(failed) == len(checks[key]):
@@ -285,13 +318,18 @@ var annotated = regexp.MustCompile(`(?m)^# renovate: datasource=\S+ depName=(\S+
 
 // movable is every update Renovate can propose here, with what it calls it: a
 // pin in versions.env, or a directory with a lock of its own: a root's
-// providers, or a Go module's packages.
+// providers, or a Go module's packages. The Node packages have theirs at the
+// top.
 func movable(versions string, locks []string) map[string]string {
 	out := map[string]string{}
 	for _, m := range annotated.FindAllStringSubmatch(versions, -1) {
 		out[m[2]] = m[1]
 	}
 	for _, lock := range locks {
+		if lock == deliveries.NodeLockPath {
+			out[nodePackages] = ""
+			continue
+		}
 		out[filepath.ToSlash(filepath.Dir(lock))] = ""
 	}
 	return out
@@ -300,11 +338,12 @@ func movable(versions string, locks []string) map[string]string {
 // packageRule is one of Renovate's. What Force holds wins over every rule in
 // .github/renovate.json, which come after these.
 type packageRule struct {
-	Description      string            `json:"description"`
-	MatchFileNames   []string          `json:"matchFileNames"`
+	Description string `json:"description"`
+	deliveries.RuleFiles
 	MatchDepNames    []string          `json:"matchDepNames,omitempty"`
-	MatchUpdateTypes []string          `json:"matchUpdateTypes"`
-	Force            map[string]string `json:"force"`
+	MatchUpdateTypes []string          `json:"matchUpdateTypes,omitempty"`
+	AllowedVersions  string            `json:"allowedVersions,omitempty"`
+	Force            map[string]string `json:"force,omitempty"`
 }
 
 var routine = []string{"minor", "patch"}
@@ -334,7 +373,7 @@ func rulesFor(v verdict, parkedBranches []string, known map[string]string) ([]pa
 	if v.Settled {
 		rules = append(rules, packageRule{
 			Description:      "What failed passes now, so the shared pull request is built again on main as it is",
-			MatchFileNames:   []string{"**"},
+			RuleFiles:        deliveries.RuleFiles{MatchFileNames: []string{"**"}},
 			MatchUpdateTypes: routine,
 			Force:            map[string]string{"rebaseWhen": "behind-base-branch"},
 		})
@@ -347,14 +386,18 @@ func rulesFor(v verdict, parkedBranches []string, known map[string]string) ([]pa
 	for _, u := range names {
 		r := packageRule{
 			Description:      "Refused by our checks, so apart from the rest until its pull request is merged",
-			MatchFileNames:   []string{versionsPath},
+			RuleFiles:        deliveries.RuleFiles{MatchFileNames: []string{versionsPath}},
 			MatchUpdateTypes: routine,
 			Force:            map[string]string{"groupName": known[u], "groupSlug": parkedSlug(u), "rebaseWhen": "conflicted"},
 		}
-		if known[u] == "" {
+		switch {
+		case u == nodePackages:
+			r.MatchFileNames = nodeFiles
+			r.Force["groupName"] = u
+		case known[u] == "":
 			r.MatchFileNames = []string{u + "/**"}
 			r.Force["groupName"] = u
-		} else {
+		default:
 			r.MatchDepNames = []string{known[u]}
 		}
 		rules = append(rules, r)
@@ -434,7 +477,7 @@ func setAsideVerb(args []string) int {
 	trials := fs.String("trials", "", "what was tried, as trials listed it")
 	jobs := fs.String("jobs", "", "what GitHub says of the jobs that tried it")
 	parked := fs.String("parked", "", "the branches of the open pull requests of updates set aside, separated by spaces")
-	locks := fs.String("locks", "", "every provider lock and go.sum, separated by spaces")
+	locks := fs.String("locks", "", "every lock Renovate moves beside the tools' own, separated by spaces")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -462,11 +505,20 @@ func setAside(trialsFile, jobsFile string, parked, locks []string) (string, erro
 	}
 	v := judge(tried, run)
 	say(v.Notes)
-	rules, err := rulesFor(v, parked, movable(string(versions), locks))
+	known := movable(string(versions), locks)
+	rules, err := rulesFor(v, parked, known)
 	if err != nil {
 		return "", err
 	}
-	body, err := json.Marshal(rules)
+	record, err := carriedIn(root)
+	if err != nil {
+		return "", err
+	}
+	bounds, err := withinWhatRuns(record, known)
+	if err != nil {
+		return "", err
+	}
+	body, err := json.Marshal(append(rules, bounds...))
 	return string(body), err
 }
 

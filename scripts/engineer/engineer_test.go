@@ -840,6 +840,13 @@ func TestARunnerIsTriedForEachPlaceRunnersAreSent(t *testing.T) {
 		t.Errorf("a release that is not a set of runners is no longer counted: %v", got.Core)
 	}
 
+	// A set whose chart is a source of its own is a set of runners too.
+	taken := tree(t, map[string][]string{"shared/sets.yaml": {
+		strings.Replace(set("taken", "1Gi", ""), `"chart":{"spec":{"chart":"`+runnerChart+`"}}`, `"chartRef":{"kind":"OCIRepository","name":"`+runnerChart+`"}`, 1)}})
+	if got, err := asked(taken, "north", 3, asDrawn); err != nil || len(got.Pods) != 1 {
+		t.Errorf("a set whose chart is a source of its own is tried as %v, want one runner: %v", got.Pods, err)
+	}
+
 	blind := tree(t, map[string][]string{
 		"shared/sets.yaml": {`{"kind":"HelmRelease","metadata":{"name":"blind","namespace":"runners"},"spec":{"chart":{"spec":{"chart":"` + runnerChart + `"}},"values":{}}}`},
 	})

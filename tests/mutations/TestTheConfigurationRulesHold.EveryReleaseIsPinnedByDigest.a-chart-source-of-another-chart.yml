@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: releases
+file: infrastructure/controllers/storage-driver.yaml
+find: "  url: oci://ghcr.io/sergelogvinov/charts/proxmox-csi-plugin\n"
+replace: "  url: oci://ghcr.io/sergelogvinov/charts/proxmox-cloud-controller-manager\n"
+mentions: "no OCIRepository of that name and namespace has an address ending in it"
+why: >
+  A release says which chart it installs by the name of its source. A source
+  that holds another chart installs that one, and every rule about the
+  storage driver goes on reading the release as if it were the driver.

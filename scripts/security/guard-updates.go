@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -162,8 +163,12 @@ type rule struct {
 	Datasources []string `json:"matchDatasources"`
 	Kinds       []string `json:"matchDepTypes"`
 	Names       []string `json:"matchDepNames"`
-	On          *bool    `json:"enabled"`
-	narrower    bool
+	deliveries.RuleFiles
+	On    *bool `json:"enabled"`
+	After struct {
+		Commands []string `json:"commands"`
+	} `json:"postUpgradeTasks"`
+	narrower bool
 }
 
 func rulesIn(settings []byte) ([]rule, error) {
@@ -181,9 +186,10 @@ func rulesIn(settings []byte) ([]rule, error) {
 			return nil, err
 		}
 		for key := range keys {
-			read := slices.Contains([]string{"matchManagers", "matchDatasources", "matchDepTypes", "matchDepNames"}, key)
+			read := slices.Contains([]string{"matchManagers", "matchDatasources", "matchDepTypes", "matchDepNames", "matchFileNames"}, key)
 			r.narrower = r.narrower || strings.HasPrefix(key, "match") && !read
 		}
+		r.narrower = r.narrower || slices.ContainsFunc(r.MatchFileNames, aPattern)
 		rules = append(rules, r)
 	}
 	return rules, nil
@@ -192,11 +198,141 @@ func rulesIn(settings []byte) ([]rule, error) {
 // switchesOn is whether a rule turns on what Renovate leaves off by itself. A
 // rule that matches on anything not read here is not taken to.
 func switchesOn(rules []rule, d dependency) bool {
+	return slices.ContainsFunc(rules, func(r rule) bool { return r.On != nil && *r.On && !r.narrower && r.over(d) })
+}
+
+// aPattern is whether a rule's file is a pattern, which is not worked out
+// here: such a rule is taken to be over every file, and to be narrower.
+func aPattern(file string) bool { return strings.ContainsAny(file, "*?[{!^$") }
+
+// over is whether what a rule matches on that is read here matches a version.
+func (r rule) over(d dependency) bool {
 	matches := func(names []string, name string) bool { return names == nil || slices.Contains(names, name) }
-	return slices.ContainsFunc(rules, func(r rule) bool {
-		return r.On != nil && *r.On && !r.narrower && matches(r.Managers, d.manager) &&
-			matches(r.Datasources, d.Datasource) && matches(r.Kinds, d.Kind) && matches(r.Names, d.Name)
-	})
+	return matches(r.Managers, d.manager) && matches(r.Datasources, d.Datasource) && matches(r.Kinds, d.Kind) && matches(r.Names, d.Name) &&
+		(matches(r.MatchFileNames, d.file) || slices.ContainsFunc(r.MatchFileNames, aPattern))
+}
+
+var sourced = regexp.MustCompile(`(?m)^# renovate:.* depName=(\S+).*\n(?:#.*\n)*([A-Z0-9_]+)=`)
+
+var atAVersion = regexp.MustCompile(`:\$\{([A-Z0-9_]+)\}[^\s@]*@sha256:`)
+
+// orderedWith is the keys of versions.env whose version Renovate moves and
+// then has procurement order: that writes the fingerprint of every image a
+// Dockerfile starts from at one, of Node's files, of the image a cloud
+// controller runs, and of Flux's controllers.
+func orderedWith(rules []rule, moved reading, versions string) map[string]bool {
+	keys := map[string]bool{}
+	for _, m := range sourced.FindAllStringSubmatch(versions, -1) {
+		for _, d := range moved {
+			if d.file != versionsPath || d.Name != m[1] || d.left() {
+				continue
+			}
+			ordered := slices.ContainsFunc(rules, func(r rule) bool {
+				return !r.narrower && r.over(d) && slices.ContainsFunc(r.After.Commands, func(c string) bool {
+					return strings.HasSuffix(c, " "+deliveries.OrderVerb)
+				})
+			})
+			off := slices.ContainsFunc(rules, func(r rule) bool { return r.On != nil && !*r.On && r.over(d) })
+			keys[m[2]] = ordered && !off
+		}
+	}
+	return keys
+}
+
+// bringsImages is the files whose chart Renovate moves with the images it
+// ships: a rule over the chart has our command run on its file, and the
+// chart is not switched off.
+func bringsImages(rules []rule, moved reading) map[string]bool {
+	files := map[string]bool{}
+	for _, d := range moved {
+		if d.manager != "flux" || d.Kind != "HelmChart" || d.left() {
+			continue
+		}
+		over := func(wanted func(rule) bool) bool {
+			return slices.ContainsFunc(rules, func(r rule) bool { return wanted(r) && r.over(d) })
+		}
+		brings := over(func(r rule) bool {
+			return !r.narrower && slices.ContainsFunc(r.After.Commands, func(c string) bool {
+				return strings.HasSuffix(c, " "+deliveries.ImageDigestsVerb+" {{{packageFile}}}")
+			})
+		})
+		if brings && !heldStill(rules, d) {
+			files[d.file] = true
+		}
+	}
+	return files
+}
+
+// heldStill is whether the rules switch a version off. The last rule that
+// says so is the one that holds.
+func heldStill(rules []rule, d dependency) bool {
+	off := false
+	for _, r := range rules {
+		if r.On != nil && r.over(d) && (!*r.On || !r.narrower) {
+			off = !*r.On
+		}
+	}
+	return off
+}
+
+// movesWithItsChart is whether what a rule over a release's images switches
+// off is each moved by something else: an image with the chart that ships it,
+// a chart by a later rule that switches it on again, and an image built here
+// by what builds it. Such a rule is by its reader and its registries alone.
+func movesWithItsChart(rule map[string]any, rules []rule, moved reading, built string, text func(string) string) bool {
+	by := 0
+	for key := range rule {
+		if strings.HasPrefix(key, "match") {
+			by++
+		}
+	}
+	if by != 2 || !reflect.DeepEqual(rule["matchManagers"], []any{"flux"}) || !reflect.DeepEqual(rule["matchDatasources"], []any{"docker"}) {
+		return false
+	}
+	brings, matched := bringsImages(rules, moved), 0
+	for _, d := range moved {
+		if d.manager != "flux" || d.Datasource != "docker" {
+			continue
+		}
+		matched++
+		switch {
+		case noVersion(d, moved, built, text):
+		case d.Kind == "HelmChart" && !heldStill(rules, d):
+		case d.Kind != "HelmChart" && brings[d.file] && pinnedBeside(text(d.file), d.called()):
+		default:
+			return false
+		}
+	}
+	return matched > 0
+}
+
+var besideAnImage = regexp.MustCompile(`^(tag|digest|sha): `)
+
+var anImage = regexp.MustCompile(`^ *repository: *["']?([^"'\s]+)`)
+
+// pinnedBeside is whether a release names an image with a fingerprint beside
+// it, which is what our command moves. One with a version alone is not.
+func pinnedBeside(text, image string) bool {
+	lines, found := strings.Split(text, "\n"), false
+	indent := func(i int) int { return len(lines[i]) - len(strings.TrimLeft(lines[i], " ")) }
+	for at, line := range lines {
+		m := anImage.FindStringSubmatch(line)
+		if m == nil || image != m[1] && !strings.HasSuffix(image, "/"+m[1]) {
+			continue
+		}
+		from, to := at, at
+		for from > 0 && indent(from-1) >= indent(at) {
+			from--
+		}
+		for to < len(lines)-1 && indent(to+1) >= indent(at) {
+			to++
+		}
+		if !slices.ContainsFunc(lines[from:to+1], hashed.MatchString) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // immovable lists each version Renovate does not move, and each that is not
@@ -224,7 +360,12 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 		hashes[[2]string{d.file, bare(d.Digest)}] = true
 		elsewhere[d.Datasource+" "+path.Base(d.Package)] = true
 	}
+	brings, ordered := bringsImages(rules, moved), orderedWith(rules, moved, text(versionsPath))
 	for _, d := range everything {
+		if brings[d.file] && d.manager == "flux" && d.Datasource == "docker" && d.Kind != "HelmChart" && pinnedBeside(text(d.file), d.called()) {
+			// It moves with its chart.
+			continue
+		}
 		hash := bare(d.Digest)
 		if m := hashed.FindStringSubmatch(d.Written); m != nil {
 			hash = m[1]
@@ -251,7 +392,19 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 		}
 	}
 	for _, f := range found {
-		if !hashes[[2]string{f.file, f.hash}] {
+		if at := atAVersion.FindStringSubmatch(f.text); at != nil && path.Base(f.file) == "Dockerfile" && ordered[at[1]] {
+			continue
+		}
+		if ordered[deliveries.Controllers[f.file]] && besideAnImage.MatchString(f.text) {
+			continue
+		}
+		if f.file == deliveries.FluxRenderPath && besideAnImage.MatchString(f.text) && ordered[deliveries.FluxVersion] {
+			continue
+		}
+		if f.file == deliveries.WorkstationPath && strings.Contains(f.text, deliveries.NodeSum+f.hash) && ordered[deliveries.NodeVersion] {
+			continue
+		}
+		if !hashes[[2]string{f.file, f.hash}] && !(brings[f.file] && besideAnImage.MatchString(f.text)) {
 			gaps = append(gaps, fmt.Sprintf("%s:%s: Renovate does not move this fingerprint: %.110s", f.file, f.line, f.text))
 		}
 	}
@@ -301,9 +454,33 @@ func holdsNothing(rule map[string]any, everything reading) bool {
 	return matched > 0
 }
 
+// movesWithAnother is whether what a rule switches off is versions the order
+// pins itself, each when the version it comes with moves. That one has to be
+// moved and ordered: held still too, it would leave both behind.
+func movesWithAnother(rule map[string]any, ordered map[string]bool, versions string) bool {
+	for key := range rule {
+		if strings.HasPrefix(key, "match") && key != "matchFileNames" && key != "matchDepNames" {
+			return false
+		}
+	}
+	files, _ := rule["matchFileNames"].([]any)
+	names, _ := rule["matchDepNames"].([]any)
+	if len(files) != 1 || files[0] != versionsPath || len(names) == 0 {
+		return false
+	}
+	keys := map[any][]string{}
+	for _, m := range sourced.FindAllStringSubmatch(versions, -1) {
+		keys[m[1]] = append(keys[m[1]], m[2])
+	}
+	return !slices.ContainsFunc(names, func(name any) bool {
+		return len(keys[name]) == 0 || slices.ContainsFunc(keys[name], func(key string) bool { return !ordered[deliveries.Follows[key]] })
+	})
+}
+
 // switchedOff lists what the settings hold still by name. Renovate reads such
 // a version and proposes nothing for it, so a reading alone does not show it.
-func switchedOff(settings any, everything reading) []string {
+// harmless is whether a rule that switches something off leaves none behind.
+func switchedOff(settings any, harmless func(rule map[string]any) bool) []string {
 	var off []string
 	switch v := settings.(type) {
 	case map[string]any:
@@ -313,7 +490,7 @@ func switchedOff(settings any, everything reading) []string {
 				what = strings.Trim(fmt.Sprint(names), "[]")
 			}
 		}
-		if v["enabled"] == false && !holdsNothing(v, everything) {
+		if v["enabled"] == false && !harmless(v) {
 			off = append(off, ".github/renovate.json: switched off: "+what)
 		}
 		if allowed, ok := v["allowedVersions"]; ok {
@@ -323,11 +500,11 @@ func switchedOff(settings any, everything reading) []string {
 			off = append(off, ".github/renovate.json: ignored: "+strings.Trim(fmt.Sprint(ignored), "[]"))
 		}
 		for _, inner := range v {
-			off = append(off, switchedOff(inner, everything)...)
+			off = append(off, switchedOff(inner, harmless)...)
 		}
 	case []any:
 		for _, inner := range v {
-			off = append(off, switchedOff(inner, everything)...)
+			off = append(off, switchedOff(inner, harmless)...)
 		}
 	}
 	slices.Sort(off)
@@ -398,7 +575,12 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, built string) ([
 		body, _ := os.ReadFile(filepath.Join(root, file))
 		return string(body)
 	}
-	return append(switchedOff(settings, everything), immovable(everything, moved, rules, found, built, text)...), len(everything), nil
+	ordered := orderedWith(rules, moved, text(versionsPath))
+	harmless := func(rule map[string]any) bool {
+		return holdsNothing(rule, everything) || movesWithAnother(rule, ordered, text(versionsPath)) ||
+			movesWithItsChart(rule, rules, moved, built, text)
+	}
+	return append(switchedOff(settings, harmless), immovable(everything, moved, rules, found, built, text)...), len(everything), nil
 }
 
 func refusesUpdates(err error) int {

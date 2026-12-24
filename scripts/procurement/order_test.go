@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/details/deliveries"
 	"homelab/details/envfile"
 )
 
@@ -327,9 +328,9 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 // fluxcd/flux2 ships a binary called flux; named flux2, its archive holds no
 // such file and every install is refused.
 func TestABinaryNamedUnlikeItsRepositoryIsDeliveredByThatName(t *testing.T) {
-	suppliers := "tools:\n  - source: fluxcd/flux2\n    version: FLUX_VERSION\n    binary: flux\n" +
+	suppliers := "tools:\n  - source: fluxcd/flux2\n    version: " + deliveries.FluxVersion + "\n    binary: flux\n" +
 		"    fetch: https://github.com/fluxcd/flux2/releases/download/v{version}/flux_{version}_linux_amd64.tar.gz\n"
-	got, err := deliveriesIn(suppliers, map[string]string{"FLUX_VERSION": "2.7.1"})
+	got, err := deliveriesIn(suppliers, map[string]string{deliveries.FluxVersion: "2.7.1"})
 	if err != nil {
 		t.Fatal(err)
 	}

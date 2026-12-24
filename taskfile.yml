@@ -445,6 +445,14 @@ tasks:
       - go run -C scripts/procurement . order
       - go run -C scripts/security . guard-deliveries -before-install
 
+  render-image-digests:
+    desc: "Write each image a chart ships beside the chart: task render-image-digests -- <file>..."
+    cmds:
+      # Renovate runs the same verb on the file whose chart it moved, before it
+      # commits (.github/renovate.json), so a chart and its images are one
+      # commit. By hand it is for a chart somebody moved themselves.
+      - go run -C scripts/procurement . render-image-digests {{.CLI_ARGS}}
+
   render-flux-digests:
     desc: "Render Flux's install from the pinned CLI, with its controllers pinned by digest"
     cmds:
@@ -1110,6 +1118,25 @@ tasks:
       vars: [TARGET]
     cmds:
       - TARGET="{{.TARGET}}" bash scripts/tasks/package/package.sh
+
+  record:publish:
+    desc: "Publish a site's as-built record where a pull request's plan takes it (SITE=<site>)"
+    requires:
+      vars: [SITE]
+    cmds:
+      - SITE="{{.SITE}}" bash scripts/tasks/record/publish.sh
+
+  sign:
+    desc: "Sign what this run published, in a workflow's job of its own"
+    cmds:
+      - bash scripts/tasks/signature/sign.sh
+
+  verify-signature:
+    desc: "Refuse an image or a package main did not sign (SUBJECT=<ref> [SIGNER=<workflow file>] [MADE_FROM=<fingerprint or commit>])"
+    requires:
+      vars: [SUBJECT]
+    cmds:
+      - SUBJECT="{{.SUBJECT}}" SIGNER="{{.SIGNER}}" MADE_FROM="{{.MADE_FROM}}" bash scripts/tasks/signature/verify.sh
 
   promote:
     desc: "Open a pull request moving each site that follows a release to it"

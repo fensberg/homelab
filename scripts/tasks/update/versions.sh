@@ -8,7 +8,11 @@
 #
 # Fails when Renovate had any problem at all. It says one in its log and
 # carries on, and a version nobody could look up is one that stops moving
-# with nothing said.
+# with nothing said. A lock pnpm will not write because a package is younger
+# than the week we hold every version back is no problem but the wait itself,
+# so it is said. After the week the next run makes the lock again; a pull
+# request already open without its lock stays red until it is finished or its
+# rebase box is ticked, since Renovate does not try that part again.
 set -euo pipefail
 : "${RENOVATE_TOKEN:?}" "${GITHUB_REPOSITORY:?}"
 
@@ -24,7 +28,7 @@ chmod 0755 "$work" "$work/bin"
 chmod 0777 "$work/out"
 
 # Built here, from this checkout, and mounted read-only: a branch Renovate is
-# working on cannot change the one command it may run. Static, because it runs
+# working on cannot change the one program it may run. Static, because it runs
 # in an image this did not build it for.
 #
 # The checkout is mounted too, read-only and where it is here: the program
@@ -51,7 +55,7 @@ docker run --rm \
 	--env RENOVATE_ONBOARDING=false \
 	--env RENOVATE_REQUIRE_CONFIG=required \
 	--env RENOVATE_BINARY_SOURCE=global \
-	--env RENOVATE_ALLOWED_COMMANDS='["^/procurement/procurement order$"]' \
+	--env RENOVATE_ALLOWED_COMMANDS='["^/procurement/procurement order$","^/procurement/procurement render-image-digests infrastructure/[a-z0-9/-]+[.]yaml$"]' \
 	--env RENOVATE_REPORT_TYPE=file \
 	--env RENOVATE_REPORT_PATH=/out/report.json \
 	--env LOG_FILE=/out/log.json \
@@ -65,7 +69,17 @@ if [ ! -s "$report" ]; then
 	echo "::error::Renovate exited $status and wrote no report, so nothing says what it looked at."
 	exit 1
 fi
-problems="$(jq -r '[.problems[]?, .repositories[]?.problems[]?] | .[] | "\(.msg) \(del(.msg, .name, .level, .logContext, .hostname, .pid, .time, .v) | tostring | .[0:600])"' "$report")"
+# A version it looked for and did not find is a problem too, and Renovate keeps
+# those beside the version instead (2026-12-24: an image nobody could look up,
+# in a report that said nothing was wrong).
+# Said only of a problem every part of which is the wait: a lock that failed
+# for anything else besides is still a failure.
+waits='def waits: ((.artifactErrors // []) + (.errors // [])) | length > 0 and all(.[]; .stderr // "" | contains("Error: ERR_PNPM_NO_MATURE_MATCHING_VERSION"));'
+jq -r "$waits"' [.problems[]?, .repositories[]?.problems[]?] | .[] | select(waits)
+	| "::notice title=Waiting out the week::\(.branch): \((.artifactErrors // []) + (.errors // []) | map(.stderr | split("\n")[0]) | join("; "))"' "$report"
+problems="$(jq -r "$waits"' [.problems[]?, .repositories[]?.problems[]?] | .[] | select(waits | not) | "\(.msg) \(del(.msg, .name, .level, .logContext, .hostname, .pid, .time, .v) | tostring | .[0:600])"' "$report")"
+unfound="$(jq -r '.repositories[]?.packageFiles[]?[]? | .packageFile as $file | .deps[]? | .depName as $name | .warnings[]? | "\($file): \($name): \(.message)"' "$report" | sort -u)"
+problems="${problems}${problems:+${unfound:+$'\n'}}${unfound}"
 if [ -n "$problems" ]; then
 	while IFS= read -r problem; do
 		echo "::error::Renovate: ${problem}"

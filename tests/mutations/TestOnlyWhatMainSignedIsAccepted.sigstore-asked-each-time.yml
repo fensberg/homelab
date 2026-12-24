@@ -1,0 +1,8 @@
+guard: TestOnlyWhatMainSignedIsAccepted
+file: scripts/tasks/signature/verify.sh
+find: '--trusted-root "$(dirname "$0")/trusted-root.json"'
+replace: "--max-workers 1"
+mentions: 'cosign was not asked for "--trusted-root'
+why: >
+  Without the list kept here, cosign asks Sigstore for it each time, and no
+  change and no rebuild gets through while Sigstore is down.

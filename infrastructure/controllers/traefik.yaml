@@ -70,9 +70,10 @@ spec:
     image:
       registry: ghcr.io
       repository: traefik/traefik
+      # Written by `task render-image-digests` when the chart moves. The chart
+      # runs the digest and reads the version from the tag.
+      tag: v3.7.14
       digest: sha256:e849695bc5c317da0cec22bfee4794fd9e15871fe554f864d31b625983e883ff
-    # The chart cannot read a version out of a digest and asks to be told.
-    versionOverride: v3.7.14
 
     # One, for now. Everything over the web stops while it restarts, which is
     # seconds, and a second one is a second reservation on workers that have

@@ -62,3 +62,34 @@ test_another_job_of_a_trusted_workflow_that_could_sign_in_is_refused if {
 test_a_trusted_workflow_whose_every_job_could_sign_in_is_refused if {
 	denies(app_keys.deny, "lets every job of it") with input as [both, wf("a", {"permissions": {"id-token": "write"}, "jobs": {"j": job(["ALPHA_BOT"])}})]
 }
+
+# The job that signs what main published (#286).
+signing(permissions, steps) := wf("a", {"jobs": {"j": job(["ALPHA_BOT"]), "sign": {"permissions": permissions, "steps": steps}}})
+
+signs := [
+	{"uses": "$/.github/workflows/mobilize"},
+	{"uses": "$/.github/workflows/download-artifact"},
+	{"run": "task sign"},
+]
+
+refused_signing := "job \"sign\" may say who it is"
+
+test_the_job_that_signs_what_was_published_passes if {
+	count(app_keys.deny) == 0 with input as [proving(["ALPHA_BOT"]), signing(trusted, signs)]
+}
+
+test_a_signing_job_that_does_anything_else_is_refused if {
+	every step in [{"run": "task build"}, {"run": "true"}, {"run": "task sign", "shell": "sh {0}"}, {"uses": "x/y@v1"}, {"uses": "$/.github/workflows/masked"}] {
+		denies(app_keys.deny, refused_signing) with input as [proving(["ALPHA_BOT"]), signing(trusted, array.concat(signs, [step]))]
+	}
+}
+
+test_a_job_that_only_nearly_signs_is_refused if {
+	every steps in [[], array.slice(signs, 0, 2), array.concat(array.slice(signs, 0, 2), [{"run": "task sign && true"}])] {
+		denies(app_keys.deny, refused_signing) with input as [proving(["ALPHA_BOT"]), signing(trusted, steps)]
+	}
+}
+
+test_a_signing_job_that_may_write_everything_is_refused if {
+	denies(app_keys.deny, refused_signing) with input as [proving(["ALPHA_BOT"]), signing("write-all", signs)]
+}

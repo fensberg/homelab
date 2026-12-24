@@ -19,6 +19,110 @@ const Path = "scripts/deliveries.lock"
 // UpdatesPath is where Renovate is told which versions it may move.
 const UpdatesPath = ".github/renovate.json"
 
+// RuleFiles is the files a rule there is over. Procurement writes such rules
+// and security's guard reads them.
+type RuleFiles struct {
+	MatchFileNames []string `json:"matchFileNames"`
+}
+
+// NodePath and NodeLockPath are the Node packages the checks run with, and
+// their lock.
+const (
+	NodePath     = "package.json"
+	NodeLockPath = "pnpm-lock.yaml"
+)
+
+// ImageDigestsVerb is what procurement writes the images a chart ships beside
+// it with. Renovate runs it, and security's guard counts what it writes as
+// moved.
+const ImageDigestsVerb = "render-image-digests"
+
+// OrderVerb is what procurement writes the lock with, and the digest of each
+// image a Dockerfile starts from at a version of versions.env. Renovate runs
+// it, and security's guard counts what it writes as moved.
+const OrderVerb = "order"
+
+// The version of the chart each cloud controller is rendered from: the one
+// that knows the machines, and the one that approves their certificates.
+const (
+	MachinesChart     = "PROXMOX_CLOUD_CONTROLLER_CHART_VERSION"
+	CertificatesChart = "TALOS_CLOUD_CONTROLLER_CHART_VERSION"
+)
+
+// Controllers is the values each cloud controller is rendered with, by the key
+// of its chart's version. They hold the digest of the image it runs, which the
+// order writes and security's guard counts as moved with that version.
+var Controllers = map[string]string{
+	"modules/infrastructure/cluster/cloud-controllers/certificates-values.yaml": CertificatesChart,
+	"modules/infrastructure/cluster/cloud-controllers/machines-values.yaml":     MachinesChart,
+}
+
+// WorkstationPath installs what a workstation needs, Node among it, with the
+// checksum of each of Node's files written in it. The order writes those, and
+// security's guard counts them as moved with NodeVersion.
+const (
+	WorkstationPath = "scripts/install-dependencies.sh"
+	NodeVersion     = "NODE_VERSION"
+	NodeSum         = "NODE_SHA256="
+)
+
+// FluxRenderPath is what Flux's install is rendered from, with the digest of
+// each of its controllers. The order writes those, and security's guard counts
+// them as moved with FluxVersion.
+const (
+	FluxRenderPath = "modules/infrastructure/cluster/flux/kustomization.yaml"
+	FluxVersion    = "FLUX_VERSION"
+)
+
+// TrustFile is Sigstore's list of the authorities whose signatures count, as
+// kept here: the order writes it and every check of a signature reads it.
+const TrustFile = "scripts/tasks/signature/trusted-root.json"
+
+// The versions that carry another with them, and those they carry. The order
+// pins the second when the first moves, and security's guard counts each as
+// moved with it.
+const (
+	TalosVersion       = "TALOS_VERSION"
+	KubectlVersion     = "KUBECTL_VERSION"
+	GatewayDefinitions = "TRAEFIK_CRDS_VERSION"
+	EtcdVersion        = "ETCD_VERSION"
+	KustomizeVersion   = "KUSTOMIZE_VERSION"
+	GatewayVersion     = "GATEWAY_API_VERSION"
+	// KubernetesVersion is carried by nothing: which can run is for Talos.
+	KubernetesVersion = "KUBERNETES_VERSION"
+)
+
+// Follows is each version that moves with another, by the one it moves with.
+var Follows = map[string]string{
+	EtcdVersion:      TalosVersion,
+	KustomizeVersion: KubectlVersion,
+	GatewayVersion:   GatewayDefinitions,
+}
+
+// CarriedPath is what each version carries, as its publisher says. The order
+// writes it.
+const CarriedPath = "scripts/carried-versions.json"
+
+// CarriedFile is that file.
+type CarriedFile struct {
+	Comment  string             `json:"_comment"`
+	Versions map[string]Carried `json:"versions"`
+}
+
+// Carried is what one version was found to carry: the versions pinned to go
+// with it, and the versions of something else it runs.
+type Carried struct {
+	At      string            `json:"at"`
+	Carries map[string]string `json:"carries"`
+	Runs    map[string]Range  `json:"runs,omitempty"`
+}
+
+// Range is a minor version to another, and both of them.
+type Range struct {
+	Oldest string `json:"oldest"`
+	Newest string `json:"newest"`
+}
+
 // Section is one delivery's section of the lock: its kind (pypi, fetch), its
 // name, the versions.env key and version it was made for, and its lines -
 // the pinned requirements, or the URL and its hash.

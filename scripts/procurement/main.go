@@ -9,6 +9,8 @@
 //
 //	order                  write scripts/deliveries.lock from the declared
 //	                       versions: every delivery pinned by version and hash
+//	render-image-digests   write each image a chart ships beside the chart, by
+//	                       version and fingerprint
 //	trials                 which updates to try alone against a check that failed
 //	set-aside              what Renovate is told, once the trials have ended
 //	expedite-upstreams     which applications declare an upstream to be kept on
@@ -55,6 +57,8 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"homelab/details/deliveries"
 )
 
 type verb struct {
@@ -65,7 +69,8 @@ type verb struct {
 
 func verbs() []verb {
 	return []verb{
-		{"order", "write scripts/deliveries.lock: every delivery pinned by version and hash", order},
+		{deliveries.OrderVerb, "write scripts/deliveries.lock: every delivery pinned by version and hash", order},
+		{deliveries.ImageDigestsVerb, "write the version and fingerprint of each image a file's charts ship", renderImageDigests},
 		{"trials", "list each update to try alone against a check the shared pull request failed", trialsVerb},
 		{"set-aside", "write Renovate's rules that part a refused update from the rest", setAsideVerb},
 		{"expedite-upstreams", "list every application that declares an upstream to be kept on", expediteUpstreams},

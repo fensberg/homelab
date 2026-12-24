@@ -142,6 +142,9 @@ scripts/survey/survey
 /.as-built-unbuilt/
 /.as-built-unbuilt-*/
 
+# What a run pushed to the registry, by digest, for the job that signs it.
+/published/
+
 # What a release of the platform would hold from this checkout, placed by the
 # check that plans a change to a module before it is released.
 /.unreleased/

@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 	"path/filepath"
 	"regexp"
@@ -63,10 +64,10 @@ func TestVersionsAreDeclaredOnceAndSharedByBoth(t *testing.T) {
 	// until the Backup phase lost five nights to it (#487). The pin itself is
 	// RCLONE_DEB_VERSION now, and the namespace is guarded in policy/conftest/rules/rclone_namespace/rclone_namespace.rego.
 	argFor := map[string]string{
-		"TOFU_VERSION":       "TOFU_VERSION",
-		"RCLONE_DEB_VERSION": "RCLONE_DEB_VERSION",
-		"RUNNER_VERSION":     "RUNNER_VERSION",
-		"KUBECTL_VERSION":    "KUBECTL_VERSION",
+		"TOFU_VERSION":            "TOFU_VERSION",
+		"RCLONE_DEB_VERSION":      "RCLONE_DEB_VERSION",
+		"RUNNER_VERSION":          "RUNNER_VERSION",
+		deliveries.KubectlVersion: deliveries.KubectlVersion,
 	}
 
 	args := map[string][]string{}

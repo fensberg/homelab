@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: dependabot
 file: .github/dependabot.yml
-find: "      test-toolchain:\n        applies-to: version-updates"
-replace: "      test-toolchain:\n        applies-to: security-updates"
+find: "      actions:\n        applies-to: version-updates"
+replace: "      actions:\n        applies-to: security-updates"
 mentions: 'want "version-updates"'
 why: >
   Ungrouped, Dependabot opens one pull request per dependency and every one

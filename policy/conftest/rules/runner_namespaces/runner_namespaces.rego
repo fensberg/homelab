@@ -27,7 +27,7 @@ import rego.v1
 
 namespaces := lib.facts["runner-namespaces"]
 
-releases(chart) := [f | some f in lib.objects; f.contents.kind == "HelmRelease"; f.contents.spec.chart.spec.chart == chart]
+releases(chart) := [f | some f in lib.objects; f.contents.kind == "HelmRelease"; lib.chart_of(f) == chart]
 
 # Where each release belongs: the controller in its own, and every set of
 # runners with the estate's runners.

@@ -43,10 +43,12 @@ fi
 while IFS= read -r name; do
 	package="${REPO_NAME}-${name}-release"
 	# jq's program, in single quotes so the shell leaves it alone. It
+	# takes a tag that names a release and no other: a fingerprint is a tag
+	# as well, and so is where cosign keeps an image's signatures. It
 	# names no variable of its own: a `$` inside single quotes reads to
 	# a linter as an expansion somebody forgot.
 	read -r tag digest < <(GH_TOKEN="$READ_TOKEN" gh api --paginate "${base_path}/packages/container/${package}/versions" \
-		--jq '.[] | {at: .created_at, name: .name, tag: (.metadata.container.tags | map(select(startswith("fp-") | not)) | .[0])} | select(.tag != null) | "\(.at) \(.tag) \(.name)"' |
+		--jq '.[] | {at: .created_at, name: .name, tag: (.metadata.container.tags | map(select(test("^[0-9][0-9A-Za-z.]*-[0-9]+$"))) | .[0])} | select(.tag != null) | "\(.at) \(.tag) \(.name)"' |
 		sort -r | head -n 1 | cut -d' ' -f2-)
 	if [ -z "${tag:-}" ]; then
 		echo "::error::${package} holds no release, although the ${name} order makes one"
@@ -70,6 +72,21 @@ while IFS= read -r name; do
 	if [ "${#taken[@]}" -eq 0 ]; then
 		echo "${name}: every site that follows its releases already runs ${tag}" >>"$GITHUB_STEP_SUMMARY"
 		continue
+	fi
+
+	# A workflow on a branch can write to the registry, so what is
+	# delivered is what main signed, and as the release it says inside: a
+	# tag can be moved onto an older one (#286).
+	subject="ghcr.io/${REPO,,}-${name}-release@${digest}"
+	SUBJECT="$subject" bash scripts/tasks/signature/verify.sh >/dev/null
+	command -v oras >/dev/null || {
+		bash scripts/take-delivery.sh oras >&2
+		export PATH="${HOME}/.local/bin:${PATH}"
+	}
+	inside="$(oras manifest fetch "$subject" | jq -r '.annotations["org.opencontainers.image.revision"] // empty')"
+	if [ "${inside%%@*}" != "$tag" ]; then
+		echo "::error::${package} has ${tag} on what was published as '${inside%%@*}', so it is not delivered" >&2
+		exit 1
 	fi
 
 	branch="deliver/${name}-${tag}"

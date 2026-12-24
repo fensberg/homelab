@@ -10,35 +10,25 @@ denies(msgs, words) if {
 
 workspace(age) := {"path": "pnpm-workspace.yaml", "contents": {"packages": ["."], "minimumReleaseAge": age}}
 
-dependabot(days) := {"path": ".github/dependabot.yml", "contents": {"updates": [{"package-ecosystem": "npm", "directory": "/", "cooldown": {"default-days": days}}]}}
-
 renovate(changes) := {"path": ".github/renovate.json", "contents": object.union({"minimumReleaseAge": "7 days"}, changes)}
 
 test_a_day_and_a_week_pass if {
-	count(release_age.deny) == 0 with input as [workspace(1440), dependabot(7), renovate({})]
+	count(release_age.deny) == 0 with input as [workspace(1440), renovate({})]
 }
 
 test_less_than_a_day_is_refused if {
-	denies(release_age.deny, "minimumReleaseAge is 60 minutes, want at least 1440") with input as [workspace(60), dependabot(7), renovate({})]
+	denies(release_age.deny, "minimumReleaseAge is 60 minutes, want at least 1440") with input as [workspace(60), renovate({})]
 }
 
 test_no_release_age_is_refused if {
-	denies(release_age.deny, "minimumReleaseAge is 0 minutes") with input as [{"path": "pnpm-workspace.yaml", "contents": {"packages": ["."]}}, dependabot(7), renovate({})]
+	denies(release_age.deny, "minimumReleaseAge is 0 minutes") with input as [{"path": "pnpm-workspace.yaml", "contents": {"packages": ["."]}}, renovate({})]
 }
 
 test_no_workspace_is_refused if {
-	denies(release_age.deny, "0 pnpm-workspace.yaml were found") with input as [dependabot(7), renovate({})]
+	denies(release_age.deny, "0 pnpm-workspace.yaml were found") with input as [renovate({})]
 }
 
-test_a_short_cooldown_is_refused if {
-	denies(release_age.deny, "cooldown of 3 days, want at least 7") with input as [workspace(1440), dependabot(3), renovate({})]
-}
-
-test_no_npm_entry_is_refused if {
-	denies(release_age.deny, "has no npm entry") with input as [workspace(1440), renovate({})]
-}
-
-the_rest := [workspace(1440), dependabot(7)]
+the_rest := [workspace(1440)]
 
 test_no_renovate_configuration_is_refused if {
 	denies(release_age.deny, "0 .github/renovate.json were found") with input as the_rest
@@ -62,4 +52,12 @@ test_a_version_with_no_date_is_refused if {
 
 test_a_longer_wait_for_one_package_passes if {
 	count(release_age.deny) == 0 with input as array.concat(the_rest, [renovate({"minimumReleaseAgeBehaviour": "timestamp-required", "packageRules": [{"minimumReleaseAge": "14 days"}]})])
+}
+
+test_a_wait_not_handed_to_pnpm_is_refused if {
+	denies(release_age.deny, "does not set npm.minimumReleaseAgePackageManagerSync") with input as array.concat(the_rest, [renovate({"enabledManagers": ["npm"]})])
+}
+
+test_a_wait_handed_to_pnpm_passes if {
+	count(release_age.deny) == 0 with input as array.concat(the_rest, [renovate({"enabledManagers": ["npm"], "npm": {"minimumReleaseAgePackageManagerSync": true}})])
 }

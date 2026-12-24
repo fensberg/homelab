@@ -37,6 +37,20 @@ charted contains [path, u] if {
 	not startswith(u, "oci://${RELEASE_REPOSITORY}-")
 }
 
+approved(u) if {
+	some ch in object.get(list, "charts", [])
+	u == ch.url
+}
+
+# One chart, by its own address in a registry approved for the charts it
+# holds.
+approved(u) if {
+	some ch in object.get(list, "charts", [])
+	startswith(ch.url, "oci://")
+	startswith(u, $"{ch.url}/")
+	not contains(trim_prefix(u, $"{ch.url}/"), "/")
+}
+
 deny contains msg if {
 	count(lib.at(suppliers_list)) == 0
 	msg := "the suppliers list was not read, so no chart repository was checked against it"
@@ -54,6 +68,6 @@ deny contains msg if {
 
 deny contains msg if {
 	some [path, u] in charted
-	not u in {ch.url | some ch in object.get(list, "charts", [])}
+	not approved(u)
 	msg := $"{path}: chart source \"{u}\" is not an approved supplier. Add it to scripts/approved-suppliers.yml with a reason."
 }

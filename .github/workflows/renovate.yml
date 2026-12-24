@@ -71,11 +71,11 @@ jobs:
   try:
     needs: trials
     if: ${{ needs.trials.outputs.trials != '[]' }}
-    # The name the trial was listed under, which is how the next job reads
-    # how it ended.
+    # The name the trial was listed under, which is how the next job finds
+    # it. What it found it says as a notice, and it passes whether its check
+    # refused the update or not: one that fails is a trial that broke, and
+    # blames no update.
     name: "${{ matrix.trial.name }}"
-    # A trial that fails has found something, and is no failure of this run.
-    continue-on-error: true
     strategy:
       fail-fast: false
       # The runners are shared with every pull request's checks.
@@ -125,6 +125,8 @@ jobs:
       # How the trials ended, and which updates are set aside.
       actions: read
       pull-requests: read
+      # What each trial said it found, which GitHub keeps with its job.
+      checks: read
       # To say which workflow and branch this is, which is how it signs in
       # to the App: no key is stored.
       id-token: write
@@ -148,11 +150,13 @@ jobs:
           # Contents for its branches and the signed commits on them; pull
           # requests to open them; statuses for its own mark on a version
           # still waiting out its week; the alerts to know which update mends
-          # an advisory. Not workflows: it cannot change one of these files.
+          # an advisory; workflows to move the actions these files name. A
+          # change to one is a pull request like any other, for the operator.
           permission-contents: write
           permission-pull-requests: write
           permission-statuses: write
           permission-vulnerability-alerts: read
+          permission-workflows: write
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
 

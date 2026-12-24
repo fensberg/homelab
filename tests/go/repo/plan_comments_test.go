@@ -11,7 +11,9 @@ import (
 	"testing"
 
 	"homelab/contractor/config"
+	"homelab/details/deliveries"
 	"homelab/details/platform"
+	"homelab/superintendent/signature"
 	"homelab/tests/parsed"
 )
 
@@ -192,7 +194,7 @@ const (
 // merges with. origin is the repository itself.
 func planFixture(t *testing.T, main string) *parsed.Tree {
 	t.Helper()
-	root := repository(t).CopyOf(t, "scripts/tasks/plan/as-built.sh", "scripts/retry.sh")
+	root := repository(t).CopyOf(t, "scripts/tasks/plan/as-built.sh", signature.VerifyScript, deliveries.TrustFile, "scripts/retry.sh")
 	git := func(args ...string) {
 		t.Helper()
 		if _, errs, err := root.Invoke(parsed.Run{Env: []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=f", "GIT_AUTHOR_EMAIL=f@example.test",
@@ -243,6 +245,9 @@ shift
 exec env -i "${handed[@]}" "$@"
 `
 
+// theRecord is what the newest record of a site was published as.
+var theRecord = "sha256:" + strings.Repeat("e", 64)
+
 // planTools are the programs a plan runs, replaced: the network answers with
 // the record and the release main published, or refuses the package named, and
 // says what it was asked in ran; the contractor and the engineer say how they
@@ -272,8 +277,12 @@ func planTools(t *testing.T, ran, refused string) string {
 		"task":  "exit 0\n",
 		"oras": `echo "oras $*" >> "` + ran + `"
 [ "$NETWORK" != none ] || exit 1
-case "$*" in *"` + refused + `"*) exit 1 ;; *-as-built:*) file=record.tar ;; *) file=package.zip ;; esac
+case "$*" in *"` + refused + `"*) exit 1 ;; *-as-built@*) file=record.tar ;; *) file=package.zip ;; esac
 while [ $# -gt 0 ]; do [ "$1" = -o ] && mkdir -p "$2" && cp "` + served + `/$file" "$2/"; shift; done
+`,
+		"cosign": `echo "cosign $*" >> "` + ran + `"
+case "$2" in *"${UNSIGNED:-nothing}"*) exit 10 ;; *@*) digest="${2#*@}" ;; *) digest=` + theRecord + ` ;; esac
+echo '[{"critical":{"image":{"docker-manifest-digest":"'"$digest"'"}}}]'
 `,
 		"docker": offlineDocker,
 		"go": `while [ $# -gt 0 ]; do case "$1" in -C) dir="$2" ;; -o) out="$2" ;; esac; shift; done
@@ -403,7 +412,9 @@ func TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished(t *testing.T) 
 			continue
 		}
 		for _, want := range []string{"contractor plan-as-built -site site0 -record /", " -base HEAD^1 -comment-out plan-comment.md g=the change h=" + c.h + "\n",
-			"-record holds record.json\n", "-release holds a-module.tf\n", "ghcr.io/o/r-as-built:site0\n",
+			"-record holds record.json\n", "-release holds a-module.tf\n", "ghcr.io/o/r-as-built@" + theRecord + "\n",
+			"cosign verify ghcr.io/o/r-as-built:site0 --certificate-identity https://github.com/O/r/.github/workflows/deploy-infrastructure.yml@refs/heads/main ",
+			"cosign verify ghcr.io/o/r-platform-release@sha256:" + strings.Repeat(c.release, 64) + " --certificate-identity https://github.com/O/r/.github/workflows/fabricator.yml@refs/heads/main ",
 			"ghcr.io/o/r-platform-release@sha256:" + strings.Repeat(c.release, 64), " -base HEAD^1 onto=" + c.base + "\n"} {
 			if !strings.Contains(ran, want) {
 				t.Errorf("onto %q, main %s: the plan did not run %q:\n%s", c.onto, c.main, want, ran)
@@ -416,10 +427,14 @@ func TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished(t *testing.T) 
 		env                 []string
 		says, comment       string
 	}{
-		"no record":                  {"", "site0", "-as-built:", nil, "as-built record ghcr.io/o/r-as-built:site0 could not be pulled", ""},
-		"no record, by hand":         {byHand, "site0", "-as-built:", nil, "as-built record of site0 could not be pulled", ""},
+		"no record":                  {"", "site0", "-as-built@", nil, "as-built record ghcr.io/o/r-as-built@" + theRecord + " could not be pulled", ""},
+		"no record, by hand":         {byHand, "site0", "-as-built@", nil, "as-built record of site0 could not be pulled", ""},
 		"no release named":           {"", "site1", "", nil, "names no release of site1 by its digest", ""},
 		"no release named, by hand":  {byHand, "site1", "", nil, "names no release of site1 by its digest", ""},
+		"a record unsigned":          {"", "site0", "", []string{"UNSIGNED=-as-built:"}, "main did not sign the as-built record of site0", ""},
+		"a record unsigned, by hand": {byHand, "site0", "", []string{"UNSIGNED=-as-built:"}, "main did not sign the as-built record of site0", ""},
+		"an unsigned release":        {"", "site0", "", []string{"UNSIGNED=-release@"}, "main did not sign the release site0 is pinned to", ""},
+		"unsigned, by hand":          {byHand, "site0", "", []string{"UNSIGNED=-release@"}, "main did not sign the release site0 is pinned to", ""},
 		"a release not there":        {"", "site0", "-release@", nil, "could not be pulled", ""},
 		"a release gone, by hand":    {byHand, "site0", "-release@", nil, "could not be pulled", ""},
 		"a site that is no key":      {"", "../x", "", nil, "'../x' is not one", ""},

@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -148,12 +150,19 @@ func TestAFailedFetchOrUnreadableMetadataStopsIt(t *testing.T) {
 	}
 }
 
-// A source that does not answer is refused by name, the same as one that
-// answers without the action: neither is an action that runs nothing.
+// A source that does not answer, or answers with trouble of its own, is
+// refused as that and not as an action that is missing: the first is asked
+// again, and only the second is the change's to mend.
 func TestASourceThatDoesNotAnswerIsRefused(t *testing.T) {
 	ref := "owner/outer@" + outerSHA
-	_, err := metadata(client(), "unknown-scheme://nowhere", ref)
-	if err == nil || !strings.Contains(err.Error(), "no action.yml or action.yaml at "+ref) {
-		t.Errorf("a source that did not answer was not refused by name: %v", err)
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer broken.Close()
+	for _, source := range []string{"unknown-scheme://nowhere", broken.URL} {
+		_, err := metadata(client(), source, ref)
+		if err == nil || !strings.Contains(err.Error(), "could not ask what "+ref+" runs") {
+			t.Errorf("%s did not answer, and was not refused as that: %v", source, err)
+		}
 	}
 }

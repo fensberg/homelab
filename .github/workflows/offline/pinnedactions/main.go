@@ -145,7 +145,9 @@ func fetchAll(named []string, fetch func(ref string) ([]byte, error)) (map[strin
 	return graph, nil
 }
 
-// metadata is an action's action.yml, or action.yaml, at its commit.
+// metadata is an action's action.yml, or action.yaml, at its commit. One the
+// source says it has neither of is missing. Any other answer, or none, says
+// nothing about the action, and is said as what it was.
 func metadata(c *http.Client, source, ref string) ([]byte, error) {
 	name, sha, _ := strings.Cut(ref, "@")
 	parts := strings.SplitN(name, "/", 3)
@@ -156,12 +158,19 @@ func metadata(c *http.Client, source, ref string) ([]byte, error) {
 	for _, file := range []string{"action.yml", "action.yaml"} {
 		resp, err := c.Get(at + "/" + file)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("could not ask what %s runs: %w", ref, err)
 		}
-		body, readErr := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		if readErr == nil && resp.StatusCode == http.StatusOK {
+		if err != nil {
+			return nil, fmt.Errorf("could not ask what %s runs: %w", ref, err)
+		}
+		switch resp.StatusCode {
+		case http.StatusOK:
 			return body, nil
+		case http.StatusNotFound:
+		default:
+			return nil, fmt.Errorf("could not ask what %s runs: %s for %s", ref, resp.Status, file)
 		}
 	}
 	return nil, fmt.Errorf("no action.yml or action.yaml at %s, so what it runs is unknown", ref)

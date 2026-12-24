@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: carried_versions
+file: scripts/carried-versions.json
+find: '"oldest": "'
+replace: '"oldest": "9'
+mentions: ". Move TALOS_VERSION to a version that runs it first"
+why: >
+  A machine told to run a Kubernetes its Talos does not run does not come up,
+  and nothing else here compares the two.

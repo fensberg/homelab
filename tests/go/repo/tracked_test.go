@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"homelab/details/deliveries"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -83,7 +84,7 @@ var unauthoredNames = []string{
 	// Flux's own install manifest, committed verbatim - the same exclusion
 	// .checkov.yaml already makes - is the directory found above.
 	// Generated integrity databases and machine-written state.
-	"pnpm-lock.yaml",
+	deliveries.NodeLockPath,
 	"go.sum",
 }
 

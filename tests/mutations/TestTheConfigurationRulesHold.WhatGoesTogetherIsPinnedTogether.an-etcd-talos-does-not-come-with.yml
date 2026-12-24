@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: carried_versions
+file: scripts/carried-versions.json
+find: '"ETCD_VERSION": "'
+replace: '"ETCD_VERSION": "9'
+mentions: "It moves with TALOS_VERSION and not by itself"
+why: >
+  The cluster a change is tried in would keep its data in another etcd than
+  the machines do, and a trial there would say nothing of them.

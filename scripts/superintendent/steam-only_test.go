@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -84,7 +85,8 @@ func localJudge() judge {
 				return "", nil // a local repository has every commit already
 			}
 			return gitRunner(args...)
-		}}
+		},
+		signed: func(string) (bool, error) { return true, nil }}
 }
 
 // Under the bypass, a delivery is judged by what its release was built from.
@@ -198,6 +200,33 @@ func TestAFirstReleaseIsNotMergedWithoutReview(t *testing.T) {
 	problems, err := localJudge().upstreamOnly(siteFile, base, git("rev-parse", "HEAD"))
 	if err != nil || !strings.Contains(strings.Join(problems, "\n"), "nothing to compare its first one with") {
 		t.Errorf("a first release: %v, %v", problems, err)
+	}
+}
+
+// A release main did not sign waits, whatever it says it was built from, and
+// so does one nobody could tell about. It is asked for by its digest.
+func TestADeliveryMainDidNotSignIsNotMergedWithoutReview(t *testing.T) {
+	git, commit := releaseRepo(t)
+	production := git("rev-parse", "HEAD")
+	next := commit("a new build", map[string]string{pinFile: "THING_BUILD_VERSION=20002\n"})
+	fakeRegistry(t, map[string]string{"sha256:" + digest('a'): production, "sha256:" + digest('b'): next})
+	writeFile(t, siteFile, releasesFile('b'))
+	git("commit", "-qam", "deliver")
+	head := git("rev-parse", "HEAD")
+
+	var asked string
+	j := localJudge()
+	j.signed = func(subject string) (bool, error) { asked = subject; return false, nil }
+	problems, err := j.upstreamOnly(siteFile, next, head)
+	if err != nil || len(problems) != 1 || !strings.Contains(problems[0], "is not one main signed") {
+		t.Errorf("a release main did not sign: %v, %v", problems, err)
+	}
+	if want := "ghcr.io/example/homelab-thing-release@sha256:" + digest('b'); asked != want {
+		t.Errorf("asked about %q, want %q", asked, want)
+	}
+	j.signed = func(string) (bool, error) { return false, errors.New("the registry did not answer") }
+	if _, err := j.upstreamOnly(siteFile, next, head); err == nil {
+		t.Error("nobody could tell who signed the release, and it was judged all the same")
 	}
 }
 

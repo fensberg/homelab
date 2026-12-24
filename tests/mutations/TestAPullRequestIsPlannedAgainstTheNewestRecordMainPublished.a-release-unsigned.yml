@@ -1,0 +1,8 @@
+guard: TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished
+file: .github/workflows/offline/action.yml
+find: 'if ! SUBJECT="$RELEASE" bash scripts/tasks/signature/verify.sh >/dev/null; then'
+replace: "if false; then"
+mentions: "an unsigned release: ok=true"
+why: >
+  The pull request that moves a site to a release is where one main did not make
+  is refused before anybody is asked to approve it.

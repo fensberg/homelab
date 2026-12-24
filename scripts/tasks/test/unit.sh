@@ -84,9 +84,16 @@ bash scripts/coverage-gate.sh "go/tests-helpers" "$pct"
 
 # Every OpenTofu root with a tests/ directory, discovered rather than listed:
 # fixtures and mocks only, so nothing here needs a credential.
+#
+# A module has no lock of its own. It is tested on the providers of the root
+# that runs it, which has its name: a second lock is a second version, and the
+# cluster's module was tested on a newer Proxmox provider than any site ran
+# (2026-12-23). One that takes a provider no such lock holds is refused.
 for root in $(git ls-files '*.tftest.hcl' | xargs -n1 dirname | xargs -n1 dirname | sort -u); do
 	group "$root"
-	tofu -chdir="${root}" init -backend=false -input=false
+	lock="management/$(basename "$root")/.terraform.lock.hcl"
+	if [[ $root == modules/* && -f $lock ]]; then cp "$lock" "$root/"; fi
+	tofu -chdir="${root}" init -backend=false -input=false -lockfile=readonly
 	tofu -chdir="${root}" test
 	endgroup
 done

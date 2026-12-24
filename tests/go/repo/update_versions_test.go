@@ -1,19 +1,26 @@
 package repo
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 )
 
 // Renovate says a problem in its log and carries on, and one that read
 // nothing proposes nothing and passes. Either way a version stops moving with
 // nobody told, so task update:versions fails for both - and for a run that
-// left no word of what it did. A commit GitHub refused is in its debug log and
-// not in its report, so that is read too. Its token is in no command line, where any
+// left no word of what it did. A version it looked for and did not find is
+// written beside that version alone, and counts as a problem. A commit GitHub refused is in its debug log and
+// not in its report, so that is read too. A lock that waits for a package to
+// be a week old is our own rule holding, so it is said and passes, unless
+// anything else is wrong with it. Its token is in no command line, where any
 // process on the machine could read it.
 //
 // The program it lets Renovate run reads YAML by running scripts/drafter from
@@ -26,6 +33,10 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	const token = "a-token-of-this-test"
 	const read = `"packageFiles":{"flux":[{"deps":[{"depName":"a"},{"depName":"b"}]}]}`
 	const quiet = `{"level":20,"branchName":"renovate/tools","msg":"1 file(s) to commit"}`
+	const tooYoung = `{"fileName":"pnpm-lock.yaml","stderr":"none old enough: ` + "`a@2`" + `\n\nError: ERR_PNPM_NO_MATURE_MATCHING_VERSION\n"}`
+	young := func(under string) string {
+		return `{"level":40,"msg":"a lock was not written","branch":"renovate/npm","` + under + `":[` + tooYoung + `]}`
+	}
 	for name, c := range map[string]struct {
 		report string
 		log    string
@@ -33,9 +44,14 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		passes bool
 		says   string
 	}{
-		"nothing wrong":            {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "0", true, "read 2 dependencies"},
-		"a problem in the repo":    {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, quiet, "0", false, "artifactErrors"},
-		"a problem before any":     {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, quiet, "0", false, "no access"},
+		"nothing wrong":         {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "0", true, "read 2 dependencies"},
+		"a problem in the repo": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, quiet, "0", false, "artifactErrors"},
+		"a package too young":   {`{"problems":[],"repositories":{"o/r":{"problems":[` + young("artifactErrors") + `,` + young("errors") + `],` + read + `}}}`, quiet, "0", true, "::notice title=Waiting out the week::renovate/npm: none old enough: "},
+		"too young and broken": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors","branch":"renovate/npm","artifactErrors":[` + tooYoung + `,{"stderr":"no such registry"}]}],` + read + `}}}`,
+			quiet, "0", false, "no such registry"},
+		"a problem before any": {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, quiet, "0", false, "no access"},
+		"a version not found": {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{"flux":[{"packageFile":"a.yaml","deps":[{"depName":"a","warnings":[{"topic":"a","message":"no-result"}]}]}]}}}}`,
+			quiet, "0", false, "a.yaml: a: no-result"},
 		"a run that read nothing":  {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{}}}}`, quiet, "0", false, "read no dependency"},
 		"a run with no report":     {"", quiet, "0", false, "wrote no report"},
 		"a run that failed itself": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "3", false, ""},
@@ -87,5 +103,93 @@ exit "$EXIT"`,
 				t.Errorf("the token is written on docker's command line:\n%s", args)
 			}
 		})
+	}
+}
+
+// Every command Renovate is told to run before it commits is one its run lets
+// it. One that is not is passed over: the pin moves, and what has to move with
+// it stays behind.
+func TestEveryCommandRenovateIsToldToRunIsOneItMay(t *testing.T) {
+	light(t)
+	var commands []string
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, inner := range v {
+				walk(inner)
+			}
+		case map[string]any:
+			if after, ok := v["postUpgradeTasks"].(map[string]any); ok {
+				list, _ := after["commands"].([]any)
+				for _, c := range list {
+					command, _ := c.(string)
+					commands = append(commands, command)
+				}
+			}
+			for _, inner := range v {
+				walk(inner)
+			}
+		}
+	}
+	var settings any
+	repository(t).JSONInto(t, deliveries.UpdatesPath, &settings)
+	walk(settings)
+	var allowed []string
+	for _, c := range parsed.Commands(repository(t).Shell(t, "scripts/tasks/update/versions.sh")) {
+		for _, word := range c.Words {
+			if list, ok := strings.CutPrefix(word, "RENOVATE_ALLOWED_COMMANDS="); ok {
+				if err := json.Unmarshal([]byte(list), &allowed); err != nil {
+					t.Fatalf("the commands Renovate may run are no list: %v", err)
+				}
+			}
+		}
+	}
+	for _, command := range commands {
+		// As Renovate fills it in, for a file it moves a chart in.
+		filled := strings.ReplaceAll(command, "{{{packageFile}}}", fluxCore+"controllers/a-chart.yaml")
+		if !slices.ContainsFunc(allowed, func(pattern string) bool { return regexp.MustCompile(pattern).MatchString(filled) }) {
+			t.Errorf("%s has Renovate run %q, which scripts/tasks/update/versions.sh does not let it: what that writes stays as it was", deliveries.UpdatesPath, command)
+		}
+	}
+	if len(commands) < 2 {
+		t.Fatalf("%s names %d commands, and the tools' lock and the charts' images each have one, so this read the wrong thing", deliveries.UpdatesPath, len(commands))
+	}
+}
+
+// Renovate commits only the files a rule names of those a command wrote. One
+// the order writes and no name covers stays as it was, with nothing said: the
+// version moves and its fingerprint does not.
+func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
+	light(t)
+	var settings map[string]any
+	repository(t).JSONInto(t, deliveries.UpdatesPath, &settings)
+	writes := append([]string{deliveries.Path, deliveries.TrustFile, deliveries.WorkstationPath, deliveries.CarriedPath, deliveries.FluxRenderPath, versionPins},
+		tracked(t, func(rel string) bool { return filepath.Base(rel) == "Dockerfile" })...)
+	for values := range deliveries.Controllers {
+		writes = append(writes, values)
+	}
+	if len(writes) < 7 {
+		t.Fatalf("only %v is written by an order, and two images are built here, so this found too little", writes)
+	}
+	orders := 0
+	rules, _ := settings["packageRules"].([]any)
+	for _, each := range rules {
+		rule, _ := each.(map[string]any)
+		after, _ := rule["postUpgradeTasks"].(map[string]any)
+		commands, _ := after["commands"].([]any)
+		files, _ := after["fileFilters"].([]any)
+		if !slices.ContainsFunc(commands, func(c any) bool { return strings.HasSuffix(c.(string), " "+deliveries.OrderVerb) }) {
+			continue
+		}
+		orders++
+		for _, file := range writes {
+			if !slices.ContainsFunc(files, func(glob any) bool { ok, _ := filepath.Match(glob.(string), file); return ok }) {
+				t.Errorf("an order writes %s, and %s names no file it matches for Renovate to commit, so it stays as it was", file, deliveries.UpdatesPath)
+			}
+		}
+	}
+	if orders == 0 {
+		t.Fatalf("no rule of %s has the lock ordered", deliveries.UpdatesPath)
 	}
 }

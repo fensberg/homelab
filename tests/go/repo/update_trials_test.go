@@ -1,11 +1,13 @@
 package repo
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 )
 
@@ -17,7 +19,7 @@ const (
 )
 
 // sharedPullRequest is a checkout of main with the shared pull request beside
-// it, which moves two pins and one directory.
+// it, which moves two pins, one directory and the Node packages.
 func sharedPullRequest(t *testing.T, scripts ...string) (*parsed.Tree, func(args ...string) string) {
 	t.Helper()
 	root := repository(t).CopyOf(t, scripts...)
@@ -29,15 +31,17 @@ func sharedPullRequest(t *testing.T, scripts ...string) (*parsed.Tree, func(args
 		}
 		return strings.TrimSpace(string(out))
 	}
-	write := func(pins, lock, provider string) {
+	write := func(pins, lock, provider, node string) {
 		root.Write(t, "scripts/versions.env", pins)
 		root.Write(t, "scripts/deliveries.lock", lock)
 		root.Write(t, "management/a-root/.terraform.lock.hcl", provider)
+		root.Write(t, deliveries.NodePath, node)
+		root.Write(t, deliveries.NodeLockPath, node)
 	}
-	write(pinsBefore, lockBefore, "version 1\n")
+	write(pinsBefore, lockBefore, "version 1\n", "node 1\n")
 	root.Commit(t, "main")
 	base := git("rev-parse", "HEAD")
-	write(pinsAfter, lockAfter, "version 2\n")
+	write(pinsAfter, lockAfter, "version 2\n", "node 2\n")
 	root.Commit(t, "the shared pull request")
 	git("update-ref", "refs/heads/renovate/all-minor-patch", git("rev-parse", "HEAD"))
 	git("checkout", "--quiet", "--detach", base)
@@ -46,17 +50,19 @@ func sharedPullRequest(t *testing.T, scripts ...string) (*parsed.Tree, func(args
 }
 
 // A trial holds one update and nothing else the shared pull request moves: a
-// pin with every section ordered at it, or a directory. It is one commit on
+// pin with every section ordered at it, a directory, or the Node packages with
+// their lock. It is one commit on
 // main, so a check that compares a change with its base finds only that.
 func TestATrialHoldsOneUpdateAlone(t *testing.T) {
 	light(t)
-	for _, c := range []struct{ update, pins, lock, provider string }{
+	for _, c := range []struct{ update, pins, lock, provider, node string }{
 		{"A_VERSION", strings.Replace(pinsBefore, "A_VERSION=1", "A_VERSION=2", 1),
-			strings.NewReplacer("A_VERSION=1", "A_VERSION=2", "url-a1", "url-a2", "url-k1", "url-k2").Replace(lockBefore), "version 1\n"},
+			strings.NewReplacer("A_VERSION=1", "A_VERSION=2", "url-a1", "url-a2", "url-k1", "url-k2").Replace(lockBefore), "version 1\n", "node 1\n"},
 		{"B_VERSION", strings.Replace(pinsBefore, "B_VERSION=1", "B_VERSION=2", 1),
-			strings.NewReplacer("B_VERSION=1", "B_VERSION=2", "b==1\n", "b==2\nnew==1\n").Replace(lockBefore), "version 1\n"},
-		{"management/a-root", pinsBefore, lockBefore, "version 2\n"},
-		{"none", pinsBefore, lockBefore, "version 1\n"},
+			strings.NewReplacer("B_VERSION=1", "B_VERSION=2", "b==1\n", "b==2\nnew==1\n").Replace(lockBefore), "version 1\n", "node 1\n"},
+		{"management/a-root", pinsBefore, lockBefore, "version 2\n", "node 1\n"},
+		{"npm", pinsBefore, lockBefore, "version 1\n", "node 2\n"},
+		{"none", pinsBefore, lockBefore, "version 1\n", "node 1\n"},
 	} {
 		root, git := sharedPullRequest(t, "scripts/tasks/update/take.sh")
 		main := git("rev-parse", "HEAD")
@@ -64,7 +70,7 @@ func TestATrialHoldsOneUpdateAlone(t *testing.T) {
 			t.Errorf("%s: %v\n%s%s", c.update, err, out, errs)
 			continue
 		}
-		for file, want := range map[string]string{"scripts/versions.env": c.pins, "scripts/deliveries.lock": c.lock, "management/a-root/.terraform.lock.hcl": c.provider} {
+		for file, want := range map[string]string{"scripts/versions.env": c.pins, "scripts/deliveries.lock": c.lock, "management/a-root/.terraform.lock.hcl": c.provider, deliveries.NodePath: c.node, deliveries.NodeLockPath: c.node} {
 			if got := root.OwnText(t, file); got != want {
 				t.Errorf("%s: %s is\n%s\nwant\n%s", c.update, file, got, want)
 			}
@@ -82,22 +88,32 @@ func TestATrialHoldsOneUpdateAlone(t *testing.T) {
 }
 
 // The check a trial runs is one of a pull request's own, told what it was
-// told there; anything else it is handed is refused.
+// told there; anything else it is handed is refused. It says what the check
+// made of the update and passes either way, and fails only when the check did
+// not run, which says nothing of the update.
 func TestATrialRunsThePullRequestsOwnCheck(t *testing.T) {
 	light(t)
 	root, git := sharedPullRequest(t, "scripts/tasks/update/try.sh")
-	path := fakeTools(t, map[string]string{"task": `echo "ran $* shard=${SHARD-unset} since=$PROOFS_CHANGED_SINCE"`})
+	path := fakeTools(t, map[string]string{"task": `echo "ran $* shard=${SHARD-unset} since=$PROOFS_CHANGED_SINCE"; exit "$ENDS"`})
 	root.Write(t, "scripts/versions.env", pinsAfter)
 	root.Commit(t, "try A_VERSION")
-	for _, c := range []struct{ check, shard, want string }{
-		{"test:policy", "2/3", "ran test:policy shard=2/3 since=" + git("rev-parse", "HEAD^")},
-		{"lint:shell", "", "ran lint:shell shard=unset"},
-		{"update:versions", "", ""},
-		{"lint:shell; id", "", ""},
+	// What task exits with (docs: https://taskfile.dev/docs/reference/cli):
+	// 201 when a command of the task failed, 200 when there is no such task.
+	for _, c := range []struct{ check, shard, ends, want, says string }{
+		{"test:policy", "2/3", "0", "ran test:policy shard=2/3 since=" + git("rev-parse", "HEAD^"), "passed"},
+		{"lint:shell", "", "0", "ran lint:shell shard=unset", "passed"},
+		{"lint:shell", "", "201", "ran lint:shell shard=unset", "refused"},
+		{"lint:shell", "", "200", "", ""},
+		{"lint:shell", "", "137", "", ""},
+		{"update:versions", "", "0", "", ""},
+		{"lint:shell; id", "", "0", "", ""},
 	} {
-		out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "CHECK=" + c.check, "SHARD=" + c.shard}}, "bash", "scripts/tasks/update/try.sh")
+		out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "CHECK=" + c.check, "SHARD=" + c.shard, "ENDS=" + c.ends}}, "bash", "scripts/tasks/update/try.sh")
 		if (err == nil) != (c.want != "") || !strings.Contains(string(out), c.want) {
 			t.Errorf("%q: got %v and\n%s%s\nwant %q", c.check, err, out, errs, c.want)
+		}
+		if _, said, _ := strings.Cut(string(out), "::notice title=Trial::"); strings.TrimSpace(said) != c.says {
+			t.Errorf("%q, ended %s, said the update was %q, want %q", c.check, c.ends, said, c.says)
 		}
 	}
 }
@@ -134,7 +150,7 @@ esac`,
 			if err != nil || !strings.Contains(string(out), c.says) {
 				t.Fatalf("got %v and\n%s%s\nwant %s", err, out, errs, c.says)
 			}
-			if args, _ := os.ReadFile(given); name == "red" && !strings.Contains(string(args), "A_VERSION B_VERSION management/a-root") {
+			if args, _ := os.ReadFile(given); name == "red" && !strings.Contains(string(args), "A_VERSION B_VERSION management/a-root npm") {
 				t.Errorf("not told everything the pull request moves:\n%s", args)
 			}
 		})
@@ -173,5 +189,46 @@ func TestOnlyThisRepositorysPullRequestsSetAnUpdateAside(t *testing.T) {
 	}
 	if _, said, err := run("[]", "101"); err == nil {
 		t.Errorf("a run read in part was taken as whole, so a trial that failed could be missed:\n%s", said)
+	}
+}
+
+// What a trial said is read from its own job and handed on beside how the job
+// ended, and nothing else a job said is taken for it. A job that is no trial
+// is not asked.
+func TestWhatATrialSaidIsReadFromItsJob(t *testing.T) {
+	light(t)
+	root, _ := sharedPullRequest(t, "scripts/tasks/update/set-aside.sh", "scripts/tasks/update/github.sh")
+	given := filepath.Join(t.TempDir(), "given")
+	path := fakeTools(t, map[string]string{
+		"curl": `case "${!#}" in
+*/runs/5/jobs?*) echo '{"total_count":3,"jobs":[{"id":1,"name":"Work out what to try"},{"id":2,"name":"try A","conclusion":"success"},{"id":3,"name":"try B","conclusion":"failure"}]}' ;;
+*/check-runs/2/annotations?*) echo '[{"title":"","message":"passed"},{"title":"Trial","message":"refused"}]' ;;
+*/check-runs/3/annotations?*) echo '[]' ;;
+*pulls?*) echo '[]' ;;
+*) exit 22 ;;
+esac`,
+		"go": `while [ $# -gt 0 ]; do [ "$1" != -jobs ] || cat "$2" >"$GIVEN"; shift; done; echo '[]'`,
+	})
+	out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, `TRIALS=[{"name":"try A"},{"name":"try B"}]`,
+		"GITHUB_TOKEN=reads", "GITHUB_REPOSITORY=o/r", "GITHUB_RUN_ID=5"}}, "bash", "scripts/tasks/update/set-aside.sh")
+	if err != nil {
+		t.Fatalf("%v\n%s%s", err, out, errs)
+	}
+	var run struct {
+		Jobs []struct {
+			Name string
+			Said []string
+		}
+	}
+	handed, _ := os.ReadFile(given)
+	if err := json.Unmarshal(handed, &run); err != nil {
+		t.Fatalf("what was handed on is not JSON: %v\n%s", err, handed)
+	}
+	said := map[string]string{}
+	for _, j := range run.Jobs {
+		said[j.Name] = strings.Join(j.Said, " ")
+	}
+	if len(said) != 3 || said["try A"] != "refused" || said["try B"] != "" {
+		t.Errorf("want try A refused and try B silent, and it was handed:\n%s", handed)
 	}
 }

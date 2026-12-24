@@ -16,7 +16,7 @@ open := "{"
 
 close := "}"
 
-sets := [f | some f in lib.objects; f.contents.kind == "HelmRelease"; f.contents.spec.chart.spec.chart == "gha-runner-scale-set"]
+sets := [f | some f in lib.objects; f.contents.kind == "HelmRelease"; lib.chart_of(f) == "gha-runner-scale-set"]
 
 set_name(f) := object.get(f.contents, ["spec", "values", "runnerScaleSetName"], "")
 

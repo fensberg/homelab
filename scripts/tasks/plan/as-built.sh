@@ -24,9 +24,11 @@ go build -C scripts/contractor -o ../../toolshed/contractor .
 go build -C scripts/engineer -o ../../toolshed/engineer .
 
 # Both are packages anybody may read, so they are pulled with no token. The
-# record is tagged by its site, and only main's converge pushes the tag
-# (scripts/tasks/record/publish.sh); the release is the one the site's line
-# names, by its digest (scripts/tasks/package/publish.sh).
+# record is tagged by its site (scripts/tasks/record/publish.sh); the release
+# is the one the site's line names, by its digest
+# (scripts/tasks/package/publish.sh). A workflow on a branch can push either,
+# so each is taken only as main signed it, and the record by the digest that
+# was checked (#286).
 if [ -z "${DELIVERED_RECORD:-}" ] || [ -z "${DELIVERED_RELEASE:-}" ]; then
 	digest="$(jq -r --arg site "${SITE}" '.[$site].platform // "" | split("@") | last // ""' management/versions.json)"
 	if [[ ! ${digest} =~ ^sha256:[0-9a-f]{64}$ ]]; then
@@ -36,9 +38,17 @@ if [ -z "${DELIVERED_RECORD:-}" ] || [ -z "${DELIVERED_RELEASE:-}" ]; then
 	bash scripts/take-delivery.sh oras >/dev/null
 	export PATH="${HOME}/.local/bin:${PATH}"
 	repository="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
+	record="$(SUBJECT="ghcr.io/${repository,,}-as-built:${SITE}" SIGNER=deploy-infrastructure.yml bash scripts/tasks/signature/verify.sh)" || {
+		echo "::error::main did not sign the as-built record of ${SITE}, or it could not be told, so nothing is planned against it" >&2
+		exit 1
+	}
+	SUBJECT="ghcr.io/${repository,,}-platform-release@${digest}" bash scripts/tasks/signature/verify.sh >/dev/null || {
+		echo "::error::main did not sign the release ${SITE} is pinned to, ${digest}, or it could not be told, so nothing is planned with it" >&2
+		exit 1
+	}
 	pulled="$(mktemp -d)"
 	trap 'rm -rf "${pulled}"' EXIT
-	if ! oras pull --no-tty -o "${pulled}" "ghcr.io/${repository,,}-as-built:${SITE}"; then
+	if ! oras pull --no-tty -o "${pulled}" "ghcr.io/${repository,,}-as-built@${record}"; then
 		echo "::error::the as-built record of ${SITE} could not be pulled. A converge from main publishes one." >&2
 		exit 1
 	fi

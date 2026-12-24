@@ -1,0 +1,8 @@
+guard: TestADeliveryGoesToTheSitesThatFollowAndNoOther
+file: scripts/tasks/promote/releases.sh
+find: 'SUBJECT="$subject" bash scripts/tasks/signature/verify.sh >/dev/null'
+replace: "true"
+mentions: "a release main did not sign was brought to the gate"
+why: >
+  What the registry holds under a release's tag may have been put there by a
+  workflow on a branch, and an application's delivery can merge unread.

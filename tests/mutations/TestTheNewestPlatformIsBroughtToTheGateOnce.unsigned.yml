@@ -1,0 +1,8 @@
+guard: TestTheNewestPlatformIsBroughtToTheGateOnce
+file: scripts/tasks/promote/platform.sh
+find: 'SUBJECT="$package" bash scripts/tasks/signature/verify.sh >/dev/null'
+replace: "true"
+mentions: "a release main did not sign: ok=true"
+why: >
+  A workflow on a branch can publish a package and a release that names it.
+  Delivered unsigned, it is one approval from running on every site.

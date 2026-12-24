@@ -11,6 +11,25 @@
 # The literals are not free: they restate what modules/infrastructure/cluster/variables.tf
 # declares. tests/go/repo/runner_test.go asserts the two agree, which is the
 # same shape as registry.tf and config.go implementing one contract twice.
+#
+# The chart below is what both sets of runners install. It is here and not
+# beside the controller's, because this layer is applied once the controller's
+# is ready, so an upgrade reaches the controller first.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: gha-runner-scale-set
+  namespace: flux-system
+spec:
+  interval: 24h
+  url: oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    tag: "0.14.2"
+    digest: sha256:579e3a1bdf4032b3c3de3e9b0880a4a6d3c1989a67c06010f680c1cc49524d11
+---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -18,15 +37,10 @@ metadata:
   namespace: arc-runners
 spec:
   interval: 30m
-  chart:
-    spec:
-      chart: gha-runner-scale-set
-      version: "0.14.2"
-      sourceRef:
-        kind: HelmRepository
-        name: actions-runner-controller
-        namespace: flux-system
-      interval: 12h
+  chartRef:
+    kind: OCIRepository
+    name: gha-runner-scale-set
+    namespace: flux-system
     # RETRIES RATHER THAN STALLING FOR A HUMAN, AND WITHOUT TEARING ITSELF DOWN.
     #
     # The default strategy, RemediateOnFailure, gives up after `retries`
@@ -208,10 +222,7 @@ spec:
     # digest is the image. `:latest` exists for humans reading the registry and
     # must never be what a cluster resolves - "pin everything" means the thing
     # that actually runs, and a mutable tag is the one pin that silently is not
-    # one. Renovate updates the digest here the same way it updates the chart
-    # version above.
-    #
-    # renovate: datasource=docker depName=ghcr.io/fensberg/homelab-runner
+    # one.
     template:
       spec:
         # CI never runs on a machine holding quorum.

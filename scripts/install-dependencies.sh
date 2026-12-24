@@ -96,7 +96,8 @@ step "Node.js (pinned)"
 # are recorded here rather than fetched from SHASUMS256.txt at run time -
 # fetching the checksum from the same place as the artefact proves only that
 # the download was not corrupted in transit, not that it is the file this
-# repository was tested against.
+# repository was tested against. `task order-deliveries` writes them when the
+# version moves.
 case "$GOARCH" in
 amd64) NODE_ARCH=x64 NODE_SHA256=14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647 ;;
 arm64) NODE_ARCH=arm64 NODE_SHA256=01443c1e1a29e531ccad5a46fefa6df490d2189c49f7955904aecdbb0fe86fdc ;;

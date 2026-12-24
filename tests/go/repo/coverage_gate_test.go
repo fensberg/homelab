@@ -191,6 +191,7 @@ func TestTheUnitTierTestsEveryModuleAndHoldsEachToItsFloor(t *testing.T) {
 	root.Write(t, ".github/workflows/shared/beta/go.mod", "module beta\n")
 	root.Write(t, "modules/thing/tests/one.tftest.hcl", "run \"x\" {}\n")
 	root.Write(t, "management/root/tests/two.tftest.hcl", "run \"y\" {}\n")
+	root.Write(t, "management/thing/.terraform.lock.hcl", "the root's\n")
 	root.WriteExecutable(t, "scripts/coverage-gate.sh", `echo "$*" >> "`+logs+`/gate"; [ "$1" != "$REFUSE" ]`+"\n")
 	root.Commit(t, "fixture")
 	path := fakeTools(t, map[string]string{
@@ -203,7 +204,8 @@ case "$*" in
 *" list "*) printf 'homelab/tests/parsed\nhomelab/tests/fixture\n' ;;
 esac
 `,
-		"tofu": `echo "$*" >> "` + logs + `/tofu"`,
+		"tofu": `echo "$*" >> "` + logs + `/tofu"
+if [ "$*" = "-chdir=modules/thing test" ]; then cat modules/thing/.terraform.lock.hcl > "` + logs + `/locks" || true; fi`,
 	})
 	run := func(env ...string) error {
 		t.Helper()
@@ -235,10 +237,15 @@ esac
 		}
 	}
 	tofu := read("tofu")
-	for _, want := range []string{"-chdir=modules/thing test", "-chdir=management/root test"} {
+	for _, want := range []string{"-chdir=modules/thing test", "-chdir=management/root test",
+		// A lock that does not hold a provider is refused, not added to.
+		"-chdir=modules/thing init -backend=false -input=false -lockfile=readonly"} {
 		if !strings.Contains(tofu, want) {
 			t.Errorf("tofu was not asked %q:\n%s", want, tofu)
 		}
+	}
+	if got := read("locks"); got != "the root's\n" {
+		t.Errorf("the module was tested on the providers of %q, not of the root that runs it", got)
 	}
 	if err := run("REFUSE=go/beta"); err == nil {
 		t.Error("a module the gate refused passed the tier")

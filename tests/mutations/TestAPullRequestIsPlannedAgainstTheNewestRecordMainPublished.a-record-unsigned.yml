@@ -1,0 +1,8 @@
+guard: TestAPullRequestIsPlannedAgainstTheNewestRecordMainPublished
+file: .github/workflows/offline/action.yml
+find: 'if ! signed="$(SUBJECT="$RECORD" SIGNER=deploy-infrastructure.yml bash scripts/tasks/signature/verify.sh)"; then'
+replace: 'if ! signed="sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"; then'
+mentions: "a record unsigned: ok=true"
+why: >
+  The plan is what a merge is approved on. Against a record a branch wrote, it
+  can say that nothing changes when something does.

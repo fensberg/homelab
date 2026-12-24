@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"homelab/details/capacity"
+	"homelab/details/flux"
 	"homelab/details/ghapi"
 	"homelab/tests/parsed"
 )
@@ -32,7 +33,7 @@ func runnerSets(t *testing.T) []string {
 		if kind != kindHelmRelease {
 			continue
 		}
-		if chart, _ := scalarAt(helmReleaseDocument(t, r.file, name), "chart"); chart == ghapi.RunnerScaleSetChart {
+		if release, _ := helmReleaseDocument(t, r.file, name).(map[string]any); flux.ChartName(release) == ghapi.RunnerScaleSetChart {
 			sets = append(sets, name)
 		}
 	}

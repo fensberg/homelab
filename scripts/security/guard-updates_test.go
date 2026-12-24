@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -66,6 +67,167 @@ func TestAVersionRenovateDoesNotMoveIsListed(t *testing.T) {
 	}
 }
 
+// An image a Dockerfile starts from at a version of versions.env has its
+// fingerprint written where that version is ordered, so it moves when the
+// version does and Renovate has it ordered.
+func TestABaseMovesWithTheVersionItIsAt(t *testing.T) {
+	const versions = "# renovate: datasource=x depName=tool\n# why\nA_VERSION=1\n"
+	const orders = `{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`
+	const inDocker, elsewhere = "a/Dockerfile", "a.sh"
+	tool := reading{from("regex", versionsPath, dependency{Name: "tool", Version: "1", Datasource: "x"})}
+	for name, c := range map[string]struct {
+		rules, file, key string
+		moved            reading
+		gap              bool
+	}{
+		"moved, and ordered":           {orders, inDocker, "A_VERSION", tool, false},
+		"moved, and nothing orders it": {`{"matchManagers":["flux"]}`, inDocker, "A_VERSION", tool, true},
+		"ordered for another file":     {`{"matchFileNames":["b.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`, inDocker, "A_VERSION", tool, true},
+		"ordered for some of them":     {`{"matchFileNames":["scripts/versions.env"],"matchUpdateTypes":["major"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`, inDocker, "A_VERSION", tool, true},
+		"switched off":                 {orders + `,{"matchFileNames":["scripts/versions.env"],"matchDepNames":["tool"],"enabled":false}`, inDocker, "A_VERSION", tool, true},
+		"switched off by a pattern":    {orders + `,{"matchFileNames":["scripts/**"],"enabled":false}`, inDocker, "A_VERSION", tool, true},
+		"a version nobody declares":    {orders, inDocker, "OTHER_VERSION", tool, true},
+		"a version left out":           {orders, inDocker, "A_VERSION", nil, true},
+		"in a file nothing orders":     {orders, elsewhere, "A_VERSION", tool, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rules, err := rulesIn([]byte(`{"packageRules":[` + c.rules + `]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := []fingerprint{{c.file, "3", oneHash, "FROM r/tool:${" + c.key + "}-slim@sha256:" + oneHash}}
+			got := immovable(nil, c.moved, rules, at, "r/ours/", func(string) string { return versions })
+			if (len(got) == 1) != c.gap {
+				t.Errorf("lists %q, want a gap: %v", got, c.gap)
+			}
+		})
+	}
+}
+
+// The image a cloud controller runs is written by the same order, in the
+// values its chart is rendered with, and moves with that chart alone.
+func TestAControllersImageMovesOnlyWithItsOwnChart(t *testing.T) {
+	const image = "tag: v1@sha256:" + oneHash
+	var values, key string
+	for values, key = range deliveries.Controllers {
+	}
+	versions := "# renovate: datasource=x depName=chart\n" + key + "=1\n# renovate: datasource=x depName=other\nOTHER_VERSION=1\n"
+	rules, err := rulesIn([]byte(`{"packageRules":[{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		moves, file, text string
+		gap               bool
+	}{
+		"its chart moves":         {"chart", values, image, false},
+		"another version moves":   {"other", values, image, true},
+		"in another file":         {"chart", "other-values.yaml", image, true},
+		"what is no image's line": {"chart", values, "checksum: " + oneHash, true},
+	} {
+		moved := reading{from("regex", versionsPath, dependency{Name: c.moves, Version: "1", Datasource: "x"})}
+		got := immovable(nil, moved, rules, []fingerprint{{c.file, "3", oneHash, c.text}}, "r/ours/", func(string) string { return versions })
+		if (len(got) == 1) != c.gap {
+			t.Errorf("%s: lists %q, want a gap: %v", name, got, c.gap)
+		}
+	}
+}
+
+// The digests of Flux's controllers are written where Flux's version is
+// ordered, in the one file its install is rendered from.
+func TestFluxsControllersMoveWithItsVersion(t *testing.T) {
+	const versions = "# renovate: datasource=x depName=flux\n" + deliveries.FluxVersion + "=1\n"
+	const orders = `{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`
+	flux := reading{from("regex", versionsPath, dependency{Name: "flux", Version: "1", Datasource: "x"})}
+	for name, c := range map[string]struct {
+		rules, file, by string
+		gap             bool
+	}{
+		"moved, and ordered":           {orders, deliveries.FluxRenderPath, "digest: sha256:", false},
+		"moved, and nothing orders it": {`{"matchManagers":["flux"]}`, deliveries.FluxRenderPath, "digest: sha256:", true},
+		"switched off":                 {orders + `,{"matchDepNames":["flux"],"enabled":false}`, deliveries.FluxRenderPath, "digest: sha256:", true},
+		"what is no image's line":      {orders, deliveries.FluxRenderPath, "checksum: ", true},
+		"in another file":              {orders, "other/kustomization.yaml", "digest: sha256:", true},
+	} {
+		rules, err := rulesIn([]byte(`{"packageRules":[` + c.rules + `]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := []fingerprint{{c.file, "3", oneHash, c.by + oneHash}}
+		if got := immovable(nil, flux, rules, at, "r/ours/", func(string) string { return versions }); (len(got) == 1) != c.gap {
+			t.Errorf("%s: lists %q, want a gap: %v", name, got, c.gap)
+		}
+	}
+}
+
+// A rule may switch off the images charts ship for as long as each version it
+// matches is moved by something else.
+func TestImagesThatMoveWithTheirChartMayBeSwitchedOff(t *testing.T) {
+	const off = `{"matchManagers":["flux"],"matchDatasources":["docker"],"enabled":false}`
+	const brings = `{"matchManagers":["flux"],"postUpgradeTasks":{"commands":["/p/procurement render-image-digests {{{packageFile}}}"]}}`
+	const on = `{"matchManagers":["flux"],"matchDepNames":["r/chart"],"enabled":true}`
+	const pinned, tagged = "image:\n  repository: r/theirs\n  tag: v1\n  digest: sha256:" + oneHash + "\n", "image:\n  repository: r/theirs\n  tag: v1\n"
+	chart := from("flux", "a.yaml", dependency{Name: "chart", Version: "1", Datasource: "helm", Kind: "HelmChart"})
+	inRegistry := from("flux", "b.yaml", dependency{Name: "r/chart", Version: "1", Datasource: "docker", Kind: "HelmChart"})
+	image := from("flux", "a.yaml", dependency{Name: "r/theirs", Version: "v1", Datasource: "docker"})
+	elsewhere := from("flux", "c.yaml", dependency{Name: "r/theirs", Version: "v1", Datasource: "docker"})
+	ours := from("flux", "c.yaml", dependency{Name: "r/ours/runner", Datasource: "docker"})
+	for name, c := range map[string]struct {
+		rule, rules, text string
+		moved             reading
+		passes            bool
+	}{
+		"each moves another way":        {off, off + "," + on + "," + brings, pinned, reading{chart, inRegistry, image, ours}, true},
+		"nothing brings the images":     {off, off + "," + on, pinned, reading{chart, image}, false},
+		"an image with no fingerprint":  {off, off + "," + brings, tagged, reading{chart, image}, false},
+		"an image with no chart":        {off, off + "," + brings, pinned, reading{chart, elsewhere}, false},
+		"a chart nothing switches on":   {off, off + "," + brings, pinned, reading{chart, inRegistry}, false},
+		"a chart switched off after it": {off, on + "," + off + "," + brings, pinned, reading{chart, inRegistry}, false},
+		"it matches nothing":            {off, off + "," + brings, pinned, reading{chart}, false},
+		"any reader's images":           {`{"matchDatasources":["docker"],"enabled":false}`, off + "," + brings, pinned, reading{chart, image}, false},
+		"releases on GitHub as well":    {`{"matchManagers":["flux"],"matchDatasources":["docker","github-releases"],"enabled":false}`, off + "," + brings, pinned, reading{chart, image}, false},
+		"only some of its updates":      {`{"matchManagers":["flux"],"matchDatasources":["docker"],"matchUpdateTypes":["major"],"enabled":false}`, off + "," + brings, pinned, reading{chart, image}, false},
+	} {
+		rules, err := rulesIn([]byte(`{"packageRules":[` + c.rules + `]}`))
+		var rule map[string]any
+		if err := errors.Join(err, json.Unmarshal([]byte(c.rule), &rule)); err != nil {
+			t.Fatal(err)
+		}
+		if got := movesWithItsChart(rule, rules, c.moved, "r/ours/", func(string) string { return c.text }); got != c.passes {
+			t.Errorf("%s: may be switched off is %v, want %v", name, got, c.passes)
+		}
+	}
+}
+
+// Node's checksums are written where Node's version is ordered, so they move
+// with it. In another file, or by another name, they are nobody's.
+func TestNodesChecksumsMoveWithItsVersion(t *testing.T) {
+	const versions = "# renovate: datasource=x depName=node\nNODE_VERSION=1\n"
+	const orders = `{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`
+	node := reading{from("regex", versionsPath, dependency{Name: "node", Version: "1", Datasource: "x"})}
+	for name, c := range map[string]struct {
+		rules, file, by string
+		gap             bool
+	}{
+		"moved, and ordered":           {orders, deliveries.WorkstationPath, deliveries.NodeSum, false},
+		"moved, and nothing orders it": {`{"matchManagers":["flux"]}`, deliveries.WorkstationPath, deliveries.NodeSum, true},
+		"switched off":                 {orders + `,{"matchDepNames":["node"],"enabled":false}`, deliveries.WorkstationPath, deliveries.NodeSum, true},
+		"another's beside it":          {orders, deliveries.WorkstationPath, "OTHER_SHA256=", true},
+		"in another file":              {orders, "b.sh", deliveries.NodeSum, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rules, err := rulesIn([]byte(`{"packageRules":[` + c.rules + `]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := []fingerprint{{c.file, "3", oneHash, "amd64) NODE_ARCH=x64 " + c.by + oneHash + " ;;"}}
+			if got := immovable(nil, node, rules, at, "r/ours/", func(string) string { return versions }); (len(got) == 1) != c.gap {
+				t.Errorf("lists %q, want a gap: %v", got, c.gap)
+			}
+		})
+	}
+}
+
 // What names no version of a publisher's is not asked for one, and what only
 // looks like it is.
 func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
@@ -108,7 +270,7 @@ func TestWhatTheSettingsSwitchOffIsListed(t *testing.T) {
 		".github/renovate.json: switched off: a b",
 		".github/renovate.json: switched off: everything it matches",
 	}
-	if got := switchedOff(settings, nil); !reflect.DeepEqual(got, want) {
+	if got := switchedOff(settings, func(map[string]any) bool { return false }); !reflect.DeepEqual(got, want) {
 		t.Errorf("lists %q, want %q", got, want)
 	}
 }
@@ -138,15 +300,48 @@ func TestARuleOverNoVersionHoldsNothingBack(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.rule), &rule); err != nil {
 			t.Fatal(err)
 		}
-		if got := switchedOff(rule, c.everything); (len(got) > 0) != c.held {
+		if got := switchedOff(rule, func(r map[string]any) bool { return holdsNothing(r, c.everything) }); (len(got) > 0) != c.held {
 			t.Errorf("%s: lists %q, want something listed to be %v", name, got, c.held)
 		}
 	}
 }
 
+// A version the order pins with another may be switched off, for as long as
+// that other one moves and is ordered.
+func TestAVersionPinnedWithAnotherMayBeSwitchedOff(t *testing.T) {
+	var follower, leader string
+	for follower, leader = range deliveries.Follows {
+	}
+	versions := "# renovate: datasource=x depName=leads\n" + leader + "=1\n# renovate: datasource=x depName=follows\n" + follower + "=1\n" +
+		"# renovate: datasource=x depName=alone\nSOME_VERSION=1\n"
+	for name, c := range map[string]struct {
+		rule    string
+		ordered map[string]bool
+		passes  bool
+	}{
+		"what it comes with moves":       {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["follows"]}`, map[string]bool{leader: true}, true},
+		"what it comes with is held too": {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["follows"]}`, map[string]bool{leader: false}, false},
+		"with one that follows nothing":  {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["follows","alone"]}`, map[string]bool{leader: true}, false},
+		"what the other comes with":      {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["leads"]}`, map[string]bool{leader: true}, false},
+		"a name nothing here has":        {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["gone"]}`, map[string]bool{leader: true}, false},
+		"every version there":            {`{"matchFileNames":["scripts/versions.env"]}`, map[string]bool{leader: true}, false},
+		"the same name in any file":      {`{"matchDepNames":["follows"]}`, map[string]bool{leader: true}, false},
+		"only some of its updates":       {`{"matchFileNames":["scripts/versions.env"],"matchDepNames":["follows"],"matchUpdateTypes":["major"]}`, map[string]bool{leader: true}, false},
+	} {
+		var rule map[string]any
+		if err := json.Unmarshal([]byte(c.rule), &rule); err != nil {
+			t.Fatal(err)
+		}
+		if got := movesWithAnother(rule, c.ordered, versions); got != c.passes {
+			t.Errorf("%s: may be switched off is %v, want %v", name, got, c.passes)
+		}
+	}
+}
+
 func TestARuleThatMatchesOnMoreIsNotTakenToSwitchAKindOn(t *testing.T) {
-	rules, err := rulesIn([]byte(`{"packageRules":[{"matchManagers":["gomod"],"enabled":true},{"matchFileNames":["a"],"enabled":true}]}`))
-	if err != nil || len(rules) != 2 || rules[0].narrower || !rules[1].narrower {
+	rules, err := rulesIn([]byte(`{"packageRules":[{"matchManagers":["gomod"],"enabled":true},{"matchUpdateTypes":["major"],"enabled":true},
+		{"matchFileNames":["a/**"],"enabled":true},{"matchFileNames":["a"],"enabled":true}]}`))
+	if err != nil || len(rules) != 4 || rules[0].narrower || !rules[1].narrower || !rules[2].narrower || rules[3].narrower {
 		t.Errorf("read %+v, %v", rules, err)
 	}
 	if _, err := rulesIn([]byte(`{`)); err == nil {
@@ -196,5 +391,47 @@ func TestTheVerbPassesOnlyWhatItRead(t *testing.T) {
 	}
 	if got := guardUpdates([]string{"-unknown"}); got != 2 {
 		t.Errorf("exits %d on a flag it does not have", got)
+	}
+}
+
+// The images a chart ships move with it, by our own command, so they are not
+// Renovate's to move alone. Only where the command runs, only while the chart
+// moves, and only what is locked: the command moves nothing else.
+func TestAnImageMovesWithItsChartOnlyWhereOurCommandWritesIt(t *testing.T) {
+	no, yes := false, true
+	chart := from("flux", "a.yaml", dependency{Name: "thing", Version: "1", Datasource: "helm", Kind: "HelmChart"})
+	taken := from("flux", "a.yaml", dependency{Name: "thing", Version: "1", Digest: "sha256:" + anotherHash, Datasource: "docker", Kind: "HelmChart"})
+	image := from("flux", "a.yaml", dependency{Name: "reg/a/b", Version: "v1", Datasource: "docker"})
+	locked := "values:\n  image:\n    repository: a/b\n    tag: v1\n    digest: sha256:" + oneHash + "\nother: 1\n"
+	runs := rule{Managers: []string{"flux"}, Kinds: []string{"HelmChart"}}
+	runs.After.Commands = []string{"/x/procurement render-image-digests {{{packageFile}}}"}
+	another, narrower := runs, runs
+	another.After.Commands = []string{"/x/procurement order"}
+	narrower.narrower = true
+	for name, c := range map[string]struct {
+		rules []rule
+		chart dependency
+		text  string
+		found string
+		gaps  int
+	}{
+		"moved with its chart":             {[]rule{runs}, chart, locked, "digest: sha256:" + oneHash, 0},
+		"no command":                       {nil, chart, locked, "digest: sha256:" + oneHash, 2},
+		"another command":                  {[]rule{another}, chart, locked, "digest: sha256:" + oneHash, 2},
+		"a command for some charts":        {[]rule{narrower}, chart, locked, "digest: sha256:" + oneHash, 2},
+		"a chart switched off":             {[]rule{runs, {Names: []string{"thing"}, On: &no}}, chart, locked, "digest: sha256:" + oneHash, 2},
+		"a chart from its own source":      {[]rule{runs}, taken, locked, "digest: sha256:" + oneHash, 0},
+		"a chart switched off and on":      {[]rule{runs, {On: &no}, {Names: []string{"thing"}, On: &yes}}, chart, locked, "digest: sha256:" + oneHash, 0},
+		"on for some charts alone":         {[]rule{runs, {On: &no}, {Names: []string{"thing"}, On: &yes, narrower: true}}, chart, locked, "digest: sha256:" + oneHash, 2},
+		"a chart in another file":          {[]rule{runs}, from("flux", "b.yaml", chart), locked, "digest: sha256:" + oneHash, 2},
+		"a version with no fingerprint":    {[]rule{runs}, chart, "image:\n  repository: a/b\n  tag: v1\ndigest: sha256:" + oneHash + "\n", "digest: sha256:" + oneHash, 1},
+		"an image the file does not name":  {[]rule{runs}, chart, "image: reg/a/b:v1\n", "digest: sha256:" + oneHash, 1},
+		"a fingerprint that is no image's": {[]rule{runs}, chart, locked, "checksum/sha256: " + oneHash, 1},
+	} {
+		moved := reading{c.chart, image}
+		got := immovable(moved, moved, c.rules, []fingerprint{{"a.yaml", "5", oneHash, c.found}}, "", func(string) string { return c.text })
+		if len(got) != c.gaps {
+			t.Errorf("%s: %d gaps, want %d: %q", name, len(got), c.gaps, got)
+		}
 	}
 }

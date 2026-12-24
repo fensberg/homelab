@@ -135,10 +135,10 @@ registries:
 
       What it would run with: a token that lasts an hour, for an App of its
       own on this repository alone. It may push a branch, open a pull request,
-      write a commit status and read GitHub's vulnerability alerts. It may not
-      change a workflow, and it cannot merge: the review ruleset asks for the
-      code owner, and the required checks count only from GitHub Actions. No
-      key is stored. It runs on GitHub's runner, which has no route to a site.
+      write a commit status, change a workflow on that branch and read
+      GitHub's vulnerability alerts. It cannot merge: the review ruleset asks
+      for the code owner, and the required checks count only from GitHub Actions.
+      No key is stored. It runs on GitHub's runner, with no route to a site.
 
       What it replaces: Dependabot, one kind of dependency at a time, until
       `.github/dependabot.yml` is gone (#1098). Dependabot cannot read a Helm
@@ -629,19 +629,50 @@ endpoints:
       - rekor.sigstore.dev:443
       - tuf-repo-cdn.sigstore.dev:443
 
+  - group: release-signatures
+    reason: >-
+      Sigstore's list of the authorities whose signatures count, which cosign
+      reads before it checks one. Signed itself, by keys cosign carries, so
+      the host cannot name an authority of its own. Nothing about what is
+      checked is sent.
+    hosts:
+      - fulcio.sigstore.dev:443
+      - rekor.sigstore.dev:443
+      - timestamp.sigstore.dev:443
+      - tuf-repo-cdn.sigstore.dev:443
+
   - group: version-lookup
     reason: >-
       Asking what the newest version of something is, where the publisher's own
       list is not on GitHub or PyPI: Docker Hub for Trivy, and a chart's own
       repository. Renovate reads names, versions and dates here and takes no
       code. get.helm.sh is Helm's own download site, asked for the file whose
-      hash the tools' lock then holds.
+      hash the tools' lock then holds. The charts' publishers are asked for
+      their lists and the charts themselves, and quay.io, which most of the
+      images those ship are on, for an image's fingerprint. registry.k8s.io
+      is asked for the same, and sends whoever asks to the Google region
+      nearest them: the seven below are every region in the United States its
+      own configuration names, which is where GitHub's runners are. An answer
+      from any other region is a host to add here.
     hosts:
       - auth.docker.io:443
       - hub.docker.com:443
       - index.docker.io:443
       - openebs.github.io:443
       - get.helm.sh:443
+      - charts.jetstack.io:443
+      - cloudnative-pg.github.io:443
+      - prometheus-community.github.io:443
+      - quay.io:443
+      - traefik.github.io:443
+      - registry.k8s.io:443
+      - us-central1-docker.pkg.dev:443
+      - us-east1-docker.pkg.dev:443
+      - us-east4-docker.pkg.dev:443
+      - us-east5-docker.pkg.dev:443
+      - us-south1-docker.pkg.dev:443
+      - us-west1-docker.pkg.dev:443
+      - us-west2-docker.pkg.dev:443
 
 # Which job may call out, and to what.
 #
@@ -744,6 +775,31 @@ egress:
       list to transcribe. Egress for these pods has to be controlled at the
       cluster's network layer instead (#411); until then it is uncontrolled
       and unrecorded, and this entry says so rather than implying otherwise.
+
+  - job: deploy-infrastructure.yml/record
+    policy: block
+    hosts:
+      - api.github.com:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
+  - job: deploy-infrastructure.yml/sign
+    policy: block
+    hosts:
+      - api.github.com:443
+      - fulcio.sigstore.dev:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - rekor.sigstore.dev:443
+      - release-assets.githubusercontent.com:443
+      - timestamp.sigstore.dev:443
+      - tuf-repo-cdn.sigstore.dev:443
+
   - job: deploy-infrastructure.yml/roll
     policy: audit
     reason: >-
@@ -890,30 +946,51 @@ egress:
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
+      - tuf-repo-cdn.sigstore.dev:443
+
+  - job: fabricator.yml/sign
+    policy: block
+    hosts:
+      - api.github.com:443
+      - fulcio.sigstore.dev:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - rekor.sigstore.dev:443
+      - release-assets.githubusercontent.com:443
+      - timestamp.sigstore.dev:443
+      - tuf-repo-cdn.sigstore.dev:443
 
   - job: fabricator.yml/deliver
     policy: block
     hosts:
       - api.github.com:443
+      - ghcr.io:443
       - github.com:443
       - go.dev:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
       - sum.golang.org:443
+      - tuf-repo-cdn.sigstore.dev:443
 
   - job: fabricator.yml/deliver-platform
     policy: block
     hosts:
       - api.github.com:443
+      - ghcr.io:443
       - github.com:443
       - go.dev:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
       - sum.golang.org:443
+      - tuf-repo-cdn.sigstore.dev:443
 
   - job: expedite.yml/check
     policy: block
@@ -965,10 +1042,12 @@ egress:
       - github.com:443
       - go.dev:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
       - sum.golang.org:443
+      - tuf-repo-cdn.sigstore.dev:443
 
   - job: converge-estate.yml/runner
     policy: block
@@ -1515,6 +1594,8 @@ egress:
     hosts:
       - api.github.com:443
       - auth.docker.io:443
+      - charts.jetstack.io:443
+      - cloudnative-pg.github.io:443
       - dl.k8s.io:443
       - files.pythonhosted.org:443
       - get.helm.sh:443
@@ -1523,16 +1604,29 @@ egress:
       - go.dev:443
       - hub.docker.com:443
       - index.docker.io:443
+      - nodejs.org:443
       - objects.githubusercontent.com:443
       - openebs.github.io:443
       - pkg-containers.githubusercontent.com:443
+      - prometheus-community.github.io:443
       - proxy.golang.org:443
       - pypi.org:443
+      - quay.io:443
       - raw.githubusercontent.com:443
+      - registry.k8s.io:443
+      - registry.npmjs.org:443
       - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
       - sum.golang.org:443
+      - traefik.github.io:443
+      - us-central1-docker.pkg.dev:443
+      - us-east1-docker.pkg.dev:443
+      - us-east4-docker.pkg.dev:443
+      - us-east5-docker.pkg.dev:443
+      - us-south1-docker.pkg.dev:443
+      - us-west1-docker.pkg.dev:443
+      - us-west2-docker.pkg.dev:443
 
   - job: security-patrol.yml/patrol
     policy: block
@@ -1946,6 +2040,19 @@ tools:
       Foundation's client for exactly this and the one OpenTofu's own
       documentation publishes with. Taken from the project's GitHub release
       and installed only if its SHA256 matches the lock.
+  - source: sigstore/cosign
+    version: COSIGN_VERSION
+    fetch: https://github.com/sigstore/cosign/releases/download/v{version}/cosign-linux-amd64
+    reason: >-
+      Signs what the fabricator and the converge publish, and refuses what
+      they did not (epoch 16, piece 13; #286, #1237). A digest says which
+      bytes and not who made them, and a workflow on any branch can write to
+      the registry. The signature names the workflow and the branch it ran
+      on, from GitHub's own word for the run, so no key is stored and a
+      branch cannot sign as main. The Sigstore project's own client, under
+      the Open Source Security Foundation, and the one Flux checks a
+      signature with. Taken from the project's GitHub release and installed
+      only if its SHA256 matches the lock.
   - source: rhysd/actionlint
     version: ACTIONLINT_VERSION
     fetch: https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_linux_amd64.tar.gz

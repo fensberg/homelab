@@ -1,0 +1,8 @@
+guard: TestADeliveryGoesToTheSitesThatFollowAndNoOther
+file: scripts/tasks/promote/releases.sh
+find: 'if [ "${inside%%@*}" != "$tag" ]; then'
+replace: "if false; then"
+mentions: "an older release under the newest one's tag was brought to the gate"
+why: >
+  A tag can be moved onto a release main signed long ago, which would then be
+  delivered as the newest.

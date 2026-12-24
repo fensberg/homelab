@@ -42,5 +42,5 @@ fi
 digest="${listed%%$'\n'*}"
 if [ -n "$digest" ]; then
 	echo "digest=${digest}" >>"$GITHUB_OUTPUT"
-	echo "reusing ${digest}: an image built from these exact inputs exists" >>"$GITHUB_STEP_SUMMARY"
+	echo "${digest} says it is built from these exact inputs, and is reused if main signed it" >>"$GITHUB_STEP_SUMMARY"
 fi

@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"homelab/contractor/config"
+	"homelab/details/deliveries"
+	"homelab/details/platform"
+	"homelab/superintendent/signature"
 	"homelab/tests/parsed"
 )
 
@@ -114,13 +117,17 @@ func TestAStoppedRollsIssueNamesOnlyAMachineItStoppedOn(t *testing.T) {
 func TestAConvergeRecordsItsVerdictAndASupersededOneIsNotAFailure(t *testing.T) {
 	light(t)
 	logs, read := toolLog(t)
-	root := repository(t).CopyOf(t, "scripts/tasks/converge/site.sh")
+	root := repository(t).CopyOf(t, "scripts/tasks/converge/site.sh", signature.VerifyScript, deliveries.TrustFile)
+	path := fakeTools(t, map[string]string{"cosign": `echo "$2 ${OP_SERVICE_ACCOUNT_TOKEN:-no token}" >> "` + logs + `/cosign"
+[ -z "${UNSIGNED:-}" ] || exit "$UNSIGNED"
+` + checkedAs(aDigest)})
+	root.Write(t, platform.VersionsFile, `{"site0": {"platform": "v2026.1.1@`+aDigest+`"}, "site1": {"platform": "v2026.1.1@`+aDigest+`"}, "site2": {}}`)
 	root.WriteExecutable(t, "toolshed/contractor", `echo "$*" >> "`+logs+`/contractor"; exit "${CODE:-0}"`+"\n")
 	root.Write(t, config.TemplateRel, `{"sites": {"site0": {}}}`)
 	run := func(env ...string) error {
 		t.Helper()
-		_, _, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + os.Getenv("PATH")}, env...)},
-			"bash", "scripts/tasks/converge/site.sh")
+		_, _, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + t.TempDir(),
+			"GITHUB_REPOSITORY=O/r", "OP_SERVICE_ACCOUNT_TOKEN=the-token"}, env...)}, "bash", "scripts/tasks/converge/site.sh")
 		return err
 	}
 	for _, c := range []struct {
@@ -137,6 +144,20 @@ func TestAConvergeRecordsItsVerdictAndASupersededOneIsNotAFailure(t *testing.T) 
 	}
 	if !strings.Contains(read("contractor"), "converge-site -site site0 -record-out as-built/site0 -behind-out behind/site0.json") {
 		t.Errorf("the contractor was not asked to converge the config's only site:\n%s", read("contractor"))
+	}
+	if got := read("cosign"); !strings.HasPrefix(got, "ghcr.io/o/r-platform-release@"+aDigest+" no token\n") {
+		t.Errorf("the release the site runs was to be checked before the converge, by a program not handed the vault's token: %q", got)
+	}
+	// Nothing was applied, and the verdict says that and not success.
+	before := read("contractor")
+	for name, env := range map[string][]string{"a release main did not sign": {"UNSIGNED=10"}, "a registry that is down": {"UNSIGNED=1"}, "a site pinned to nothing": {"SITE=site2"}} {
+		site := "site0"
+		if strings.HasPrefix(env[0], "SITE=") {
+			site = env[0][len("SITE="):]
+		}
+		if err := run(env...); err == nil || read("contractor") != before || strings.TrimSpace(root.OwnText(t, "verdict/"+site)) != "2" {
+			t.Errorf("%s: err=%v, the verdict is %q, and the contractor was to be left alone:\n%s", name, err, root.OwnText(t, "verdict/"+site), read("contractor"))
+		}
 	}
 	root.Write(t, config.TemplateRel, `{"sites": {"site0": {}, "site1": {}}}`)
 	if err := run(); err == nil {

@@ -1,0 +1,9 @@
+guard: TestADeliveryGoesToTheSitesThatFollowAndNoOther
+file: scripts/tasks/promote/releases.sh
+find: 'map(select(test("^[0-9][0-9A-Za-z.]*-[0-9]+$")))'
+replace: 'map(select(startswith("fp-") | not))'
+mentions: "the delivery step failed"
+why: >
+  cosign keeps an image's signatures under a tag of their own, pushed after
+  the image. Taken for a release, the signature is always the newest, and no
+  release is ever delivered.

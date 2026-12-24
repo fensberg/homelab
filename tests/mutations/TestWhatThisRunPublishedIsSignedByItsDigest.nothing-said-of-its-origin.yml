@@ -1,0 +1,9 @@
+guard: TestWhatThisRunPublishedIsSignedByItsDigest
+file: scripts/tasks/signature/sign.sh
+find: '--annotations "made-from=${made_from}" '
+replace: '--annotations "made-from=" '
+mentions: 'cosign was not asked for "sign --yes --annotations made-from='
+why: >
+  What a thing was made from is known to the run that made it and to nobody
+  later. Left out of the signature, it can only be read from a tag, which a
+  workflow on a branch can move.

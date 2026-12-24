@@ -1,0 +1,8 @@
+guard: TestAConvergeRecordsItsVerdictAndASupersededOneIsNotAFailure
+file: scripts/tasks/converge/site.sh
+find: 'platform-release@${platform##*@}" bash scripts/tasks/signature/verify.sh >/dev/null; then'
+replace: 'platform-release@${platform##*@}" true; then'
+mentions: "a release main did not sign: err=<nil>"
+why: >
+  The converge holds the site's keys and runs what the release says. One main
+  did not make would be run with them.

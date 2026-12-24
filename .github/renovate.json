@@ -18,18 +18,52 @@
   "internalChecksFilter": "strict",
   "prHourlyLimit": 0,
   "prConcurrentLimit": 0,
-  "enabledManagers": ["custom.regex", "flux", "gomod", "terraform"],
+  "enabledManagers": [
+    "custom.regex",
+    "flux",
+    "github-actions",
+    "gomod",
+    "kubernetes",
+    "npm",
+    "terraform"
+  ],
   "includePaths": [
     "scripts/versions.env",
+    ".github/actions/**",
+    ".github/workflows/**",
     "infrastructure/**",
+    "management/cluster/**",
     "management/estate/**",
     "management/platform/**",
-    "**/go.mod"
+    "modules/infrastructure/**",
+    "**/go.mod",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "scripts/tasks/build/**",
+    "scripts/tasks/update/versions.sh",
+    "tests/go/integration/**"
   ],
   "ignorePaths": [],
   "postUpdateOptions": ["gomodTidy", "gomodTidyAll"],
   "flux": {
     "managerFilePatterns": ["/^infrastructure/.+\\.yaml$/"]
+  },
+  "kubernetes": {
+    "description": "An image a manifest of ours names. One a chart ships is written another way, which this does not read, and Flux's own install is written by Flux",
+    "managerFilePatterns": [
+      "/^infrastructure/(configs|controllers)/.+\\.yaml$/"
+    ]
+  },
+  "npm": {
+    "description": [
+      "A package only the lock names is moved by making the lock again, which is how a flaw mended in one arrives (#1233). Looked at in every run, and in a pull request of its own, because Renovate does not mix it with other updates.",
+      "The week's wait is handed to pnpm as well, which Renovate does not do unless told to. pnpm's own wait is a day (pnpm-workspace.yaml), and it alone would hold for what only the lock names."
+    ],
+    "minimumReleaseAgePackageManagerSync": true,
+    "lockFileMaintenance": {
+      "enabled": true,
+      "schedule": ["at any time"]
+    }
   },
   "customManagers": [
     {
@@ -39,8 +73,71 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\n(?:#[^\\n]*\\n)*[A-Z_]+=(?<currentValue>\\S+)"
       ]
+    },
+    {
+      "description": "An image a script or a test names, its version and its digest together",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^scripts/tasks/build/.+\\.sh$/",
+        "/^tests/go/integration/.+\\.go$/"
+      ],
+      "matchStrings": [
+        "(?<depName>(?:docker|quay|registry\\.k8s)\\.io/[a-z0-9/._-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Renovate itself. Its image comes from GitHub's registry, which gives no dates, so its versions, their dates and the digest are read from Docker Hub, where the same publisher puts the same image. This is the one version not dated by whatever serves it. A digest that differed would not be on GitHub's registry, and the run would stop there",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/tasks/update/versions\\.sh$/"],
+      "matchStrings": [
+        "image=\"(?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ],
+      "datasourceTemplate": "docker",
+      "packageNameTemplate": "renovate/renovate"
     }
   ],
+  "hostRules": [
+    {
+      "description": "GitHub refuses an App that asks too much at once, and a run it refuses stops half way (2026-12-24). One request at a time, which is what GitHub advises",
+      "matchHost": "api.github.com",
+      "concurrentRequestLimit": 1
+    }
+  ],
+  "customDatasources": {
+    "github-packages": {
+      "description": "When each version of a package reached GitHub's registry, which that registry does not say and GitHub's API does, and its fingerprint. One pushed again under the same version is dated again, and waits again",
+      "defaultRegistryUrlTemplate": "https://api.github.com/users/{{{packageName}}}/versions?per_page=100",
+      "format": "json",
+      "transformTemplates": [
+        "{\"releases\": [$.{\"at\": created_at, \"digest\": name, \"tags\": metadata.container.tags[$not($contains($, /^sha256-/))]}.tags.{\"version\": $, \"releaseTimestamp\": %.at, \"digest\": %.digest}]}"
+      ]
+    },
+    "quay": {
+      "description": "Each version of an image on Quay, when it was put there and its fingerprint. The registry gives no date and Quay's API does. One pushed again under the same version is dated again, and waits again",
+      "defaultRegistryUrlTemplate": "https://quay.io/api/v1/repository/{{{packageName}}}/tag/?onlyActiveTags=true&limit=100",
+      "format": "json",
+      "transformTemplates": [
+        "{\"releases\": [tags.{\"version\": name, \"releaseTimestamp\": $fromMillis(start_ts * 1000), \"digest\": manifest_digest}]}"
+      ]
+    },
+    "sigstore-root": {
+      "description": "The days Sigstore changed its list of the authorities whose signatures count, from the history of the one file: it has no version of its own, and the releases of the repository it is in stopped before it did (#286)",
+      "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{{packageName}}}/commits?path=targets/trusted_root.json&per_page=100",
+      "format": "json",
+      "transformTemplates": [
+        "{\"releases\": [$.commit.committer.{\"version\": $join($map($split($substringBefore(date, \"T\"), \"-\"), function($part) { $string($number($part)) }), \".\"), \"releaseTimestamp\": date}]}"
+      ]
+    },
+    "kubernetes-images": {
+      "description": "Each version of an image on Kubernetes' registry, when it was put there and its fingerprint, as the registry itself lists them. Renovate reads the versions from that list and not the dates",
+      "defaultRegistryUrlTemplate": "https://registry.k8s.io/v2/{{{packageName}}}/tags/list",
+      "format": "json",
+      "transformTemplates": [
+        "{\"releases\": [$each(manifest, function($v, $k) { {\"at\": $fromMillis($number($v.timeUploadedMs)), \"digest\": $k, \"tags\": $v.tag} }).tags.{\"version\": $, \"releaseTimestamp\": %.at, \"digest\": %.digest}]}"
+      ]
+    }
+  },
   "packageRules": [
     {
       "description": "The tools' lock is made for Python 3.12 and 3.13 alike (scripts/procurement/order-pypi.go), so a release that needs a newer one than 3.12 cannot be ordered, and is not proposed",
@@ -49,90 +146,179 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version",
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, and the versions that come with it",
       "matchFileNames": ["scripts/versions.env"],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
-        "fileFilters": ["scripts/deliveries.lock"],
+        "fileFilters": [
+          "scripts/carried-versions.json",
+          "scripts/deliveries.lock",
+          "scripts/install-dependencies.sh",
+          "scripts/tasks/signature/trusted-root.json",
+          "scripts/versions.env",
+          ".github/*/Dockerfile",
+          "modules/infrastructure/cluster/cloud-controllers/*-values.yaml",
+          "modules/infrastructure/cluster/flux/kustomization.yaml"
+        ],
         "executionMode": "branch"
       }
     },
     {
-      "description": "Machines, Kubernetes and what runs in them before Flux move with a release, not one at a time",
+      "description": "What comes with another version is pinned with it by the order, from what its publisher says, and does not move by itself: etcd with Talos, kustomize with kubectl, and the Gateway API with the chart its definitions are from (scripts/carried-versions.json)",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": [
-        "cilium/cilium",
         "etcd-io/etcd",
-        "ghcr.io/sergelogvinov/charts/proxmox-cloud-controller-manager",
-        "ghcr.io/siderolabs/charts/talos-cloud-controller-manager",
-        "kubernetes/kubernetes",
-        "kubernetes-sigs/kustomize",
-        "siderolabs/talos"
+        "kubernetes-sigs/gateway-api",
+        "kubernetes-sigs/kustomize"
       ],
       "enabled": false
     },
     {
-      "description": "Written down in a second place as well, a checksum or an image's digest, that a run does not move yet",
+      "description": "Talos moves by itself, and Kubernetes by itself with its client. A patch has a pull request of its own, so that a minor version nobody has taken up yet does not hide it. Which Kubernetes our Talos runs is written by the order too, and scripts/tasks/update/set-aside.sh tells Renovate, so that one it does not run is not proposed",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": ["siderolabs/talos"],
+      "separateMinorPatch": true,
+      "groupName": "Talos",
+      "groupSlug": "talos"
+    },
+    {
+      "description": "Kubernetes and kubectl. The plan refuses one for a site that stands (policy/conftest/rules/plan_keeps_a_sites_kubernetes), until machines can be moved to it one at a time",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": ["kubernetes/kubernetes"],
+      "separateMinorPatch": true,
+      "groupName": "Kubernetes",
+      "groupSlug": "kubernetes"
+    },
+    {
+      "description": "The Gateway API's definitions are rendered from this chart, and made again on its pull request (task render-gateway-api), which a run does not do",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": ["traefik-crds"],
+      "groupName": "Gateway API",
+      "groupSlug": "gateway-api"
+    },
+    {
+      "description": "Flux has a pull request of its own. Its install is rendered again on it (task render-flux-digests), which a run does not do, and once merged each site's Flux applies it to itself",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": ["fluxcd/flux2"],
+      "groupName": "Flux",
+      "groupSlug": "flux"
+    },
+    {
+      "description": "Cilium has a pull request of its own. What is applied from its chart is made again on it (task render-cni), which a run does not do, and it reaches a site with a platform release",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": ["cilium/cilium"],
+      "groupName": "Cilium",
+      "groupSlug": "cilium"
+    },
+    {
+      "description": "The cloud controllers have one between them, for the same reason (task render-cloud-controllers). GitHub's registry gives no dates, and GitHub's API has them",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": [
-        "actions/runner",
-        "cloudflare/cloudflared",
-        "fluxcd/flux2",
-        "go",
-        "kubernetes-sigs/gateway-api",
-        "node",
-        "pnpm/pnpm",
-        "rclone/rclone",
-        "tailscale/tailscale",
-        "traefik-crds"
+        "ghcr.io/sergelogvinov/charts/proxmox-cloud-controller-manager"
       ],
+      "overrideDatasource": "custom.github-packages",
+      "overridePackageName": "sergelogvinov/packages/container/charts%2Fproxmox-cloud-controller-manager",
+      "versioning": "semver",
+      "sourceUrl": "https://github.com/sergelogvinov/proxmox-cloud-controller-manager",
+      "groupName": "cloud controllers",
+      "groupSlug": "cloud-controllers"
+    },
+    {
+      "description": "Talos's cloud controller, the same way",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": [
+        "ghcr.io/siderolabs/charts/talos-cloud-controller-manager"
+      ],
+      "overrideDatasource": "custom.github-packages",
+      "overridePackageName": "siderolabs/packages/container/charts%2Ftalos-cloud-controller-manager",
+      "versioning": "semver",
+      "sourceUrl": "https://github.com/siderolabs/talos-cloud-controller-manager",
+      "groupName": "cloud controllers",
+      "groupSlug": "cloud-controllers"
+    },
+    {
+      "description": "An image a chart ships moves in the commit that moves the chart, below, and one built here with what builds it. A chart in a registry is switched on again by the rule that dates it",
+      "matchManagers": ["flux"],
+      "matchDatasources": ["docker"],
       "enabled": false
     },
     {
-      "description": "A bump of one of these charts leaves something else behind that a run does not write yet: the digest of each image its values pin, or a schema task render-crds makes",
+      "description": "GitHub's registry gives no dates, and GitHub's API has them. The release notes are the project's, which the chart's address does not say",
       "matchManagers": ["flux"],
       "matchDepNames": [
-        "cert-manager",
-        "cloudnative-pg",
-        "kube-prometheus-stack",
-        "proxmox-csi-plugin",
-        "traefik"
+        "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set",
+        "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller"
       ],
-      "enabled": false
-    },
-    {
-      "description": "Flux writes its own components, and an image waits until every place that names it can move",
-      "matchManagers": ["flux"],
-      "matchDatasources": ["docker", "github-releases"],
-      "enabled": false
-    },
-    {
-      "description": "GitHub's registry gives no dates. The project's releases carry the same version",
-      "matchManagers": ["flux"],
-      "matchDepNames": [
-        "gha-runner-scale-set",
-        "gha-runner-scale-set-controller"
-      ],
-      "overrideDatasource": "github-releases",
-      "overridePackageName": "actions/actions-runner-controller",
-      "extractVersion": "^gha-runner-scale-set-(?<version>.+)$",
+      "overrideDatasource": "custom.github-packages",
+      "overridePackageName": "actions/packages/container/actions-runner-controller-charts%2F{{{replace '^.*/' '' depName}}}",
+      "versioning": "semver",
+      "sourceUrl": "https://github.com/actions/actions-runner-controller",
       "enabled": true
     },
     {
-      "description": "Every chart has a pull request of its own, refused until somebody has read the new chart: tests/go/repo/workload_placement_test.go holds each to the version its values were checked against",
+      "description": "The storage driver's chart, dated the same way",
       "matchManagers": ["flux"],
-      "groupName": "{{depName}}",
-      "groupSlug": "{{depName}}"
+      "matchDepNames": ["ghcr.io/sergelogvinov/charts/proxmox-csi-plugin"],
+      "overrideDatasource": "custom.github-packages",
+      "overridePackageName": "sergelogvinov/packages/container/charts%2Fproxmox-csi-plugin",
+      "versioning": "semver",
+      "sourceUrl": "https://github.com/sergelogvinov/proxmox-csi-plugin",
+      "enabled": true
+    },
+    {
+      "description": "An image on Quay, dated and fingerprinted by Quay's API",
+      "matchManagers": ["custom.regex", "kubernetes"],
+      "matchDepNames": ["quay.io/**"],
+      "overrideDatasource": "custom.quay",
+      "overridePackageName": "{{{replace '^quay.io/' '' depName}}}",
+      "versioning": "docker"
+    },
+    {
+      "description": "An image on Kubernetes' registry, dated and fingerprinted by its own list",
+      "matchManagers": ["custom.regex", "kubernetes"],
+      "matchDepNames": ["registry.k8s.io/**"],
+      "overrideDatasource": "custom.kubernetes-images",
+      "overridePackageName": "{{{replace '^registry.k8s.io/' '' depName}}}",
+      "versioning": "semver-coerced"
+    },
+    {
+      "description": "Where the exporter's release notes are, which its address on Quay does not say",
+      "matchDepNames": ["quay.io/prometheuscommunity/json-exporter"],
+      "sourceUrl": "https://github.com/prometheus-community/json_exporter"
+    },
+    {
+      "description": "The images a chart ships move in the commit that moves the chart",
+      "matchManagers": ["flux"],
+      "postUpgradeTasks": {
+        "commands": [
+          "/procurement/procurement render-image-digests {{{packageFile}}}"
+        ],
+        "fileFilters": ["infrastructure/**/*.yaml"],
+        "executionMode": "update"
+      }
+    },
+    {
+      "description": "Every chart has a pull request of its own, refused until somebody has read the new chart: tests/go/repo/workload_placement_test.go holds each to the version its values were checked against. The schemas of what a chart defines are made again on that pull request (task render-crds), which a run does not do",
+      "matchManagers": ["flux"],
+      "groupName": "{{{replace '^.*/' '' depName}}}",
+      "groupSlug": "{{{replace '^.*/' '' depName}}}"
     },
     {
       "description": "The runner controller and its runners are one release",
       "matchManagers": ["flux"],
       "matchDepNames": [
-        "gha-runner-scale-set",
-        "gha-runner-scale-set-controller"
+        "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set",
+        "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller"
       ],
       "groupName": "gha-runner-scale-set",
       "groupSlug": "gha-runner-scale-set"
+    },
+    {
+      "description": "What writes the machines. A new version of either can alter one that stands, which the plan refuses until the site's release moves with it (policy/conftest/rules/plan_machines_change_with_the_release), and a run does not try an update against the plan. So each has a pull request of its own",
+      "matchManagers": ["terraform"],
+      "matchDepNames": ["proxmox", "talos"],
+      "groupName": "{{depName}} provider",
+      "groupSlug": "{{depName}}-provider"
     },
     {
       "description": "Every Go package, and not only those a go.mod names directly: a flaw mended in one taken in through another got no pull request (#864)",

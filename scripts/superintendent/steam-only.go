@@ -27,6 +27,7 @@ type judge struct {
 	orders     string // the estate's own work orders
 	pins       string // the estate's own pins
 	git        func(args ...string) (string, error)
+	signed     func(subject string) (bool, error) // whether main published it
 }
 
 func gitRunner(args ...string) (string, error) {
@@ -63,6 +64,17 @@ func (j judge) upstreamOnly(site, base, head string) ([]string, error) {
 		from, err := releaseRevision(pkg, was.Digest)
 		if err != nil {
 			return nil, fmt.Errorf("%s's release in %s: %w", name, site, err)
+		}
+		// What a release says it was built from is worth what its publisher
+		// is: a workflow on any branch can write to the registry, and can
+		// add a commit to the branch a delivery is on (#286).
+		signed, err := j.signed("ghcr.io/" + pkg + "@" + now.Digest)
+		if err != nil {
+			return nil, fmt.Errorf("whether main published %s's delivered release: %w", name, err)
+		}
+		if !signed {
+			problems = append(problems, name+"'s release in "+site+" is not one main signed")
+			continue
 		}
 		to, err := releaseRevision(pkg, now.Digest)
 		if err != nil {

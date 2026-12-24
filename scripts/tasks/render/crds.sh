@@ -78,14 +78,19 @@ source_of() {
 	done
 }
 
-# Charts: each HelmRelease, rendered as it is installed.
-jq -c '[.[] | arrays | .[] | objects | select(.kind == "HelmRepository")] as $repos
+# Charts: each HelmRelease, rendered as it is installed. Its chart is one it
+# names in a Helm repository, or a source it takes whole, whose address ends
+# in the chart's name and whose tag is its version.
+jq -c '[.[] | arrays | .[] | objects | select(.kind == "HelmRepository" or .kind == "OCIRepository")] as $sources
 	| .[] | arrays | .[] | objects | select(.kind == "HelmRelease")
 	| .spec.chart.spec as $c
 	| (.metadata.namespace // "default") as $ns
-	| ($repos[] | select(.metadata.name == $c.sourceRef.name and (.metadata.namespace // "default") == ($c.sourceRef.namespace // $ns))) as $repo
-	| {name: .metadata.name, namespace: (.spec.targetNamespace // $ns), chart: $c.chart, version: $c.version,
-	   repository: $repo.spec.url, values: (.spec.values // {}),
+	| (.spec.chartRef // ($c.sourceRef | .kind = "HelmRepository")) as $ref
+	| ($sources[] | select(.kind == $ref.kind and .metadata.name == $ref.name and (.metadata.namespace // "default") == ($ref.namespace // $ns))) as $source
+	| (if .spec.chartRef then ($source.spec.url | capture("^(?<repository>.+)/(?<chart>[^/]+)$")) + {version: $source.spec.ref.tag}
+	   else {chart: $c.chart, version: $c.version, repository: $source.spec.url} end) as $chart
+	| {name: .metadata.name, namespace: (.spec.targetNamespace // $ns), chart: $chart.chart, version: $chart.version,
+	   repository: $chart.repository, values: (.spec.values // {}),
 	   crds: (.spec.install.crds // "Create")}' "$work/built.json" |
 	sort -u >"$work/releases.jsonl"
 while IFS= read -r release; do
