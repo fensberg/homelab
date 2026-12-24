@@ -45,3 +45,28 @@ test_reading_nothing_through_objects_is_refused if {
 	some msg in releases.deny with input as []
 	msg == "nothing Flux applies was read, so no release was checked for its digest"
 }
+
+chart(ref, url) := [
+	{"path": "clusters/x.yaml", "contents": {"kind": "OCIRepository", "metadata": {"name": "driver", "namespace": "sources"}, "spec": {"url": url, "ref": {"tag": "1.0.0", "digest": digest}}}},
+	{"path": "clusters/x.yaml", "contents": {"kind": "HelmRelease", "metadata": {"name": "thing"}, "spec": {"chartRef": ref}}},
+]
+
+taken := {"kind": "OCIRepository", "name": "driver", "namespace": "sources"}
+
+test_a_source_named_for_its_chart_passes if {
+	count(releases.deny) == 0 with input as chart(taken, "oci://registry.example/charts/driver")
+}
+
+test_a_source_of_another_chart_is_refused if {
+	says(releases.deny, "address ending in it") with input as chart(taken, "oci://registry.example/charts/other-driver")
+}
+
+test_a_chart_from_no_source_is_refused if {
+	every wrong in [{"name": "gone"}, {"namespace": "elsewhere"}, {"kind": "HelmChart"}] {
+		says(releases.deny, "address ending in it") with input as chart(object.union(taken, wrong), "oci://registry.example/charts/driver")
+	}
+}
+
+test_a_chart_with_no_namespace_for_its_source_is_refused if {
+	says(releases.deny, "address ending in it") with input as chart(object.remove(taken, ["namespace"]), "oci://registry.example/charts/driver")
+}

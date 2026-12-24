@@ -226,22 +226,16 @@ func releasesIn(body string, stand map[string]string) ([]helmRelease, error) {
 		return v
 	}
 	text := func(doc map[string]any, path ...string) string { s, _ := at(doc, path...).(string); return s }
-	repositories := map[string]string{}
 	var out []helmRelease
-	for _, doc := range docs {
-		if doc["kind"] == flux.HelmRepository {
-			repositories[text(doc, "metadata", "name")] = text(doc, "spec", "url")
-		}
-	}
 	for _, doc := range docs {
 		if doc["kind"] != flux.HelmRelease {
 			continue
 		}
 		values, _ := at(doc, "spec", "values").(map[string]any)
+		chart := flux.ChartOf(doc, docs)
 		out = append(out, helmRelease{
 			Name: text(doc, "metadata", "name"), Namespace: text(doc, "metadata", "namespace"),
-			Chart: text(doc, "spec", "chart", "spec", "chart"), Version: text(doc, "spec", "chart", "spec", "version"),
-			Repository: repositories[text(doc, "spec", "chart", "spec", "sourceRef", "name")], Values: values,
+			Chart: chart.Name, Version: chart.Version, Repository: chart.Repository, Values: values,
 		})
 	}
 	return out, nil

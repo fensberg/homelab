@@ -238,12 +238,12 @@ func orderedWith(rules []rule, moved reading, versions string) map[string]bool {
 }
 
 // bringsImages is the files whose chart Renovate moves with the images it
-// ships: a rule over the chart has our command run on its file, and none
-// switches the chart off.
+// ships: a rule over the chart has our command run on its file, and the
+// chart is not switched off.
 func bringsImages(rules []rule, moved reading) map[string]bool {
 	files := map[string]bool{}
 	for _, d := range moved {
-		if d.manager != "flux" || d.Datasource != "helm" || d.left() {
+		if d.manager != "flux" || d.Kind != "HelmChart" || d.left() {
 			continue
 		}
 		over := func(wanted func(rule) bool) bool {
@@ -254,7 +254,14 @@ func bringsImages(rules []rule, moved reading) map[string]bool {
 				return strings.HasSuffix(c, " "+deliveries.ImageDigestsVerb+" {{{packageFile}}}")
 			})
 		})
-		if brings && !over(func(r rule) bool { return r.On != nil && !*r.On }) {
+		// The last rule that says so is the one that holds.
+		off := false
+		for _, r := range rules {
+			if r.On != nil && r.over(d) && (!*r.On || !r.narrower) {
+				off = !*r.On
+			}
+		}
+		if brings && !off {
 			files[d.file] = true
 		}
 	}
@@ -317,7 +324,7 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 	}
 	brings, ordered := bringsImages(rules, moved), orderedWith(rules, moved, text(versionsPath))
 	for _, d := range everything {
-		if brings[d.file] && d.manager == "flux" && d.Datasource == "docker" && pinnedBeside(text(d.file), d.called()) {
+		if brings[d.file] && d.manager == "flux" && d.Datasource == "docker" && d.Kind != "HelmChart" && pinnedBeside(text(d.file), d.called()) {
 			// It moves with its chart.
 			continue
 		}

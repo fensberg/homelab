@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"homelab/contractor/config"
 	"homelab/details/capacity"
+	"homelab/details/flux"
 	"sort"
 	"strings"
 	"testing"
@@ -343,24 +344,22 @@ type helmRelease struct {
 		Name string `yaml:"name"`
 	} `yaml:"metadata"`
 	Spec struct {
-		Chart struct {
-			Spec struct {
-				Version string `yaml:"version"`
-			} `yaml:"spec"`
-		} `yaml:"chart"`
 		Values map[string]any `yaml:"values"`
 	} `yaml:"spec"`
+	chart flux.Chart
 }
 
 func readHelmReleases(t *testing.T, rel string) map[string]helmRelease {
 	t.Helper()
 	out := map[string]helmRelease{}
-	for _, d := range repository(t).YAMLDocuments(t, rel) {
+	docs := fluxDocuments(t)
+	for _, d := range mappings(t, repository(t), rel) {
 		var doc helmRelease
 		if err := as(d, &doc); err != nil {
 			t.Fatalf("reading %s: %v", rel, err)
 		}
 		if doc.Kind == "HelmRelease" {
+			doc.chart = flux.ChartOf(d, docs)
 			out[doc.Metadata.Name] = doc
 		}
 	}
@@ -427,7 +426,7 @@ func TestEveryWorkloadIsSizedPlacedAndGivenAPriority(t *testing.T) {
 				t.Fatalf("%s declares no HelmRelease named %q, so this entry is asserting nothing", w.file(t), w.Release)
 			}
 
-			if got := hr.Spec.Chart.Spec.Version; got != w.ChartVersion {
+			if got := hr.chart.Version; got != w.ChartVersion {
 				t.Fatalf(`%s is now on chart %s, but %s was written against %s.
 
 The paths in this table are Helm values, and a value at a path the chart does

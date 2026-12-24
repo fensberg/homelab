@@ -24,7 +24,7 @@ var (
 // with its digest in another of the forms charts read.
 func aChart(front, side, exporter string) string {
 	return `kind: HelmRepository
-metadata: {name: charts}
+metadata: {name: charts, namespace: things}
 spec: {url: https://charts.example.com}
 ---
 kind: HelmRelease
@@ -123,6 +123,23 @@ func TestEveryImageMovesWithItsChart(t *testing.T) {
 	}
 	if asked[0] != "thing things thing 2.0.0 https://charts.example.com" {
 		t.Errorf("rendered %q", asked[0])
+	}
+}
+
+// A chart taken whole, from a source of its own, is read by that source: its
+// version is the tag, and its repository the address above it.
+func TestAChartTakenFromItsOwnSourceIsRenderedToo(t *testing.T) {
+	var asked []string
+	body := strings.NewReplacer(
+		"kind: HelmRepository\nmetadata: {name: charts, namespace: things}\nspec: {url: https://charts.example.com}",
+		"kind: OCIRepository\nmetadata: {name: thing, namespace: sources}\nspec: {url: oci://registry.example.com/charts/thing, ref: {tag: \"2.0.0\"}}",
+		"  chart:\n    spec: {chart: thing, version: \"2.0.0\", sourceRef: {name: charts}}",
+		"  chartRef: {kind: OCIRepository, name: thing, namespace: sources}").Replace(pinnedAt("v2", oldDigest))
+	if _, _, err := withImageDigests(body, standIns, chartShipping("v2", &asked), nil); err != nil {
+		t.Fatal(err)
+	}
+	if want := "thing things thing 2.0.0 oci://registry.example.com/charts"; asked[0] != want {
+		t.Errorf("rendered %q, want %q", asked[0], want)
 	}
 }
 

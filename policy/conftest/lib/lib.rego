@@ -451,12 +451,19 @@ classes_of(doc) := {v |
 	v != ""
 }
 
+# chart_of is the chart a release installs: the one it names in a Helm
+# repository, or the source it takes, which is named for the chart it holds
+# (rules.releases).
+chart_of(f) := f.contents.spec.chart.spec.chart
+
+chart_of(f) := f.contents.spec.chartRef.name
+
 # outlive_a_machine is the classes the storage driver provides, by its
 # release: the chart it installs, and the classes its values declare.
 outlive_a_machine contains c.name if {
 	some f in objects
 	f.contents.kind == "HelmRelease"
-	f.contents.spec.chart.spec.chart == "proxmox-csi-plugin"
+	chart_of(f) == "proxmox-csi-plugin"
 	some c in f.contents.spec.values.storageClass
 }
 

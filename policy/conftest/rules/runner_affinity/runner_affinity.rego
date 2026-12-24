@@ -26,7 +26,7 @@ package rules.runner_affinity
 import data.lib
 import rego.v1
 
-sets := [f | some f in lib.objects; f.contents.kind == "HelmRelease"; f.contents.spec.chart.spec.chart == "gha-runner-scale-set"]
+sets := [f | some f in lib.objects; f.contents.kind == "HelmRelease"; lib.chart_of(f) == "gha-runner-scale-set"]
 
 control_plane := {"kubernetes.io/os": "linux", "node-role.kubernetes.io/control-plane": ""}
 
