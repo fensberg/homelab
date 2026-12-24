@@ -278,6 +278,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
+      # The as-built record, for the job that publishes it. It holds no
+      # value from the vault: the registry serves it to anyone (#1055).
+      - name: Hand over the as-built record
+        if: success()
+        uses: $/.github/workflows/upload-artifact
+        with:
+          name: as-built-${{ matrix.site }}
+          path: as-built/${{ matrix.site }}/
+          if-no-files-found: ignore
+          retention-days: 1
+
       # Kept even on success, so a missing verdict means the job died rather
       # than that everything was fine. Absent and "exit 0" must not look the
       # same to the job that decides whether to revert.
@@ -300,6 +311,88 @@ jobs:
           path: converge-${{ matrix.site }}.log
           if-no-files-found: ignore
           retention-days: 7
+
+  # ---------------------------------------------------------------------
+  # THE RECORD, PUBLISHED AND SIGNED (#1237) - where a pull request's plan
+  # takes it, as this workflow on main.
+  #
+  # On GitHub's runner, and two jobs: the converge holds the site's vault and
+  # needs neither a token that writes to the registry nor one that says who
+  # it is, and the job that signs is handed a digest and nothing else. A
+  # converge that stood down took no record, and then neither has any work.
+  # ---------------------------------------------------------------------
+  record:
+    name: Publish the record of ${{ matrix.site }}
+    needs: [sites, converge]
+    if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), needs.converge.result) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(needs.sites.outputs.sites) }}
+    steps:
+      # oras, the registry client, publishes the record.
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+        with:
+          deliveries: oras
+
+      # By pattern: a converge that took no record hands over none.
+      - name: Collect the record
+        uses: $/.github/workflows/download-artifact
+        with:
+          pattern: as-built-${{ matrix.site }}
+          path: as-built/${{ matrix.site }}
+          merge-multiple: "true"
+
+      - name: Publish the record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ matrix.site }}
+        run: task record:publish
+
+      - name: Hand over what was published
+        uses: $/.github/workflows/upload-artifact
+        with:
+          name: published-${{ matrix.site }}
+          path: published/
+          if-no-files-found: ignore
+          retention-days: 1
+
+  sign:
+    name: Sign the records
+    needs: record
+    if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), needs.record.result) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # The signature is kept in the registry, beside what it signs.
+      packages: write
+      # To say which workflow and branch this is, which is what the
+      # signature carries: no key is stored.
+      id-token: write
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+        with:
+          deliveries: cosign
+
+      - name: Collect what was published
+        uses: $/.github/workflows/download-artifact
+        with:
+          pattern: published-*
+          path: published
+          merge-multiple: "true"
+
+      - name: Sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: task sign
 
   # ---------------------------------------------------------------------
   # THE MACHINE ROLL - every machine moved to the Talos the cluster says it

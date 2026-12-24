@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: app_keys
+file: .github/workflows/fabricator.yml
+find: "        run: task sign\n"
+replace: "        run: task sign && task build\n"
+mentions: 'job "sign" may say who it is and signs in to nothing'
+why: >
+  The job that signs may say who it is without signing in to the App, because
+  it does nothing else. One that also builds runs what the build downloads,
+  which could then take the App's token or sign as main.
