@@ -130,23 +130,24 @@
       "enabled": false
     },
     {
-      "description": "GitHub's registry gives no dates. The project's releases carry the same version",
+      "description": "GitHub's registry gives no dates, and GitHub's API has them. The release notes are the project's, which the chart's address does not say",
       "matchManagers": ["flux"],
       "matchDepNames": [
         "gha-runner-scale-set",
         "gha-runner-scale-set-controller"
       ],
-      "overrideDatasource": "github-releases",
-      "overridePackageName": "actions/actions-runner-controller",
-      "extractVersion": "^gha-runner-scale-set-(?<version>.+)$",
+      "overrideDatasource": "custom.github-packages",
+      "overridePackageName": "actions/packages/container/actions-runner-controller-charts%2F{{{depName}}}",
+      "sourceUrl": "https://github.com/actions/actions-runner-controller",
       "enabled": true
     },
     {
-      "description": "GitHub's registry gives no dates, and the chart has a version of its own that the project's releases do not carry. GitHub's API has the date",
+      "description": "The storage driver's chart, dated the same way",
       "matchManagers": ["flux"],
       "matchDepNames": ["proxmox-csi-plugin"],
       "overrideDatasource": "custom.github-packages",
       "overridePackageName": "sergelogvinov/packages/container/charts%2Fproxmox-csi-plugin",
+      "sourceUrl": "https://github.com/sergelogvinov/proxmox-csi-plugin",
       "enabled": true
     },
     {

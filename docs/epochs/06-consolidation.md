@@ -255,6 +255,11 @@ In scope:
     token Renovate already has, so nobody new is asked. A version pushed again
     under its old number is dated again, and waits its week again: the storage
     driver's chart 0.5.13 was, sixteen days after its release.
+    The rule for all of them (the operator): a version is dated by whatever
+    serves the file we install. So the runner charts are dated there too, and
+    not by their project's releases, and a package from PyPI or Docker Hub is
+    dated by PyPI or Docker Hub: GitHub's date would be the source's, and a
+    bad file uploaded today for an old release would not wait.
   - **What is left:** the workflows' actions, what waits above,
     and a site's pin (epoch 16, piece 14). Each leaves
     `.github/dependabot.yml` in the pull request that brings it here.
