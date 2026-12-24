@@ -204,6 +204,13 @@ In scope:
     request is open its update is set aside, and once it is merged the tool is
     back with the rest. If no update fails alone, the run says so, and builds
     the shared one again on main as it is.
+    - **A refusal is not a failure (2026-12-24).** A run of Renovate that
+      worked was red three times over: two trials that did their job by
+      finding the refused update, and a lock pnpm would not write because a
+      package in it was younger than our own week (the operator). A trial now
+      says "passed" or "refused" as a notice and passes either way, and a
+      wait is said as a notice too. Red is left for what broke, and a trial
+      that broke blames no update.
     - **Why not a pull request for each update:** the twenty runners. A pull
       request that moves a tool took 199 runner-minutes, 157 of them mutation
       tests, and all of them change the same two files, so each merge would
@@ -216,8 +223,14 @@ In scope:
     - **OpenTofu is the first.** From 1.13 a plan no longer says what a
       scripted step runs under, and the rule that reads it refuses a plan that
       does not say.
-  - **Renovate's own image waits too.** GitHub's registry gives no dates, so
-    the seven days cannot be held to it.
+  - **Renovate moves its own image (2026-12-24, the operator).** It comes from
+    GitHub's registry, which gives no dates, and GitHub's API lists every
+    build, hundreds a day, so the seven days could not be held to it. Its
+    dates and digest are read from Docker Hub, where the publisher puts the
+    same image. **This is the one exception** to dating a version by whatever
+    serves it: the digest is what makes it safe, since one that differed would
+    not be found where the image is pulled from. It goes when GitHub's
+    registry says when a version reached it.
   - **Go moved here on 2026-12-23,** every package, those taken in through
     another included, with `go mod tidy` run in the same commit. A release
     that needs a newer Go than a `go.mod` says is not proposed until Go has
@@ -272,6 +285,16 @@ In scope:
     define. A run does not: that takes a program run from the update's own
     branch, which is what a run may not do. So such an update fails until the
     schemas are made on its own pull request (`task render-crds`).
+  - **Cilium and the cloud controllers move, a pull request for each family
+    (2026-12-24, the operator).** Merged, a new version waits for a platform
+    release, and the plan refuses one that alters a machine before it. The
+    controllers' charts are dated by GitHub's API like the others, and the
+    order writes the digest of the image each ships into the values it is
+    rendered with. What is rendered is made again on the pull request, which
+    fails until it is (`task render-cni`, `task render-cloud-controllers`).
+    Talos and Kubernetes wait: Talos says which Kubernetes it can run, and
+    nothing here refuses one it cannot. Kubernetes 1.38 was released on
+    2026-12-16, and Talos 1.14 runs none newer than 1.37.
   - **A chart in a registry is locked to its fingerprint (2026-12-24, the
     operator).** The runner controller's, its runners' and the storage
     driver's were taken by version, and a version in a registry can be moved.
@@ -301,8 +324,8 @@ In scope:
   - **An image a Dockerfile starts from moves with its version
     (2026-12-24).** The version is in `versions.env` and the digest in the
     Dockerfile, so the order that writes the tools' lock writes it as well:
-    Go's and the runner's. Node waits for the job to be let ask
-    `nodejs.org`, where its checksums are.
+    Go's and the runner's, and Node's with the checksums of its files, which
+    the workstation's install script holds them to.
   - **What is left:** what waits above, `.github/dependabot.yml` and the rule
     that reads it, which go together once a run has moved an action, and a
     site's pin (epoch 16, piece 14).

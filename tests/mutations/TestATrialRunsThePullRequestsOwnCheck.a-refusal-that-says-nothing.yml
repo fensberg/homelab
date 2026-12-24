@@ -1,0 +1,8 @@
+guard: TestATrialRunsThePullRequestsOwnCheck
+file: scripts/tasks/update/try.sh
+find: '"$REFUSED") echo "::notice title=Trial::refused" ;;'
+replace: '"$REFUSED") ;;'
+mentions: "ended 201"
+why: >
+  A trial passes whether its check refused the update or not, so what it says
+  is all there is to tell the two apart.

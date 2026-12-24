@@ -40,6 +40,7 @@
     "package.json",
     "pnpm-workspace.yaml",
     "scripts/tasks/build/**",
+    "scripts/tasks/update/versions.sh",
     "tests/go/integration/**"
   ],
   "ignorePaths": [],
@@ -84,6 +85,16 @@
         "(?<depName>(?:docker|quay|registry\\.k8s)\\.io/[a-z0-9/._-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Renovate itself. Its image comes from GitHub's registry, which gives no dates, so its versions, their dates and the digest are read from Docker Hub, where the same publisher puts the same image. This is the one version not dated by whatever serves it. A digest that differed would not be on GitHub's registry, and the run would stop there",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/tasks/update/versions\\.sh$/"],
+      "matchStrings": [
+        "image=\"(?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ],
+      "datasourceTemplate": "docker",
+      "packageNameTemplate": "renovate/renovate"
     }
   ],
   "hostRules": [
@@ -135,26 +146,25 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, and the list of authorities it is a version of",
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digest of the image a cloud controller runs, and the list of authorities it is a version of",
       "matchFileNames": ["scripts/versions.env"],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
         "fileFilters": [
           "scripts/deliveries.lock",
+          "scripts/install-dependencies.sh",
           "scripts/tasks/signature/trusted-root.json",
-          ".github/*/Dockerfile"
+          ".github/*/Dockerfile",
+          "modules/infrastructure/cluster/cloud-controllers/*-values.yaml"
         ],
         "executionMode": "branch"
       }
     },
     {
-      "description": "Machines, Kubernetes and what runs in them before Flux move with a release, not one at a time",
+      "description": "Which Kubernetes a machine can run is for its Talos to say, and nothing here refuses one it cannot. So these wait until something does",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": [
-        "cilium/cilium",
         "etcd-io/etcd",
-        "ghcr.io/sergelogvinov/charts/proxmox-cloud-controller-manager",
-        "ghcr.io/siderolabs/charts/talos-cloud-controller-manager",
         "kubernetes/kubernetes",
         "kubernetes-sigs/kustomize",
         "siderolabs/talos"
@@ -167,10 +177,42 @@
       "matchDepNames": [
         "fluxcd/flux2",
         "kubernetes-sigs/gateway-api",
-        "node",
         "traefik-crds"
       ],
       "enabled": false
+    },
+    {
+      "description": "Cilium has a pull request of its own. What is applied from its chart is made again on it (task render-cni), which a run does not do, and it reaches a site with a platform release",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": ["cilium/cilium"],
+      "groupName": "Cilium",
+      "groupSlug": "cilium"
+    },
+    {
+      "description": "The cloud controllers have one between them, for the same reason (task render-cloud-controllers). GitHub's registry gives no dates, and GitHub's API has them",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": [
+        "ghcr.io/sergelogvinov/charts/proxmox-cloud-controller-manager"
+      ],
+      "overrideDatasource": "custom.github-packages",
+      "overridePackageName": "sergelogvinov/packages/container/charts%2Fproxmox-cloud-controller-manager",
+      "versioning": "semver",
+      "sourceUrl": "https://github.com/sergelogvinov/proxmox-cloud-controller-manager",
+      "groupName": "cloud controllers",
+      "groupSlug": "cloud-controllers"
+    },
+    {
+      "description": "Talos's cloud controller, the same way",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": [
+        "ghcr.io/siderolabs/charts/talos-cloud-controller-manager"
+      ],
+      "overrideDatasource": "custom.github-packages",
+      "overridePackageName": "siderolabs/packages/container/charts%2Ftalos-cloud-controller-manager",
+      "versioning": "semver",
+      "sourceUrl": "https://github.com/siderolabs/talos-cloud-controller-manager",
+      "groupName": "cloud controllers",
+      "groupSlug": "cloud-controllers"
     },
     {
       "description": "Flux writes its own components, and an image waits until every place that names it can move",

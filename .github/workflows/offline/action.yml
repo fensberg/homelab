@@ -398,7 +398,7 @@ runs:
             if [ -n "$PINNED" ]; then
               go -C "$GITHUB_WORKSPACE/.github/workflows/offline/pinnedactions" build -o "$OFFLINE/pinnedactions" .
               cd "$GITHUB_WORKSPACE"
-              "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json"
+              "$retry" 3 15 "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json"
             fi
             # The Node packages the lockfile names, into a store of this
             # run, each checked against its integrity hash as it lands.

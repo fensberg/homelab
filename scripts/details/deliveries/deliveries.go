@@ -42,6 +42,30 @@ const ImageDigestsVerb = "render-image-digests"
 // it, and security's guard counts what it writes as moved.
 const OrderVerb = "order"
 
+// The version of the chart each cloud controller is rendered from: the one
+// that knows the machines, and the one that approves their certificates.
+const (
+	MachinesChart     = "PROXMOX_CLOUD_CONTROLLER_CHART_VERSION"
+	CertificatesChart = "TALOS_CLOUD_CONTROLLER_CHART_VERSION"
+)
+
+// Controllers is the values each cloud controller is rendered with, by the key
+// of its chart's version. They hold the digest of the image it runs, which the
+// order writes and security's guard counts as moved with that version.
+var Controllers = map[string]string{
+	"modules/infrastructure/cluster/cloud-controllers/certificates-values.yaml": CertificatesChart,
+	"modules/infrastructure/cluster/cloud-controllers/machines-values.yaml":     MachinesChart,
+}
+
+// WorkstationPath installs what a workstation needs, Node among it, with the
+// checksum of each of Node's files written in it. The order writes those, and
+// security's guard counts them as moved with NodeVersion.
+const (
+	WorkstationPath = "scripts/install-dependencies.sh"
+	NodeVersion     = "NODE_VERSION"
+	NodeSum         = "NODE_SHA256="
+)
+
 // TrustFile is Sigstore's list of the authorities whose signatures count, as
 // kept here: the order writes it and every check of a signature reads it.
 const TrustFile = "scripts/tasks/signature/trusted-root.json"

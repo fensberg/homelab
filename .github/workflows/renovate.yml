@@ -71,11 +71,11 @@ jobs:
   try:
     needs: trials
     if: ${{ needs.trials.outputs.trials != '[]' }}
-    # The name the trial was listed under, which is how the next job reads
-    # how it ended.
+    # The name the trial was listed under, which is how the next job finds
+    # it. What it found it says as a notice, and it passes whether its check
+    # refused the update or not: one that fails is a trial that broke, and
+    # blames no update.
     name: "${{ matrix.trial.name }}"
-    # A trial that fails has found something, and is no failure of this run.
-    continue-on-error: true
     strategy:
       fail-fast: false
       # The runners are shared with every pull request's checks.
@@ -125,6 +125,8 @@ jobs:
       # How the trials ended, and which updates are set aside.
       actions: read
       pull-requests: read
+      # What each trial said it found, which GitHub keeps with its job.
+      checks: read
       # To say which workflow and branch this is, which is how it signs in
       # to the App: no key is stored.
       id-token: write

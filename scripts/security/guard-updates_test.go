@@ -103,6 +103,64 @@ func TestABaseMovesWithTheVersionItIsAt(t *testing.T) {
 	}
 }
 
+// The image a cloud controller runs is written by the same order, in the
+// values its chart is rendered with, and moves with that chart alone.
+func TestAControllersImageMovesOnlyWithItsOwnChart(t *testing.T) {
+	const image = "tag: v1@sha256:" + oneHash
+	var values, key string
+	for values, key = range deliveries.Controllers {
+	}
+	versions := "# renovate: datasource=x depName=chart\n" + key + "=1\n# renovate: datasource=x depName=other\nOTHER_VERSION=1\n"
+	rules, err := rulesIn([]byte(`{"packageRules":[{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		moves, file, text string
+		gap               bool
+	}{
+		"its chart moves":         {"chart", values, image, false},
+		"another version moves":   {"other", values, image, true},
+		"in another file":         {"chart", "other-values.yaml", image, true},
+		"what is no image's line": {"chart", values, "checksum: " + oneHash, true},
+	} {
+		moved := reading{from("regex", versionsPath, dependency{Name: c.moves, Version: "1", Datasource: "x"})}
+		got := immovable(nil, moved, rules, []fingerprint{{c.file, "3", oneHash, c.text}}, "r/ours/", func(string) string { return versions })
+		if (len(got) == 1) != c.gap {
+			t.Errorf("%s: lists %q, want a gap: %v", name, got, c.gap)
+		}
+	}
+}
+
+// Node's checksums are written where Node's version is ordered, so they move
+// with it. In another file, or by another name, they are nobody's.
+func TestNodesChecksumsMoveWithItsVersion(t *testing.T) {
+	const versions = "# renovate: datasource=x depName=node\nNODE_VERSION=1\n"
+	const orders = `{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`
+	node := reading{from("regex", versionsPath, dependency{Name: "node", Version: "1", Datasource: "x"})}
+	for name, c := range map[string]struct {
+		rules, file, by string
+		gap             bool
+	}{
+		"moved, and ordered":           {orders, deliveries.WorkstationPath, deliveries.NodeSum, false},
+		"moved, and nothing orders it": {`{"matchManagers":["flux"]}`, deliveries.WorkstationPath, deliveries.NodeSum, true},
+		"switched off":                 {orders + `,{"matchDepNames":["node"],"enabled":false}`, deliveries.WorkstationPath, deliveries.NodeSum, true},
+		"another's beside it":          {orders, deliveries.WorkstationPath, "OTHER_SHA256=", true},
+		"in another file":              {orders, "b.sh", deliveries.NodeSum, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rules, err := rulesIn([]byte(`{"packageRules":[` + c.rules + `]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := []fingerprint{{c.file, "3", oneHash, "amd64) NODE_ARCH=x64 " + c.by + oneHash + " ;;"}}
+			if got := immovable(nil, node, rules, at, "r/ours/", func(string) string { return versions }); (len(got) == 1) != c.gap {
+				t.Errorf("lists %q, want a gap: %v", got, c.gap)
+			}
+		})
+	}
+}
+
 // What names no version of a publisher's is not asked for one, and what only
 // looks like it is.
 func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {

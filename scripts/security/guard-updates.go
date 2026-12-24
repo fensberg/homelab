@@ -217,7 +217,8 @@ var atAVersion = regexp.MustCompile(`:\$\{([A-Z0-9_]+)\}[^\s@]*@sha256:`)
 
 // orderedWith is the keys of versions.env whose version Renovate moves and
 // then has procurement order: that writes the fingerprint of every image a
-// Dockerfile starts from at one.
+// Dockerfile starts from at one, of Node's files, and of the image a cloud
+// controller runs.
 func orderedWith(rules []rule, moved reading, versions string) map[string]bool {
 	keys := map[string]bool{}
 	for _, m := range sourced.FindAllStringSubmatch(versions, -1) {
@@ -355,6 +356,12 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 	}
 	for _, f := range found {
 		if at := atAVersion.FindStringSubmatch(f.text); at != nil && path.Base(f.file) == "Dockerfile" && ordered[at[1]] {
+			continue
+		}
+		if ordered[deliveries.Controllers[f.file]] && besideAnImage.MatchString(f.text) {
+			continue
+		}
+		if f.file == deliveries.WorkstationPath && strings.Contains(f.text, deliveries.NodeSum+f.hash) && ordered[deliveries.NodeVersion] {
 			continue
 		}
 		if !hashes[[2]string{f.file, f.hash}] && !(brings[f.file] && besideAnImage.MatchString(f.text)) {
