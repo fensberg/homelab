@@ -1588,6 +1588,7 @@ egress:
       - go.dev:443
       - hub.docker.com:443
       - index.docker.io:443
+      - nodejs.org:443
       - objects.githubusercontent.com:443
       - openebs.github.io:443
       - pkg-containers.githubusercontent.com:443
