@@ -38,7 +38,7 @@ jobs:
     name: "test / mutation (every mutant)"
     # GitHub's runner, for the reason pr-validation.yml's mutation job is
     # there: no credential, and no runner of the estate's to wait for.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Every mutant in one job: about 45 minutes, and about 75 once every
     # refusal has its mutant (decision 19). Above Go's own bound below, so
     # a slow run is reported by Go, naming the test. Epoch 16 piece 1 makes
@@ -70,7 +70,7 @@ jobs:
     name: "report the night"
     needs: [mutation]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read

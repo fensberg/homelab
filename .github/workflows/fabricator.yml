@@ -57,7 +57,7 @@ defaults:
 jobs:
   orders:
     name: Read the work orders
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours, which
     # is what GitHub's default timeout allows.
     timeout-minutes: 5
@@ -83,7 +83,7 @@ jobs:
   build:
     name: Build ${{ matrix.order.name }}
     needs: orders
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Longer than most jobs here because a game server's depots are gigabytes,
     # and the download is the slow part. Bounded so a hung fetch cannot bill
     # for hours.
@@ -141,7 +141,7 @@ jobs:
     name: Package ${{ matrix.order.name }}
     needs: orders
     if: needs.orders.outputs.packages != '[]'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours, which
     # is what GitHub's default timeout allows.
     timeout-minutes: 15
@@ -198,7 +198,7 @@ jobs:
     name: Sign what was published
     needs: [build, package]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -240,7 +240,7 @@ jobs:
     needs: [orders, build, sign]
     # Named, because a job skipped anywhere before it would skip this one.
     if: ${{ !cancelled() && needs.build.result == 'success' && needs.sign.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours, which
     # is what GitHub's default timeout allows.
     timeout-minutes: 10
@@ -307,7 +307,7 @@ jobs:
     needs: [orders, package, sign]
     # Named, because an image that failed to build is no reason to hold it.
     if: ${{ !cancelled() && needs.package.result == 'success' && needs.sign.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read

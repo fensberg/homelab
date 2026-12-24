@@ -91,7 +91,7 @@ jobs:
   # ---------------------------------------------------------------------
   sites:
     name: Which sites
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 10
@@ -322,7 +322,7 @@ jobs:
     name: Publish the record of ${{ matrix.site }}
     needs: [sites, converge]
     if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), needs.converge.result) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -364,7 +364,7 @@ jobs:
     name: Sign the records
     needs: record
     if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), needs.record.result) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -563,7 +563,7 @@ jobs:
     name: Roll aftermath
     needs: [roll, roll-handover]
     if: always() && (needs.roll.result == 'failure' || needs.roll-handover.result == 'failure')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     timeout-minutes: 10
@@ -588,7 +588,7 @@ jobs:
     name: Roll aftermath, the revert
     needs: roll-aftermath
     if: always() && needs.roll-aftermath.outputs.revertible == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       # To say which workflow and branch this is, which is how it signs in
@@ -626,7 +626,7 @@ jobs:
     name: Roll aftermath, the issue
     needs: [roll, roll-handover, roll-aftermath, roll-revert]
     if: always() && needs.roll-aftermath.result == 'success'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       issues: write
@@ -679,7 +679,7 @@ jobs:
     name: Aftermath
     needs: [sites, converge]
     if: always() && needs.converge.result == 'failure'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     timeout-minutes: 10
@@ -717,7 +717,7 @@ jobs:
     name: Aftermath, the revert
     needs: aftermath
     if: always() && needs.aftermath.outputs.exact == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       # To say which workflow and branch this is, which is how it signs in
@@ -759,7 +759,7 @@ jobs:
     name: Aftermath, the issue
     needs: aftermath
     if: always() && contains(fromJSON('["workstation", "waiting", "false"]'), needs.aftermath.outputs.exact)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       issues: write

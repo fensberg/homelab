@@ -64,7 +64,7 @@ jobs:
     # Nothing to plan for a pull request that has closed; that run exists only
     # to cancel the plan before it.
     if: github.event.action != 'closed'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     timeout-minutes: 5
@@ -116,7 +116,7 @@ jobs:
     # GitHub's runner, and never the estate's own, the one that converges:
     # the plan runs with no network, in the checks image
     # (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     timeout-minutes: 20
@@ -184,7 +184,7 @@ jobs:
     name: Plan
     needs: [sites, plan]
     if: always() && github.event.action != 'closed'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions: {}
     timeout-minutes: 5
     steps:
