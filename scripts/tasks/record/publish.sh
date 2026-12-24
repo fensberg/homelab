@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# A step of task converge: publish the site's as-built record (#554) where a
+# task record:publish SITE=<site>, and a step of task converge: publish the site's as-built record (#554) where a
 # pull request's plan takes it with no token (#1055).
 #
 # A package of this repository's in the registry, beside the platform's
@@ -11,7 +11,8 @@
 # (policy/conftest/rules/pull_request_keys), so a record a pull request
 # made can never be the one a plan reads.
 #
-# Written from as-built/<site>, where the converge leaves it.
+# Written from as-built/<site>, where the converge leaves it, and what was
+# pushed is left in published/ for task sign.
 # A run that took no record publishes nothing, and the tag stays on the one
 # before.
 set -eo pipefail
@@ -31,12 +32,19 @@ echo "${GH_TOKEN}" | oras login ghcr.io -u "${GITHUB_ACTOR:-x-access-token}" --p
 # From the directory holding it, so the layer is named for the file and not
 # for a path on this runner. The source links the package to the
 # repository, so the job's own token may push to it again.
-(
+digest="$(
 	cd "${work}"
 	oras push "${package}:${SITE}" \
+		--format json \
 		--artifact-type application/vnd.homelab.as-built.record \
 		--annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
 		--annotation "org.opencontainers.image.revision=${GITHUB_SHA:-$(git rev-parse HEAD)}" \
-		record.tar:application/x-tar
-)
+		record.tar:application/x-tar | jq -r .digest
+)"
+if [[ ! ${digest} =~ ^sha256:[0-9a-f]{64}$ ]]; then
+	echo "::error::the registry did not say what the record of ${SITE} was published as, so it cannot be signed" >&2
+	exit 1
+fi
+mkdir -p published
+echo "${package}@${digest}" >"published/as-built-${SITE}"
 echo "published the record of ${SITE} as ${package}:${SITE}"

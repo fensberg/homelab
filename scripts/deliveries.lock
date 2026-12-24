@@ -29,6 +29,10 @@ https://github.com/cloudflare/cloudflared/releases/download/2026.9.1/cloudflared
 https://github.com/open-policy-agent/conftest/releases/download/v0.71.1/conftest_0.71.1_Linux_x86_64.tar.gz --hash=sha256:c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985
 # [end]
 
+# [fetch: cosign COSIGN_VERSION=3.1.7]
+https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64 --hash=sha256:51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
+# [end]
+
 # [fetch: etcd ETCD_VERSION=3.6.10]
 https://github.com/etcd-io/etcd/releases/download/v3.6.10/etcd-v3.6.10-linux-amd64.tar.gz --hash=sha256:ed579fafab5701e3aaa95509969e7bc74776a4ae5269d32e3928408b406456ec
 # [end]

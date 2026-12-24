@@ -187,6 +187,7 @@ judges_nothing:
   KUBERNETES_VERSION: the Kubernetes a site runs, and the API server and scheduler a change is tried with; it is the engineer that refuses on the answer
   KWOK_VERSION: starts and stops the cluster a change is tried in
   ORAS_VERSION: publishes and fetches packages
+  COSIGN_VERSION: signs what main publishes and says whether main signed it; it is asked about a package in the registry, never about a file here
   PRE_COMMIT_VERSION: runs the hooks, each of which is named here itself
   RCLONE_DEB_VERSION: copies to object storage
   RUNNER_VERSION: the runner's own agent

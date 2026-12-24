@@ -1,0 +1,9 @@
+guard: TestOnlyWhatMainSignedIsAccepted
+file: scripts/tasks/signature/verify.sh
+find: '[ "$code" -eq 10 ] || grep'
+replace: "true || grep"
+mentions: "a registry that is down: exit 1"
+why: >
+  A registry that does not answer is not a package nobody signed. Taken for
+  one, an outage rebuilds everything and publishes it again, and the fault
+  itself is never seen.
