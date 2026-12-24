@@ -60,7 +60,7 @@ spec:
 
       containers:
         - name: cloudflared
-          image: docker.io/cloudflare/cloudflared:2026.9.1@sha256:b269e8abd07a5bf6f3f4be65d5050b2174eca89c56a0241a8ff32a16aec454e4
+          image: docker.io/cloudflare/cloudflared:2026.12.1@sha256:f982e967f083fdb1c6da08954f21e839e117c269f914ec84bfb364f944788cc7
           # --no-autoupdate: the version is the digest above and changes by
           # pull request, never by the connector replacing itself.
           args:

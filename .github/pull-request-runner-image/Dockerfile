@@ -42,12 +42,12 @@ ARG NODE_VERSION
 #   curl -fsSI -H "Authorization: Bearer $TOKEN" \
 #     -H "Accept: application/vnd.oci.image.index.v1+json" \
 #     "https://registry-1.docker.io/v2/library/golang/manifests/<tag>" | grep -i docker-content-digest
-FROM golang:${GO_VERSION}-bookworm@sha256:5de7c99eb78ca5e515a4c340235d0955ec5964a5071c492c15503d7c267da473 AS go
+FROM golang:${GO_VERSION}-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS go
 FROM node:${NODE_VERSION}-bookworm-slim@sha256:a9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df AS node
 
 # The same runner, at the same digest, as the converge's image: see the note
 # on this line there for how it is resolved.
-FROM ghcr.io/actions/actions-runner:${RUNNER_VERSION}@sha256:e5496277be5d09bc968b3d64911b74e219ac4a3f2edce956a3ecf9271bea1ef4
+FROM ghcr.io/actions/actions-runner:${RUNNER_VERSION}@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
 
 ARG GO_VERSION
 ARG NODE_VERSION
