@@ -103,6 +103,35 @@ func TestABaseMovesWithTheVersionItIsAt(t *testing.T) {
 	}
 }
 
+// Node's checksums are written where Node's version is ordered, so they move
+// with it. In another file, or by another name, they are nobody's.
+func TestNodesChecksumsMoveWithItsVersion(t *testing.T) {
+	const versions = "# renovate: datasource=x depName=node\nNODE_VERSION=1\n"
+	const orders = `{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`
+	node := reading{from("regex", versionsPath, dependency{Name: "node", Version: "1", Datasource: "x"})}
+	for name, c := range map[string]struct {
+		rules, file, by string
+		gap             bool
+	}{
+		"moved, and ordered":           {orders, deliveries.WorkstationPath, deliveries.NodeSum, false},
+		"moved, and nothing orders it": {`{"matchManagers":["flux"]}`, deliveries.WorkstationPath, deliveries.NodeSum, true},
+		"switched off":                 {orders + `,{"matchDepNames":["node"],"enabled":false}`, deliveries.WorkstationPath, deliveries.NodeSum, true},
+		"another's beside it":          {orders, deliveries.WorkstationPath, "OTHER_SHA256=", true},
+		"in another file":              {orders, "b.sh", deliveries.NodeSum, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rules, err := rulesIn([]byte(`{"packageRules":[` + c.rules + `]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := []fingerprint{{c.file, "3", oneHash, "amd64) NODE_ARCH=x64 " + c.by + oneHash + " ;;"}}
+			if got := immovable(nil, node, rules, at, "r/ours/", func(string) string { return versions }); (len(got) == 1) != c.gap {
+				t.Errorf("lists %q, want a gap: %v", got, c.gap)
+			}
+		})
+	}
+}
+
 // What names no version of a publisher's is not asked for one, and what only
 // looks like it is.
 func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {

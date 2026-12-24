@@ -216,8 +216,14 @@ In scope:
     - **OpenTofu is the first.** From 1.13 a plan no longer says what a
       scripted step runs under, and the rule that reads it refuses a plan that
       does not say.
-  - **Renovate's own image waits too.** GitHub's registry gives no dates, so
-    the seven days cannot be held to it.
+  - **Renovate moves its own image (2026-12-24, the operator).** It comes from
+    GitHub's registry, which gives no dates, and GitHub's API lists every
+    build, hundreds a day, so the seven days could not be held to it. Its
+    dates and digest are read from Docker Hub, where the publisher puts the
+    same image. **This is the one exception** to dating a version by whatever
+    serves it: the digest is what makes it safe, since one that differed would
+    not be found where the image is pulled from. It goes when GitHub's
+    registry says when a version reached it.
   - **Go moved here on 2026-12-23,** every package, those taken in through
     another included, with `go mod tidy` run in the same commit. A release
     that needs a newer Go than a `go.mod` says is not proposed until Go has
@@ -290,8 +296,8 @@ In scope:
   - **An image a Dockerfile starts from moves with its version
     (2026-12-24).** The version is in `versions.env` and the digest in the
     Dockerfile, so the order that writes the tools' lock writes it as well:
-    Go's and the runner's. Node waits for the job to be let ask
-    `nodejs.org`, where its checksums are.
+    Go's and the runner's, and Node's with the checksums of its files, which
+    the workstation's install script holds them to.
   - **What is left:** what waits above, `.github/dependabot.yml` and the rule
     that reads it, which go together once a run has moved an action, and a
     site's pin (epoch 16, piece 14).
