@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 )
 
@@ -16,8 +17,8 @@ func TestTheRenderedCloudControllersMatchThePinnedChartVersions(t *testing.T) {
 	heavy(t, "semgrep reads each rendered file's header, a few seconds")
 	digested := regexp.MustCompile(`^ghcr\.io/[a-z0-9-]+/[a-z0-9-]+:v[0-9][^@]*@sha256:[0-9a-f]{64}$`)
 	for _, c := range []struct{ deployment, chart, version string }{
-		{"cloud-controller", "proxmox-cloud-controller-manager", "PROXMOX_CLOUD_CONTROLLER_CHART_VERSION"},
-		{"kubelet-certificate-approver", "talos-cloud-controller-manager", "TALOS_CLOUD_CONTROLLER_CHART_VERSION"},
+		{"cloud-controller", "proxmox-cloud-controller-manager", deliveries.MachinesChart},
+		{"kubelet-certificate-approver", "talos-cloud-controller-manager", deliveries.CertificatesChart},
 	} {
 		path, docs := builtObject(t, "Deployment", c.deployment)
 		want := pinned(t, c.version)

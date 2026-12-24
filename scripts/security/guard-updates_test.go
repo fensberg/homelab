@@ -103,6 +103,35 @@ func TestABaseMovesWithTheVersionItIsAt(t *testing.T) {
 	}
 }
 
+// The image a cloud controller runs is written by the same order, in the
+// values its chart is rendered with, and moves with that chart alone.
+func TestAControllersImageMovesOnlyWithItsOwnChart(t *testing.T) {
+	const image = "tag: v1@sha256:" + oneHash
+	var values, key string
+	for values, key = range deliveries.Controllers {
+	}
+	versions := "# renovate: datasource=x depName=chart\n" + key + "=1\n# renovate: datasource=x depName=other\nOTHER_VERSION=1\n"
+	rules, err := rulesIn([]byte(`{"packageRules":[{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		moves, file, text string
+		gap               bool
+	}{
+		"its chart moves":         {"chart", values, image, false},
+		"another version moves":   {"other", values, image, true},
+		"in another file":         {"chart", "other-values.yaml", image, true},
+		"what is no image's line": {"chart", values, "checksum: " + oneHash, true},
+	} {
+		moved := reading{from("regex", versionsPath, dependency{Name: c.moves, Version: "1", Datasource: "x"})}
+		got := immovable(nil, moved, rules, []fingerprint{{c.file, "3", oneHash, c.text}}, "r/ours/", func(string) string { return versions })
+		if (len(got) == 1) != c.gap {
+			t.Errorf("%s: lists %q, want a gap: %v", name, got, c.gap)
+		}
+	}
+}
+
 // What names no version of a publisher's is not asked for one, and what only
 // looks like it is.
 func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
