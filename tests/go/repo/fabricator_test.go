@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"homelab/tests/parsed"
 	"io/fs"
@@ -1052,6 +1053,22 @@ func newReleaseDelivery(t *testing.T, sites map[string]string) releaseDelivery {
 	if err := os.WriteFile(filepath.Join(dir, "sites"), []byte(strings.Join(listed, "\n")+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// The package as the registry lists it: the newest release with its
+	// fingerprint, one before it, and, newer than both, where cosign keeps
+	// the signatures of an image and the signature itself, which is no
+	// release and has no tag.
+	version := func(at, digit, tags string) string {
+		return `{"created_at":"` + at + `","name":"sha256:` + strings.Repeat(digit, 64) + `","metadata":{"container":{"tags":[` + tags + `]}}}`
+	}
+	versions := "[" + strings.Join([]string{
+		version("2026-09-30T00:00:09Z", "9", ""),
+		version("2026-09-30T00:00:08Z", "8", `"sha256-`+strings.Repeat("b", 64)+`"`),
+		version("2026-09-30T00:00:00Z", "b", `"fp-0123456789abcdef","2.4.1-3"`),
+		version("2026-09-29T00:00:00Z", "a", `"2.4.1-2"`),
+	}, ",") + "]"
+	if err := os.WriteFile(filepath.Join(dir, "versions"), []byte(versions), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	// gh evaluates its own --jq, so the fake answers with what each filter
 	// would have selected.
 	gh := `fake="` + dir + `"
@@ -1061,7 +1078,7 @@ case "$1 $2" in
   "api repos/example/homelab/git/ref/heads/main") echo mainsha ;;
   "api repos/example/homelab/git/commits/mainsha") echo treesha ;;
   "api repos/example/homelab/git/trees/treesha?recursive=1") [ -s "$fake/sites" ] && grep . "$fake/sites" || true ;;
-  "api --paginate") echo "2026-09-30T00:00:00Z 2.4.1-3 sha256:` + strings.Repeat("b", 64) + `" ;;
+  "api --paginate") while [ "$1" != --jq ]; do shift; done; jq -r "$2" "$fake/versions" ;;
   "api repos/example/homelab/contents/"*)
     path="${2#repos/example/homelab/contents/}"
     base64 -w0 "$fake/tree/${path%%\?*}" ;;
@@ -1298,10 +1315,8 @@ func TestAPackageOfTheSameFilesIsNotPublishedAgain(t *testing.T) {
 	if beside, _, _ := reuse(none); beside["fingerprint"] != first["fingerprint"] {
 		t.Error("a change to files the package does not hold changed its fingerprint, so every merge would publish a version")
 	}
-	// And it says which version that is, for the step that describes one an
-	// earlier run published and could not.
-	if published, _, _ := reuse("printf '%s\\n' v2026.10.1 " + first["fingerprint"]); published["needed"] != "false" || published["version"] != "v2026.10.1" {
-		t.Errorf("a package of these exact files exists as v2026.10.1, and the step says: %v", published)
+	if published, _, _ := reuse("printf '%s\\n' v2026.10.1 " + first["fingerprint"]); published["needed"] != "false" {
+		t.Errorf("a package that says it is of these exact files exists, and the step says: %v", published)
 	}
 	for name, change := range map[string]map[string]string{
 		"a file in a held directory": {"mods/two/deep/more.tf": "changed\n"},
@@ -1373,18 +1388,18 @@ echo Organization`})
 	}
 }
 
-// publisher is a registry client that records what it was asked and keeps
-// what it was given to push.
-func publisher(t *testing.T, resolves string) (path, dir string) {
+// publisher is a registry client that records what it was asked, keeps what
+// it was given to push and answers a push with the digest given. It answers
+// nothing about a tag, which may have been moved since.
+func publisher(t *testing.T, pushed string) (path, dir string) {
 	t.Helper()
 	dir = t.TempDir()
 	return fakeTools(t, map[string]string{"oras": `fake="` + dir + `"
 echo "$*" >> "$fake/calls"
 case "$1" in
   login) cat > "$fake/password" ;;
-  push) cp package.zip "$fake/package.zip" ;;
+  push) cp package.zip "$fake/package.zip"; echo '{"digest":"` + pushed + `"}' ;;
   tag) ;;
-  resolve) echo "` + resolves + `" ;;
   *) echo "fake oras: unexpected $*" >&2; exit 64 ;;
 esac`}), dir
 }
@@ -1436,7 +1451,7 @@ func TestThePackageHoldsExactlyItsFilesAndIsPublishedForOpenTofu(t *testing.T) {
 		"push ghcr.io/example/homelab-bundle-release:v2026.10.4 --artifact-type application/vnd.opentofu.modulepkg",
 		"org.opencontainers.image.revision=0123456789abcdef",
 		"package.zip:archive/zip",
-		"tag ghcr.io/example/homelab-bundle-release:v2026.10.4 fp-0123456789abcdef",
+		"tag ghcr.io/example/homelab-bundle-release@" + digest + " fp-0123456789abcdef",
 	} {
 		if !strings.Contains(string(calls), want) {
 			t.Errorf("the registry client was not asked to %q:\n%s", want, calls)
@@ -1472,122 +1487,105 @@ func TestThePackageHoldsExactlyItsFilesAndIsPublishedForOpenTofu(t *testing.T) {
 // version, on the commit it was packed from, saying what it was published
 // as and carrying the notes of what merged since the last.
 //
-// And it is described by whichever run finds it undescribed. One an earlier
-// run published and could not describe is described from what the registry
-// says of it; one described already is left; and a registry that does not
-// say what a version is leaves it undescribed, loudly.
+// It is described from what it is handed and asks the registry nothing,
+// where a tag may have been moved since. One described already is left, and
+// one nobody says the digest or the commit of is left undescribed, loudly.
 func TestAVersionIsDescribedByARelease(t *testing.T) {
 	light(t)
 	digest := "sha256:" + strings.Repeat("d", 64)
-	// gh that has, or has not, a release of the version already; oras that
-	// answers as the registry would for a version published earlier.
-	tools := func(described bool, resolved, revision string) (path, fake string) {
-		fake = t.TempDir()
+	// gh that has, or has not, a release of the version already.
+	describe := func(described bool, env ...string) (ok bool, created, logs string) {
+		t.Helper()
+		fake := t.TempDir()
 		view := "exit 1"
 		if described {
 			view = "exit 0"
 		}
-		return fakeTools(t, map[string]string{
-			"gh": `case "$2" in view) ` + view + ` ;; esac
-printf '%s\n' "$@" > "` + fake + `/args"`,
-			"oras": `case "$1" in
-  login) cat > "` + fake + `/password" ;;
-  resolve) echo "` + resolved + `" ;;
-  manifest) printf '{"annotations":{"org.opencontainers.image.revision":"%s"}}\n' "` + revision + `" ;;
-esac`,
-		}), fake
-	}
-	base := []string{"GH_TOKEN=x", "TOKEN=secret-token", "ACTOR=someone", "REPO=example/homelab", "NAME=bundle",
-		"ARTIFACT=ghcr.io/example/homelab-bundle-release", "VERSION=v2026.10.4"}
-	created := func(fake string) string {
+		path := fakeTools(t, map[string]string{"gh": `case "$2" in view) ` + view + ` ;; esac
+printf '%s\n' "$@" > "` + fake + `/args"`})
+		ok, _, logs = runPackageStep(t, "package/describe.sh", t.TempDir(), path, t.TempDir(), append([]string{"GH_TOKEN=x", "TOKEN=secret-token",
+			"ACTOR=someone", "REPO=example/homelab", "NAME=bundle", "ARTIFACT=ghcr.io/example/homelab-bundle-release"}, env...))
 		args, _ := os.ReadFile(filepath.Join(fake, "args"))
-		return string(args)
+		return ok, string(args), logs
 	}
 
-	// The run that published it.
-	path, fake := tools(false, "", "")
-	if ok, _, logs := runPackageStep(t, "package/describe.sh", t.TempDir(), path, t.TempDir(), append(base[:len(base):len(base)], "DIGEST="+digest, "SHA=0123456789abcdef")); !ok {
+	ok, created, logs := describe(false, "VERSION=v2026.10.4", "DIGEST="+digest, "SHA=0123456789abcdef")
+	if !ok {
 		t.Fatalf("the step failed:\n%s", logs)
 	}
 	for _, want := range []string{"release\ncreate\nv2026.10.4\n", "--target\n0123456789abcdef\n", "--generate-notes", "ghcr.io/example/homelab-bundle-release:v2026.10.4", digest} {
-		if !strings.Contains(created(fake), want) {
-			t.Errorf("the release does not carry %q:\n%s", want, created(fake))
+		if !strings.Contains(created, want) {
+			t.Errorf("the release does not carry %q:\n%s", want, created)
 		}
 	}
-
-	// A later run, finding the version published and not described.
-	path, fake = tools(false, digest, "0f1e2d3c4b5a6978")
-	if ok, _, logs := runPackageStep(t, "package/describe.sh", t.TempDir(), path, t.TempDir(), append(base[:len(base):len(base)], "DIGEST=", "SHA=")); !ok {
-		t.Fatalf("a version an earlier run published was not described:\n%s", logs)
+	if ok, created, logs := describe(true, "VERSION=v2026.10.4", "DIGEST="+digest, "SHA=0123456789abcdef"); !ok || created != "" {
+		t.Errorf("a version already described: ok=%v, and a release was created with %q\n%s", ok, created, logs)
 	}
-	for _, want := range []string{"release\ncreate\nv2026.10.4\n", "--target\n0f1e2d3c4b5a6978\n", digest} {
-		if !strings.Contains(created(fake), want) {
-			t.Errorf("a version described later does not carry %q, so it is not described from what the registry holds:\n%s", want, created(fake))
-		}
-	}
-
-	// Described already: left as it is.
-	path, fake = tools(true, digest, "0f1e2d3c4b5a6978")
-	if ok, _, logs := runPackageStep(t, "package/describe.sh", t.TempDir(), path, t.TempDir(), append(base[:len(base):len(base)], "DIGEST=", "SHA=")); !ok || created(fake) != "" {
-		t.Errorf("a version already described: ok=%v, and a release was created with %q\n%s", ok, created(fake), logs)
-	}
-
-	// A registry that does not say what the version is, or which commit it
-	// is of, and a run with no version at all.
-	for name, tc := range map[string]struct {
-		resolved, revision string
-		env                []string
-	}{
-		"no digest":  {"not a digest", "0f1e2d3c4b5a6978", append(base[:len(base):len(base)], "DIGEST=", "SHA=")},
-		"no commit":  {digest, "", append(base[:len(base):len(base)], "DIGEST=", "SHA=")},
-		"no version": {digest, "0f1e2d3c4b5a6978", append(base[:len(base)-1:len(base)-1], "VERSION=", "DIGEST=", "SHA=")},
+	for name, env := range map[string][]string{
+		"no digest":  {"VERSION=v2026.10.4", "DIGEST=", "SHA=0123456789abcdef"},
+		"no commit":  {"VERSION=v2026.10.4", "DIGEST=" + digest, "SHA="},
+		"no version": {"VERSION=", "DIGEST=" + digest, "SHA=0123456789abcdef"},
 	} {
-		path, fake = tools(false, tc.resolved, tc.revision)
-		if ok, _, logs := runPackageStep(t, "package/describe.sh", t.TempDir(), path, t.TempDir(), tc.env); ok || created(fake) != "" {
-			t.Errorf("%s: ok=%v, and a release was created with %q\n%s", name, ok, created(fake), logs)
+		if ok, created, logs := describe(false, env...); ok || created != "" {
+			t.Errorf("%s: ok=%v, and a release was created with %q\n%s", name, ok, created, logs)
 		}
 	}
 }
 
 // The package task describes the version whether or not this run published
-// it, and hands the describing step the version it has either way: the one
-// it numbered, or the one the reuse step found already published. A version
-// an earlier run published and could not describe is described by the next
-// run to find it only if that run hands it over. The task is run as shipped,
-// with each of its steps stood in for by one that answers as told and logs
-// what it was handed.
+// it, so one an earlier run published and could not describe is described by
+// the next. What it finds already published it goes on with only if main
+// signed it, and then as the version and the commit it says inside, under
+// the signature: a tag can be moved by a workflow on any branch, and the one
+// here says another version. Anything else is as good as not there, and the
+// files are published again. What this run pushed is written down for the
+// job that signs, and what it did not push is not. The task is run as
+// shipped, with each of its steps stood in for by one that answers as told
+// and logs what it was handed.
 func TestThePackageTaskDescribesAVersionWhetherOrNotItPublished(t *testing.T) {
 	light(t)
-	repo, commit := committed(t)
-	commit(map[string]string{"pkg/release.json": `{"fixture": true}`})
-	digest := "sha256:" + strings.Repeat("d", 64)
-
-	run := func(needed string) (ok bool, described, logs string) {
+	pushed, found := "sha256:"+strings.Repeat("d", 64), "sha256:"+strings.Repeat("a", 64)
+	path := fakeTools(t, map[string]string{"oras": `[ "$*" = "manifest fetch ghcr.io/example/homelab-bundle-release@` + found + `" ] || exit 64
+echo '{"annotations":{"org.opencontainers.image.version":"v2026.10.3","org.opencontainers.image.revision":"0f1e2d3c"}}'`})
+	run := func(needed, verify string) (ok bool, described, published, logs string) {
 		t.Helper()
+		repo, commit := committed(t)
+		commit(map[string]string{"pkg/release.json": `{"fixture": true}`})
 		log := filepath.Join(t.TempDir(), "described")
 		ok, logs = runWithSteps(t, repo, "package/package.sh", map[string]string{
 			"build/targets.sh":    `echo 'orders=[{"name":"bundle","package":"pkg/release.json"}]' >> "$GITHUB_OUTPUT"`,
-			"package/reuse.sh":    `printf 'needed=%s\nversion=v2026.10.3\nfingerprint=f\n' "` + needed + `" >> "$GITHUB_OUTPUT"`,
+			"package/reuse.sh":    `printf 'needed=%s\nfingerprint=fp-1\n' "` + needed + `" >> "$GITHUB_OUTPUT"`,
+			"signature/verify.sh": `[ "$SUBJECT" = ghcr.io/example/homelab-bundle-release:fp-1 ] || exit 64; ` + verify,
 			"package/number.sh":   `echo version=v2026.12.1 >> "$GITHUB_OUTPUT"`,
-			"package/publish.sh":  `echo digest=` + digest + ` >> "$GITHUB_OUTPUT"`,
+			"package/publish.sh":  `echo digest=` + pushed + ` >> "$GITHUB_OUTPUT"`,
 			"package/describe.sh": `printf 'VERSION=%s DIGEST=%s SHA=%s\n' "$VERSION" "$DIGEST" "$SHA" > "` + log + `"`,
-		}, os.Getenv("PATH"), "TARGET=bundle")
+		}, path, "TARGET=bundle")
 		got, _ := os.ReadFile(log)
-		return ok, strings.TrimSpace(string(got)), logs
+		left, _ := os.ReadFile(filepath.Join(repo, "published", "bundle"))
+		return ok, strings.TrimSpace(string(got)), strings.TrimSpace(string(left)), logs
 	}
 
-	// Published by this run: the version it numbered, what it was published
-	// as, and the commit it was packed from.
-	ok, described, logs := run("true")
-	if !ok || !strings.HasPrefix(described, "VERSION=v2026.12.1 DIGEST="+digest+" SHA=") || strings.HasSuffix(described, "SHA=") {
-		t.Errorf("a version this run published is described as %q (ok=%v), not by the version it numbered, its digest and its commit:\n%s", described, ok, logs)
+	for name, c := range map[string]struct{ needed, verify string }{
+		"nobody has published these files":        {"true", "exit 64"},
+		"what holds these files is not by main's": {"false", "exit 1"},
+	} {
+		ok, described, published, logs := run(c.needed, c.verify)
+		if !ok || !strings.HasPrefix(described, "VERSION=v2026.12.1 DIGEST="+pushed+" SHA=") || strings.HasSuffix(described, "SHA=") {
+			t.Errorf("%s: it is described as %q (ok=%v), not by the version this run numbered, its digest and its commit:\n%s", name, described, ok, logs)
+		}
+		if published != "ghcr.io/example/homelab-bundle-release@"+pushed {
+			t.Errorf("%s: what this run pushed is left to be signed as %q", name, published)
+		}
 	}
-
-	// Published already: the version the reuse step found, with nothing
-	// else, so the describing step asks the registry what it was.
-	ok, described, logs = run("false")
-	if !ok || described != "VERSION=v2026.10.3 DIGEST= SHA=" {
-		t.Errorf("a version published already is described as %q (ok=%v), and it is to be described as the version the reuse step found, with nothing else:\n%s", described, ok, logs)
+	ok, described, published, logs := run("false", "echo "+found)
+	if !ok || described != "VERSION=v2026.10.3 DIGEST="+found+" SHA=0f1e2d3c" {
+		t.Errorf("a version main published already is described as %q (ok=%v), and it is to be described by what it says of itself:\n%s", described, ok, logs)
+	}
+	if published != "" {
+		t.Errorf("this run pushed nothing and left %q to be signed", published)
+	}
+	if ok, described, published, logs := run("false", "exit 2"); ok || described != "" || published != "" {
+		t.Errorf("nothing could say whether main signed it, and the run went on (ok=%v): described %q, to sign %q\n%s", ok, described, published, logs)
 	}
 }
 
@@ -1627,24 +1625,26 @@ func runWithSteps(t *testing.T, repo, main string, steps map[string]string, path
 // reused and the files the build reads to the publish. An order that makes
 // a release releases the image it published, unless a release of the same
 // inputs exists, under the version the image reports and the number that
-// follows it. The registry is signed into with the token on its input.
+// follows it. An image or a release of the same inputs that main did not sign
+// is made again, and what this run pushed, and no more, is left to be signed. The registry is signed into with the token on its input.
 func TestTheBuildTaskHandsEachStepWhatTheOneBeforeFound(t *testing.T) {
 	light(t)
 	repo, commit := committed(t)
 	commit(map[string]string{"kits/kit/Dockerfile": "FROM scratch\n"})
-	digest := "sha256:" + strings.Repeat("e", 64)
+	digest, released := "sha256:"+strings.Repeat("e", 64), "sha256:"+strings.Repeat("f", 64)
 	logs := t.TempDir()
 	path := fakeTools(t, map[string]string{"docker": `printf '%s\n' "$*" >> "` + logs + `/docker"; cat >> "` + logs + `/password"`})
 	logged := func(step, vars string) string {
 		return `{ printf '` + step + `'; for v in ` + vars + `; do printf ' %s=%s' "$v" "${!v}"; done; echo; } >> "` + logs + `/steps"`
 	}
-	build := func(release, needed string) (bool, string, string) {
+	image, release := "ghcr.io/example/homelab-kit", "ghcr.io/example/homelab-kit-release"
+	build := func(makes, needed string, signed ...string) (bool, string, string) {
 		t.Helper()
-		if err := os.RemoveAll(filepath.Join(logs, "steps")); err != nil {
+		if err := errors.Join(os.RemoveAll(filepath.Join(logs, "steps")), os.RemoveAll(filepath.Join(repo, "published"))); err != nil {
 			t.Fatal(err)
 		}
 		ok, out := runWithSteps(t, repo, "build/image.sh", map[string]string{
-			"build/targets.sh":       `echo 'orders=[{"name":"kit","context":"kits/kit","reads":[],"release":` + release + `}]' >> "$GITHUB_OUTPUT"`,
+			"build/targets.sh":       `echo 'orders=[{"name":"kit","context":"kits/kit","reads":[],"release":` + makes + `}]' >> "$GITHUB_OUTPUT"`,
 			"build/pins.sh":          logged("pins", "CONTEXT IMAGE") + "\necho 'args=--build-arg A=1' >> \"$GITHUB_OUTPUT\"",
 			"build/reuse.sh":         logged("reuse", "PINS PACKAGE") + "\nprintf 'fingerprint=fp\\ndigest=reused\\n' >> \"$GITHUB_OUTPUT\"",
 			"build/reads.sh":         logged("reads", "READS") + "\necho 'dir=/reads' >> \"$GITHUB_OUTPUT\"",
@@ -1652,30 +1652,46 @@ func TestTheBuildTaskHandsEachStepWhatTheOneBeforeFound(t *testing.T) {
 			"build/release-reuse.sh": logged("release-reuse", "DIGEST PACKAGE") + "\nprintf 'needed=" + needed + "\\nfingerprint=rf\\n' >> \"$GITHUB_OUTPUT\"",
 			"build/version.sh":       logged("version", "DIGEST") + "\necho 'version=1.2.3' >> \"$GITHUB_OUTPUT\"",
 			"build/number.sh":        logged("number", "VERSION") + "\necho 'tag=v1.2.3-2' >> \"$GITHUB_OUTPUT\"",
-			"build/release.sh":       logged("release", "ARTIFACT TAG FINGERPRINT DIGEST"),
+			"build/release.sh":       logged("release", "ARTIFACT TAG FINGERPRINT DIGEST") + "\necho 'digest=" + released + "' >> \"$GITHUB_OUTPUT\"",
+			"signature/verify.sh":    `for s in ` + strings.Join(signed, " ") + `; do if [ "$SUBJECT" = "$s" ]; then echo reused; exit 0; fi; done; exit 1`,
 		}, path, "TARGET=kit")
 		steps, _ := os.ReadFile(filepath.Join(logs, "steps"))
 		return ok, string(steps), out
 	}
-	built := "pins CONTEXT=kits/kit IMAGE=ghcr.io/example/homelab-kit\n" +
-		"reuse PINS=--build-arg A=1 PACKAGE=homelab-kit\n" +
-		"reads READS=[]\n" +
-		"publish PINS=--build-arg A=1 FINGERPRINT=fp REUSED=reused READS_DIR=/reads\n"
-	released := built +
-		"release-reuse DIGEST=" + digest + " PACKAGE=homelab-kit-release\n" +
-		"version DIGEST=" + digest + "\n" +
+	upTo := func(reused string) string {
+		return "pins CONTEXT=kits/kit IMAGE=" + image + "\n" +
+			"reuse PINS=--build-arg A=1 PACKAGE=homelab-kit\n" +
+			"reads READS=[]\n" +
+			"publish PINS=--build-arg A=1 FINGERPRINT=fp REUSED=" + reused + " READS_DIR=/reads\n"
+	}
+	looked := "release-reuse DIGEST=" + digest + " PACKAGE=homelab-kit-release\n"
+	made := looked + "version DIGEST=" + digest + "\n" +
 		"number VERSION=1.2.3\n" +
-		"release ARTIFACT=ghcr.io/example/homelab-kit-release TAG=v1.2.3-2 FINGERPRINT=rf DIGEST=" + digest + "\n"
+		"release ARTIFACT=" + release + " TAG=v1.2.3-2 FINGERPRINT=rf DIGEST=" + digest + "\n"
+	ours, itsRelease := image+"@reused", release+":rf"
 	for _, c := range []struct {
-		name, release, needed, want string
+		name, makes, needed string
+		signed              []string
+		want, toSign        string
 	}{
-		{"an order that makes no release", "null", "true", built},
-		{"an order that makes a release", `{"version":"x"}`, "true", released},
-		{"a release of the same inputs exists", `{"version":"x"}`, "false", built + "release-reuse DIGEST=" + digest + " PACKAGE=homelab-kit-release\n"},
+		{"an order that makes no release", "null", "true", []string{ours}, upTo("reused"), ""},
+		{"an image of the same inputs main did not sign", "null", "true", nil, upTo(""), image + "@" + digest},
+		{"an order that makes a release", `{"version":"x"}`, "true", []string{ours}, upTo("reused") + made, release + "@" + released},
+		{"a release of the same inputs exists", `{"version":"x"}`, "false", []string{ours, itsRelease}, upTo("reused") + looked, ""},
+		{"a release of the same inputs main did not sign", `{"version":"x"}`, "false", []string{ours}, upTo("reused") + made, release + "@" + released},
 	} {
-		ok, steps, out := build(c.release, c.needed)
+		ok, steps, out := build(c.makes, c.needed, c.signed...)
 		if !ok || steps != c.want {
 			t.Errorf("%s: ok=%v, the steps were handed\n%s\nand were to be handed\n%s\n%s", c.name, ok, steps, c.want, out)
+		}
+		var left []string
+		for _, name := range []string{"kit", "kit-release"} {
+			if body, err := os.ReadFile(filepath.Join(repo, "published", name)); err == nil {
+				left = append(left, strings.TrimSpace(string(body)))
+			}
+		}
+		if got := strings.Join(left, " "); got != c.toSign {
+			t.Errorf("%s: what is left to be signed is %q, and what this run pushed is %q", c.name, got, c.toSign)
 		}
 	}
 	docker, _ := os.ReadFile(filepath.Join(logs, "docker"))

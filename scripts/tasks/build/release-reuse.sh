@@ -55,7 +55,7 @@ if ! listed="$(gh api --paginate "${base}/packages/container/${PACKAGE}/versions
 fi
 if [ -n "$listed" ]; then
 	echo "needed=false" >>"$GITHUB_OUTPUT"
-	echo "no release: $(grep -v '^fp-' <<<"$listed" | head -n 1) already ships these exact manifests" >>"$GITHUB_STEP_SUMMARY"
+	echo "$(grep -v '^fp-' <<<"$listed" | head -n 1) says it ships these exact manifests, which holds if main signed it" >>"$GITHUB_STEP_SUMMARY"
 else
 	echo "needed=true" >>"$GITHUB_OUTPUT"
 fi

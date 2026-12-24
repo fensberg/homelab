@@ -1,0 +1,9 @@
+guard: TestTheBuildTaskHandsEachStepWhatTheOneBeforeFound
+file: scripts/tasks/build/image.sh
+find: 'reused="$(ours "${IMAGE}@${reused}")"'
+replace: "true"
+mentions: "an image of the same inputs main did not sign"
+why: >
+  What an image is made from is known before main builds it, so a workflow
+  on a branch can publish one under its fingerprint first. Reused unsigned,
+  it is what the runners start.

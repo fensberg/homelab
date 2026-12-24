@@ -1,0 +1,9 @@
+guard: TestWhatThisRunPublishedIsSignedByItsDigest
+file: scripts/tasks/signature/sign.sh
+find: "@sha256:[0-9a-f]{64}$ ]] ||"
+replace: "[@:][0-9a-z:]+$ ]] ||"
+mentions: "a tag was handed over to be signed"
+why: >
+  A tag names whatever was pushed under it last. Signed by its tag, what a
+  branch pushed between main's push and main's signature is signed as
+  main's.
