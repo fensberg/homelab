@@ -111,7 +111,12 @@ var filledIn = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 // withImageDigests is a file with every image its releases name at the
 // version its chart ships, and what moved.
 func withImageDigests(body string, stand map[string]string, render renderFunc, digest digestFunc) (string, []string, error) {
-	releases, err := releasesIn(body, stand)
+	return withDigestsOf(body, func(body string) ([]helmRelease, error) { return releasesIn(body, stand) }, render, digest)
+}
+
+// withDigestsOf is the same of a file whose releases are read by reads.
+func withDigestsOf(body string, reads func(string) ([]helmRelease, error), render renderFunc, digest digestFunc) (string, []string, error) {
+	releases, err := reads(body)
 	if err != nil {
 		return "", nil, err
 	}
@@ -173,13 +178,13 @@ func withImageDigests(body string, stand map[string]string, render renderFunc, d
 	if len(moved) == 0 {
 		return body, nil, nil
 	}
-	return body, moved, runsWhatItPins(body, stand, render)
+	return body, moved, runsWhatItPins(body, reads, render)
 }
 
 // runsWhatItPins is whether each chart, given what a file now holds, runs
 // every image the file names by the digest the file has.
-func runsWhatItPins(body string, stand map[string]string, render renderFunc) error {
-	releases, err := releasesIn(body, stand)
+func runsWhatItPins(body string, reads func(string) ([]helmRelease, error), render renderFunc) error {
+	releases, err := reads(body)
 	if err != nil {
 		return err
 	}
