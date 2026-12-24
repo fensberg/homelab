@@ -237,6 +237,15 @@ and the second is checks on checks.
     one the registry holds under that digest. Signing is a job of its own that
     sees only a digest, because the signer becomes the thing to protect. A new
     supplier (cosign), so its own pull request.
+    Brought forward on 2026-12-24 (operator), because Renovate may change a
+    workflow only once this holds: a workflow on any branch can write to the
+    registry, and `main`'s build takes up what it finds there under the right
+    tag (#286). In order: cosign approved; what signs, with its tests; the
+    jobs that sign, one for what the fabricator publishes and one for the
+    as-built record (#1237); then what refuses an unsigned one - the reuse,
+    the delivery, the standing order, a pull request that moves a pin of
+    ours, and the converge - with Renovate's permission last. The cluster
+    does not check yet.
 14. **A site's pin moves itself.** Moved from 08. Self-hosted Renovate opens the
     one-line change in `management/versions.json`; it replaces the fabricator's
     delivery job and procurement's `deliver`, and the 4am standing order points
