@@ -146,7 +146,7 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digest of the image a cloud controller runs, the list of authorities it is a version of, and the versions that come with it",
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, and the versions that come with it",
       "matchFileNames": ["scripts/versions.env"],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
@@ -157,7 +157,8 @@
           "scripts/tasks/signature/trusted-root.json",
           "scripts/versions.env",
           ".github/*/Dockerfile",
-          "modules/infrastructure/cluster/cloud-controllers/*-values.yaml"
+          "modules/infrastructure/cluster/cloud-controllers/*-values.yaml",
+          "modules/infrastructure/cluster/flux/kustomization.yaml"
         ],
         "executionMode": "branch"
       }
@@ -196,10 +197,11 @@
       "groupSlug": "gateway-api"
     },
     {
-      "description": "Written down in a second place as well, an image's digest, that a run does not move yet",
+      "description": "Flux has a pull request of its own. Its install is rendered again on it (task render-flux-digests), which a run does not do, and once merged each site's Flux applies it to itself",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": ["fluxcd/flux2"],
-      "enabled": false
+      "groupName": "Flux",
+      "groupSlug": "flux"
     },
     {
       "description": "Cilium has a pull request of its own. What is applied from its chart is made again on it (task render-cni), which a run does not do, and it reaches a site with a platform release",
@@ -235,9 +237,9 @@
       "groupSlug": "cloud-controllers"
     },
     {
-      "description": "Flux writes its own components, and an image waits until every place that names it can move",
+      "description": "An image a chart ships moves in the commit that moves the chart, below, and one built here with what builds it. A chart in a registry is switched on again by the rule that dates it",
       "matchManagers": ["flux"],
-      "matchDatasources": ["docker", "github-releases"],
+      "matchDatasources": ["docker"],
       "enabled": false
     },
     {

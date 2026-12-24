@@ -333,6 +333,16 @@ In scope:
       on the release that would carry it: merged, it would be in every later
       release of the platform, and each would be refused whatever else it
       held (`policy/conftest/rules/plan_keeps_a_sites_kubernetes`).
+  - **Flux moves, in a pull request of its own (2026-12-24, the operator).**
+    The order writes the digest of each controller from the install that
+    version's release publishes, and the install is rendered again on the pull
+    request, which fails until it is (`task render-flux-digests`). Unlike
+    Cilium it does not wait for a platform release: each site's Flux reads
+    `main`, and applies a new Flux to itself once it is merged.
+  - **An image a chart ships is switched off by a rule, and the guard follows
+    each (2026-12-24).** It moves with its chart, and proposed by itself it
+    would leave that chart. So the rule stays, and passes only while every
+    version it matches is moved by something else.
   - **The workflows' actions and GitHub's runner images (2026-12-24, the
     operator: next and not last).** Renovate's App may change a workflow
     file from here on, on its own branches. The vault's credential goes to
