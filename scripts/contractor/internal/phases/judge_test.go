@@ -27,6 +27,22 @@ func restartedWorkers(names ...string) []byte {
 	return []byte(`{"format_version": "1.2", "resource_changes": [` + strings.Join(changes, ",") + `]}`)
 }
 
+// kubernetesMoves is a plan that tells the site's machines to run a
+// Kubernetes, from the one they were told before, with whatever else it
+// changes. The empty string is a side that says none.
+func kubernetesMoves(before, after string, others ...string) []byte {
+	side := func(version string) string {
+		if version == "" {
+			return "null"
+		}
+		return `{"data": {"kubernetes_version": "` + version + `"}}`
+	}
+	told := `{"address": "module.platform.kubernetes_config_map.machine_image", "mode": "managed",
+	  "type": "kubernetes_config_map", "name": "machine_image",
+	  "change": {"actions": ["update"], "before": ` + side(before) + `, "after": ` + side(after) + `, "after_unknown": {}}}`
+	return []byte(`{"format_version": "1.2", "resource_changes": [` + strings.Join(append(others, told), ",") + `]}`)
+}
+
 // A plan the rules refuse is refused, and the comment leads with why: the
 // refusal reaches the pull request before the job stops.
 func TestAPlanTheRulesRefuseIsRefusedAndSaysWhy(t *testing.T) {
@@ -150,7 +166,7 @@ func TestTheRealJudgeRefusesAMachineRestartedWhereItStands(t *testing.T) {
 	if !strings.Contains(refused, "where it stands") || !strings.Contains(refused, `machine["a"]`) {
 		t.Errorf("a machine restarted where it stands was not refused by name: %q", refused)
 	}
-	if refused, err := judged([]byte(`{"resource_changes": [], "format_version": "1.2"}`), false); err != nil || refused != "" {
+	if refused, err := judged(kubernetesMoves("1.37.1", "1.37.1"), false); err != nil || refused != "" {
 		t.Errorf("a plan that takes nothing down was refused: %q, %v", refused, err)
 	}
 	if _, err := judged([]byte("not a plan"), false); err == nil {
@@ -169,9 +185,9 @@ func TestTheRealJudgeHoldsAMachinesConfigurationToTheRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := []byte(`{"format_version": "1.2", "resource_changes": [{"address": "talos_machine_configuration_apply.control_plane[\"a\"]",
+	plan := kubernetesMoves("1.37.1", "1.37.1", `{"address": "talos_machine_configuration_apply.control_plane[\"a\"]",
 	  "mode": "managed", "type": "talos_machine_configuration_apply", "name": "control_plane",
-	  "change": {"actions": ["update"], "before": {}, "after": {}, "after_unknown": {}}}]}`)
+	  "change": {"actions": ["update"], "before": {}, "after": {}, "after_unknown": {}}}`)
 	for _, c := range []struct{ moves, adopted, refused bool }{
 		{false, false, true}, {true, false, false}, {false, true, false},
 	} {
@@ -181,6 +197,36 @@ func TestTheRealJudgeHoldsAMachinesConfigurationToTheRelease(t *testing.T) {
 		}
 		if got := strings.Contains(refused, "leaves the site on the release it runs"); got != c.refused || !c.refused && refused != "" {
 			t.Errorf("moves %v, adopted %v: refused %q", c.moves, c.adopted, refused)
+		}
+	}
+}
+
+// The real judge once more: a site that stands keeps its Kubernetes, on the
+// plan of what merging does and on the plan of the change's own modules, and
+// also when the change moves it to a release. A site not built yet takes any.
+func TestTheRealJudgeKeepsASitesKubernetes(t *testing.T) {
+	if _, err := exec.LookPath("conftest"); err != nil {
+		t.Skip("conftest is not installed: take delivery of it with scripts/take-delivery.sh conftest")
+	}
+	repo, err := repopath.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		before         string
+		moves, adopted bool
+		says           string
+	}{
+		{"1.37.1", false, true, "from Kubernetes 1.37.1 to 1.37.4"},
+		{"1.37.1", true, false, "from Kubernetes 1.37.1 to 1.37.4"},
+		{"", true, false, ""},
+	} {
+		refused, err := judgeMachines(repo, c.moves)(kubernetesMoves(c.before, "1.37.4"), c.adopted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(refused, c.says) || c.says == "" && refused != "" {
+			t.Errorf("from %q, moves %v, adopted %v: refused %q, want %q", c.before, c.moves, c.adopted, refused, c.says)
 		}
 	}
 }

@@ -285,6 +285,30 @@ In scope:
     define. A run does not: that takes a program run from the update's own
     branch, which is what a run may not do. So such an update fails until the
     schemas are made on its own pull request (`task render-crds`).
+  - **Talos and Kubernetes move, each by itself (2026-12-24, the operator).**
+    What fits together decides what can merge, and never what we are told. So
+    they are not a pair, and one does not wait for the other to be behind it:
+    a Kubernetes our Talos runs is proposed when it is a week old. One it does
+    not run is not proposed until it fits. A fix for a vulnerability in the
+    version we have is to be proposed at once whether it fits or not, red and
+    saying what is in its way, which comes with the vulnerability check
+    (#1098).
+    - Talos writes the oldest and newest Kubernetes it runs in its source.
+      The order reads them when Talos moves, into
+      `scripts/carried-versions.json`; Renovate is told of them before each
+      run, and `policy/conftest/rules/carried_versions` refuses a pair that
+      does not fit, whichever of the two moved.
+    - Three versions are nobody's to choose, and the order pins them with the
+      one they come with: etcd with Talos, kustomize with kubectl, and the
+      Gateway API with the chart its definitions are rendered from. Two had
+      been left behind: etcd was 3.6.10 where Talos 1.14.7 runs 3.7.4, and
+      kustomize 5.7.1 where kubectl 1.36.4 has 5.8.1.
+    - **A site that stands keeps its Kubernetes** until epoch 05's Kubernetes
+      stage is built, because a converge sends it to every machine at once.
+      The plan refuses it on the pull request that moves the pin, and not only
+      on the release that would carry it: merged, it would be in every later
+      release of the platform, and each would be refused whatever else it
+      held (`policy/conftest/rules/plan_keeps_a_sites_kubernetes`).
   - **A version Renovate could not look up fails the run (2026-12-24).** It
     writes that beside the version and not among its problems, so a run that
     found nothing for an image said it had no problem.

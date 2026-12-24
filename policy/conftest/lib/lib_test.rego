@@ -185,3 +185,16 @@ test_site_line_moves_is_only_what_was_said if {
 	lib.site_line_moves == {false} with input as [said, {"path": "a.json", "contents": {"site_line": {"moves": "no"}}}]
 	count(lib.site_line_moves) == 0 with input as [{"path": "plan.json", "contents": {"resource_changes": []}}]
 }
+
+said_to_run(before, after) := {"path": "a.plan.json", "contents": {"resource_changes": [{
+	"type": "kubernetes_config_map", "name": "machine_image",
+	"change": {"before": before, "after": after},
+}]}}
+
+test_a_plan_says_which_kubernetes_a_site_runs if {
+	old := {"data": {"kubernetes_version": "1.37.1"}}
+	new := {"data": {"kubernetes_version": "1.37.4"}}
+	lib.site_kubernetes == {["1.37.1", "1.37.4"]} with input as [said_to_run(old, new)]
+	lib.site_kubernetes == {[null, "1.37.4"]} with input as [said_to_run(null, new)]
+	lib.site_kubernetes == set() with input as [said_to_run({"data": {}}, {"data": {}})]
+}

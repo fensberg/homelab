@@ -209,7 +209,9 @@ Each is a piece of its own, not a debt of this one.
   has succeeded, the first control plane its canary, and forward only:
   Kubernetes does not downgrade. Before it, every manifest Flux applies and
   every object in the cluster checked for APIs the new version removes, with
-  Pluto, a new supplier that comes in with this stage.
+  Pluto, a new supplier that comes in with this stage. Until it is built the
+  plan refuses another Kubernetes for a site that stands, and this stage
+  takes that rule out (`policy/conftest/rules/plan_keeps_a_sites_kubernetes`).
 - **Rolling machine configuration** (the second play). OpenTofu writes each
   machine's configuration and the play applies it one machine at a time with
   health between, instead of OpenTofu applying it to all at once. It unparks

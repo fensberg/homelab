@@ -1,0 +1,29 @@
+{
+  "_comment": "GENERATED - do not edit. What each version carries, as its publisher says. Written by task order-deliveries",
+  "versions": {
+    "KUBECTL_VERSION": {
+      "at": "v1.36.4",
+      "carries": {
+        "KUSTOMIZE_VERSION": "5.8.1"
+      }
+    },
+    "TALOS_VERSION": {
+      "at": "v1.14.7",
+      "carries": {
+        "ETCD_VERSION": "3.7.4"
+      },
+      "runs": {
+        "KUBERNETES_VERSION": {
+          "oldest": "1.32",
+          "newest": "1.37"
+        }
+      }
+    },
+    "TRAEFIK_CRDS_VERSION": {
+      "at": "1.18.0",
+      "carries": {
+        "GATEWAY_API_VERSION": "1.5.1"
+      }
+    }
+  }
+}

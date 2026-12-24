@@ -33,8 +33,8 @@ https://github.com/open-policy-agent/conftest/releases/download/v0.71.1/conftest
 https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64 --hash=sha256:51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
 # [end]
 
-# [fetch: etcd ETCD_VERSION=3.6.10]
-https://github.com/etcd-io/etcd/releases/download/v3.6.10/etcd-v3.6.10-linux-amd64.tar.gz --hash=sha256:ed579fafab5701e3aaa95509969e7bc74776a4ae5269d32e3928408b406456ec
+# [fetch: etcd ETCD_VERSION=3.7.4]
+https://github.com/etcd-io/etcd/releases/download/v3.7.4/etcd-v3.7.4-linux-amd64.tar.gz --hash=sha256:a0d47d07d081c12611fe69dc81a16ae8dd758401c0fe3a83d508823a1dac558e
 # [end]
 
 # [fetch: flux FLUX_VERSION=2.9.4]
@@ -69,8 +69,8 @@ https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-
 https://dl.k8s.io/release/v1.36.4/bin/linux/amd64/kubectl --hash=sha256:8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a
 # [end]
 
-# [fetch: kustomize KUSTOMIZE_VERSION=5.7.1]
-https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.7.1/kustomize_v5.7.1_linux_amd64.tar.gz --hash=sha256:ea375e7372f9aa029129d4b2d16c66b7750b7f1213c4f66f910d981c895818d8
+# [fetch: kustomize KUSTOMIZE_VERSION=5.8.1]
+https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.8.1/kustomize_v5.8.1_linux_amd64.tar.gz --hash=sha256:029a7f0f4e1932c52a0476cf02a0fd855c0bb85694b82c338fc648dcb53a819d
 # [end]
 
 # [fetch: kwokctl KWOK_VERSION=0.8.0]

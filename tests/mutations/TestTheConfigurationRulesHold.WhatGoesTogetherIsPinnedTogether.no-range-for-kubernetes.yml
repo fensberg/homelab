@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: carried_versions
+file: scripts/carried-versions.json
+find: '"runs": {'
+replace: '"ran": {'
+mentions: "does not say which Kubernetes our Talos runs, so none was held to it"
+why: >
+  With no range written, every Kubernetes is within it, and one our Talos
+  does not run would be pinned with nothing said.

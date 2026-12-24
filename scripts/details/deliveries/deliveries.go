@@ -55,6 +55,51 @@ const (
 // kept here: the order writes it and every check of a signature reads it.
 const TrustFile = "scripts/tasks/signature/trusted-root.json"
 
+// The versions that carry another with them, and those they carry. The order
+// pins the second when the first moves, and security's guard counts each as
+// moved with it.
+const (
+	TalosVersion       = "TALOS_VERSION"
+	KubectlVersion     = "KUBECTL_VERSION"
+	GatewayDefinitions = "TRAEFIK_CRDS_VERSION"
+	EtcdVersion        = "ETCD_VERSION"
+	KustomizeVersion   = "KUSTOMIZE_VERSION"
+	GatewayVersion     = "GATEWAY_API_VERSION"
+	// KubernetesVersion is carried by nothing: which can run is for Talos.
+	KubernetesVersion = "KUBERNETES_VERSION"
+)
+
+// Follows is each version that moves with another, by the one it moves with.
+var Follows = map[string]string{
+	EtcdVersion:      TalosVersion,
+	KustomizeVersion: KubectlVersion,
+	GatewayVersion:   GatewayDefinitions,
+}
+
+// CarriedPath is what each version carries, as its publisher says. The order
+// writes it.
+const CarriedPath = "scripts/carried-versions.json"
+
+// CarriedFile is that file.
+type CarriedFile struct {
+	Comment  string             `json:"_comment"`
+	Versions map[string]Carried `json:"versions"`
+}
+
+// Carried is what one version was found to carry: the versions pinned to go
+// with it, and the versions of something else it runs.
+type Carried struct {
+	At      string            `json:"at"`
+	Carries map[string]string `json:"carries"`
+	Runs    map[string]Range  `json:"runs,omitempty"`
+}
+
+// Range is a minor version to another, and both of them.
+type Range struct {
+	Oldest string `json:"oldest"`
+	Newest string `json:"newest"`
+}
+
 // Section is one delivery's section of the lock: its kind (pypi, fetch), its
 // name, the versions.env key and version it was made for, and its lines -
 // the pinned requirements, or the URL and its hash.

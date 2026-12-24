@@ -13,13 +13,14 @@ import (
 
 // machineRules are the configuration rules a pull request's plan is held to
 // here: a plan takes no running machine down with its work still on it
-// (#799), and a machine that stands is changed by moving the site to a
-// release (#1103). They are Conftest's, in policy/conftest beside every
+// (#799), a machine that stands is changed by moving the site to a release
+// (#1103), and a site that stands keeps the Kubernetes it runs. They are Conftest's, in policy/conftest beside every
 // other; the contractor only hands them the plan, which is the one place
 // either can be seen, and whether the change moves the site's line.
 var machineRules = []string{
 	"rules.plan_takes_no_machine_down_undrained",
 	"rules.plan_machines_change_with_the_release",
+	"rules.plan_keeps_a_sites_kubernetes",
 }
 
 // judgeMachines asks Conftest what a plan does to the site's machines. moves

@@ -80,6 +80,20 @@ running_machine(c) if {
 	not object.get(c.change, ["after", "template"], false)
 }
 
+# site_kubernetes is which Kubernetes a site's machines are to run, as
+# [before, after] each plan has it: null on the side where it says none, as
+# before a site is built. The configurations that hold it are secret, and this
+# is where the site is told it in the open
+# (modules/infrastructure/platform/machine-image.tf).
+site_kubernetes contains [before, after] if {
+	some [_, c] in plan_changes
+	c.type == "kubernetes_config_map"
+	c.name == "machine_image"
+	before := object.get(c.change, ["before", "data", "kubernetes_version"], null)
+	after := object.get(c.change, ["after", "data", "kubernetes_version"], null)
+	[before, after] != [null, null]
+}
+
 # site_line_moves is whether the change a plan is of moves the line that says
 # which release the site runs, as the contractor hands it in beside the plan.
 # Empty when nobody said.
