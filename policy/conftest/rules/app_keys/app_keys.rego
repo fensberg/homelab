@@ -6,6 +6,13 @@
 # whole workflow, so any job of it that may say who it is can sign in too,
 # past the action that asks for the least. So only the signing-in jobs may.
 #
+# And one other kind: the job that signs what main published, because a
+# signature carries the same statement of which workflow and branch made it
+# (#286, decided 2026-12-24). It could take the App's token too, so it is held
+# to doing nothing else: `task sign`, after the checkout and the collecting of
+# what to sign. A build, an action of anybody else's or a second command in
+# it, and it is refused like any other.
+#
 # An App is signed in to only when there is something to do, so a way in that
 # has stopped working is found on the day it is needed. The patrol's keys job
 # signs in to each and throws the token away - which holds only for the Apps
@@ -37,6 +44,26 @@ proved contains app if {
 }
 
 signers contains [file, name] if some [file, name, _] in signs_in
+
+signing_steps := {".github/workflows/mobilize", ".github/workflows/download-artifact"}
+
+is_signing(step) if {
+	step.run == "task sign"
+	not step.shell
+}
+
+only_signs(job) if {
+	job.permissions["id-token"] == "write"
+	some signing in job.steps
+	is_signing(signing)
+	every step in job.steps {
+		signs_or_collects(step)
+	}
+}
+
+signs_or_collects(step) if is_signing(step)
+
+signs_or_collects(step) if lib.same_repo_action(object.get(step, "uses", "")) in signing_steps
 
 says_who_it_is(permissions) if permissions["id-token"] == "write"
 
@@ -79,7 +106,8 @@ deny contains msg if {
 	some name, job in lib.workflows[file].jobs
 	says_who_it_is(job.permissions)
 	not [file, name] in signers
-	msg := $"{file}: job \"{name}\" may say who it is and signs in to nothing. The App trusts this whole workflow, so this job could take a token with everything the App holds. Take its `id-token: write` away."
+	not only_signs(job)
+	msg := $"{file}: job \"{name}\" may say who it is and signs in to nothing. The App trusts this whole workflow, so this job could take a token with everything the App holds. Take its `id-token: write` away. Only a job that does nothing but `task sign` may keep it without signing in."
 }
 
 deny contains msg if {

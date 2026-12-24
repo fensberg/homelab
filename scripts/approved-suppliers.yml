@@ -636,6 +636,9 @@ endpoints:
       the host cannot name an authority of its own. Nothing about what is
       checked is sent.
     hosts:
+      - fulcio.sigstore.dev:443
+      - rekor.sigstore.dev:443
+      - timestamp.sigstore.dev:443
       - tuf-repo-cdn.sigstore.dev:443
 
   - group: version-lookup
@@ -772,6 +775,31 @@ egress:
       list to transcribe. Egress for these pods has to be controlled at the
       cluster's network layer instead (#411); until then it is uncontrolled
       and unrecorded, and this entry says so rather than implying otherwise.
+
+  - job: deploy-infrastructure.yml/record
+    policy: block
+    hosts:
+      - api.github.com:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
+  - job: deploy-infrastructure.yml/sign
+    policy: block
+    hosts:
+      - api.github.com:443
+      - fulcio.sigstore.dev:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - rekor.sigstore.dev:443
+      - release-assets.githubusercontent.com:443
+      - timestamp.sigstore.dev:443
+      - tuf-repo-cdn.sigstore.dev:443
+
   - job: deploy-infrastructure.yml/roll
     policy: audit
     reason: >-
@@ -918,6 +946,20 @@ egress:
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
+      - tuf-repo-cdn.sigstore.dev:443
+
+  - job: fabricator.yml/sign
+    policy: block
+    hosts:
+      - api.github.com:443
+      - fulcio.sigstore.dev:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - rekor.sigstore.dev:443
+      - release-assets.githubusercontent.com:443
+      - timestamp.sigstore.dev:443
       - tuf-repo-cdn.sigstore.dev:443
 
   - job: fabricator.yml/deliver
