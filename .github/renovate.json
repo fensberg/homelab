@@ -146,7 +146,7 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the list of authorities it is a version of, and what comes with it",
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digest of the image a cloud controller runs, the list of authorities it is a version of, and the versions that come with it",
       "matchFileNames": ["scripts/versions.env"],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
@@ -156,7 +156,8 @@
           "scripts/install-dependencies.sh",
           "scripts/tasks/signature/trusted-root.json",
           "scripts/versions.env",
-          ".github/*/Dockerfile"
+          ".github/*/Dockerfile",
+          "modules/infrastructure/cluster/cloud-controllers/*-values.yaml"
         ],
         "executionMode": "branch"
       }
@@ -195,20 +196,43 @@
       "groupSlug": "gateway-api"
     },
     {
-      "description": "Machines' network and their cloud controllers move with a release, not one at a time",
-      "matchFileNames": ["scripts/versions.env"],
-      "matchDepNames": [
-        "cilium/cilium",
-        "ghcr.io/sergelogvinov/charts/proxmox-cloud-controller-manager",
-        "ghcr.io/siderolabs/charts/talos-cloud-controller-manager"
-      ],
-      "enabled": false
-    },
-    {
       "description": "Written down in a second place as well, an image's digest, that a run does not move yet",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": ["fluxcd/flux2"],
       "enabled": false
+    },
+    {
+      "description": "Cilium has a pull request of its own. What is applied from its chart is made again on it (task render-cni), which a run does not do, and it reaches a site with a platform release",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": ["cilium/cilium"],
+      "groupName": "Cilium",
+      "groupSlug": "cilium"
+    },
+    {
+      "description": "The cloud controllers have one between them, for the same reason (task render-cloud-controllers). GitHub's registry gives no dates, and GitHub's API has them",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": [
+        "ghcr.io/sergelogvinov/charts/proxmox-cloud-controller-manager"
+      ],
+      "overrideDatasource": "custom.github-packages",
+      "overridePackageName": "sergelogvinov/packages/container/charts%2Fproxmox-cloud-controller-manager",
+      "versioning": "semver",
+      "sourceUrl": "https://github.com/sergelogvinov/proxmox-cloud-controller-manager",
+      "groupName": "cloud controllers",
+      "groupSlug": "cloud-controllers"
+    },
+    {
+      "description": "Talos's cloud controller, the same way",
+      "matchFileNames": ["scripts/versions.env"],
+      "matchDepNames": [
+        "ghcr.io/siderolabs/charts/talos-cloud-controller-manager"
+      ],
+      "overrideDatasource": "custom.github-packages",
+      "overridePackageName": "siderolabs/packages/container/charts%2Ftalos-cloud-controller-manager",
+      "versioning": "semver",
+      "sourceUrl": "https://github.com/siderolabs/talos-cloud-controller-manager",
+      "groupName": "cloud controllers",
+      "groupSlug": "cloud-controllers"
     },
     {
       "description": "Flux writes its own components, and an image waits until every place that names it can move",

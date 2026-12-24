@@ -166,7 +166,10 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 	repository(t).JSONInto(t, deliveries.UpdatesPath, &settings)
 	writes := append([]string{deliveries.Path, deliveries.TrustFile, deliveries.WorkstationPath, deliveries.CarriedPath, versionPins},
 		tracked(t, func(rel string) bool { return filepath.Base(rel) == "Dockerfile" })...)
-	if len(writes) < 5 {
+	for values := range deliveries.Controllers {
+		writes = append(writes, values)
+	}
+	if len(writes) < 7 {
 		t.Fatalf("only %v is written by an order, and two images are built here, so this found too little", writes)
 	}
 	orders := 0

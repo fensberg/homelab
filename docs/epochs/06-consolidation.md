@@ -285,11 +285,18 @@ In scope:
     define. A run does not: that takes a program run from the update's own
     branch, which is what a run may not do. So such an update fails until the
     schemas are made on its own pull request (`task render-crds`).
+  - **Cilium and the cloud controllers move, a pull request for each family
+    (2026-12-24, the operator).** Merged, a new version waits for a platform
+    release, and the plan refuses one that alters a machine before it. The
+    controllers' charts are dated by GitHub's API like the others, and the
+    order writes the digest of the image each ships into the values it is
+    rendered with. What is rendered is made again on the pull request, which
+    fails until it is (`task render-cni`, `task render-cloud-controllers`).
   - **Talos and Kubernetes move, each by itself (2026-12-24, the operator).**
     What fits together decides what can merge, and never what we are told. So
-    they are not a pair, and one does not wait for the other to be behind it:
-    a Kubernetes our Talos runs is proposed when it is a week old. One it does
-    not run is not proposed until it fits. A fix for a vulnerability in the
+    they are not a pair: a Kubernetes our Talos runs is proposed when it is a
+    week old, however old the Talos is. One it does not run is not proposed
+    until it fits. A fix for a vulnerability in the
     version we have is to be proposed at once whether it fits or not, red and
     saying what is in its way, which comes with the vulnerability check
     (#1098).

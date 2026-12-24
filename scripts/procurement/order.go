@@ -125,7 +125,8 @@ func order(args []string) int {
 		return orderRefuses("writing " + lockPath + ": " + err.Error())
 	}
 	fmt.Printf("wrote %s - security guard-deliveries decides whether it stands\n", lockPath)
-	if err := errors.Join(orderBases(root, registryDigest), orderTrust(root, trustPublisher), orderNode(root, fetchHash)); err != nil {
+	if err := errors.Join(orderBases(root, registryDigest), orderTrust(root, trustPublisher), orderNode(root, fetchHash),
+		orderControllers(root, renderChart, registryDigest)); err != nil {
 		return orderRefuses(err.Error())
 	}
 	deliveries, err := declaredDeliveries(root)
