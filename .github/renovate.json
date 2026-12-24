@@ -40,6 +40,7 @@
     "package.json",
     "pnpm-workspace.yaml",
     "scripts/tasks/build/**",
+    "scripts/tasks/update/versions.sh",
     "tests/go/integration/**"
   ],
   "ignorePaths": [],
@@ -84,6 +85,16 @@
         "(?<depName>(?:docker|quay|registry\\.k8s)\\.io/[a-z0-9/._-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Renovate itself. Its image comes from GitHub's registry, which gives no dates, so its versions, their dates and the digest are read from Docker Hub, where the same publisher puts the same image. This is the one version not dated by whatever serves it. A digest that differed would not be on GitHub's registry, and the run would stop there",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/tasks/update/versions\\.sh$/"],
+      "matchStrings": [
+        "image=\"(?<depName>ghcr\\.io/renovatebot/renovate):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ],
+      "datasourceTemplate": "docker",
+      "packageNameTemplate": "renovate/renovate"
     }
   ],
   "hostRules": [
