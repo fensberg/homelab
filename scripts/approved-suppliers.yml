@@ -135,10 +135,10 @@ registries:
 
       What it would run with: a token that lasts an hour, for an App of its
       own on this repository alone. It may push a branch, open a pull request,
-      write a commit status and read GitHub's vulnerability alerts. It may not
-      change a workflow, and it cannot merge: the review ruleset asks for the
-      code owner, and the required checks count only from GitHub Actions. No
-      key is stored. It runs on GitHub's runner, which has no route to a site.
+      write a commit status, change a workflow on that branch and read
+      GitHub's vulnerability alerts. It cannot merge: the review ruleset asks
+      for the code owner, and the required checks count only from GitHub Actions.
+      No key is stored. It runs on GitHub's runner, with no route to a site.
 
       What it replaces: Dependabot, one kind of dependency at a time, until
       `.github/dependabot.yml` is gone (#1098). Dependabot cannot read a Helm

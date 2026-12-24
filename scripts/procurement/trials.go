@@ -317,8 +317,8 @@ func movable(versions string, locks []string) map[string]string {
 // packageRule is one of Renovate's. What Force holds wins over every rule in
 // .github/renovate.json, which come after these.
 type packageRule struct {
-	Description      string            `json:"description"`
-	MatchFileNames   []string          `json:"matchFileNames"`
+	Description string `json:"description"`
+	deliveries.RuleFiles
 	MatchDepNames    []string          `json:"matchDepNames,omitempty"`
 	MatchUpdateTypes []string          `json:"matchUpdateTypes"`
 	Force            map[string]string `json:"force"`
@@ -351,7 +351,7 @@ func rulesFor(v verdict, parkedBranches []string, known map[string]string) ([]pa
 	if v.Settled {
 		rules = append(rules, packageRule{
 			Description:      "What failed passes now, so the shared pull request is built again on main as it is",
-			MatchFileNames:   []string{"**"},
+			RuleFiles:        deliveries.RuleFiles{MatchFileNames: []string{"**"}},
 			MatchUpdateTypes: routine,
 			Force:            map[string]string{"rebaseWhen": "behind-base-branch"},
 		})
@@ -364,7 +364,7 @@ func rulesFor(v verdict, parkedBranches []string, known map[string]string) ([]pa
 	for _, u := range names {
 		r := packageRule{
 			Description:      "Refused by our checks, so apart from the rest until its pull request is merged",
-			MatchFileNames:   []string{versionsPath},
+			RuleFiles:        deliveries.RuleFiles{MatchFileNames: []string{versionsPath}},
 			MatchUpdateTypes: routine,
 			Force:            map[string]string{"groupName": known[u], "groupSlug": parkedSlug(u), "rebaseWhen": "conflicted"},
 		}

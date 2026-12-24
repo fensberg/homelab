@@ -21,6 +21,7 @@
   "enabledManagers": [
     "custom.regex",
     "flux",
+    "github-actions",
     "gomod",
     "kubernetes",
     "npm",
@@ -28,6 +29,8 @@
   ],
   "includePaths": [
     "scripts/versions.env",
+    ".github/actions/**",
+    ".github/workflows/**",
     "infrastructure/**",
     "management/cluster/**",
     "management/estate/**",
@@ -124,11 +127,11 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version",
+      "description": "The tools' lock moves in the commit that moves a version, and the digest of an image a Dockerfile starts from at it",
       "matchFileNames": ["scripts/versions.env"],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
-        "fileFilters": ["scripts/deliveries.lock"],
+        "fileFilters": ["scripts/deliveries.lock", ".github/*/Dockerfile"],
         "executionMode": "branch"
       }
     },
@@ -150,9 +153,7 @@
       "description": "Written down in a second place as well, a checksum or an image's digest, that a run does not move yet",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": [
-        "actions/runner",
         "fluxcd/flux2",
-        "go",
         "kubernetes-sigs/gateway-api",
         "node",
         "traefik-crds"

@@ -49,6 +49,7 @@ import (
 	"sort"
 	"strings"
 
+	"homelab/details/deliveries"
 	"homelab/details/envfile"
 	"homelab/details/suppliers"
 )
@@ -105,7 +106,7 @@ var deliveryKinds = map[string]func(source, spec string) string{
 }
 
 func order(args []string) int {
-	fs := flag.NewFlagSet("order", flag.ContinueOnError)
+	fs := flag.NewFlagSet(deliveries.OrderVerb, flag.ContinueOnError)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -121,6 +122,9 @@ func order(args []string) int {
 		return orderRefuses("writing " + lockPath + ": " + err.Error())
 	}
 	fmt.Printf("wrote %s - security guard-deliveries decides whether it stands\n", lockPath)
+	if err := orderBases(root, registryDigest); err != nil {
+		return orderRefuses(err.Error())
+	}
 	deliveries, err := declaredDeliveries(root)
 	if err != nil {
 		return orderRefuses(err.Error())

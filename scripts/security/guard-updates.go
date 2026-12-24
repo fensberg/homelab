@@ -162,8 +162,9 @@ type rule struct {
 	Datasources []string `json:"matchDatasources"`
 	Kinds       []string `json:"matchDepTypes"`
 	Names       []string `json:"matchDepNames"`
-	On          *bool    `json:"enabled"`
-	After       struct {
+	deliveries.RuleFiles
+	On    *bool `json:"enabled"`
+	After struct {
 		Commands []string `json:"commands"`
 	} `json:"postUpgradeTasks"`
 	narrower bool
@@ -184,9 +185,10 @@ func rulesIn(settings []byte) ([]rule, error) {
 			return nil, err
 		}
 		for key := range keys {
-			read := slices.Contains([]string{"matchManagers", "matchDatasources", "matchDepTypes", "matchDepNames"}, key)
+			read := slices.Contains([]string{"matchManagers", "matchDatasources", "matchDepTypes", "matchDepNames", "matchFileNames"}, key)
 			r.narrower = r.narrower || strings.HasPrefix(key, "match") && !read
 		}
+		r.narrower = r.narrower || slices.ContainsFunc(r.MatchFileNames, aPattern)
 		rules = append(rules, r)
 	}
 	return rules, nil
@@ -198,10 +200,41 @@ func switchesOn(rules []rule, d dependency) bool {
 	return slices.ContainsFunc(rules, func(r rule) bool { return r.On != nil && *r.On && !r.narrower && r.over(d) })
 }
 
+// aPattern is whether a rule's file is a pattern, which is not worked out
+// here: such a rule is taken to be over every file, and to be narrower.
+func aPattern(file string) bool { return strings.ContainsAny(file, "*?[{!^$") }
+
 // over is whether what a rule matches on that is read here matches a version.
 func (r rule) over(d dependency) bool {
 	matches := func(names []string, name string) bool { return names == nil || slices.Contains(names, name) }
-	return matches(r.Managers, d.manager) && matches(r.Datasources, d.Datasource) && matches(r.Kinds, d.Kind) && matches(r.Names, d.Name)
+	return matches(r.Managers, d.manager) && matches(r.Datasources, d.Datasource) && matches(r.Kinds, d.Kind) && matches(r.Names, d.Name) &&
+		(matches(r.MatchFileNames, d.file) || slices.ContainsFunc(r.MatchFileNames, aPattern))
+}
+
+var sourced = regexp.MustCompile(`(?m)^# renovate:.* depName=(\S+).*\n(?:#.*\n)*([A-Z0-9_]+)=`)
+
+var atAVersion = regexp.MustCompile(`:\$\{([A-Z0-9_]+)\}[^\s@]*@sha256:`)
+
+// orderedWith is the keys of versions.env whose version Renovate moves and
+// then has procurement order: that writes the fingerprint of every image a
+// Dockerfile starts from at one.
+func orderedWith(rules []rule, moved reading, versions string) map[string]bool {
+	keys := map[string]bool{}
+	for _, m := range sourced.FindAllStringSubmatch(versions, -1) {
+		for _, d := range moved {
+			if d.file != versionsPath || d.Name != m[1] || d.left() {
+				continue
+			}
+			ordered := slices.ContainsFunc(rules, func(r rule) bool {
+				return !r.narrower && r.over(d) && slices.ContainsFunc(r.After.Commands, func(c string) bool {
+					return strings.HasSuffix(c, " "+deliveries.OrderVerb)
+				})
+			})
+			off := slices.ContainsFunc(rules, func(r rule) bool { return r.On != nil && !*r.On && r.over(d) })
+			keys[m[2]] = ordered && !off
+		}
+	}
+	return keys
 }
 
 // bringsImages is the files whose chart Renovate moves with the images it
@@ -282,7 +315,7 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 		hashes[[2]string{d.file, bare(d.Digest)}] = true
 		elsewhere[d.Datasource+" "+path.Base(d.Package)] = true
 	}
-	brings := bringsImages(rules, moved)
+	brings, ordered := bringsImages(rules, moved), orderedWith(rules, moved, text(versionsPath))
 	for _, d := range everything {
 		if brings[d.file] && d.manager == "flux" && d.Datasource == "docker" && pinnedBeside(text(d.file), d.called()) {
 			// It moves with its chart.
@@ -314,6 +347,9 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 		}
 	}
 	for _, f := range found {
+		if at := atAVersion.FindStringSubmatch(f.text); at != nil && path.Base(f.file) == "Dockerfile" && ordered[at[1]] {
+			continue
+		}
 		if !hashes[[2]string{f.file, f.hash}] && !(brings[f.file] && besideAnImage.MatchString(f.text)) {
 			gaps = append(gaps, fmt.Sprintf("%s:%s: Renovate does not move this fingerprint: %.110s", f.file, f.line, f.text))
 		}
