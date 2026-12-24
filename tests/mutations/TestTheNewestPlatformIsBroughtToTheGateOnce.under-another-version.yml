@@ -1,0 +1,8 @@
+guard: TestTheNewestPlatformIsBroughtToTheGateOnce
+file: scripts/tasks/promote/platform.sh
+find: 'if [ "$inside" != "$version" ]; then'
+replace: "if false; then"
+mentions: "another version's package: ok=true"
+why: >
+  Main signed every release it ever made. An older one, named as the newest,
+  would move the sites back to whatever was wrong with it.

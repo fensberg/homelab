@@ -275,9 +275,26 @@ In scope:
   - **A version Renovate could not look up fails the run (2026-12-24).** It
     writes that beside the version and not among its problems, so a run that
     found nothing for an image said it had no problem.
-  - **What is left:** the workflows' actions, what waits above,
-    and a site's pin (epoch 16, piece 14). Each leaves
-    `.github/dependabot.yml` in the pull request that brings it here.
+  - **The workflows' actions and GitHub's runner images (2026-12-24, the
+    operator: next and not last).** Renovate's App may change a workflow
+    file from here on, on its own branches. The vault's credential goes to
+    `main` alone and the estate's runners admit named workflows as they are
+    on `main`. But a workflow on a branch can write to the registry, and main
+    reused and delivered what it found there, so this waited until nothing is
+    reused, delivered, planned or converged onto unless main signed it (#286;
+    epoch 16, piece 13). What is left: one can report a check of any name as
+    passed, and cannot approve; and no site's cluster asks who signed the
+    runner's image, which is pinned by digest in a reviewed change. CodeQL's
+    action was pinned to a tag Renovate cannot order, and is pinned to a
+    release now.
+  - **An image a Dockerfile starts from moves with its version
+    (2026-12-24).** The version is in `versions.env` and the digest in the
+    Dockerfile, so the order that writes the tools' lock writes it as well:
+    Go's and the runner's. Node waits for the job to be let ask
+    `nodejs.org`, where its checksums are.
+  - **What is left:** what waits above, `.github/dependabot.yml` and the rule
+    that reads it, which go together once a run has moved an action, and a
+    site's pin (epoch 16, piece 14).
 
 - **One set of pull-request pools for the estate, not one per site.** The
   pools (`clusters/core/infrastructure/configs/pull-requests-*.yaml`) are in

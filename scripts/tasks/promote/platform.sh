@@ -39,6 +39,21 @@ if [ -n "$(gh pr list --repo "$REPO" --head "$branch" --state open --json number
 	exit 0
 fi
 
+# Whatever may write a release or a package may be a workflow on a branch, so
+# what is delivered is what main signed, and as the version it says inside
+# (#286). The version in the notes could be an older one's.
+package="ghcr.io/${REPO,,}-platform-release@${digest}"
+SUBJECT="$package" bash scripts/tasks/signature/verify.sh >/dev/null
+command -v oras >/dev/null || {
+	bash scripts/take-delivery.sh oras >&2
+	export PATH="${HOME}/.local/bin:${PATH}"
+}
+inside="$(oras manifest fetch "$package" | jq -r '.annotations["org.opencontainers.image.version"] // empty')"
+if [ "$inside" != "$version" ]; then
+	echo "::error::the newest release is called ${version} and what it names was published as '${inside}', so it is not delivered" >&2
+	exit 1
+fi
+
 blob="$(gh api "repos/${REPO}/git/blobs" -f content="$(base64 -w0 "$moved")" -f encoding=base64 --jq .sha)"
 tree="$(gh api "repos/${REPO}/git/trees" -f base_tree="$base_tree" \
 	-f "tree[][path]=${pins}" -f "tree[][mode]=100644" -f "tree[][type]=blob" -f "tree[][sha]=${blob}" --jq .sha)"

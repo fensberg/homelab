@@ -19,6 +19,12 @@ const Path = "scripts/deliveries.lock"
 // UpdatesPath is where Renovate is told which versions it may move.
 const UpdatesPath = ".github/renovate.json"
 
+// RuleFiles is the files a rule there is over. Procurement writes such rules
+// and security's guard reads them.
+type RuleFiles struct {
+	MatchFileNames []string `json:"matchFileNames"`
+}
+
 // NodePath and NodeLockPath are the Node packages the checks run with, and
 // their lock.
 const (
@@ -30,6 +36,15 @@ const (
 // it with. Renovate runs it, and security's guard counts what it writes as
 // moved.
 const ImageDigestsVerb = "render-image-digests"
+
+// OrderVerb is what procurement writes the lock with, and the digest of each
+// image a Dockerfile starts from at a version of versions.env. Renovate runs
+// it, and security's guard counts what it writes as moved.
+const OrderVerb = "order"
+
+// TrustFile is Sigstore's list of the authorities whose signatures count, as
+// kept here: the order writes it and every check of a signature reads it.
+const TrustFile = "scripts/tasks/signature/trusted-root.json"
 
 // Section is one delivery's section of the lock: its kind (pypi, fetch), its
 // name, the versions.env key and version it was made for, and its lines -

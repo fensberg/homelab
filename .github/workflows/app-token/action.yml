@@ -53,6 +53,10 @@ inputs:
     description: read, or empty for none.
     required: false
     default: ""
+  permission-workflows:
+    description: write, or empty for none.
+    required: false
+    default: ""
 
 outputs:
   token:
@@ -68,7 +72,8 @@ runs:
         inputs.permission-pull-requests == '' &&
         inputs.permission-checks == '' &&
         inputs.permission-statuses == '' &&
-        inputs.permission-vulnerability-alerts == ''
+        inputs.permission-vulnerability-alerts == '' &&
+        inputs.permission-workflows == ''
       shell: bash
       run: |
         echo "::error::No permission was named. create-github-app-token requests every permission the installation holds when given none, so this refuses rather than mint that token."
@@ -86,3 +91,4 @@ runs:
         permission-checks: ${{ inputs.permission-checks }}
         permission-statuses: ${{ inputs.permission-statuses }}
         permission-vulnerability-alerts: ${{ inputs.permission-vulnerability-alerts }}
+        permission-workflows: ${{ inputs.permission-workflows }}

@@ -74,6 +74,21 @@ while IFS= read -r name; do
 		continue
 	fi
 
+	# A workflow on a branch can write to the registry, so what is
+	# delivered is what main signed, and as the release it says inside: a
+	# tag can be moved onto an older one (#286).
+	subject="ghcr.io/${REPO,,}-${name}-release@${digest}"
+	SUBJECT="$subject" bash scripts/tasks/signature/verify.sh >/dev/null
+	command -v oras >/dev/null || {
+		bash scripts/take-delivery.sh oras >&2
+		export PATH="${HOME}/.local/bin:${PATH}"
+	}
+	inside="$(oras manifest fetch "$subject" | jq -r '.annotations["org.opencontainers.image.revision"] // empty')"
+	if [ "${inside%%@*}" != "$tag" ]; then
+		echo "::error::${package} has ${tag} on what was published as '${inside%%@*}', so it is not delivered" >&2
+		exit 1
+	fi
+
 	branch="deliver/${name}-${tag}"
 	if [ -n "$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number // empty')" ]; then
 		echo "${name}: ${tag} is already at the gate" >>"$GITHUB_STEP_SUMMARY"

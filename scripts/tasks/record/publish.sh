@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 #
-# task record:publish SITE=<site>, and a step of task converge: publish the site's as-built record (#554) where a
-# pull request's plan takes it with no token (#1055).
+# task record:publish SITE=<site>: publish the site's as-built record (#554)
+# where a pull request's plan takes it with no token (#1055).
 #
 # A package of this repository's in the registry, beside the platform's
 # releases, tagged by the site's key: the tag is always the newest record of
 # that site, and the plan pulls it anonymously before its network is gone.
-# Only main publishes one. The job that runs this is main's converge, and no
+# Only main signs one. The job that runs this follows main's converge, and no
 # job a pull request runs may hold packages: write
-# (policy/conftest/rules/pull_request_keys), so a record a pull request
-# made can never be the one a plan reads.
+# (policy/conftest/rules/pull_request_keys), and a plan reads no
+# record that is not signed (#1237).
 #
 # Written from as-built/<site>, where the converge leaves it, and what was
 # pushed is left in published/ for task sign.

@@ -69,7 +69,7 @@ type verb struct {
 
 func verbs() []verb {
 	return []verb{
-		{"order", "write scripts/deliveries.lock: every delivery pinned by version and hash", order},
+		{deliveries.OrderVerb, "write scripts/deliveries.lock: every delivery pinned by version and hash", order},
 		{deliveries.ImageDigestsVerb, "write the version and fingerprint of each image a file's charts ship", renderImageDigests},
 		{"trials", "list each update to try alone against a check the shared pull request failed", trialsVerb},
 		{"set-aside", "write Renovate's rules that part a refused update from the rest", setAsideVerb},

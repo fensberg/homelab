@@ -6,6 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/details/deliveries"
+	"homelab/details/ghapi"
+	"homelab/details/platform"
+	"homelab/superintendent/signature"
 	"homelab/tests/parsed"
 )
 
@@ -71,16 +75,17 @@ if [ "$1" = login ]; then echo "login password $(cat)" >> "` + logs + `/ran"; fi
 	}
 }
 
-// Main's converge publishes the record it took, and nothing else does: not
-// a converge run from a workstation, which is of whatever was checked out
-// there, and not one that failed, which took no record of the estate as
-// main has it. A publish that fails leaves the converge as it came out,
-// since it has already applied, and says so.
+// The record main's converge took is published by the job after it, and by
+// no converge: not in a workflow, where the converge holds the site's vault
+// and no token that writes to the registry, and not from a workstation, where
+// it is of whatever was checked out. One that failed took no record of the
+// estate as main has it, so there is none to publish.
 func TestAConvergeInAWorkflowPublishesItsRecordAndNoOtherDoes(t *testing.T) {
 	light(t)
-	root := repository(t).CopyOf(t, "scripts/tasks/converge/site.sh", "scripts/tasks/record/publish.sh")
-	root.WriteExecutable(t, "toolshed/contractor", `mkdir -p as-built/site0/cluster && echo '{}' > as-built/site0/cluster/record.json; exit "${CODE:-0}"`+"\n")
-	converge := func(env ...string) (bool, string, string) {
+	root := repository(t).CopyOf(t, "scripts/tasks/converge/site.sh", "scripts/tasks/record/publish.sh", signature.VerifyScript, deliveries.TrustFile)
+	root.Write(t, platform.VersionsFile, `{"site0": {"platform": "v2026.1.1@`+aDigest+`"}}`)
+	root.WriteExecutable(t, "toolshed/contractor", `[ "${CODE:-0}" = 0 ] || exit "$CODE"; mkdir -p as-built/site0/cluster && echo '{}' > as-built/site0/cluster/record.json`+"\n")
+	run := func(script string, env ...string) (bool, string, string) {
 		t.Helper()
 		logs := t.TempDir()
 		path := fakeTools(t, map[string]string{
@@ -91,23 +96,34 @@ func TestAConvergeInAWorkflowPublishesItsRecordAndNoOtherDoes(t *testing.T) {
 [ "$1" != login ] || cat >/dev/null
 [ "$1" != push ] || { echo '{"digest":"sha256:` + strings.Repeat("e", 64) + `"}'; exit "${ORAS_EXIT:-0}"; }
 `,
+			"cosign": checkedAs(aDigest),
 		})
 		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + t.TempDir(),
 			"SITE=site0", "GH_TOKEN=t", "GITHUB_REPOSITORY=o/r", "GITHUB_SHA=c0ffee"}, env...)},
-			"bash", "scripts/tasks/converge/site.sh")
+			"bash", script)
 		ran, _ := os.ReadFile(filepath.Join(logs, "ran"))
 		return err == nil, string(ran), string(out) + string(errs)
 	}
-	if ok, ran, out := converge("GITHUB_ACTIONS=true"); !ok || !strings.Contains(ran, "oras push") {
-		t.Errorf("main's converge did not publish the record it took: %v\n%s\n%s", ok, ran, out)
+	const converge, publish = "scripts/tasks/converge/site.sh", "scripts/tasks/record/publish.sh"
+	if ok, ran, out := run(converge, "GITHUB_ACTIONS=true", "CODE=2"); ok || ran != "" || root.Exists("as-built/site0") {
+		t.Errorf("a failed converge published a record, left one, or did not fail: %v\n%s\n%s", ok, ran, out)
 	}
-	if ok, ran, _ := converge(); !ok || ran != "" {
-		t.Errorf("a converge from a workstation published a record: %v\n%s", ok, ran)
+	if ok, ran, out := run(publish); !ok || ran != "" {
+		t.Errorf("after a converge that took no record, one was published: %v\n%s\n%s", ok, ran, out)
 	}
-	if ok, ran, _ := converge("GITHUB_ACTIONS=true", "CODE=2"); ok || ran != "" {
-		t.Errorf("a failed converge published a record, or did not fail: %v\n%s", ok, ran)
+	for _, env := range [][]string{{"GITHUB_ACTIONS=true"}, nil} {
+		if ok, ran, out := run(converge, env...); !ok || ran != "" || !root.Exists("as-built/site0/cluster/record.json") {
+			t.Errorf("with %v, the converge failed, published a record itself, or left none for the job that does: %v\n%s\n%s", env, ok, ran, out)
+		}
 	}
-	if ok, _, out := converge("GITHUB_ACTIONS=true", "ORAS_EXIT=1"); !ok || !strings.Contains(out, "::error::the record of site0 was taken and not published") {
-		t.Errorf("a publish that failed failed the converge, or said nothing: %v\n%s", ok, out)
+	if ok, ran, out := run(publish); !ok || !strings.Contains(ran, "oras push") {
+		t.Errorf("the record the converge took was not published: %v\n%s\n%s", ok, ran, out)
+	}
+	if ok, _, out := run(publish, "ORAS_EXIT=1"); ok {
+		t.Errorf("a publish that failed was said to have worked:\n%s", out)
+	}
+	jobs := jobsOf(t, ghapi.ConvergeWorkflow)
+	if may := jobs["converge"].Permissions["packages"]; may != "read" {
+		t.Errorf("the converge, which holds the site's vault, may %q packages, and only fetches the release", may)
 	}
 }

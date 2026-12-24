@@ -247,8 +247,16 @@ runs:
             exit 1
           fi
         done
+        # Each only as main signed it: a workflow on a branch can push to
+        # the registry too (#286). The record by the digest that was
+        # checked, because its tag can be moved in between.
         if [ -n "$RECORD_OF" ]; then
           RECORD="ghcr.io/${GITHUB_REPOSITORY,,}-as-built:${RECORD_OF}"
+          if ! signed="$(SUBJECT="$RECORD" SIGNER=deploy-infrastructure.yml bash scripts/tasks/signature/verify.sh)"; then
+            echo "::error::main did not sign the as-built record of ${RECORD_OF}, or it could not be told, so nothing is planned against it"
+            exit 1
+          fi
+          RECORD="ghcr.io/${GITHUB_REPOSITORY,,}-as-built@${signed}"
         fi
         if [ -n "$RELEASE_OF" ]; then
           digest="$(jq -r --arg site "$RELEASE_OF" '.[$site].platform // "" | split("@") | last // ""' management/versions.json)"
@@ -257,6 +265,10 @@ runs:
             exit 1
           fi
           RELEASE="ghcr.io/${GITHUB_REPOSITORY,,}-platform-release@${digest}"
+          if ! SUBJECT="$RELEASE" bash scripts/tasks/signature/verify.sh >/dev/null; then
+            echo "::error::main did not sign the release ${RELEASE_OF} is pinned to, ${digest}, or it could not be told, so nothing is planned with it"
+            exit 1
+          fi
         fi
         # ordered URL HASH FILE downloads a file the lock names, from a
         # publisher this names, and refuses any but the one it was ordered as.

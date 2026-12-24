@@ -21,6 +21,7 @@
   "enabledManagers": [
     "custom.regex",
     "flux",
+    "github-actions",
     "gomod",
     "kubernetes",
     "npm",
@@ -28,6 +29,8 @@
   ],
   "includePaths": [
     "scripts/versions.env",
+    ".github/actions/**",
+    ".github/workflows/**",
     "infrastructure/**",
     "management/cluster/**",
     "management/estate/**",
@@ -107,6 +110,14 @@
         "{\"releases\": [tags.{\"version\": name, \"releaseTimestamp\": $fromMillis(start_ts * 1000), \"digest\": manifest_digest}]}"
       ]
     },
+    "sigstore-root": {
+      "description": "The days Sigstore changed its list of the authorities whose signatures count, from the history of the one file: it has no version of its own, and the releases of the repository it is in stopped before it did (#286)",
+      "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{{packageName}}}/commits?path=targets/trusted_root.json&per_page=100",
+      "format": "json",
+      "transformTemplates": [
+        "{\"releases\": [$.commit.committer.{\"version\": $join($map($split($substringBefore(date, \"T\"), \"-\"), function($part) { $string($number($part)) }), \".\"), \"releaseTimestamp\": date}]}"
+      ]
+    },
     "kubernetes-images": {
       "description": "Each version of an image on Kubernetes' registry, when it was put there and its fingerprint, as the registry itself lists them. Renovate reads the versions from that list and not the dates",
       "defaultRegistryUrlTemplate": "https://registry.k8s.io/v2/{{{packageName}}}/tags/list",
@@ -124,11 +135,15 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version",
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, and the list of authorities it is a version of",
       "matchFileNames": ["scripts/versions.env"],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
-        "fileFilters": ["scripts/deliveries.lock"],
+        "fileFilters": [
+          "scripts/deliveries.lock",
+          "scripts/tasks/signature/trusted-root.json",
+          ".github/*/Dockerfile"
+        ],
         "executionMode": "branch"
       }
     },
@@ -150,9 +165,7 @@
       "description": "Written down in a second place as well, a checksum or an image's digest, that a run does not move yet",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": [
-        "actions/runner",
         "fluxcd/flux2",
-        "go",
         "kubernetes-sigs/gateway-api",
         "node",
         "traefik-crds"

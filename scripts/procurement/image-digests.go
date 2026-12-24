@@ -407,6 +407,10 @@ func registryDigest(name, tag string) (string, error) {
 	if !found || !strings.ContainsAny(host, ".:") {
 		host, repository = "docker.io", name
 	}
+	if host == "docker.io" && !strings.Contains(repository, "/") {
+		// Docker's own images are named without whose they are.
+		repository = "library/" + repository
+	}
 	if host == "docker.io" {
 		host = "index.docker.io"
 	}

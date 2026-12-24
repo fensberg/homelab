@@ -148,11 +148,13 @@ jobs:
           # Contents for its branches and the signed commits on them; pull
           # requests to open them; statuses for its own mark on a version
           # still waiting out its week; the alerts to know which update mends
-          # an advisory. Not workflows: it cannot change one of these files.
+          # an advisory; workflows to move the actions these files name. A
+          # change to one is a pull request like any other, for the operator.
           permission-contents: write
           permission-pull-requests: write
           permission-statuses: write
           permission-vulnerability-alerts: read
+          permission-workflows: write
           owner: ${{ github.repository_owner }}
           repositories: ${{ github.event.repository.name }}
 

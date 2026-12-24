@@ -31,12 +31,17 @@ if ! command -v cosign >/dev/null; then
 	export PATH="${HOME}/.local/bin:${PATH}"
 fi
 
+# Against Sigstore's list of authorities as kept here (procurement order
+# writes it), so nothing but the registry is asked: a change or a rebuild does
+# not wait for Sigstore to be up. A list too old for a new signature refuses
+# it, and task sign, which checks each one it makes, is the first to say so.
 said="$(mktemp)"
 trap 'rm -f "$said"' EXIT
 code=0
 checked="$(cosign verify "$SUBJECT" \
 	--certificate-identity "https://github.com/${repository}/.github/workflows/${SIGNER}@refs/heads/main" \
 	--certificate-oidc-issuer https://token.actions.githubusercontent.com \
+	--trusted-root "$(dirname "$0")/trusted-root.json" \
 	"${made[@]}" --output json 2>"$said")" || code=$?
 if [ "$code" -ne 0 ]; then
 	# cosign answers 10 for no signature at all. For one by somebody else

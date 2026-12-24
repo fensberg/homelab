@@ -66,6 +66,43 @@ func TestAVersionRenovateDoesNotMoveIsListed(t *testing.T) {
 	}
 }
 
+// An image a Dockerfile starts from at a version of versions.env has its
+// fingerprint written where that version is ordered, so it moves when the
+// version does and Renovate has it ordered.
+func TestABaseMovesWithTheVersionItIsAt(t *testing.T) {
+	const versions = "# renovate: datasource=x depName=tool\n# why\nA_VERSION=1\n"
+	const orders = `{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`
+	const inDocker, elsewhere = "a/Dockerfile", "a.sh"
+	tool := reading{from("regex", versionsPath, dependency{Name: "tool", Version: "1", Datasource: "x"})}
+	for name, c := range map[string]struct {
+		rules, file, key string
+		moved            reading
+		gap              bool
+	}{
+		"moved, and ordered":           {orders, inDocker, "A_VERSION", tool, false},
+		"moved, and nothing orders it": {`{"matchManagers":["flux"]}`, inDocker, "A_VERSION", tool, true},
+		"ordered for another file":     {`{"matchFileNames":["b.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`, inDocker, "A_VERSION", tool, true},
+		"ordered for some of them":     {`{"matchFileNames":["scripts/versions.env"],"matchUpdateTypes":["major"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`, inDocker, "A_VERSION", tool, true},
+		"switched off":                 {orders + `,{"matchFileNames":["scripts/versions.env"],"matchDepNames":["tool"],"enabled":false}`, inDocker, "A_VERSION", tool, true},
+		"switched off by a pattern":    {orders + `,{"matchFileNames":["scripts/**"],"enabled":false}`, inDocker, "A_VERSION", tool, true},
+		"a version nobody declares":    {orders, inDocker, "OTHER_VERSION", tool, true},
+		"a version left out":           {orders, inDocker, "A_VERSION", nil, true},
+		"in a file nothing orders":     {orders, elsewhere, "A_VERSION", tool, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rules, err := rulesIn([]byte(`{"packageRules":[` + c.rules + `]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := []fingerprint{{c.file, "3", oneHash, "FROM r/tool:${" + c.key + "}-slim@sha256:" + oneHash}}
+			got := immovable(nil, c.moved, rules, at, "r/ours/", func(string) string { return versions })
+			if (len(got) == 1) != c.gap {
+				t.Errorf("lists %q, want a gap: %v", got, c.gap)
+			}
+		})
+	}
+}
+
 // What names no version of a publisher's is not asked for one, and what only
 // looks like it is.
 func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
@@ -145,8 +182,9 @@ func TestARuleOverNoVersionHoldsNothingBack(t *testing.T) {
 }
 
 func TestARuleThatMatchesOnMoreIsNotTakenToSwitchAKindOn(t *testing.T) {
-	rules, err := rulesIn([]byte(`{"packageRules":[{"matchManagers":["gomod"],"enabled":true},{"matchFileNames":["a"],"enabled":true}]}`))
-	if err != nil || len(rules) != 2 || rules[0].narrower || !rules[1].narrower {
+	rules, err := rulesIn([]byte(`{"packageRules":[{"matchManagers":["gomod"],"enabled":true},{"matchUpdateTypes":["major"],"enabled":true},
+		{"matchFileNames":["a/**"],"enabled":true},{"matchFileNames":["a"],"enabled":true}]}`))
+	if err != nil || len(rules) != 4 || rules[0].narrower || !rules[1].narrower || !rules[2].narrower || rules[3].narrower {
 		t.Errorf("read %+v, %v", rules, err)
 	}
 	if _, err := rulesIn([]byte(`{`)); err == nil {

@@ -14,6 +14,7 @@ import (
 	"homelab/details/applications"
 	"homelab/details/platform"
 	"homelab/details/workorders"
+	"homelab/superintendent/signature"
 )
 
 // enforce-standing-order holds procurement's standing order to the one thing it
@@ -93,7 +94,7 @@ func enforceStandingOrder(args []string) int {
 
 	changedFiles, lines := nonEmptyLines(string(files)), changedLines(string(diff))
 
-	j := judge{repository: *repository, orders: *orders, pins: *pins, git: gitRunner}
+	j := judge{repository: *repository, orders: *orders, pins: *pins, git: gitRunner, signed: signature.ByMain}
 
 	// A delivery: procurement bringing a release the fabricator published to
 	// the gate, as a pull request that moves an application's pin in the
