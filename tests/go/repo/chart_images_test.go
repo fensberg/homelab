@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"homelab/details/flux"
 	"slices"
 	"strings"
 	"testing"
@@ -72,13 +73,12 @@ block list and an allow list.`, g.Chart)
 			continue
 		}
 		for _, doc := range tree.YAMLDocuments(t, rel) {
-			if m, _ := doc.(map[string]any); m["kind"] != kindHelmRelease {
+			release, _ := doc.(map[string]any)
+			if release["kind"] != kindHelmRelease {
 				continue
 			}
 			releases[rel] = append(releases[rel], doc)
-			for _, chart := range scalarsAt(doc, "chart") {
-				charts[chart] = rel
-			}
+			charts[flux.ChartName(release)] = rel
 		}
 	}
 

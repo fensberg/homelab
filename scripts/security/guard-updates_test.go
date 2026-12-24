@@ -299,11 +299,12 @@ func TestTheVerbPassesOnlyWhatItRead(t *testing.T) {
 // Renovate's to move alone. Only where the command runs, only while the chart
 // moves, and only what is locked: the command moves nothing else.
 func TestAnImageMovesWithItsChartOnlyWhereOurCommandWritesIt(t *testing.T) {
-	no := false
-	chart := from("flux", "a.yaml", dependency{Name: "thing", Version: "1", Datasource: "helm"})
+	no, yes := false, true
+	chart := from("flux", "a.yaml", dependency{Name: "thing", Version: "1", Datasource: "helm", Kind: "HelmChart"})
+	taken := from("flux", "a.yaml", dependency{Name: "thing", Version: "1", Digest: "sha256:" + anotherHash, Datasource: "docker", Kind: "HelmChart"})
 	image := from("flux", "a.yaml", dependency{Name: "reg/a/b", Version: "v1", Datasource: "docker"})
 	locked := "values:\n  image:\n    repository: a/b\n    tag: v1\n    digest: sha256:" + oneHash + "\nother: 1\n"
-	runs := rule{Managers: []string{"flux"}, Datasources: []string{"helm"}}
+	runs := rule{Managers: []string{"flux"}, Kinds: []string{"HelmChart"}}
 	runs.After.Commands = []string{"/x/procurement render-image-digests {{{packageFile}}}"}
 	another, narrower := runs, runs
 	another.After.Commands = []string{"/x/procurement order"}
@@ -320,6 +321,9 @@ func TestAnImageMovesWithItsChartOnlyWhereOurCommandWritesIt(t *testing.T) {
 		"another command":                  {[]rule{another}, chart, locked, "digest: sha256:" + oneHash, 2},
 		"a command for some charts":        {[]rule{narrower}, chart, locked, "digest: sha256:" + oneHash, 2},
 		"a chart switched off":             {[]rule{runs, {Names: []string{"thing"}, On: &no}}, chart, locked, "digest: sha256:" + oneHash, 2},
+		"a chart from its own source":      {[]rule{runs}, taken, locked, "digest: sha256:" + oneHash, 0},
+		"a chart switched off and on":      {[]rule{runs, {On: &no}, {Names: []string{"thing"}, On: &yes}}, chart, locked, "digest: sha256:" + oneHash, 0},
+		"on for some charts alone":         {[]rule{runs, {On: &no}, {Names: []string{"thing"}, On: &yes, narrower: true}}, chart, locked, "digest: sha256:" + oneHash, 2},
 		"a chart in another file":          {[]rule{runs}, from("flux", "b.yaml", chart), locked, "digest: sha256:" + oneHash, 2},
 		"a version with no fingerprint":    {[]rule{runs}, chart, "image:\n  repository: a/b\n  tag: v1\ndigest: sha256:" + oneHash + "\n", "digest: sha256:" + oneHash, 1},
 		"an image the file does not name":  {[]rule{runs}, chart, "image: reg/a/b:v1\n", "digest: sha256:" + oneHash, 1},

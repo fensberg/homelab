@@ -169,6 +169,17 @@ spec:
   install: {crds: Skip}
   chart: {spec: {chart: skipped, version: 3.0.0, sourceRef: {kind: HelmRepository, name: charts}}}
 ---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata: {name: taken, namespace: flux-system}
+spec: {url: "oci://registry.example/charts/taken", ref: {tag: 4.0.0}}
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata: {name: from-its-own-source, namespace: things}
+spec:
+  chartRef: {kind: OCIRepository, name: taken, namespace: flux-system}
+---
 apiVersion: example.com/v1
 kind: Gadget
 metadata: {name: one}

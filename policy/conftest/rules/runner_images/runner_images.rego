@@ -13,7 +13,7 @@ import rego.v1
 sets contains f if {
 	some f in lib.objects
 	f.contents.kind == "HelmRelease"
-	f.contents.spec.chart.spec.chart == "gha-runner-scale-set"
+	lib.chart_of(f) == "gha-runner-scale-set"
 }
 
 images(f) := {v |

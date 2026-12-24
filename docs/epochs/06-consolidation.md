@@ -295,6 +295,17 @@ In scope:
     Talos and Kubernetes wait: Talos says which Kubernetes it can run, and
     nothing here refuses one it cannot. Kubernetes 1.38 was released on
     2026-12-16, and Talos 1.14 runs none newer than 1.37.
+  - **A chart in a registry is locked to its fingerprint (2026-12-24, the
+    operator).** The runner controller's, its runners' and the storage
+    driver's were taken by version, and a version in a registry can be moved.
+    Each is now a source of its own, by version and digest, as an
+    application's release is, and Renovate moves the two together: GitHub's
+    API gives a version's digest beside its date. The source is named for the
+    chart it holds (`policy/conftest/rules/releases`), because that name is
+    how the rules about the runners and the storage driver find them.
+    What it costs: a chart and its values reach the cluster as two objects,
+    so an upgrade that changes both may run once with the old chart, and is
+    tried again five minutes later as every release here is.
   - **A version Renovate could not look up fails the run (2026-12-24).** It
     writes that beside the version and not among its problems, so a run that
     found nothing for an image said it had no problem.

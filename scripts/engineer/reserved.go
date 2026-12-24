@@ -329,7 +329,7 @@ func declared(from string, docs []map[string]any, workers int, out map[string]wo
 			values, _ := spec["values"].(map[string]any)
 			// A set of runners' runner is tried as a pod of its own
 			// (runners), and is not counted here as well.
-			if dig(spec, "chart", "spec", "chart") == runnerChart {
+			if flux.ChartName(doc) == runnerChart {
 				trimmed := map[string]any{}
 				for k, v := range values {
 					if k != "template" {
@@ -365,7 +365,7 @@ func runners(from string, docs []map[string]any, pools map[string]pod) error {
 			continue
 		}
 		spec, _ := doc["spec"].(map[string]any)
-		if dig(spec, "chart", "spec", "chart") != runnerChart {
+		if flux.ChartName(doc) != runnerChart {
 			continue
 		}
 		meta, _ := doc["metadata"].(map[string]any)

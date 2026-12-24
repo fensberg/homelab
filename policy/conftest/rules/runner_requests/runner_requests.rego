@@ -13,7 +13,7 @@ package rules.runner_requests
 import data.lib
 import rego.v1
 
-sets := [f | some f in lib.objects; f.contents.kind == "HelmRelease"; f.contents.spec.chart.spec.chart == "gha-runner-scale-set"]
+sets := [f | some f in lib.objects; f.contents.kind == "HelmRelease"; lib.chart_of(f) == "gha-runner-scale-set"]
 
 containers(f) := object.get(f.contents, ["spec", "values", "template", "spec", "containers"], [])
 

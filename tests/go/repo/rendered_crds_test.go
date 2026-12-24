@@ -35,41 +35,13 @@ func TestEveryCustomResourceSchemaIsOfTheDefinitionTheEstateInstalls(t *testing.
 	light(t)
 	tree := repository(t)
 
-	repositories := map[string]string{} // namespace/name -> url
-	type release struct{ chart, version, namespace, source, sourceNamespace string }
-	var releases []release
-	for _, rel := range tree.Flux(t).Files {
-		if !strings.HasSuffix(rel, ".yaml") && !strings.HasSuffix(rel, ".yml") {
-			continue
-		}
-		for _, d := range mappings(t, tree, rel) {
-			meta, _ := d["metadata"].(map[string]any)
-			spec, _ := d["spec"].(map[string]any)
-			namespace, _ := meta["namespace"].(string)
-			switch d["kind"] {
-			case flux.HelmRepository:
-				name, _ := meta["name"].(string)
-				repositories[namespace+"/"+name], _ = spec["url"].(string)
-			case flux.HelmRelease:
-				chart, _ := spec["chart"].(map[string]any)
-				cs, _ := chart["spec"].(map[string]any)
-				ref, _ := cs["sourceRef"].(map[string]any)
-				r := release{namespace: namespace}
-				r.chart, _ = cs["chart"].(string)
-				r.version, _ = cs["version"].(string)
-				r.source, _ = ref["name"].(string)
-				r.sourceNamespace, _ = ref["namespace"].(string)
-				releases = append(releases, r)
-			}
-		}
-	}
 	installed := map[string]bool{}
-	for _, r := range releases {
-		ns := r.sourceNamespace
-		if ns == "" {
-			ns = r.namespace
+	docs := fluxDocuments(t)
+	for _, d := range docs {
+		if d["kind"] == flux.HelmRelease {
+			chart := flux.ChartOf(d, docs)
+			installed[fmt.Sprintf("%s %s from %s", chart.Name, chart.Version, chart.Repository)] = true
 		}
-		installed[fmt.Sprintf("%s %s from %s", r.chart, r.version, repositories[ns+"/"+r.source])] = true
 	}
 
 	schemas := 0
@@ -97,4 +69,18 @@ func TestEveryCustomResourceSchemaIsOfTheDefinitionTheEstateInstalls(t *testing.
 	if schemas == 0 {
 		t.Fatalf("%s holds no schema, so this proves nothing: validate would refuse every custom resource. Render them with `task render-crds`.", renderedSchemas)
 	}
+}
+
+// fluxDocuments is every document Flux applies: a release and the source of
+// its chart may be in two files.
+func fluxDocuments(t *testing.T) []map[string]any {
+	t.Helper()
+	tree := repository(t)
+	var docs []map[string]any
+	for _, rel := range tree.Flux(t).Files {
+		if strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml") {
+			docs = append(docs, mappings(t, tree, rel)...)
+		}
+	}
+	return docs
 }

@@ -185,3 +185,9 @@ test_site_line_moves_is_only_what_was_said if {
 	lib.site_line_moves == {false} with input as [said, {"path": "a.json", "contents": {"site_line": {"moves": "no"}}}]
 	count(lib.site_line_moves) == 0 with input as [{"path": "plan.json", "contents": {"resource_changes": []}}]
 }
+
+test_a_release_says_its_chart_either_way if {
+	lib.chart_of({"contents": {"spec": {"chart": {"spec": {"chart": "thing"}}}}}) == "thing"
+	lib.chart_of({"contents": {"spec": {"chartRef": {"kind": "OCIRepository", "name": "thing"}}}}) == "thing"
+	not lib.chart_of({"contents": {"spec": {}}})
+}

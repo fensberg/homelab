@@ -10,6 +10,10 @@
 # Found by what it is, so a source added anywhere Flux reads is held to it
 # without this rule being told. Flux's own CRDs are vendored verbatim and
 # describe the kind rather than being one.
+#
+# A chart is taken the same way, and its source is named for the chart it
+# holds: a release then says which chart it installs, and a rule about the
+# runners or the storage driver finds them by it (lib.chart_of).
 package rules.releases
 
 import data.lib
@@ -41,4 +45,20 @@ deny contains msg if {
 	some f in sources
 	object.get(ref(f), "tag", "") == ""
 	msg := $"{f.path}: the release \"{f.contents.metadata.name}\" has no tag, so a diff moving its digest says nothing a person can read. Name the version beside the digest."
+}
+
+deny contains msg if {
+	some f in lib.objects
+	f.contents.kind == "HelmRelease"
+	chart := f.contents.spec.chartRef
+	not holds_its_chart(chart)
+	msg := $"{f.path}: the release \"{f.contents.metadata.name}\" takes its chart from \"{chart.name}\", and no OCIRepository of that name and namespace has an address ending in it. Name the source for the chart it holds, which is how every other rule knows what the release installs, and write its namespace."
+}
+
+holds_its_chart(chart) if {
+	chart.kind == "OCIRepository"
+	some f in sources
+	f.contents.metadata.name == chart.name
+	f.contents.metadata.namespace == chart.namespace
+	endswith(f.contents.spec.url, $"/{chart.name}")
 }

@@ -73,3 +73,15 @@ test_reading_nothing_through_at_scripts_approved_suppliers_yml_is_refused if {
 	some msg in supplier_charts.deny with input as []
 	msg == "the suppliers list was not read, so no chart repository was checked against it"
 }
+
+registry(u) := [list({"charts": [{"url": "oci://registry.example.org/charts", "reason": "a chart"}]}), own, source(u)]
+
+test_one_chart_of_an_approved_registry_passes if {
+	count(supplier_charts.deny) == 0 with input as applied(registry("oci://registry.example.org/charts/thing"))
+}
+
+test_a_chart_beside_or_beneath_an_approved_registry_is_refused if {
+	every u in ["oci://registry.example.org/charts-of-another/thing", "oci://registry.example.org/charts/deeper/thing"] {
+		denies(supplier_charts.deny, "is not an approved supplier") with input as applied(registry(u))
+	}
+}
