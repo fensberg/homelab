@@ -1090,7 +1090,14 @@ case "$1 $2" in
   "pr create") echo "$*" > "$fake/opened"; echo https://example.invalid/pull/7 ;;
   *) echo "fake gh: unexpected $*" >&2; exit 64 ;;
 esac`
-	return releaseDelivery{dir, fakeTools(t, map[string]string{"gh": gh})}
+	newest := "sha256:" + strings.Repeat("b", 64)
+	return releaseDelivery{dir, fakeTools(t, map[string]string{"gh": gh,
+		"cosign": `[ "$2" = ghcr.io/example/homelab-thing-release@` + newest + ` ] || exit 64
+[ ! -e "` + dir + `/unsigned" ] || exit 10
+` + checkedAs(newest),
+		"oras": `[ "$*" = "manifest fetch ghcr.io/example/homelab-thing-release@` + newest + `" ] || exit 64
+echo '{"annotations":{"org.opencontainers.image.revision":"'"$(cat "` + dir + `/inside" 2>/dev/null || echo 2.4.1-3)"'@sha1:0123"}}'`,
+	})}
 }
 
 func (f releaseDelivery) read(name string) string {
@@ -1107,7 +1114,7 @@ func (f releaseDelivery) deliver(t *testing.T) (ok bool, summary, logs string) {
 	t.Helper()
 	scratch := t.TempDir()
 	run := parsed.Run{Env: []string{"PATH=" + f.path,
-		"GH_TOKEN=x", "READ_TOKEN=x", "REPO=example/homelab", "OWNER=example", "REPO_NAME=homelab",
+		"GH_TOKEN=x", "READ_TOKEN=x", "REPO=example/homelab", "GITHUB_REPOSITORY=example/homelab", "OWNER=example", "REPO_NAME=homelab",
 		`ORDERS=[{"name":"kit","context":"kits/kit"},{"name":"thing","context":"x","release":{"module":"x"}}]`,
 		"RUN_URL=https://example.invalid/run", "RUNNER_TEMP=" + scratch,
 		"GITHUB_STEP_SUMMARY=" + filepath.Join(scratch, "summary"), "GITHUB_OUTPUT=" + filepath.Join(scratch, "output")}}
@@ -1159,6 +1166,18 @@ func TestADeliveryGoesToTheSitesThatFollowAndNoOther(t *testing.T) {
 	}
 	if !strings.Contains(summary, "thing: 2.4.1-3 delivered") {
 		t.Errorf("the run does not say what it delivered: %q", summary)
+	}
+
+	// Not by main's word, or by main's as another release: nothing is
+	// opened, and the run says so by failing.
+	for name, file := range map[string]string{"a release main did not sign": "unsigned", "an older release under the newest one's tag": "inside"} {
+		f := newReleaseDelivery(t, map[string]string{"north": deliverySource("thing", "2.4.1-2", 'a', "")})
+		if err := os.WriteFile(filepath.Join(f.dir, file), []byte("2.4.0-1"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if ok, _, logs := f.deliver(t); ok || f.read("opened") != "" || f.read("committed") != "" {
+			t.Errorf("%s was brought to the gate (ok=%v):\n%s", name, ok, logs)
+		}
 	}
 
 	// Every site that follows already runs it: nothing is opened.
@@ -1762,12 +1781,17 @@ esac
 while [ $# -gt 0 ]; do [ "$1" = -pins ] && pins="$2"; shift; done
 [ -z "${MOVES:-}" ] || echo '{"site0": "v2026.12.1"}' > "$pins"
 `,
+			"cosign": `[ "$2" = ghcr.io/o/r-platform-release@` + digest + ` ] || exit 64
+[ -z "${UNSIGNED:-}" ] || exit "$UNSIGNED"
+` + checkedAs(digest),
+			"oras": `[ "$*" = "manifest fetch ghcr.io/o/r-platform-release@` + digest + `" ] || exit 64
+echo '{"annotations":{"org.opencontainers.image.version":"'"${INSIDE:-v2026.12.1}"'"}}'`,
 		})
 		scratch := t.TempDir()
-		o, errs, err := repository(t).Invoke(parsed.Run{In: t.TempDir(), Bare: true, Env: append([]string{"PATH=" + path, "REPO=o/r", "READ_TOKEN=r",
+		o, errs, err := repository(t).Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + scratch, "REPO=o/r", "GITHUB_REPOSITORY=o/r", "READ_TOKEN=r",
 			"RUNNER_TEMP=" + scratch, "RUN_URL=https://example.test/run/1",
 			"GITHUB_OUTPUT=/dev/null", "GITHUB_STEP_SUMMARY=" + filepath.Join(scratch, "summary")}, env...)},
-			"bash", parsed.Here("scripts/tasks/promote/platform.sh"))
+			"bash", "scripts/tasks/promote/platform.sh")
 		g, _ := os.ReadFile(filepath.Join(logs, "gh"))
 		s, _ := os.ReadFile(filepath.Join(scratch, "summary"))
 		return err == nil, string(g), string(s), string(o) + string(errs)
@@ -1796,10 +1820,13 @@ while [ $# -gt 0 ]; do [ "$1" = -pins ] && pins="$2"; shift; done
 		says string
 		ok   bool
 	}{
-		"every site already runs it": {nil, "every site already runs v2026.12.1", true},
-		"already at the gate":        {[]string{"MOVES=1", "OPEN=49"}, "v2026.12.1 is already at the gate", true},
-		"a release with no digest":   {[]string{"MOVES=1", "DIGEST=none"}, "", false},
-		"a release with no version":  {[]string{"MOVES=1", "VERSION=latest"}, "", false},
+		"every site already runs it":  {nil, "every site already runs v2026.12.1", true},
+		"already at the gate":         {[]string{"MOVES=1", "OPEN=49"}, "v2026.12.1 is already at the gate", true},
+		"a release with no digest":    {[]string{"MOVES=1", "DIGEST=none"}, "", false},
+		"a release with no version":   {[]string{"MOVES=1", "VERSION=latest"}, "", false},
+		"a release main did not sign": {[]string{"MOVES=1", "UNSIGNED=10"}, "", false},
+		"a registry that is down":     {[]string{"MOVES=1", "UNSIGNED=1"}, "", false},
+		"another version's package":   {[]string{"MOVES=1", "INSIDE=v2026.11.4"}, "", false},
 	} {
 		ok, gh, summary, out := run(c.env...)
 		if ok != c.ok || !strings.Contains(summary, c.says) || strings.Contains(gh, "pr create") || strings.Contains(gh, "git/refs") {

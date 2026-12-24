@@ -17,8 +17,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-
-	"homelab/details/envfile"
 )
 
 // baseImage is an image, the key its version is read from, what follows the
@@ -28,11 +26,7 @@ var baseImage = regexp.MustCompile(`(?m)^(FROM (\S+):\$\{([A-Z0-9_]+)\}([^\s@]*)
 // orderBases writes the digest of every image whose version has changed since
 // the last commit, in each Dockerfile git tracks.
 func orderBases(root string, digest digestFunc) error {
-	before, err := exec.Command("git", "-C", root, "show", "HEAD:"+versionsPath).Output()
-	if err != nil {
-		return fmt.Errorf("reading %s as last committed: %w", versionsPath, err)
-	}
-	now, err := os.ReadFile(filepath.Join(root, versionsPath))
+	before, now, err := versionsMoved(root)
 	if err != nil {
 		return err
 	}
@@ -49,7 +43,7 @@ func orderBases(root string, digest digestFunc) error {
 		if err != nil {
 			return err
 		}
-		written, moved, err := withBases(string(body), envfile.Parse(string(before)), envfile.Parse(string(now)), digest)
+		written, moved, err := withBases(string(body), before, now, digest)
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel, err)
 		}

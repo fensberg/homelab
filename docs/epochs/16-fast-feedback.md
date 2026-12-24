@@ -246,6 +246,16 @@ and the second is checks on checks.
     the delivery, the standing order, a pull request that moves a pin of
     ours, and the converge - with Renovate's permission last. The cluster
     does not check yet.
+    Refused since then (2026-12-24): a platform release or an application's
+    that is unsigned, or is signed under another version, is not brought to
+    the gate; an application's is asked about again before the unattended
+    merge, since a commit can be added to a delivery's branch; a pull request
+    is not planned against such a release or as-built record; and a converge
+    stops before it touches a site's keys. The converge no longer holds the
+    right to write packages. Sigstore's list of authorities is kept in the
+    repository, so none of this waits for Sigstore, and Renovate moves it. An
+    older as-built record under its tag still passes: nothing says which is
+    the newest.
 14. **A site's pin moves itself.** Moved from 08. Self-hosted Renovate opens the
     one-line change in `management/versions.json`; it replaces the fabricator's
     delivery job and procurement's `deliver`, and the 4am standing order points

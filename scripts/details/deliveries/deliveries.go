@@ -42,6 +42,10 @@ const ImageDigestsVerb = "render-image-digests"
 // it, and security's guard counts what it writes as moved.
 const OrderVerb = "order"
 
+// TrustFile is Sigstore's list of the authorities whose signatures count, as
+// kept here: the order writes it and every check of a signature reads it.
+const TrustFile = "scripts/tasks/signature/trusted-root.json"
+
 // Section is one delivery's section of the lock: its kind (pypi, fetch), its
 // name, the versions.env key and version it was made for, and its lines -
 // the pinned requirements, or the URL and its hash.

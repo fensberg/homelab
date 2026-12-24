@@ -8,15 +8,20 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/details/deliveries"
+	"homelab/superintendent/signature"
 	"homelab/tests/parsed"
 )
 
 const (
 	signedPackage = "ghcr.io/owner/repo-thing"
-	aDigest       = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	aCommit       = "c0ffee0123456789c0ffee0123456789c0ffee01"
 	madeFrom      = "fp-0123456789abcdef"
-	anotherDigest = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+var (
+	aDigest       = "sha256:" + strings.Repeat("a", 64)
+	anotherDigest = "sha256:" + strings.Repeat("b", 64)
 )
 
 // checkedAs is what cosign prints for a signature it accepted.
@@ -41,7 +46,7 @@ func TestOnlyWhatMainSignedIsAccepted(t *testing.T) {
 		log := filepath.Join(t.TempDir(), "asked")
 		path := fakeTools(t, map[string]string{"cosign": `echo "$*" > "` + log + "\"\n" + cosign})
 		out, errs, err := repository(t).Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + t.TempDir(),
-			"GITHUB_REPOSITORY=Owner/Repo", "SUBJECT=" + signedPackage + ":a-tag"}, env...)}, "bash", "scripts/tasks/signature/verify.sh")
+			"GITHUB_REPOSITORY=Owner/Repo", "SUBJECT=" + signedPackage + ":a-tag"}, env...)}, "bash", signature.VerifyScript)
 		got, _ := os.ReadFile(log)
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
@@ -60,6 +65,7 @@ func TestOnlyWhatMainSignedIsAccepted(t *testing.T) {
 		"verify " + signedPackage + ":a-tag ",
 		"--certificate-identity https://github.com/Owner/Repo/.github/workflows/fabricator.yml@refs/heads/main ",
 		"--certificate-oidc-issuer https://token.actions.githubusercontent.com ",
+		"--trusted-root " + deliveries.TrustFile + " ",
 	} {
 		if !strings.Contains(asked, want) {
 			t.Errorf("cosign was not asked for %q, so something main did not sign may pass:\n%s", want, asked)
@@ -102,7 +108,7 @@ func TestWhatThisRunPublishedIsSignedByItsDigest(t *testing.T) {
 	light(t)
 	sign := func(published map[string]string, cosign string, env ...string) (ok bool, asked, logs string) {
 		t.Helper()
-		root := repository(t).CopyOf(t, "scripts/tasks/signature/sign.sh", "scripts/tasks/signature/verify.sh")
+		root := repository(t).CopyOf(t, "scripts/tasks/signature/sign.sh", signature.VerifyScript, deliveries.TrustFile)
 		for name, body := range published {
 			root.Write(t, "published/"+name, body)
 		}

@@ -1,0 +1,8 @@
+guard: TestAConvergeRecordsItsVerdictAndASupersededOneIsNotAFailure
+file: scripts/tasks/converge/site.sh
+find: "env -u OP_SERVICE_ACCOUNT_TOKEN GITHUB_REPOSITORY"
+replace: "env GITHUB_REPOSITORY"
+mentions: "by a program not handed the vault's token"
+why: >
+  cosign needs nothing of the site's to read a public package, and a program
+  handed the vault's token can do whatever the token can.

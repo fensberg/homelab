@@ -37,6 +37,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	homelab/contractor v0.0.0-00010101000000-000000000000
 	homelab/details v0.0.0
+	homelab/superintendent v0.0.0
 	k8s.io/api v0.37.4
 	k8s.io/apimachinery v0.37.4
 	mvdan.cc/sh/v3 v3.15.0
@@ -173,3 +174,6 @@ replace homelab/contractor => ../../scripts/contractor
 
 // Standard details, from this checkout, for the same reason as the contractor.
 replace homelab/details => ../../scripts/details
+
+// What the superintendent asks before it merges, for the script it runs.
+replace homelab/superintendent => ../../scripts/superintendent

@@ -277,12 +277,16 @@ In scope:
     found nothing for an image said it had no problem.
   - **The workflows' actions and GitHub's runner images (2026-12-24, the
     operator: next and not last).** Renovate's App may change a workflow
-    file from here on, on its own branches. That opens no way into the
-    estate: the vault's credential goes to `main` alone, the estate's runners
-    admit named workflows as they are on `main`, and what a site runs is
-    taken by digest. A workflow on its branch could move a tag in the
-    registry, as one on Dependabot's could (#1098). CodeQL's was pinned to a
-    tag Renovate cannot order, and is pinned to a release now.
+    file from here on, on its own branches. The vault's credential goes to
+    `main` alone and the estate's runners admit named workflows as they are
+    on `main`. But a workflow on a branch can write to the registry, and main
+    reused and delivered what it found there, so this waited until nothing is
+    reused, delivered, planned or converged onto unless main signed it (#286;
+    epoch 16, piece 13). What is left: one can report a check of any name as
+    passed, and cannot approve; and no site's cluster asks who signed the
+    runner's image, which is pinned by digest in a reviewed change. CodeQL's
+    action was pinned to a tag Renovate cannot order, and is pinned to a
+    release now.
   - **An image a Dockerfile starts from moves with its version
     (2026-12-24).** The version is in `versions.env` and the digest in the
     Dockerfile, so the order that writes the tools' lock writes it as well:
