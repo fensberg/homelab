@@ -248,7 +248,13 @@ In scope:
     beside it. Not Renovate moving each image by itself, which could put one
     ahead of its chart. A version that did not change keeps its digest, so an
     old version pointed at a new image is not carried in with something else.
-    Traefik's is the first.
+    Traefik's is the first, and the storage driver's the second.
+  - **A chart on GitHub's registry is dated by GitHub's API (2026-12-24).**
+    The registry gives no dates, and without one a version is never proposed.
+    The API at `api.github.com` says when each version reached it, to the
+    token Renovate already has, so nobody new is asked. A version pushed again
+    under its old number is dated again, and waits its week again: the storage
+    driver's chart 0.5.13 was, sixteen days after its release.
   - **What is left:** the workflows' actions, what waits above,
     and a site's pin (epoch 16, piece 14). Each leaves
     `.github/dependabot.yml` in the pull request that brings it here.
