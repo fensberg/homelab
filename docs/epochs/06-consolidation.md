@@ -292,6 +292,12 @@ In scope:
     order writes the digest of the image each ships into the values it is
     rendered with. What is rendered is made again on the pull request, which
     fails until it is (`task render-cni`, `task render-cloud-controllers`).
+    Talos and Kubernetes came next (below), because Talos says which
+    Kubernetes it can run and nothing refused one it cannot: 1.38 was released on
+    2026-12-16, and Talos 1.14 runs none newer than 1.37.
+  - **A version Renovate could not look up fails the run (2026-12-24).** It
+    writes that beside the version and not among its problems, so a run that
+    found nothing for an image said it had no problem.
   - **Talos and Kubernetes move, each by itself (2026-12-24, the operator).**
     What fits together decides what can merge, and never what we are told. So
     they are not a pair: a Kubernetes our Talos runs is proposed when it is a
@@ -316,9 +322,6 @@ In scope:
       on the release that would carry it: merged, it would be in every later
       release of the platform, and each would be refused whatever else it
       held (`policy/conftest/rules/plan_keeps_a_sites_kubernetes`).
-  - **A version Renovate could not look up fails the run (2026-12-24).** It
-    writes that beside the version and not among its problems, so a run that
-    found nothing for an image said it had no problem.
   - **The workflows' actions and GitHub's runner images (2026-12-24, the
     operator: next and not last).** Renovate's App may change a workflow
     file from here on, on its own branches. The vault's credential goes to
