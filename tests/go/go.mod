@@ -31,7 +31,6 @@ require (
 	github.com/hashicorp/hcl/v2 v2.26.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/stretchr/testify v1.12.1
-	github.com/yuin/goldmark v1.4.13
 	github.com/yuin/goldmark/v2 v2.2.0
 	github.com/zclconf/go-cty v1.20.0
 	golang.org/x/mod v0.44.0

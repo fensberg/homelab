@@ -226,6 +226,14 @@ In scope:
     a check, its whole module is set aside, since what moves is one `go.sum`.
     Dependabot's entries for it left after it, with the rule that held them:
     a retirement comes alone.
+  - **A new major version of a Go package is not tidied (found
+    2026-12-24).** Renovate leaves `go mod tidy` out for one, whatever is
+    configured, because the imports are still the old version's. The first,
+    #1260, was green: it asked for the new version, imported it nowhere, and
+    put the old one back from 1.8.7 to 1.4.13. No earlier update had done
+    that. A guard refuses a `go.mod` that asks for what nothing imports, so
+    such a pull request is red until its imports are moved, on the pull
+    request itself.
   - **npm moved here on 2026-12-23,** with its lock. A package only the lock
     names is moved by making the lock again (#1233), looked at in every run
     and in a pull request of its own, since Renovate does not mix that with
