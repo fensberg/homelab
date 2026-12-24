@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -210,5 +212,25 @@ func TestTheBoundReachesRenovate(t *testing.T) {
 	rules, err := setAside(trials, jobs, nil, nil)
 	if err != nil || !strings.Contains(rules, `"allowedVersions"`) || !strings.Contains(rules, "kubernetes/kubernetes") {
 		t.Errorf("rules are %s (%v), want Kubernetes held to what our Talos runs", rules, err)
+	}
+}
+
+// A publisher's page for a file it does not have is not the file: read as one,
+// it would be searched for a version.
+func TestAPublishedFileIsReadAndAnErrorPageIsNot(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/constants.go" {
+			http.Error(w, theConstants, http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(theConstants))
+	}))
+	defer srv.Close()
+
+	if got, err := readText(srv.URL + "/constants.go"); err != nil || got != theConstants {
+		t.Errorf("read %q, %v; want the file as it is published", got, err)
+	}
+	if got, err := readText(srv.URL + "/moved.go"); err == nil {
+		t.Errorf("a file that is not there read as %q, want an error", got)
 	}
 }
