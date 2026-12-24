@@ -260,6 +260,12 @@ In scope:
     not by their project's releases, and a package from PyPI or Docker Hub is
     dated by PyPI or Docker Hub: GitHub's date would be the source's, and a
     bad file uploaded today for an old release would not wait.
+  - **An image a manifest of ours names is moved by Renovate itself
+    (2026-12-24)**, its version and its digest together: the tunnel's
+    connector and the exporter that watches the scheduled workflows. Quay
+    gives no dates over the registry, so its own API is asked, on the host
+    the image comes from. The workstation's connector is the same program and
+    moves in the same pull request.
   - **What is left:** the workflows' actions, what waits above,
     and a site's pin (epoch 16, piece 14). Each leaves
     `.github/dependabot.yml` in the pull request that brings it here.

@@ -18,7 +18,14 @@
   "internalChecksFilter": "strict",
   "prHourlyLimit": 0,
   "prConcurrentLimit": 0,
-  "enabledManagers": ["custom.regex", "flux", "gomod", "npm", "terraform"],
+  "enabledManagers": [
+    "custom.regex",
+    "flux",
+    "gomod",
+    "kubernetes",
+    "npm",
+    "terraform"
+  ],
   "includePaths": [
     "scripts/versions.env",
     "infrastructure/**",
@@ -34,6 +41,12 @@
   "postUpdateOptions": ["gomodTidy", "gomodTidyAll"],
   "flux": {
     "managerFilePatterns": ["/^infrastructure/.+\\.yaml$/"]
+  },
+  "kubernetes": {
+    "description": "An image a manifest of ours names. One a chart ships is written another way, which this does not read, and Flux's own install is written by Flux",
+    "managerFilePatterns": [
+      "/^infrastructure/(configs|controllers)/.+\\.yaml$/"
+    ]
   },
   "npm": {
     "description": [
@@ -70,6 +83,14 @@
       "format": "json",
       "transformTemplates": [
         "{\"releases\": [$.{\"at\": created_at, \"tags\": metadata.container.tags[$not($contains($, /^sha256-/))]}.tags.{\"version\": $, \"releaseTimestamp\": %.at}]}"
+      ]
+    },
+    "quay": {
+      "description": "Each version of an image on Quay, when it was put there and its fingerprint. The registry gives no date and Quay's API does. One pushed again under the same version is dated again, and waits again",
+      "defaultRegistryUrlTemplate": "https://quay.io/api/v1/repository/{{{packageName}}}/tag/?onlyActiveTags=true&limit=100",
+      "format": "json",
+      "transformTemplates": [
+        "{\"releases\": [tags.{\"version\": name, \"releaseTimestamp\": $fromMillis(start_ts * 1000), \"digest\": manifest_digest}]}"
       ]
     }
   },
@@ -108,7 +129,6 @@
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": [
         "actions/runner",
-        "cloudflare/cloudflared",
         "fluxcd/flux2",
         "go",
         "kubernetes-sigs/gateway-api",
@@ -156,6 +176,14 @@
       "overridePackageName": "sergelogvinov/packages/container/charts%2Fproxmox-csi-plugin",
       "sourceUrl": "https://github.com/sergelogvinov/proxmox-csi-plugin",
       "enabled": true
+    },
+    {
+      "description": "An image on Quay, dated and fingerprinted by Quay's API",
+      "matchManagers": ["kubernetes"],
+      "matchDepNames": ["quay.io/prometheuscommunity/json-exporter"],
+      "overrideDatasource": "custom.quay",
+      "overridePackageName": "prometheuscommunity/json-exporter",
+      "sourceUrl": "https://github.com/prometheus-community/json_exporter"
     },
     {
       "description": "The images a chart ships move in the commit that moves the chart",
