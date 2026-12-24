@@ -65,7 +65,12 @@ if [ ! -s "$report" ]; then
 	echo "::error::Renovate exited $status and wrote no report, so nothing says what it looked at."
 	exit 1
 fi
+# A version it looked for and did not find is a problem too, and Renovate keeps
+# those beside the version instead (2026-12-24: an image nobody could look up,
+# in a report that said nothing was wrong).
 problems="$(jq -r '[.problems[]?, .repositories[]?.problems[]?] | .[] | "\(.msg) \(del(.msg, .name, .level, .logContext, .hostname, .pid, .time, .v) | tostring | .[0:600])"' "$report")"
+unfound="$(jq -r '.repositories[]?.packageFiles[]?[]? | .packageFile as $file | .deps[]? | .depName as $name | .warnings[]? | "\($file): \($name): \(.message)"' "$report" | sort -u)"
+problems="${problems}${problems:+${unfound:+$'\n'}}${unfound}"
 if [ -n "$problems" ]; then
 	while IFS= read -r problem; do
 		echo "::error::Renovate: ${problem}"

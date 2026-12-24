@@ -260,12 +260,21 @@ In scope:
     not by their project's releases, and a package from PyPI or Docker Hub is
     dated by PyPI or Docker Hub: GitHub's date would be the source's, and a
     bad file uploaded today for an old release would not wait.
-  - **An image a manifest of ours names is moved by Renovate itself
-    (2026-12-24)**, its version and its digest together: the tunnel's
-    connector and the exporter that watches the scheduled workflows. Quay
-    gives no dates over the registry, so its own API is asked, on the host
-    the image comes from. The workstation's connector is the same program and
-    moves in the same pull request.
+  - **An image a manifest, a script or a test of ours names is moved by
+    Renovate itself (2026-12-24)**, its version and its digest together: the
+    tunnel's connector, the exporter that watches the scheduled workflows,
+    BuildKit, and the image a test holds a volume with. Quay and Kubernetes'
+    registry each say when an image was put there, in a list Renovate does
+    not read for it, so each is asked for that. The workstation's connector
+    is the same program and moves in the same pull request.
+  - **Every chart moves (2026-12-24).** cert-manager's, CloudNativePG's and
+    the monitoring stack's waited for a run to make the schemas of what they
+    define. A run does not: that takes a program run from the update's own
+    branch, which is what a run may not do. So such an update fails until the
+    schemas are made on its own pull request (`task render-crds`).
+  - **A version Renovate could not look up fails the run (2026-12-24).** It
+    writes that beside the version and not among its problems, so a run that
+    found nothing for an image said it had no problem.
   - **What is left:** the workflows' actions, what waits above,
     and a site's pin (epoch 16, piece 14). Each leaves
     `.github/dependabot.yml` in the pull request that brings it here.

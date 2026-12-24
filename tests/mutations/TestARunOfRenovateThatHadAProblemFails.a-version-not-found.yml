@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "problems=\"${problems}${problems:+${unfound:+$'\\n'}}${unfound}\"\n"
+replace: "problems=\"${problems}\"\n"
+mentions: "a_version_not_found"
+why: >
+  An image nobody could look up is one that stops moving, and Renovate's own
+  list of problems does not name it.

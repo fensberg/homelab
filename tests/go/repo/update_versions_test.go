@@ -16,7 +16,8 @@ import (
 // Renovate says a problem in its log and carries on, and one that read
 // nothing proposes nothing and passes. Either way a version stops moving with
 // nobody told, so task update:versions fails for both - and for a run that
-// left no word of what it did. A commit GitHub refused is in its debug log and
+// left no word of what it did. A version it looked for and did not find is
+// written beside that version alone, and counts as a problem. A commit GitHub refused is in its debug log and
 // not in its report, so that is read too. Its token is in no command line, where any
 // process on the machine could read it.
 //
@@ -37,9 +38,11 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		passes bool
 		says   string
 	}{
-		"nothing wrong":            {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "0", true, "read 2 dependencies"},
-		"a problem in the repo":    {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, quiet, "0", false, "artifactErrors"},
-		"a problem before any":     {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, quiet, "0", false, "no access"},
+		"nothing wrong":         {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "0", true, "read 2 dependencies"},
+		"a problem in the repo": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, quiet, "0", false, "artifactErrors"},
+		"a problem before any":  {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, quiet, "0", false, "no access"},
+		"a version not found": {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{"flux":[{"packageFile":"a.yaml","deps":[{"depName":"a","warnings":[{"topic":"a","message":"no-result"}]}]}]}}}}`,
+			quiet, "0", false, "a.yaml: a: no-result"},
 		"a run that read nothing":  {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{}}}}`, quiet, "0", false, "read no dependency"},
 		"a run with no report":     {"", quiet, "0", false, "wrote no report"},
 		"a run that failed itself": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "3", false, ""},

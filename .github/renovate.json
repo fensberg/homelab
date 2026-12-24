@@ -35,7 +35,9 @@
     "modules/infrastructure/**",
     "**/go.mod",
     "package.json",
-    "pnpm-workspace.yaml"
+    "pnpm-workspace.yaml",
+    "scripts/tasks/build/**",
+    "tests/go/integration/**"
   ],
   "ignorePaths": [],
   "postUpdateOptions": ["gomodTidy", "gomodTidyAll"],
@@ -67,6 +69,18 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\n(?:#[^\\n]*\\n)*[A-Z_]+=(?<currentValue>\\S+)"
       ]
+    },
+    {
+      "description": "An image a script or a test names, its version and its digest together",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^scripts/tasks/build/.+\\.sh$/",
+        "/^tests/go/integration/.+\\.go$/"
+      ],
+      "matchStrings": [
+        "(?<depName>(?:docker|quay|registry\\.k8s)\\.io/[a-z0-9/._-]+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "hostRules": [
@@ -91,6 +105,14 @@
       "format": "json",
       "transformTemplates": [
         "{\"releases\": [tags.{\"version\": name, \"releaseTimestamp\": $fromMillis(start_ts * 1000), \"digest\": manifest_digest}]}"
+      ]
+    },
+    "kubernetes-images": {
+      "description": "Each version of an image on Kubernetes' registry, when it was put there and its fingerprint, as the registry itself lists them. Renovate reads the versions from that list and not the dates",
+      "defaultRegistryUrlTemplate": "https://registry.k8s.io/v2/{{{packageName}}}/tags/list",
+      "format": "json",
+      "transformTemplates": [
+        "{\"releases\": [$each(manifest, function($v, $k) { {\"at\": $fromMillis($number($v.timeUploadedMs)), \"digest\": $k, \"tags\": $v.tag} }).tags.{\"version\": $, \"releaseTimestamp\": %.at, \"digest\": %.digest}]}"
       ]
     }
   },
@@ -133,20 +155,7 @@
         "go",
         "kubernetes-sigs/gateway-api",
         "node",
-        "pnpm/pnpm",
-        "rclone/rclone",
-        "tailscale/tailscale",
         "traefik-crds"
-      ],
-      "enabled": false
-    },
-    {
-      "description": "A bump of one of these charts leaves something else behind that a run does not write yet: the digest of each image its values pin, or a schema task render-crds makes",
-      "matchManagers": ["flux"],
-      "matchDepNames": [
-        "cert-manager",
-        "cloudnative-pg",
-        "kube-prometheus-stack"
       ],
       "enabled": false
     },
@@ -179,10 +188,23 @@
     },
     {
       "description": "An image on Quay, dated and fingerprinted by Quay's API",
-      "matchManagers": ["kubernetes"],
-      "matchDepNames": ["quay.io/prometheuscommunity/json-exporter"],
+      "matchManagers": ["custom.regex", "kubernetes"],
+      "matchDepNames": ["quay.io/**"],
       "overrideDatasource": "custom.quay",
-      "overridePackageName": "prometheuscommunity/json-exporter",
+      "overridePackageName": "{{{replace '^quay.io/' '' depName}}}",
+      "versioning": "docker"
+    },
+    {
+      "description": "An image on Kubernetes' registry, dated and fingerprinted by its own list",
+      "matchManagers": ["custom.regex", "kubernetes"],
+      "matchDepNames": ["registry.k8s.io/**"],
+      "overrideDatasource": "custom.kubernetes-images",
+      "overridePackageName": "{{{replace '^registry.k8s.io/' '' depName}}}",
+      "versioning": "semver-coerced"
+    },
+    {
+      "description": "Where the exporter's release notes are, which its address on Quay does not say",
+      "matchDepNames": ["quay.io/prometheuscommunity/json-exporter"],
       "sourceUrl": "https://github.com/prometheus-community/json_exporter"
     },
     {
@@ -197,7 +219,7 @@
       }
     },
     {
-      "description": "Every chart has a pull request of its own, refused until somebody has read the new chart: tests/go/repo/workload_placement_test.go holds each to the version its values were checked against",
+      "description": "Every chart has a pull request of its own, refused until somebody has read the new chart: tests/go/repo/workload_placement_test.go holds each to the version its values were checked against. The schemas of what a chart defines are made again on that pull request (task render-crds), which a run does not do",
       "matchManagers": ["flux"],
       "groupName": "{{depName}}",
       "groupSlug": "{{depName}}"
