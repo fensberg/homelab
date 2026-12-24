@@ -208,10 +208,7 @@ spec:
     # digest is the image. `:latest` exists for humans reading the registry and
     # must never be what a cluster resolves - "pin everything" means the thing
     # that actually runs, and a mutable tag is the one pin that silently is not
-    # one. Renovate updates the digest here the same way it updates the chart
-    # version above.
-    #
-    # renovate: datasource=docker depName=ghcr.io/fensberg/homelab-runner
+    # one.
     template:
       spec:
         # CI never runs on a machine holding quorum.
