@@ -1,0 +1,8 @@
+guard: TestATrialRunsThePullRequestsOwnCheck
+file: scripts/tasks/update/try.sh
+find: '*) exit "$code" ;;'
+replace: '*) echo "::notice title=Trial::refused" ;;'
+mentions: "ended 200"
+why: >
+  A check that could not be run said nothing of the update. Read as a refusal,
+  a runner's bad minute sets a good update aside.

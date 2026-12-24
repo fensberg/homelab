@@ -1,0 +1,8 @@
+guard: TestWhatATrialSaidIsReadFromItsJob
+file: scripts/tasks/update/set-aside.sh
+find: 'select(.title == "Trial") | '
+replace: 'select(.message != "") | '
+mentions: "want try A refused"
+why: >
+  A check says things of its own as notices. Taken as the trial's answer, they
+  leave it with more than one and it decides nothing.

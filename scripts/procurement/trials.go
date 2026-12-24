@@ -49,10 +49,31 @@ const (
 
 // workflowJobs is what GitHub says of a run's jobs.
 type workflowJobs struct {
-	Jobs []struct {
-		Name       string `json:"name"`
-		Conclusion string `json:"conclusion"`
-	} `json:"jobs"`
+	Jobs []workflowJob `json:"jobs"`
+}
+
+type workflowJob struct {
+	Name       string `json:"name"`
+	Conclusion string `json:"conclusion"`
+	// Said is what a trial said its check made of the update
+	// (scripts/tasks/update/try.sh), which set-aside.sh adds.
+	Said []string `json:"said,omitempty"`
+}
+
+// What a trial says.
+const (
+	trialPassed  = "passed"
+	trialRefused = "refused"
+)
+
+// found is what a trial's job found, or nothing when it cannot be told: it
+// failed, which is the trial that broke and not the update that was refused,
+// or it did not say one thing.
+func (j workflowJob) found() string {
+	if j.Conclusion != "success" || len(j.Said) != 1 {
+		return ""
+	}
+	return j.Said[0]
 }
 
 // lane is one check a pull request runs with no network, as the workflow
@@ -230,11 +251,11 @@ type verdict struct {
 	Notes   []string
 }
 
-// judge reads how each trial's job ended.
+// judge reads what each trial found.
 func judge(trials []trial, run workflowJobs) verdict {
-	ended := map[string]string{}
+	found := map[string]string{}
 	for _, j := range run.Jobs {
-		ended[j.Name] = j.Conclusion
+		found[j.Name] = j.found()
 	}
 	checks := map[string][]trial{}
 	var order []string
@@ -251,9 +272,9 @@ func judge(trials []trial, run workflowJobs) verdict {
 		var failed []string
 		unknown := ""
 		for _, t := range checks[key] {
-			switch ended[t.Name] {
-			case "success":
-			case "failure":
+			switch found[t.Name] {
+			case trialPassed:
+			case trialRefused:
 				failed = append(failed, t.Update)
 			default:
 				unknown = t.Name
@@ -262,7 +283,7 @@ func judge(trials []trial, run workflowJobs) verdict {
 		switch {
 		case unknown != "":
 			v.Settled = false
-			v.Notes = append(v.Notes, fmt.Sprintf("%s: %q did not finish, so nothing is set aside for this check", key, unknown))
+			v.Notes = append(v.Notes, fmt.Sprintf("%s: %q did not say what it found, so nothing is set aside for this check", key, unknown))
 		case len(failed) == 0:
 			v.Notes = append(v.Notes, key+": passes with each update alone")
 		case len(failed) == len(checks[key]):
