@@ -56,6 +56,16 @@
       ]
     }
   ],
+  "customDatasources": {
+    "github-packages": {
+      "description": "When each version of a package reached GitHub's registry, which that registry does not say and GitHub's API does. One pushed again under the same version is dated again, and waits again",
+      "defaultRegistryUrlTemplate": "https://api.github.com/users/{{{packageName}}}/versions?per_page=100",
+      "format": "json",
+      "transformTemplates": [
+        "{\"releases\": [$.{\"at\": created_at, \"tags\": metadata.container.tags[$not($contains($, /^sha256-/))]}.tags.{\"version\": $, \"releaseTimestamp\": %.at}]}"
+      ]
+    }
+  },
   "packageRules": [
     {
       "description": "The tools' lock is made for Python 3.12 and 3.13 alike (scripts/procurement/order-pypi.go), so a release that needs a newer one than 3.12 cannot be ordered, and is not proposed",
@@ -109,8 +119,7 @@
       "matchDepNames": [
         "cert-manager",
         "cloudnative-pg",
-        "kube-prometheus-stack",
-        "proxmox-csi-plugin"
+        "kube-prometheus-stack"
       ],
       "enabled": false
     },
@@ -133,9 +142,16 @@
       "enabled": true
     },
     {
+      "description": "GitHub's registry gives no dates, and the chart has a version of its own that the project's releases do not carry. GitHub's API has the date",
+      "matchManagers": ["flux"],
+      "matchDepNames": ["proxmox-csi-plugin"],
+      "overrideDatasource": "custom.github-packages",
+      "overridePackageName": "sergelogvinov/packages/container/charts%2Fproxmox-csi-plugin",
+      "enabled": true
+    },
+    {
       "description": "The images a chart ships move in the commit that moves the chart",
       "matchManagers": ["flux"],
-      "matchDatasources": ["helm"],
       "postUpgradeTasks": {
         "commands": [
           "/procurement/procurement render-image-digests {{{packageFile}}}"
