@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: all(.[];
+replace: any(.[];
+mentions: "too_young_and_broken"
+why: >
+  A lock can wait for one package and fail for another. Called a wait, the
+  failure is in the log of a green run and is read by nobody.

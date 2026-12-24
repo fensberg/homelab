@@ -27,10 +27,21 @@ const orderedLock = "# [fetch: shellcheck SHELLCHECK_VERSION=1]\n# [end]\n# [fet
 func jobsThat(pairs ...string) workflowJobs {
 	var run workflowJobs
 	for i := 0; i < len(pairs); i += 2 {
-		run.Jobs = append(run.Jobs, struct {
-			Name       string `json:"name"`
-			Conclusion string `json:"conclusion"`
-		}{pairs[i], pairs[i+1]})
+		run.Jobs = append(run.Jobs, workflowJob{Name: pairs[i], Conclusion: pairs[i+1]})
+	}
+	return run
+}
+
+// trialsThat is the jobs of trials, from name and what each said in turn. One
+// that said nothing broke.
+func trialsThat(pairs ...string) workflowJobs {
+	run := jobsThat(pairs...)
+	for i, j := range run.Jobs {
+		if j.Conclusion == "" {
+			run.Jobs[i].Conclusion = "failure"
+			continue
+		}
+		run.Jobs[i].Conclusion, run.Jobs[i].Said = "success", []string{j.Conclusion}
 	}
 	return run
 }
@@ -85,7 +96,7 @@ func TestOnlyAMovedToolTheFailedCheckTakesIsTried(t *testing.T) {
 }
 
 // An update is set aside when a check refuses it and takes another, or takes
-// main without it. A trial that did not finish decides nothing.
+// main without it. A trial that broke decides nothing.
 func TestAnUpdateIsSetAsideOnlyWhenItAloneIsRefused(t *testing.T) {
 	trialOf := func(update string) trial {
 		return trial{Name: "try " + update, Update: update, Check: "test:policy", Shard: "1/2"}
@@ -97,14 +108,15 @@ func TestAnUpdateIsSetAsideOnlyWhenItAloneIsRefused(t *testing.T) {
 		settled bool
 		says    string
 	}{
-		"one of three":         {[]string{"A", "B", "C"}, []string{"success", "failure", "success"}, []string{"B"}, false, "refuses B"},
-		"two of three":         {[]string{"A", "B", "C"}, []string{"failure", "failure", "success"}, []string{"A", "B"}, false, "refuses A"},
-		"one, and main passes": {[]string{"A", "none"}, []string{"failure", "success"}, []string{"A"}, false, "refuses A"},
-		"one, and main fails":  {[]string{"A", "none"}, []string{"failure", "failure"}, nil, false, "whichever update"},
-		"main alone fails":     {[]string{"A", "none"}, []string{"success", "failure"}, nil, false, "fails on main"},
-		"every one fails":      {[]string{"A", "B", "C"}, []string{"failure", "failure", "failure"}, nil, false, "whichever update"},
-		"every one passes":     {[]string{"A", "B", "C"}, []string{"success", "success", "success"}, nil, true, "passes with each"},
-		"one was cancelled":    {[]string{"A", "B", "C"}, []string{"failure", "cancelled", "success"}, nil, false, "did not finish"},
+		"one of three":         {[]string{"A", "B", "C"}, []string{"passed", "refused", "passed"}, []string{"B"}, false, "refuses B"},
+		"two of three":         {[]string{"A", "B", "C"}, []string{"refused", "refused", "passed"}, []string{"A", "B"}, false, "refuses A"},
+		"one, and main passes": {[]string{"A", "none"}, []string{"refused", "passed"}, []string{"A"}, false, "refuses A"},
+		"one, and main fails":  {[]string{"A", "none"}, []string{"refused", "refused"}, nil, false, "whichever update"},
+		"main alone fails":     {[]string{"A", "none"}, []string{"passed", "refused"}, nil, false, "fails on main"},
+		"every one fails":      {[]string{"A", "B", "C"}, []string{"refused", "refused", "refused"}, nil, false, "whichever update"},
+		"every one passes":     {[]string{"A", "B", "C"}, []string{"passed", "passed", "passed"}, nil, true, "passes with each"},
+		"one broke":            {[]string{"A", "B", "C"}, []string{"refused", "", "passed"}, nil, false, "did not say what it found"},
+		"main's broke":         {[]string{"A", "none"}, []string{"refused", ""}, nil, false, "did not say what it found"},
 		"nothing was tried":    {nil, nil, nil, false, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -114,11 +126,29 @@ func TestAnUpdateIsSetAsideOnlyWhenItAloneIsRefused(t *testing.T) {
 				tried = append(tried, trialOf(u))
 				pairs = append(pairs, "try "+u, c.ended[i])
 			}
-			v := judge(tried, jobsThat(pairs...))
+			v := judge(tried, trialsThat(pairs...))
 			if !reflect.DeepEqual(v.Refused, c.refused) || v.Settled != c.settled || !strings.Contains(strings.Join(v.Notes, "\n"), c.says) {
 				t.Errorf("refused %q, settled %v, said %q; want %q, %v, %q", v.Refused, v.Settled, v.Notes, c.refused, c.settled, c.says)
 			}
 		})
+	}
+}
+
+// What a trial found is what it said, once, in a job that passed.
+func TestATrialThatBrokeOrSaidNothingFoundNothing(t *testing.T) {
+	for name, c := range map[string]struct {
+		job  workflowJob
+		want string
+	}{
+		"said so":               {workflowJob{Conclusion: "success", Said: []string{trialRefused}}, trialRefused},
+		"said so and broke":     {workflowJob{Conclusion: "failure", Said: []string{trialRefused}}, ""},
+		"said nothing":          {workflowJob{Conclusion: "success"}, ""},
+		"said both":             {workflowJob{Conclusion: "success", Said: []string{trialPassed, trialRefused}}, ""},
+		"stopped by its runner": {workflowJob{Conclusion: "timed_out"}, ""},
+	} {
+		if got := c.job.found(); got != c.want {
+			t.Errorf("%s: found %q, want %q", name, got, c.want)
+		}
 	}
 }
 
@@ -202,7 +232,7 @@ func TestAFailedCheckEndsInARuleForTheToolThatBrokeIt(t *testing.T) {
 	if err := json.Unmarshal([]byte(listed), &trials); err != nil || len(trials) != 2 || trials[0].Update != "SHELLCHECK_VERSION" || trials[0].Check != "lint:shell" {
 		t.Fatalf("listed %s (%v), want ShellCheck and main tried against lint:shell", listed, err)
 	}
-	ended := write("ended", asJSON(jobsThat(trials[0].Name, "failure", trials[1].Name, "success")))
+	ended := write("ended", asJSON(trialsThat(trials[0].Name, trialRefused, trials[1].Name, trialPassed)))
 	rules, err := setAside(write("trials", listed), ended, nil, nil)
 	if err != nil || !strings.Contains(rules, "parked-shellcheck-version") || !strings.Contains(rules, "koalaman/shellcheck") {
 		t.Errorf("rules are %s (%v), want ShellCheck set aside", rules, err)

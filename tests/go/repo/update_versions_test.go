@@ -18,7 +18,9 @@ import (
 // nobody told, so task update:versions fails for both - and for a run that
 // left no word of what it did. A version it looked for and did not find is
 // written beside that version alone, and counts as a problem. A commit GitHub refused is in its debug log and
-// not in its report, so that is read too. Its token is in no command line, where any
+// not in its report, so that is read too. A lock that waits for a package to
+// be a week old is our own rule holding, so it is said and passes, unless
+// anything else is wrong with it. Its token is in no command line, where any
 // process on the machine could read it.
 //
 // The program it lets Renovate run reads YAML by running scripts/drafter from
@@ -31,6 +33,10 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	const token = "a-token-of-this-test"
 	const read = `"packageFiles":{"flux":[{"deps":[{"depName":"a"},{"depName":"b"}]}]}`
 	const quiet = `{"level":20,"branchName":"renovate/tools","msg":"1 file(s) to commit"}`
+	const tooYoung = `{"fileName":"pnpm-lock.yaml","stderr":"none old enough: ` + "`a@2`" + `\n\nError: ERR_PNPM_NO_MATURE_MATCHING_VERSION\n"}`
+	young := func(under string) string {
+		return `{"level":40,"msg":"a lock was not written","branch":"renovate/npm","` + under + `":[` + tooYoung + `]}`
+	}
 	for name, c := range map[string]struct {
 		report string
 		log    string
@@ -40,7 +46,10 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	}{
 		"nothing wrong":         {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "0", true, "read 2 dependencies"},
 		"a problem in the repo": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, quiet, "0", false, "artifactErrors"},
-		"a problem before any":  {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, quiet, "0", false, "no access"},
+		"a package too young":   {`{"problems":[],"repositories":{"o/r":{"problems":[` + young("artifactErrors") + `,` + young("errors") + `],` + read + `}}}`, quiet, "0", true, "::notice title=Waiting out the week::renovate/npm: none old enough: "},
+		"too young and broken": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors","branch":"renovate/npm","artifactErrors":[` + tooYoung + `,{"stderr":"no such registry"}]}],` + read + `}}}`,
+			quiet, "0", false, "no such registry"},
+		"a problem before any": {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, quiet, "0", false, "no access"},
 		"a version not found": {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{"flux":[{"packageFile":"a.yaml","deps":[{"depName":"a","warnings":[{"topic":"a","message":"no-result"}]}]}]}}}}`,
 			quiet, "0", false, "a.yaml: a: no-result"},
 		"a run that read nothing":  {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{}}}}`, quiet, "0", false, "read no dependency"},

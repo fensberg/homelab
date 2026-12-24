@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,22 +88,32 @@ func TestATrialHoldsOneUpdateAlone(t *testing.T) {
 }
 
 // The check a trial runs is one of a pull request's own, told what it was
-// told there; anything else it is handed is refused.
+// told there; anything else it is handed is refused. It says what the check
+// made of the update and passes either way, and fails only when the check did
+// not run, which says nothing of the update.
 func TestATrialRunsThePullRequestsOwnCheck(t *testing.T) {
 	light(t)
 	root, git := sharedPullRequest(t, "scripts/tasks/update/try.sh")
-	path := fakeTools(t, map[string]string{"task": `echo "ran $* shard=${SHARD-unset} since=$PROOFS_CHANGED_SINCE"`})
+	path := fakeTools(t, map[string]string{"task": `echo "ran $* shard=${SHARD-unset} since=$PROOFS_CHANGED_SINCE"; exit "$ENDS"`})
 	root.Write(t, "scripts/versions.env", pinsAfter)
 	root.Commit(t, "try A_VERSION")
-	for _, c := range []struct{ check, shard, want string }{
-		{"test:policy", "2/3", "ran test:policy shard=2/3 since=" + git("rev-parse", "HEAD^")},
-		{"lint:shell", "", "ran lint:shell shard=unset"},
-		{"update:versions", "", ""},
-		{"lint:shell; id", "", ""},
+	// What task exits with (docs: https://taskfile.dev/docs/reference/cli):
+	// 201 when a command of the task failed, 200 when there is no such task.
+	for _, c := range []struct{ check, shard, ends, want, says string }{
+		{"test:policy", "2/3", "0", "ran test:policy shard=2/3 since=" + git("rev-parse", "HEAD^"), "passed"},
+		{"lint:shell", "", "0", "ran lint:shell shard=unset", "passed"},
+		{"lint:shell", "", "201", "ran lint:shell shard=unset", "refused"},
+		{"lint:shell", "", "200", "", ""},
+		{"lint:shell", "", "137", "", ""},
+		{"update:versions", "", "0", "", ""},
+		{"lint:shell; id", "", "0", "", ""},
 	} {
-		out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "CHECK=" + c.check, "SHARD=" + c.shard}}, "bash", "scripts/tasks/update/try.sh")
+		out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "CHECK=" + c.check, "SHARD=" + c.shard, "ENDS=" + c.ends}}, "bash", "scripts/tasks/update/try.sh")
 		if (err == nil) != (c.want != "") || !strings.Contains(string(out), c.want) {
 			t.Errorf("%q: got %v and\n%s%s\nwant %q", c.check, err, out, errs, c.want)
+		}
+		if _, said, _ := strings.Cut(string(out), "::notice title=Trial::"); strings.TrimSpace(said) != c.says {
+			t.Errorf("%q, ended %s, said the update was %q, want %q", c.check, c.ends, said, c.says)
 		}
 	}
 }
@@ -178,5 +189,46 @@ func TestOnlyThisRepositorysPullRequestsSetAnUpdateAside(t *testing.T) {
 	}
 	if _, said, err := run("[]", "101"); err == nil {
 		t.Errorf("a run read in part was taken as whole, so a trial that failed could be missed:\n%s", said)
+	}
+}
+
+// What a trial said is read from its own job and handed on beside how the job
+// ended, and nothing else a job said is taken for it. A job that is no trial
+// is not asked.
+func TestWhatATrialSaidIsReadFromItsJob(t *testing.T) {
+	light(t)
+	root, _ := sharedPullRequest(t, "scripts/tasks/update/set-aside.sh", "scripts/tasks/update/github.sh")
+	given := filepath.Join(t.TempDir(), "given")
+	path := fakeTools(t, map[string]string{
+		"curl": `case "${!#}" in
+*/runs/5/jobs?*) echo '{"total_count":3,"jobs":[{"id":1,"name":"Work out what to try"},{"id":2,"name":"try A","conclusion":"success"},{"id":3,"name":"try B","conclusion":"failure"}]}' ;;
+*/check-runs/2/annotations?*) echo '[{"title":"","message":"passed"},{"title":"Trial","message":"refused"}]' ;;
+*/check-runs/3/annotations?*) echo '[]' ;;
+*pulls?*) echo '[]' ;;
+*) exit 22 ;;
+esac`,
+		"go": `while [ $# -gt 0 ]; do [ "$1" != -jobs ] || cat "$2" >"$GIVEN"; shift; done; echo '[]'`,
+	})
+	out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, `TRIALS=[{"name":"try A"},{"name":"try B"}]`,
+		"GITHUB_TOKEN=reads", "GITHUB_REPOSITORY=o/r", "GITHUB_RUN_ID=5"}}, "bash", "scripts/tasks/update/set-aside.sh")
+	if err != nil {
+		t.Fatalf("%v\n%s%s", err, out, errs)
+	}
+	var run struct {
+		Jobs []struct {
+			Name string
+			Said []string
+		}
+	}
+	handed, _ := os.ReadFile(given)
+	if err := json.Unmarshal(handed, &run); err != nil {
+		t.Fatalf("what was handed on is not JSON: %v\n%s", err, handed)
+	}
+	said := map[string]string{}
+	for _, j := range run.Jobs {
+		said[j.Name] = strings.Join(j.Said, " ")
+	}
+	if len(said) != 3 || said["try A"] != "refused" || said["try B"] != "" {
+		t.Errorf("want try A refused and try B silent, and it was handed:\n%s", handed)
 	}
 }

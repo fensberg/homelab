@@ -107,6 +107,7 @@ readonly RETRYABLE=(
 	"tofu providers mirror"   # the providers a lock pins, by hash; idempotent, and the failure is the registry's
 	"pip --isolated download" # the wheels scripts/deliveries.lock names, by their hashes; nothing in them runs
 	"oras pull"               # a package by its digest, or a site's record by its tag; nothing in it runs
+	"pinnedactions /"         # what each action pinned here runs, at its commit; a missing one is missing every time
 	"--download-db-only"      # Trivy's database and nothing else: a download, no scan
 )
 

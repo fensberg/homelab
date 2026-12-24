@@ -204,6 +204,13 @@ In scope:
     request is open its update is set aside, and once it is merged the tool is
     back with the rest. If no update fails alone, the run says so, and builds
     the shared one again on main as it is.
+    - **A refusal is not a failure (2026-12-24).** A run of Renovate that
+      worked was red three times over: two trials that did their job by
+      finding the refused update, and a lock pnpm would not write because a
+      package in it was younger than our own week (the operator). A trial now
+      says "passed" or "refused" as a notice and passes either way, and a
+      wait is said as a notice too. Red is left for what broke, and a trial
+      that broke blames no update.
     - **Why not a pull request for each update:** the twenty runners. A pull
       request that moves a tool took 199 runner-minutes, 157 of them mutation
       tests, and all of them change the same two files, so each merge would

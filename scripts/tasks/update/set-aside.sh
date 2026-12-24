@@ -19,7 +19,16 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 printf '%s' "${TRIALS:-[]}" >"$work/trials"
-jobs_of "$GITHUB_RUN_ID" >"$work/jobs"
+jobs_of "$GITHUB_RUN_ID" >"$work/ended"
+# What each trial said (try.sh), beside how its job ended.
+jq -r --slurpfile trials "$work/trials" \
+	'.jobs[] | select(.name as $n | any($trials[0][]; .name == $n)) | .id' "$work/ended" >"$work/ids"
+while IFS= read -r id; do
+	ask "check-runs/${id}/annotations?per_page=100" |
+		jq --argjson id "$id" '{id: $id, said: [.[] | select(.title == "Trial") | .message]}'
+done <"$work/ids" >"$work/said"
+jq --slurpfile said "$work/said" \
+	'.jobs |= map(.id as $id | . + {said: ([$said[] | select(.id == $id) | .said[]])})' "$work/ended" >"$work/jobs"
 # Of this repository's own branches: a fork can name one anything.
 ask "pulls?state=open&per_page=100" >"$work/pulls"
 if [ "$(jq length "$work/pulls")" -ge 100 ]; then
