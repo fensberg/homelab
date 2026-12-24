@@ -66,6 +66,14 @@ const (
 	NodeSum         = "NODE_SHA256="
 )
 
+// FluxRenderPath is what Flux's install is rendered from, with the digest of
+// each of its controllers. The order writes those, and security's guard counts
+// them as moved with FluxVersion.
+const (
+	FluxRenderPath = "modules/infrastructure/cluster/flux/kustomization.yaml"
+	FluxVersion    = "FLUX_VERSION"
+)
+
 // TrustFile is Sigstore's list of the authorities whose signatures count, as
 // kept here: the order writes it and every check of a signature reads it.
 const TrustFile = "scripts/tasks/signature/trusted-root.json"

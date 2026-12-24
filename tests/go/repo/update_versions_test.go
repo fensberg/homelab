@@ -164,7 +164,7 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 	light(t)
 	var settings map[string]any
 	repository(t).JSONInto(t, deliveries.UpdatesPath, &settings)
-	writes := append([]string{deliveries.Path, deliveries.TrustFile, deliveries.WorkstationPath, deliveries.CarriedPath, versionPins},
+	writes := append([]string{deliveries.Path, deliveries.TrustFile, deliveries.WorkstationPath, deliveries.CarriedPath, deliveries.FluxRenderPath, versionPins},
 		tracked(t, func(rel string) bool { return filepath.Base(rel) == "Dockerfile" })...)
 	for values := range deliveries.Controllers {
 		writes = append(writes, values)

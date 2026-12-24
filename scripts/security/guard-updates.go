@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -217,8 +218,8 @@ var atAVersion = regexp.MustCompile(`:\$\{([A-Z0-9_]+)\}[^\s@]*@sha256:`)
 
 // orderedWith is the keys of versions.env whose version Renovate moves and
 // then has procurement order: that writes the fingerprint of every image a
-// Dockerfile starts from at one, of Node's files, and of the image a cloud
-// controller runs.
+// Dockerfile starts from at one, of Node's files, of the image a cloud
+// controller runs, and of Flux's controllers.
 func orderedWith(rules []rule, moved reading, versions string) map[string]bool {
 	keys := map[string]bool{}
 	for _, m := range sourced.FindAllStringSubmatch(versions, -1) {
@@ -255,18 +256,54 @@ func bringsImages(rules []rule, moved reading) map[string]bool {
 				return strings.HasSuffix(c, " "+deliveries.ImageDigestsVerb+" {{{packageFile}}}")
 			})
 		})
-		// The last rule that says so is the one that holds.
-		off := false
-		for _, r := range rules {
-			if r.On != nil && r.over(d) && (!*r.On || !r.narrower) {
-				off = !*r.On
-			}
-		}
-		if brings && !off {
+		if brings && !heldStill(rules, d) {
 			files[d.file] = true
 		}
 	}
 	return files
+}
+
+// heldStill is whether the rules switch a version off. The last rule that
+// says so is the one that holds.
+func heldStill(rules []rule, d dependency) bool {
+	off := false
+	for _, r := range rules {
+		if r.On != nil && r.over(d) && (!*r.On || !r.narrower) {
+			off = !*r.On
+		}
+	}
+	return off
+}
+
+// movesWithItsChart is whether what a rule over a release's images switches
+// off is each moved by something else: an image with the chart that ships it,
+// a chart by a later rule that switches it on again, and an image built here
+// by what builds it. Such a rule is by its reader and its registries alone.
+func movesWithItsChart(rule map[string]any, rules []rule, moved reading, built string, text func(string) string) bool {
+	by := 0
+	for key := range rule {
+		if strings.HasPrefix(key, "match") {
+			by++
+		}
+	}
+	if by != 2 || !reflect.DeepEqual(rule["matchManagers"], []any{"flux"}) || !reflect.DeepEqual(rule["matchDatasources"], []any{"docker"}) {
+		return false
+	}
+	brings, matched := bringsImages(rules, moved), 0
+	for _, d := range moved {
+		if d.manager != "flux" || d.Datasource != "docker" {
+			continue
+		}
+		matched++
+		switch {
+		case noVersion(d, moved, built, text):
+		case d.Kind == "HelmChart" && !heldStill(rules, d):
+		case d.Kind != "HelmChart" && brings[d.file] && pinnedBeside(text(d.file), d.called()):
+		default:
+			return false
+		}
+	}
+	return matched > 0
 }
 
 var besideAnImage = regexp.MustCompile(`^(tag|digest|sha): `)
@@ -359,6 +396,9 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 			continue
 		}
 		if ordered[deliveries.Controllers[f.file]] && besideAnImage.MatchString(f.text) {
+			continue
+		}
+		if f.file == deliveries.FluxRenderPath && besideAnImage.MatchString(f.text) && ordered[deliveries.FluxVersion] {
 			continue
 		}
 		if f.file == deliveries.WorkstationPath && strings.Contains(f.text, deliveries.NodeSum+f.hash) && ordered[deliveries.NodeVersion] {
@@ -537,7 +577,8 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, built string) ([
 	}
 	ordered := orderedWith(rules, moved, text(versionsPath))
 	harmless := func(rule map[string]any) bool {
-		return holdsNothing(rule, everything) || movesWithAnother(rule, ordered, text(versionsPath))
+		return holdsNothing(rule, everything) || movesWithAnother(rule, ordered, text(versionsPath)) ||
+			movesWithItsChart(rule, rules, moved, built, text)
 	}
 	return append(switchedOff(settings, harmless), immovable(everything, moved, rules, found, built, text)...), len(everything), nil
 }

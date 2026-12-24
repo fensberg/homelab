@@ -31,7 +31,9 @@ resources:
 #
 #   ghcr.io/v2/fluxcd/<controller>/manifests/<tag>  ->  Docker-Content-Digest
 #
-# UPGRADING: move FLUX_VERSION and run `task render-flux-digests`. It reads
+# UPGRADING: Renovate moves FLUX_VERSION, and the order it runs writes the
+# digests below; `task render-flux-digests` on that pull request does the rest.
+# By hand, move FLUX_VERSION and run `task render-flux-digests`. It reads
 # the tags out of Flux's output and rewrites the block below, then renders, so
 # the digests cannot drift from the tags they were resolved for.
 #
