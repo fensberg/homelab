@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # A step of task package; reads OWNER, PACKAGE and MANIFEST, writes
-# fingerprint=, needed= and version=.
+# fingerprint= and needed=.
 #
 # Whether this exact package already exists. Fingerprinted from the
 # files it would hold as git has them at this commit: the same files
@@ -46,10 +46,8 @@ if ! listed="$(gh api --paginate "${base}/packages/container/${PACKAGE}/versions
 	fi
 fi
 if [ -n "$listed" ]; then
-	existing="$(grep -v '^fp-' <<<"$listed" | head -n 1)"
 	echo "needed=false" >>"$GITHUB_OUTPUT"
-	echo "version=${existing}" >>"$GITHUB_OUTPUT"
-	echo "no version: ${existing} already holds these exact files" >>"$GITHUB_STEP_SUMMARY"
+	echo "$(grep -v '^fp-' <<<"$listed" | head -n 1) says it holds these exact files, and is the version if main signed it" >>"$GITHUB_STEP_SUMMARY"
 else
 	echo "needed=true" >>"$GITHUB_OUTPUT"
 fi

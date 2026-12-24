@@ -629,6 +629,18 @@ endpoints:
       - rekor.sigstore.dev:443
       - tuf-repo-cdn.sigstore.dev:443
 
+  - group: release-signatures
+    reason: >-
+      Sigstore's list of the authorities whose signatures count, which cosign
+      reads before it checks one. Signed itself, by keys cosign carries, so
+      the host cannot name an authority of its own. Nothing about what is
+      checked is sent.
+    hosts:
+      - fulcio.sigstore.dev:443
+      - rekor.sigstore.dev:443
+      - timestamp.sigstore.dev:443
+      - tuf-repo-cdn.sigstore.dev:443
+
   - group: version-lookup
     reason: >-
       Asking what the newest version of something is, where the publisher's own
@@ -763,6 +775,31 @@ egress:
       list to transcribe. Egress for these pods has to be controlled at the
       cluster's network layer instead (#411); until then it is uncontrolled
       and unrecorded, and this entry says so rather than implying otherwise.
+
+  - job: deploy-infrastructure.yml/record
+    policy: block
+    hosts:
+      - api.github.com:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
+  - job: deploy-infrastructure.yml/sign
+    policy: block
+    hosts:
+      - api.github.com:443
+      - fulcio.sigstore.dev:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - rekor.sigstore.dev:443
+      - release-assets.githubusercontent.com:443
+      - timestamp.sigstore.dev:443
+      - tuf-repo-cdn.sigstore.dev:443
+
   - job: deploy-infrastructure.yml/roll
     policy: audit
     reason: >-
@@ -909,30 +946,51 @@ egress:
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
+      - tuf-repo-cdn.sigstore.dev:443
+
+  - job: fabricator.yml/sign
+    policy: block
+    hosts:
+      - api.github.com:443
+      - fulcio.sigstore.dev:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - rekor.sigstore.dev:443
+      - release-assets.githubusercontent.com:443
+      - timestamp.sigstore.dev:443
+      - tuf-repo-cdn.sigstore.dev:443
 
   - job: fabricator.yml/deliver
     policy: block
     hosts:
       - api.github.com:443
+      - ghcr.io:443
       - github.com:443
       - go.dev:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
       - sum.golang.org:443
+      - tuf-repo-cdn.sigstore.dev:443
 
   - job: fabricator.yml/deliver-platform
     policy: block
     hosts:
       - api.github.com:443
+      - ghcr.io:443
       - github.com:443
       - go.dev:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
       - sum.golang.org:443
+      - tuf-repo-cdn.sigstore.dev:443
 
   - job: expedite.yml/check
     policy: block
@@ -984,10 +1042,12 @@ egress:
       - github.com:443
       - go.dev:443
       - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
       - sum.golang.org:443
+      - tuf-repo-cdn.sigstore.dev:443
 
   - job: converge-estate.yml/runner
     policy: block
@@ -1963,6 +2023,19 @@ tools:
       Foundation's client for exactly this and the one OpenTofu's own
       documentation publishes with. Taken from the project's GitHub release
       and installed only if its SHA256 matches the lock.
+  - source: sigstore/cosign
+    version: COSIGN_VERSION
+    fetch: https://github.com/sigstore/cosign/releases/download/v{version}/cosign-linux-amd64
+    reason: >-
+      Signs what the fabricator and the converge publish, and refuses what
+      they did not (epoch 16, piece 13; #286, #1237). A digest says which
+      bytes and not who made them, and a workflow on any branch can write to
+      the registry. The signature names the workflow and the branch it ran
+      on, from GitHub's own word for the run, so no key is stored and a
+      branch cannot sign as main. The Sigstore project's own client, under
+      the Open Source Security Foundation, and the one Flux checks a
+      signature with. Taken from the project's GitHub release and installed
+      only if its SHA256 matches the lock.
   - source: rhysd/actionlint
     version: ACTIONLINT_VERSION
     fetch: https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_linux_amd64.tar.gz

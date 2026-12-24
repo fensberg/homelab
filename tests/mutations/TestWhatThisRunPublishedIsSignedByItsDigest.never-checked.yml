@@ -1,0 +1,9 @@
+guard: TestWhatThisRunPublishedIsSignedByItsDigest
+file: scripts/tasks/signature/sign.sh
+find: 'SUBJECT="$subject" MADE_FROM="$made_from" SIGNER="${signer##*/}" bash scripts/tasks/signature/verify.sh >/dev/null'
+replace: "true"
+mentions: "a signature nothing would accept was taken for one"
+why: >
+  A signature that names another workflow or branch is refused by everything
+  that asks. Found by the job that makes it, it is that job that fails, and
+  not the next delivery.

@@ -1,8 +1,8 @@
 guard: TestThePackageTaskDescribesAVersionWhetherOrNotItPublished
 file: scripts/tasks/package/package.sh
-find: 'version="$(output package/reuse version)"'
+find: 'version="$(jq -r ''.annotations["org.opencontainers.image.version"] // empty'' <<<"$manifest")"'
 replace: 'version=""'
-mentions: "a version published already is described as"
+mentions: "a version main published already is described as"
 why: >
   Handed the version only by the run that numbered it, the next run to
   find a version published and not described has none to describe, and

@@ -213,7 +213,11 @@ say which of those it trusts: six workflows, each on the default branch.
 
 - **A trusted workflow can sign in from any job of it that may say who it
   is.** So only the jobs that sign in may, and a rule refuses any other
-  (`policy/conftest/rules/app_keys`).
+  (`policy/conftest/rules/app_keys`). One kind is accepted beside them
+  (decided 2026-12-24): the job whose one command is `task sign`, because a
+  signature by main needs the same statement (#286). **Over** signing in a
+  workflow the App does not trust, which a compromised cosign would make
+  nearly as bad, for two more workflows and a policy set by hand.
 - **A stored secret is read only in an environment**
   (`policy/conftest/rules/secrets_in_environments`).
 - **The policies are set by hand**, because GitHub documents no other way.

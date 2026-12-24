@@ -43,10 +43,12 @@ fi
 while IFS= read -r name; do
 	package="${REPO_NAME}-${name}-release"
 	# jq's program, in single quotes so the shell leaves it alone. It
+	# takes a tag that names a release and no other: a fingerprint is a tag
+	# as well, and so is where cosign keeps an image's signatures. It
 	# names no variable of its own: a `$` inside single quotes reads to
 	# a linter as an expansion somebody forgot.
 	read -r tag digest < <(GH_TOKEN="$READ_TOKEN" gh api --paginate "${base_path}/packages/container/${package}/versions" \
-		--jq '.[] | {at: .created_at, name: .name, tag: (.metadata.container.tags | map(select(startswith("fp-") | not)) | .[0])} | select(.tag != null) | "\(.at) \(.tag) \(.name)"' |
+		--jq '.[] | {at: .created_at, name: .name, tag: (.metadata.container.tags | map(select(test("^[0-9][0-9A-Za-z.]*-[0-9]+$"))) | .[0])} | select(.tag != null) | "\(.at) \(.tag) \(.name)"' |
 		sort -r | head -n 1 | cut -d' ' -f2-)
 	if [ -z "${tag:-}" ]; then
 		echo "::error::${package} holds no release, although the ${name} order makes one"

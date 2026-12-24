@@ -17,12 +17,13 @@ import (
 // before.
 func TestARecordIsPublishedWhereAPlanTakesItWithNoToken(t *testing.T) {
 	light(t)
+	digest := "sha256:" + strings.Repeat("e", 64)
 	publish := func(root *parsed.Tree, env ...string) (bool, string, string) {
 		t.Helper()
 		logs := t.TempDir()
 		path := fakeTools(t, map[string]string{
 			"oras": `echo "oras $*" >> "` + logs + `/ran"
-if [ "$1" = push ]; then for f in *.tar; do tar -tf "$f" | sed "s|^|holds |" >> "` + logs + `/ran"; done; fi
+if [ "$1" = push ]; then for f in *.tar; do tar -tf "$f" | sed "s|^|holds |" >> "` + logs + `/ran"; done; echo '{"digest":"` + digest + `"}'; fi
 if [ "$1" = login ]; then echo "login password $(cat)" >> "` + logs + `/ran"; fi
 `,
 		})
@@ -55,6 +56,9 @@ if [ "$1" = login ]; then echo "login password $(cat)" >> "` + logs + `/ran"; fi
 			t.Errorf("publishing did not do %q:\n%s", want, ran)
 		}
 	}
+	if left := root.Script(t, "published/as-built-site0"); strings.TrimSpace(left) != "ghcr.io/owner/repo-as-built@"+digest+" c0ffee" {
+		t.Errorf("what was pushed is left to be signed as %q", left)
+	}
 	if root.Exists("record.tar") {
 		t.Error("the archive was left in the checkout")
 	}
@@ -85,7 +89,7 @@ func TestAConvergeInAWorkflowPublishesItsRecordAndNoOtherDoes(t *testing.T) {
 			// failed the login.
 			"oras": `echo "oras $1" >> "` + logs + `/ran"
 [ "$1" != login ] || cat >/dev/null
-[ "$1" != push ] || exit "${ORAS_EXIT:-0}"
+[ "$1" != push ] || { echo '{"digest":"sha256:` + strings.Repeat("e", 64) + `"}'; exit "${ORAS_EXIT:-0}"; }
 `,
 		})
 		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + t.TempDir(),

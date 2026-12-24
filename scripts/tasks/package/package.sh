@@ -2,8 +2,8 @@
 #
 # task package TARGET=<order>: publish the files a package order holds, as
 # an OpenTofu module package under a calendar version (v2026.10.1),
-# reusing one of the same files; then describe the version with a GitHub
-# Release if it is not described yet. Each step is a script of its own
+# reusing one of the same files that main signed; then describe the version
+# with a GitHub Release if it is not described yet. Each step is a script of its own
 # beside this one, which tests/go/repo/fabricator_test.go runs.
 #
 # Reads TARGET and GH_TOKEN, which needs packages: write and contents: write.
@@ -24,12 +24,23 @@ export PACKAGE="${REPO_NAME}-${NAME}-release"
 export ARTIFACT="ghcr.io/${REPO}-${NAME}-release"
 
 step package/reuse
-version="$(output package/reuse version)"
+fingerprint="$(output package/reuse fingerprint)"
 digest=""
-if [ "$(output package/reuse needed)" = true ]; then
+if [ "$(output package/reuse needed)" != true ]; then
+	digest="$(ours "${ARTIFACT}:${fingerprint}" "$fingerprint")"
+fi
+if [ -n "$digest" ]; then
+	# Its version and its commit are what it says inside, under the
+	# signature, and not what it is tagged with, which anybody who can
+	# write a package can move.
+	manifest="$(oras manifest fetch "${ARTIFACT}@${digest}")"
+	version="$(jq -r '.annotations["org.opencontainers.image.version"] // empty' <<<"$manifest")"
+	SHA="$(jq -r '.annotations["org.opencontainers.image.revision"] // empty' <<<"$manifest")"
+else
 	step package/number
 	version="$(output package/number version)"
-	VERSION="$version" FINGERPRINT="$(output package/reuse fingerprint)" step package/publish
+	VERSION="$version" FINGERPRINT="$fingerprint" step package/publish
 	digest="$(output package/publish digest)"
+	published "$NAME" "${ARTIFACT}@${digest}" "$fingerprint"
 fi
-VERSION="$version" DIGEST="$digest" SHA="${digest:+$SHA}" step package/describe
+VERSION="$version" DIGEST="$digest" SHA="$SHA" step package/describe

@@ -1,0 +1,9 @@
+guard: TestOnlyWhatMainSignedIsAccepted
+file: scripts/tasks/signature/verify.sh
+find: workflows/${SIGNER}@refs/heads/main"
+replace: workflows/${SIGNER}@${GITHUB_REF:-refs/heads/a}"
+mentions: "so something main did not sign may pass"
+why: >
+  A workflow on any branch can publish here and sign what it published.
+  Asked for a signature by the workflow and not by its branch, a build takes
+  up what a branch put there before anybody read it.

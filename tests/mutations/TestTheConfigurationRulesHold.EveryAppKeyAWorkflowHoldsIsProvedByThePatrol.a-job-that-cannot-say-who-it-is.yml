@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: app_keys
 file: .github/workflows/fabricator.yml
-find: "  deliver:\n    name: Bring the releases to the gate\n    needs: [orders, build]\n    runs-on: ubuntu-24.04\n    # Bounded so a stuck job cannot bill a metered vendor for six hours, which\n    # is what GitHub's default timeout allows.\n    timeout-minutes: 10\n    permissions:\n      contents: read\n      # The registry's list of releases, read with this workflow's own token.\n      packages: read\n      # To say which workflow and branch this is, which is how it signs in\n      # to the App: no key is stored.\n      id-token: write\n"
-replace: "  deliver:\n    name: Bring the releases to the gate\n    needs: [orders, build]\n    runs-on: ubuntu-24.04\n    # Bounded so a stuck job cannot bill a metered vendor for six hours, which\n    # is what GitHub's default timeout allows.\n    timeout-minutes: 10\n    permissions:\n      contents: read\n      # The registry's list of releases, read with this workflow's own token.\n      packages: read\n      # To say which workflow and branch this is, which is how it signs in\n      # to the App: no key is stored.\n      id-token: none\n"
+find: "      # The registry's list of releases, read with this workflow's own token.\n      packages: read\n      # To say which workflow and branch this is, which is how it signs in\n      # to the App: no key is stored.\n      id-token: write\n"
+replace: "      # The registry's list of releases, read with this workflow's own token.\n      packages: read\n      # To say which workflow and branch this is, which is how it signs in\n      # to the App: no key is stored.\n      id-token: none\n"
 mentions: "and may not say who it is, so GitHub refuses it"
 why: >
   Signing in is GitHub vouching for the job, which it does only for a job

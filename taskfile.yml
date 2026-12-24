@@ -1119,6 +1119,25 @@ tasks:
     cmds:
       - TARGET="{{.TARGET}}" bash scripts/tasks/package/package.sh
 
+  record:publish:
+    desc: "Publish a site's as-built record where a pull request's plan takes it (SITE=<site>)"
+    requires:
+      vars: [SITE]
+    cmds:
+      - SITE="{{.SITE}}" bash scripts/tasks/record/publish.sh
+
+  sign:
+    desc: "Sign what this run published, in a workflow's job of its own"
+    cmds:
+      - bash scripts/tasks/signature/sign.sh
+
+  verify-signature:
+    desc: "Refuse an image or a package main did not sign (SUBJECT=<ref> [SIGNER=<workflow file>] [MADE_FROM=<fingerprint or commit>])"
+    requires:
+      vars: [SUBJECT]
+    cmds:
+      - SUBJECT="{{.SUBJECT}}" SIGNER="{{.SIGNER}}" MADE_FROM="{{.MADE_FROM}}" bash scripts/tasks/signature/verify.sh
+
   promote:
     desc: "Open a pull request moving each site that follows a release to it"
     cmds:
