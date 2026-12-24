@@ -1,0 +1,305 @@
+diff --git a/.github/workflows/deploy-infrastructure.yml b/.github/workflows/deploy-infrastructure.yml
+index 70798452..d75e21c8 100644
+--- a/.github/workflows/deploy-infrastructure.yml
++++ b/.github/workflows/deploy-infrastructure.yml
+@@ -278,6 +278,17 @@ jobs:
+           if-no-files-found: ignore
+           retention-days: 1
+ 
++      # The as-built record, for the job that publishes it. It holds no
++      # value from the vault: the registry serves it to anyone (#1055).
++      - name: Hand over the as-built record
++        if: success()
++        uses: $/.github/workflows/upload-artifact
++        with:
++          name: as-built-${{ matrix.site }}
++          path: as-built/${{ matrix.site }}/
++          if-no-files-found: ignore
++          retention-days: 1
++
+       # Kept even on success, so a missing verdict means the job died rather
+       # than that everything was fine. Absent and "exit 0" must not look the
+       # same to the job that decides whether to revert.
+@@ -301,6 +312,88 @@ jobs:
+           if-no-files-found: ignore
+           retention-days: 7
+ 
++  # ---------------------------------------------------------------------
++  # THE RECORD, PUBLISHED AND SIGNED (#1237) - where a pull request's plan
++  # takes it, as this workflow on main.
++  #
++  # On GitHub's runner, and two jobs: the converge holds the site's vault and
++  # needs neither a token that writes to the registry nor one that says who
++  # it is, and the job that signs is handed a digest and nothing else. A
++  # converge that stood down took no record, and then neither has any work.
++  # ---------------------------------------------------------------------
++  record:
++    name: Publish the record of ${{ matrix.site }}
++    needs: [sites, converge]
++    if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), needs.converge.result) }}
++    runs-on: ubuntu-24.04
++    timeout-minutes: 10
++    permissions:
++      contents: read
++      packages: write
++    strategy:
++      fail-fast: false
++      matrix:
++        site: ${{ fromJSON(needs.sites.outputs.sites) }}
++    steps:
++      # oras, the registry client, publishes the record.
++      - name: Mobilize
++        uses: $/.github/workflows/mobilize
++        with:
++          deliveries: oras
++
++      # By pattern: a converge that took no record hands over none.
++      - name: Collect the record
++        uses: $/.github/workflows/download-artifact
++        with:
++          pattern: as-built-${{ matrix.site }}
++          path: as-built/${{ matrix.site }}
++          merge-multiple: "true"
++
++      - name: Publish the record
++        env:
++          GH_TOKEN: ${{ github.token }}
++          SITE: ${{ matrix.site }}
++        run: task record:publish
++
++      - name: Hand over what was published
++        uses: $/.github/workflows/upload-artifact
++        with:
++          name: published-${{ matrix.site }}
++          path: published/
++          if-no-files-found: ignore
++          retention-days: 1
++
++  sign:
++    name: Sign the records
++    needs: record
++    if: ${{ !cancelled() && contains(fromJSON('["success", "failure"]'), needs.record.result) }}
++    runs-on: ubuntu-24.04
++    timeout-minutes: 10
++    permissions:
++      contents: read
++      # The signature is kept in the registry, beside what it signs.
++      packages: write
++      # To say which workflow and branch this is, which is what the
++      # signature carries: no key is stored.
++      id-token: write
++    steps:
++      - name: Mobilize
++        uses: $/.github/workflows/mobilize
++        with:
++          deliveries: cosign
++
++      - name: Collect what was published
++        uses: $/.github/workflows/download-artifact
++        with:
++          pattern: published-*
++          path: published
++          merge-multiple: "true"
++
++      - name: Sign
++        env:
++          GH_TOKEN: ${{ github.token }}
++        run: task sign
++
+   # ---------------------------------------------------------------------
+   # THE MACHINE ROLL - every machine moved to the Talos the cluster says it
+   # should run, one at a time, in the night's window (management/roll).
+diff --git a/.github/workflows/fabricator.yml b/.github/workflows/fabricator.yml
+index 050877b9..e2488765 100644
+--- a/.github/workflows/fabricator.yml
++++ b/.github/workflows/fabricator.yml
+@@ -117,6 +117,15 @@ jobs:
+           TARGET: ${{ matrix.order.name }}
+         run: task build
+ 
++      # What was pushed, by its digest, for the job that signs it.
++      - name: Hand over what was published
++        uses: $/.github/workflows/upload-artifact
++        with:
++          name: published-${{ matrix.order.name }}
++          path: published/
++          if-no-files-found: ignore
++          retention-days: 1
++
+   # A package is a set of the repository's own files, published whole under a
+   # version. The platform is the one there is: the modules a site's roots
+   # call, and every file a module reads from outside its own directory, at
+@@ -162,6 +171,60 @@ jobs:
+           TARGET: ${{ matrix.order.name }}
+         run: task package
+ 
++      # What was pushed, by its digest, for the job that signs it.
++      - name: Hand over what was published
++        uses: $/.github/workflows/upload-artifact
++        with:
++          name: published-${{ matrix.order.name }}
++          path: published/
++          if-no-files-found: ignore
++          retention-days: 1
++
++  # ---------------------------------------------------------------------
++  # SIGNED BY MAIN. A digest says which bytes a thing is and not who made
++  # them, and a workflow on any branch can write to the registry. So what
++  # this run published is signed as this workflow on main, which no other
++  # branch's run can do, and what reuses or delivers it asks for that.
++  #
++  # A job of its own, which builds nothing. The builds run what they
++  # download, and whoever can sign is what the signature is worth: they hand
++  # over digests, and task sign refuses anything that is not one of this
++  # repository's packages by its digest.
++  #
++  # Run even when one order failed, because the others' work is published.
++  # What is left unsigned is not reused: the next run makes it again.
++  # ---------------------------------------------------------------------
++  sign:
++    name: Sign what was published
++    needs: [build, package]
++    if: ${{ !cancelled() }}
++    runs-on: ubuntu-24.04
++    timeout-minutes: 10
++    permissions:
++      contents: read
++      # The signature is kept in the registry, beside what it signs.
++      packages: write
++      # To say which workflow and branch this is, which is what the
++      # signature carries: no key is stored.
++      id-token: write
++    steps:
++      - name: Mobilize
++        uses: $/.github/workflows/mobilize
++        with:
++          deliveries: cosign
++
++      - name: Collect what was published
++        uses: $/.github/workflows/download-artifact
++        with:
++          pattern: published-*
++          path: published
++          merge-multiple: "true"
++
++      - name: Sign
++        env:
++          GH_TOKEN: ${{ github.token }}
++        run: task sign
++
+   # Procurement brings the finished work to the gate. For every work order that
+   # makes a release, the newest one the registry holds is compared with the pin
+   # in each site that runs it and follows its releases, and when they differ a
+@@ -174,7 +237,9 @@ jobs:
+   # requests on this repository, and runs one procurement verb: deliver.
+   deliver:
+     name: Bring the releases to the gate
+-    needs: [orders, build]
++    needs: [orders, build, sign]
++    # Named, because a job skipped anywhere before it would skip this one.
++    if: ${{ !cancelled() && needs.build.result == 'success' && needs.sign.result == 'success' }}
+     runs-on: ubuntu-24.04
+     # Bounded so a stuck job cannot bill a metered vendor for six hours, which
+     # is what GitHub's default timeout allows.
+@@ -234,13 +299,14 @@ jobs:
+   # would do to each site, and letting it in is a person's, as every
+   # delivery is.
+   #
+-  # A job of its own, behind the packaging and not behind the builds: a
+-  # merge that changed only the platform builds nothing, and a job that
+-  # waited on the builds would be passed over with them.
++  # A job of its own, behind the packaging and its signature. The signing
++  # waits for the builds too, and signs whatever they came to.
+   # ---------------------------------------------------------------------
+   deliver-platform:
+     name: Bring the platform's release to the gate
+-    needs: [orders, package]
++    needs: [orders, package, sign]
++    # Named, because an image that failed to build is no reason to hold it.
++    if: ${{ !cancelled() && needs.package.result == 'success' && needs.sign.result == 'success' }}
+     runs-on: ubuntu-24.04
+     timeout-minutes: 10
+     permissions:
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index 4cdef993..14b94eb8 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -636,6 +636,9 @@ endpoints:
+       the host cannot name an authority of its own. Nothing about what is
+       checked is sent.
+     hosts:
++      - fulcio.sigstore.dev:443
++      - rekor.sigstore.dev:443
++      - timestamp.sigstore.dev:443
+       - tuf-repo-cdn.sigstore.dev:443
+ 
+   - group: version-lookup
+@@ -772,6 +775,31 @@ egress:
+       list to transcribe. Egress for these pods has to be controlled at the
+       cluster's network layer instead (#411); until then it is uncontrolled
+       and unrecorded, and this entry says so rather than implying otherwise.
++
++  - job: deploy-infrastructure.yml/record
++    policy: block
++    hosts:
++      - api.github.com:443
++      - ghcr.io:443
++      - github.com:443
++      - objects.githubusercontent.com:443
++      - pkg-containers.githubusercontent.com:443
++      - release-assets.githubusercontent.com:443
++
++  - job: deploy-infrastructure.yml/sign
++    policy: block
++    hosts:
++      - api.github.com:443
++      - fulcio.sigstore.dev:443
++      - ghcr.io:443
++      - github.com:443
++      - objects.githubusercontent.com:443
++      - pkg-containers.githubusercontent.com:443
++      - rekor.sigstore.dev:443
++      - release-assets.githubusercontent.com:443
++      - timestamp.sigstore.dev:443
++      - tuf-repo-cdn.sigstore.dev:443
++
+   - job: deploy-infrastructure.yml/roll
+     policy: audit
+     reason: >-
+@@ -920,6 +948,20 @@ egress:
+       - release-assets.githubusercontent.com:443
+       - tuf-repo-cdn.sigstore.dev:443
+ 
++  - job: fabricator.yml/sign
++    policy: block
++    hosts:
++      - api.github.com:443
++      - fulcio.sigstore.dev:443
++      - ghcr.io:443
++      - github.com:443
++      - objects.githubusercontent.com:443
++      - pkg-containers.githubusercontent.com:443
++      - rekor.sigstore.dev:443
++      - release-assets.githubusercontent.com:443
++      - timestamp.sigstore.dev:443
++      - tuf-repo-cdn.sigstore.dev:443
++
+   - job: fabricator.yml/deliver
+     policy: block
+     hosts:
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryAppKeyAWorkflowHoldsIsProvedByThePatrol.a-signing-job-that-builds.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryAppKeyAWorkflowHoldsIsProvedByThePatrol.a-signing-job-that-builds.yml
+new file mode 100644
+index 00000000..20df70ad
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryAppKeyAWorkflowHoldsIsProvedByThePatrol.a-signing-job-that-builds.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: app_keys
++file: .github/workflows/fabricator.yml
++find: "        run: task sign\n"
++replace: "        run: task sign && task build\n"
++mentions: 'job "sign" may say who it is and signs in to nothing'
++why: >
++  The job that signs may say who it is without signing in to the App, because
++  it does nothing else. One that also builds runs what the build downloads,
++  which could then take the App's token or sign as main.
