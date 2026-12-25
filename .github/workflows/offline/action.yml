@@ -66,11 +66,20 @@
 # reach anything. It reads the checkout, the modules and the providers, and
 # writes only into the checkout and this run's own directories.
 #
-# THE IMAGE is the one image.yml, beside this file, pins by its digest: built
-# by the fabricator from main, and named in git, so what a check ran in is
-# what a reviewer read. A pull request never builds
-# the environment it is judged in; one that changes the image is checked in
-# main's until #877. It is public, so pulling it needs no credential.
+# THE IMAGE is the one main's fabricator built from exactly the files the
+# commit builds it from, and signed as made from them. The job works out the
+# fingerprint of its own checkout and asks for that (#1159), so no line names
+# it and none has to move when a tool does. A pull request never builds the
+# environment it is judged in: one that changes the image or a tool runs in
+# the newest main signed, with the tools it moves installed over it, and once
+# it merges main builds the image every check after it finds. Which image that
+# is, and that main signed it, is worked out by main's scripts and not the
+# pull request's (scripts/tasks/gate/checks-image.sh). What ran is said by its
+# digest in the job's log. It is public, so pulling it needs no credential.
+#
+# Found once for the sharded lanes, by the job that counts their shards, which
+# hands it on as `image`: checking a signature takes a program of 150 MB, and
+# those lanes are most of a run's jobs.
 #
 # WHAT IS HANDED IN. The checkout, at the path it has on the runner, so
 # what the tests print names the files where a reader finds them. The
@@ -89,7 +98,7 @@
 name: "Offline"
 description: >-
   Fetch what the lockfiles name, then run a check with no network, in the
-  image pinned beside this action.
+  image main built for what the checkout orders.
 
 inputs:
   run:
@@ -127,6 +136,12 @@ inputs:
       checkout is taken as it is. Only a run on main says it (#1098).
     required: false
     default: ""
+  image:
+    description: >-
+      The image to run in, by its digest, as an earlier job of this run found
+      it: this action's own output of the same name. Empty, it is found here.
+    required: false
+    default: ""
   record:
     description: >-
       The site whose as-built record to fetch, handed to the command as the
@@ -142,6 +157,9 @@ inputs:
     default: ""
 
 outputs:
+  image:
+    description: The image the check ran in, by its digest, for a later job's image.
+    value: ${{ steps.image.outputs.ref }}
   mutation:
     description: >-
       The mutation lane's shards, as a check said them, mutation= in
@@ -189,19 +207,34 @@ runs:
         UPDATE: ${{ inputs.update }}
       run: scripts/tasks/update/take.sh "$UPDATE"
 
-    - name: Read which image the checks run in
+    # From the checkout, after the merge above, so it is the merged tree's.
+    # Worked out by main's scripts, laid out beside the checkout: a pull
+    # request says what its image is made from, and never which one it is.
+    - name: Find the image the checks run in
       id: image
       shell: bash
+      env:
+        FOUND: ${{ inputs.image }}
+        MAINS: ${{ runner.temp }}/mains
       run: |
         set -euo pipefail
-        # From the checkout, after the merge above, so it is the merged
-        # tree's.
-        pin=.github/workflows/offline/image.yml
-        image="$(yq '.image' "$pin")"
+        image="$FOUND"
+        if [ -z "$image" ]; then
+          # As deep as the checkout, as main-gate fetches it (#1145).
+          depth=()
+          if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+            depth=(--depth=1)
+          fi
+          git fetch --quiet --no-tags "${depth[@]}" origin refs/heads/main
+          mkdir -p "$MAINS"
+          git archive FETCH_HEAD scripts | tar -x -C "$MAINS"
+          image="$(bash "$MAINS/scripts/tasks/gate/checks-image.sh" HEAD)"
+        fi
         if [[ ! "$image" =~ ^ghcr\.io/[a-z0-9./-]+@sha256:[0-9a-f]{64}$ ]]; then
-          echo "::error::$pin names no image pinned by digest, and the checks need one: $image"
+          echo "::error::the checks need one image by its digest, and were given: $image"
           exit 1
         fi
+        echo "the checks run in $image"
         echo "ref=$image" >> "$GITHUB_OUTPUT"
 
     - name: Take delivery of the image
@@ -511,7 +544,7 @@ runs:
         # Task, as mobilize delivered it by its hash, read-only: the command
         # is a task, the one a person runs, and a static binary needs nothing
         # else from the runner. Not baked into the image, which a pull
-        # request is checked in as main pins it (#877).
+        # request is checked in as main built it (#877).
         docker run --rm --network none \
           -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$OFFLINE:$OFFLINE" "${summary[@]}" "${said[@]}" \
           -v "$(command -v task):/usr/local/bin/task:ro" \

@@ -1,0 +1,7 @@
+guard: TestMainGateKeepsTheHistoryTheJobCheckedOut
+file: .github/workflows/main-gate/action.yml
+find: git checkout FETCH_HEAD -- taskfile.yml scripts
+replace: git checkout FETCH_HEAD -- taskfile.yml scripts/tasks/gate
+mentions: is the change's and not main's
+why: A gate runs scripts beside its own, the signature check among them. Left
+  as the change has them, the change says which image it is judged in.

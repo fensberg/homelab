@@ -267,8 +267,9 @@ func TestEveryLaneCountedReachesItsMatrixByOneName(t *testing.T) {
 			Outputs  map[string]string `yaml:"outputs"`
 			Strategy yaml.Node         `yaml:"strategy"`
 			Steps    []struct {
-				ID   string `yaml:"id"`
-				Uses string `yaml:"uses"`
+				ID   string            `yaml:"id"`
+				Uses string            `yaml:"uses"`
+				With map[string]string `yaml:"with"`
 			} `yaml:"steps"`
 		} `yaml:"jobs"`
 	}
@@ -306,8 +307,31 @@ func TestEveryLaneCountedReachesItsMatrixByOneName(t *testing.T) {
 			t.Errorf("the count says %s=, and the offline action hands no output %s from its check's (%q)", lane, lane, action.Outputs[lane].Value)
 		}
 	}
+	// And the image it ran in, found by the action and not said by the count:
+	// each lane it counts runs in that one, and finds none of its own.
+	if want := "${{ steps." + step + ".outputs.image }}"; job.Outputs["image"] != want {
+		t.Errorf("%s hands on the image it ran in as %q, want %q", counting[0], job.Outputs["image"], want)
+	}
+	handed := 0
+	for name, j := range wf.Jobs {
+		if !strings.Contains(j.If, "needs."+counting[0]+".result") {
+			continue
+		}
+		for _, s := range j.Steps {
+			if s.Uses != offlineAction {
+				continue
+			}
+			handed++
+			if want := "${{ needs." + counting[0] + ".outputs.image }}"; s.With["image"] != want {
+				t.Errorf("%s runs in the image %q, want the one %s ran in, %q", name, s.With["image"], counting[0], want)
+			}
+		}
+	}
+	if handed != len(lanes) {
+		t.Errorf("%d lanes are counted and %d run in an image handed to them", len(lanes), handed)
+	}
 	for name := range job.Outputs {
-		if _, said := lanes[name]; !said {
+		if _, said := lanes[name]; !said && name != "image" {
 			t.Errorf("%s hands on %s, which the count never says", counting[0], name)
 		}
 	}

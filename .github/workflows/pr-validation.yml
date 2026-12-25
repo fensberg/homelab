@@ -345,6 +345,7 @@ jobs:
         with:
           run: task test:unit
           working-directory: .
+          image: ${{ needs.shards.outputs.image }}
           tools: opentofu kustomize kwokctl etcd kube-apiserver kube-scheduler kubectl
           env: SHARD ENGINEER_NEEDS_SCHEDULER
         env:
@@ -422,6 +423,7 @@ jobs:
         with:
           run: task test:policy
           working-directory: .
+          image: ${{ needs.shards.outputs.image }}
           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           env: SHARD
         env:
@@ -485,6 +487,8 @@ jobs:
       mutation: ${{ steps.count.outputs.mutation }}
       policy: ${{ steps.count.outputs.policy }}
       unit: ${{ steps.count.outputs.unit }}
+      # And the image it ran in, which each shard runs in too.
+      image: ${{ steps.count.outputs.image }}
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
@@ -547,6 +551,7 @@ jobs:
         with:
           run: task test:mutation
           working-directory: .
+          image: ${{ needs.shards.outputs.image }}
           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           env: PROOFS_CHANGED_SINCE SHARD
         env:
@@ -894,7 +899,7 @@ jobs:
     needs: [already-tested, workflowscan]
     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
     name: "scan / workflows (online)"
-    # GitHub's runner: main's zizmor, in the image main pins, reading the
+    # GitHub's runner: main's zizmor, in main's checks image, reading the
     # change's workflows as data with the job's read-only token, for the
     # audits that ask GitHub - an impostor commit, a known-vulnerable
     # action. Nothing of the change's runs (#1104).

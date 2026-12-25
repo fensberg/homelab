@@ -22,7 +22,10 @@
 #     fails its own checks; it is never judged by the gate it breaks.
 #
 # The checkout stays what the job checked out. HEAD, and the tree the gates
-# compare, are the pull request's; only the files a gate runs are main's.
+# compare, are the pull request's; only the files a gate runs are main's:
+# every script, because a gate runs others - the ones that find the image the
+# checks run in, and check that main signed it (#1159). So a gate that reads
+# one of the change's scripts reads it from git.
 #
 # It runs a gate and nothing else: `task gate:<name>`.
 #
@@ -78,7 +81,7 @@ runs:
           depth=(--depth=1)
         fi
         git fetch --no-tags "${depth[@]}" origin "refs/heads/$MAIN"
-        git checkout FETCH_HEAD -- taskfile.yml scripts/tasks/gate
+        git checkout FETCH_HEAD -- taskfile.yml scripts
         echo "::notice::the gate runs as main has it, at $(git rev-parse FETCH_HEAD)"
         read -ra command <<<"$COMMAND"
         "${command[@]}"
