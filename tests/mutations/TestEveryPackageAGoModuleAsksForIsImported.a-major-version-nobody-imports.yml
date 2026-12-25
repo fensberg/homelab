@@ -1,0 +1,12 @@
+guard: TestEveryPackageAGoModuleAsksForIsImported
+file: scripts/superintendent/go.mod
+find: "require homelab/details v0.0.0"
+replace: |
+  require homelab/details v0.0.0
+  require homelab/details/v2 v2.0.0
+mentions: "asks for homelab/details/v2, and nothing there imports it"
+why: >
+  A new major version asked for and never imported builds and passes every
+  other check, while the version the code does import falls back to an older
+  one. A Markdown parser went back four minor versions that way, on a pull
+  request that was green (#1260).
