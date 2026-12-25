@@ -27,7 +27,7 @@ func versionsOf(t *testing.T, texts ...string) []version {
 // Oldest first, each comes before the one after it. What an image's version
 // ends in is not a version that leads up to it.
 func TestVersionsComeInTheirOrder(t *testing.T) {
-	order := versionsOf(t, "1.2", "v1.2.3-alpha.2", "1.2.3-alpha.10", "1.2.3-rc.1", "1.2.3", "1.2.3.1", "1.10.0", "2026.9.1")
+	order := versionsOf(t, "1.2", "v1.2.3-alpha.2", "1.2.3-alpha.10", "1.2.3-rc.1", "1.2.3", "1.2.3.1", "1.10.0", "2.16.19a1", "2.16.19b1", "2.16.19rc1", "2.16.19", "2026.9.1")
 	for i := range order {
 		for j := range order {
 			if got := order[i].compare(order[j]); (got < 0) != (i < j) || (got == 0) != (i == j) {
@@ -38,7 +38,7 @@ func TestVersionsComeInTheirOrder(t *testing.T) {
 	if aVersionOf(t, "v3.1.0-distroless") != aVersionOf(t, "3.1.0") {
 		t.Error("an image's ending is taken for a version not out yet")
 	}
-	for _, text := range []string{"", "latest", "~> 1.2", "1.2.x", "sha256:11"} {
+	for _, text := range []string{"", "latest", "~> 1.2", "1.2.x", "1.2.3.post1", "sha256:11"} {
 		if v, ok := versionOf(text); ok {
 			t.Errorf("%q is read as %s", text, v)
 		}
@@ -61,6 +61,7 @@ func TestARangeIsReadAsItsPublisherWroteIt(t *testing.T) {
 		"= 0.69.4":                     {"0.69.4", "0.69.3 0.69.5"},
 		"v1.37.0":                      {"1.37.0", "1.37.1"},
 		"< v1.11.10 || >= 1.12, <1.13": {"1.11.9 1.12.4", "1.11.10 1.13.0"},
+		"< 2.16.19rc1":                 {"2.16.18", "2.16.19rc1 2.16.19"},
 		"<= v3.0.0-rc.1":               {"2.9.0 3.0.0-beta.1", "3.0.0"},
 	} {
 		spans, ok := spansIn(text)
@@ -101,6 +102,7 @@ func TestAMendedVersionIsNotInARangeWithNoEnd(t *testing.T) {
 		"after every fix":                    {every, "13.2.2", false, true},
 		"words nobody can read":              {unread, "1.12.6", false, false},
 		"the same, of one as new as its fix": {unread, "1.12.15", false, true},
+		"in what was read of it":             {flaw{Unread: "all", In: []span{{{"<", aVersionOf(t, "2.0.0")}}}}, "1.0.0", true, true},
 		"words nobody can read, and no fix":  {flaw{Unread: "all"}, "9.0.0", false, false},
 	} {
 		if in, sure := c.f.known(aVersionOf(t, c.v)); in != c.in || sure != c.sure {

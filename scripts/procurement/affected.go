@@ -20,10 +20,11 @@ type version struct {
 	before  string
 }
 
-const written = `v?\d+(?:\.\d+){0,3}(?:-[0-9A-Za-z][0-9A-Za-z.]*)?`
+// Python writes what leads up to a version with no dash: 2.16.19rc1.
+const written = `v?\d+(?:\.\d+){0,3}(?:-[0-9A-Za-z][0-9A-Za-z.]*|(?:a|b|rc)\d+)?`
 
 var (
-	aVersion = regexp.MustCompile(`^v?(\d+(?:\.\d+){0,3})(?:-([0-9A-Za-z.-]+))?$`)
+	aVersion = regexp.MustCompile(`^v?(\d+(?:\.\d+){0,3})(?:-([0-9A-Za-z.-]+)|((?:a|b|rc)\d+))?$`)
 	// leadsUp is what a version that is not out yet ends in. An image's own
 	// ending, -distroless to one, is no such thing.
 	leadsUp = regexp.MustCompile(`^(?:\d|alpha|beta|rc|ea|pre|dev|nightly)`)
@@ -42,6 +43,9 @@ func versionOf(text string) (version, bool) {
 	}
 	if leadsUp.MatchString(m[2]) {
 		v.before = m[2]
+	}
+	if m[3] != "" {
+		v.before = m[3]
 	}
 	return v, true
 }
@@ -166,13 +170,16 @@ type flaw struct {
 	// Unread is what was written of its versions, where that was not
 	// understood.
 	Unread string
+	// Partly is that a whole range was not understood, so a version past every
+	// fix that was may still be in it.
+	Partly bool
 }
 
 // known is whether a flaw says of a version that it is in it, or is not. One
 // whose versions were not understood still says so of a version as new as
 // every one that mends it.
 func (f flaw) known(v version) (in, sure bool) {
-	mended := len(f.Fixed) > 0 && v.compare(slices.MaxFunc(f.Fixed, version.compare)) >= 0
+	mended := !f.Partly && len(f.Fixed) > 0 && v.compare(slices.MaxFunc(f.Fixed, version.compare)) >= 0
 	for _, fix := range f.Fixed {
 		// Mended in the line this version is of, whatever a range that names
 		// no end says.
@@ -181,10 +188,10 @@ func (f flaw) known(v version) (in, sure bool) {
 	switch {
 	case mended:
 		return false, true
-	case f.Unread != "":
-		return false, false
+	case slices.ContainsFunc(f.In, func(s span) bool { return s.holds(v) }):
+		return true, true
 	}
-	return slices.ContainsFunc(f.In, func(s span) bool { return s.holds(v) }), true
+	return false, f.Unread == ""
 }
 
 // fixFrom is the version nearest to one that mends a flaw: in its own line,

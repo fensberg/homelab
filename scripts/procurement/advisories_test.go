@@ -70,6 +70,18 @@ func TestEachPlaceIsReadAsItWrites(t *testing.T) {
 				{"id":"CVE-3","withdrawn":"2026-01-01T00:00:00Z"},
 				{"id":"CVE-4","affected":[{"versions":["v1.1.0"],"ranges":[{"type":"GIT","repo":"https://github.com/o/another"}]}]}]}`,
 		}), "1.1.0", "CVE-1 CVE-2 CVE-4?"},
+		"a government's database, of what mends one": {project, map[string]string{
+			projectsPage: `[{"ghsa_id":"GHSA-1","cve_id":"CVE-1","vulnerabilities":[{"vulnerable_version_range":">=0.8","patched_versions":""}]},{"ghsa_id":"GHSA-4","vulnerabilities":[{"vulnerable_version_range":">=0.8"}]}]`,
+			osvPage: `{"vulns":[{"id":"CVE-1","affected":[{"ranges":[{"type":"GIT","repo":"https://github.com/o/r",
+				"database_specific":{"extracted_events":[{"source":"CPE_RANGE","range":[{"introduced":"0.8.0"},{"fixed":"0.9.2"}]}]}}]}]},
+				{"id":"CVE-2","affected":[{"ranges":[{"type":"GIT","repo":"https://github.com/o/r",
+				"database_specific":{"extracted_events":[{"source":"CPE_RANGE","range":[{"introduced":"0"},{"fixed":"20210304"}]}]}}]}]}]}`,
+		}, "1.1.0", "GHSA-4 CVE-2?"},
+		"OSV, of a Python package": {suppliers.Place{Ecosystem: "PyPI", Names: []string{"p"}}, map[string]string{
+			osvPage: `{"vulns":[{"id":"GHSA-1","affected":[{"package":{"name":"p"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.16.19rc1"}]}]},{"package":{"name":"p"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"2.17.0b1"},{"fixed":"2.18.18rc1"}]}]}]},
+				{"id":"GHSA-2","affected":[{"package":{"name":"p"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.16.19rc1"}]}]}]},
+				{"id":"GHSA-3","affected":[{"package":{"name":"p"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.16.0"}]},{"type":"ECOSYSTEM","events":[{"introduced":"2.17.0.post1"},{"fixed":"2.18.18"}]}]}]}]}`,
+		}, "2.17.3", "GHSA-1 GHSA-3?"},
 		"OSV, of a package, over two pages": {suppliers.Place{Ecosystem: "Go", Names: []string{"stdlib"}}, map[string]string{
 			osvPage + ` "page_token":""`:   `{"next_page_token":"on","vulns":[{"id":"GO-1","affected":[{"package":{"name":"stdlib"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"fixed":"1.26.11"},{"introduced":"1.27.0-0"},{"fixed":"1.27.4"}]}]},{"package":{"name":"toolchain"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"}]}]}]}]}`,
 			osvPage + ` "page_token":"on"`: `{"vulns":[{"id":"GO-2","affected":[{"package":{"name":"stdlib"},"ranges":[{"type":"SEMVER","events":[{"introduced":"0"},{"last_affected":"1.27.1"}]}]}]}]}`,

@@ -116,7 +116,8 @@ func announced(ask asking, place suppliers.Place) ([]flaw, error) {
 
 // once is each flaw by itself, where two sources tell of the same one. The
 // first that says which versions it is in and which mend it is kept: a
-// publisher's own words come before what was made of them.
+// publisher's own words come before what was made of them. One that names no
+// version that mends it takes those the other names.
 func once(all []flaw) []flaw {
 	var out []flaw
 	for _, f := range all {
@@ -131,6 +132,9 @@ func once(all []flaw) []flaw {
 			out[at] = f
 		default:
 			out[at].Names = append(out[at].Names, f.Names...)
+			if len(out[at].Fixed) == 0 {
+				out[at].Fixed = f.Fixed
+			}
 		}
 	}
 	return out
@@ -277,8 +281,18 @@ func (r record) of(name string) flaw {
 			// Of a repository the ends are commits. The versions they were
 			// made from are kept beside them.
 			for _, was := range in.Database.Extracted {
-				if was.Source == "AFFECTED_FIELD" {
+				switch was.Source {
+				case "AFFECTED_FIELD":
 					f.takes(was.Range)
+				case "CPE_RANGE":
+					// What a government's database made of it, at times in
+					// numbers of another kind: CodeQL's by the day. It is
+					// believed of what mends a flaw, and not of what has it.
+					for _, e := range was.Range {
+						if at, ok := versionOf(e.Fixed); ok {
+							f.Fixed = append(f.Fixed, at)
+						}
+					}
 				}
 			}
 		}
@@ -291,14 +305,24 @@ func (r record) of(name string) flaw {
 			}
 		}
 	}
-	if len(f.In) == 0 {
+	if len(f.In) == 0 && f.Unread == "" {
 		f.Unread = "it names no version that can be read"
 	}
 	return f
 }
 
-// takes adds one range, as its events tell it.
+// takes adds one range, as its events tell it. A range with an end that
+// cannot be read is not added: with no end it would hold every later version,
+// and with no beginning it would hold none.
 func (f *flaw) takes(events []event) {
+	for _, e := range events {
+		for _, text := range []string{e.Introduced, e.Fixed, e.Last} {
+			if _, ok := versionOf(text); text != "" && !ok {
+				f.Unread, f.Partly = strings.TrimSpace(f.Unread+" "+text), true
+				return
+			}
+		}
+	}
 	var from *limit
 	end := func(l ...limit) {
 		if from != nil {
