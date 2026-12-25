@@ -211,12 +211,14 @@ In scope:
     - **Mutation tests** are not run on the pull request of an update that
       was set aside; the merge queue runs them before it lands. They are tried
       only when nothing else failed, since they fail with any test that does.
+    - **What stopped OpenTofu 1.13 is mended (2026-12-24).** The rule on
+      scripted steps, named below, takes from the plan which steps there are,
+      and from the `.tf` files what runs each.
     - **Charts have one each from the start.** `workload_placement_test.go`
       refuses every chart's new version until somebody has read it.
-    - **OpenTofu was the first.** From 1.13 a plan no longer says what a
-      scripted step runs under, and the rule that read it refused a plan that
-      does not say. The rule now takes from the plan which steps there are,
-      and from the `.tf` files what runs each (2026-12-24).
+    - **OpenTofu is the first.** From 1.13 a plan no longer says what a
+      scripted step runs under, and the rule that reads it refuses a plan that
+      does not say.
   - **Renovate's own image waits too.** GitHub's registry gives no dates, so
     the seven days cannot be held to it.
   - **Go moved here on 2026-12-23,** every package, those taken in through
