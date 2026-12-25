@@ -226,8 +226,7 @@ func withinWhatRuns(record deliveries.CarriedFile, known map[string]string) ([]p
 			}
 			rules = append(rules, packageRule{
 				Description:     fmt.Sprintf("What %s %s runs, from %s", by, carried.At, deliveries.CarriedPath),
-				RuleFiles:       deliveries.RuleFiles{MatchFileNames: []string{versionsPath}},
-				MatchDepNames:   []string{known[key]},
+				Rule:            deliveries.Rule{Files: []string{versionsPath}, Names: []string{known[key]}},
 				AllowedVersions: "/^v?" + oldest[0] + `\.(?:` + strings.Join(minors, "|") + `)\./`,
 			})
 		}

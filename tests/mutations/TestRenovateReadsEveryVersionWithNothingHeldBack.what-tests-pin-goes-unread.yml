@@ -1,5 +1,5 @@
 guard: TestRenovateReadsEveryVersionWithNothingHeldBack
-file: scripts/tasks/validate/updates.sh
+file: scripts/tasks/update/read.sh
 find: '"ignorePaths":[],'
 replace: '"ignorePaths":["**/tests/**"],'
 mentions: "ignorePaths"

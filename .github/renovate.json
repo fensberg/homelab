@@ -3,7 +3,7 @@
   "description": [
     "What Renovate proposes, and how. What it runs with is scripts/tasks/update/versions.sh; the design is #1098.",
     "One pull request holds every routine update: a run adds to it while it is open, and a new one starts once it is merged. A major version is never in it, and gets a pull request of its own. So does every chart, and an update our checks refused, which a run finds by itself and parts from the rest: scripts/tasks/update/set-aside.sh.",
-    "Nothing newer than a week is proposed, and a version whose date cannot be read is not proposed at all. A security fix does not wait: Renovate drops the hold and the group for a version that mends one of GitHub's advisories.",
+    "Nothing newer than a week is proposed, and a version whose date cannot be read is not proposed at all. A security fix does not wait: Renovate drops the hold and the group for a version that mends one of GitHub's alerts, and before each run it is told of every other fix announced for a version here (scripts/procurement/vulnerabilities.go).",
     "One kind of dependency at a time moves here from .github/dependabot.yml. What includePaths and enabledManagers do not name is still Dependabot's, or a person's.",
     "No dashboard, which is an issue that never closes: a run that had a problem fails. GitHub writes the commits, so they are signed as every commit here is."
   ],

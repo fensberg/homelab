@@ -50,15 +50,23 @@ func orderControllers(root string, render renderFunc, digest digestFunc) error {
 	return nil
 }
 
-// withController is a controller's values with the digest of the image its
-// chart ships at a version. Where the chart is from is what Renovate looks for
-// new versions by, beside the key.
-func withController(body, versions, key, version string, render renderFunc, digest digestFunc) (string, []string, error) {
+// controllerChart is the chart a key of versions.env is the version of. Where
+// it is from is what Renovate looks for new versions by, beside the key.
+func controllerChart(versions, key, version string) (helmRelease, error) {
 	from := regexp.MustCompile(`(?m)^# renovate: .*\bdepName=(\S+).*\n` + regexp.QuoteMeta(key) + `=`).FindStringSubmatch(versions)
 	if from == nil || version == "" {
-		return "", nil, fmt.Errorf("%s does not say where %s is from and its version", versionsPath, key)
+		return helmRelease{}, fmt.Errorf("%s does not say where %s is from and its version", versionsPath, key)
 	}
-	chart := helmRelease{Name: path.Base(from[1]), Namespace: "kube-system", Chart: path.Base(from[1]), Version: version, Repository: "oci://" + path.Dir(from[1])}
+	return helmRelease{Name: path.Base(from[1]), Namespace: "kube-system", Chart: path.Base(from[1]), Version: version, Repository: "oci://" + path.Dir(from[1])}, nil
+}
+
+// withController is a controller's values with the digest of the image its
+// chart ships at a version.
+func withController(body, versions, key, version string, render renderFunc, digest digestFunc) (string, []string, error) {
+	chart, err := controllerChart(versions, key, version)
+	if err != nil {
+		return "", nil, err
+	}
 	pinned := 0
 	reads := func(body string) ([]helmRelease, error) {
 		docs, err := drafter.Documents([]byte(body))

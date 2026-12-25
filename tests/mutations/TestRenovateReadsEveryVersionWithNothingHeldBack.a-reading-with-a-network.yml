@@ -1,5 +1,5 @@
 guard: TestRenovateReadsEveryVersionWithNothingHeldBack
-file: scripts/tasks/validate/updates.sh
+file: scripts/tasks/update/read.sh
 find: "docker run --rm --network none"
 replace: "docker run --rm"
 mentions: "has a network"

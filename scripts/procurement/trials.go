@@ -339,8 +339,7 @@ func movable(versions string, locks []string) map[string]string {
 // .github/renovate.json, which come after these.
 type packageRule struct {
 	Description string `json:"description"`
-	deliveries.RuleFiles
-	MatchDepNames    []string          `json:"matchDepNames,omitempty"`
+	deliveries.Rule
 	MatchUpdateTypes []string          `json:"matchUpdateTypes,omitempty"`
 	AllowedVersions  string            `json:"allowedVersions,omitempty"`
 	Force            map[string]string `json:"force,omitempty"`
@@ -373,7 +372,7 @@ func rulesFor(v verdict, parkedBranches []string, known map[string]string) ([]pa
 	if v.Settled {
 		rules = append(rules, packageRule{
 			Description:      "What failed passes now, so the shared pull request is built again on main as it is",
-			RuleFiles:        deliveries.RuleFiles{MatchFileNames: []string{"**"}},
+			Rule:             deliveries.Rule{Files: []string{"**"}},
 			MatchUpdateTypes: routine,
 			Force:            map[string]string{"rebaseWhen": "behind-base-branch"},
 		})
@@ -386,19 +385,19 @@ func rulesFor(v verdict, parkedBranches []string, known map[string]string) ([]pa
 	for _, u := range names {
 		r := packageRule{
 			Description:      "Refused by our checks, so apart from the rest until its pull request is merged",
-			RuleFiles:        deliveries.RuleFiles{MatchFileNames: []string{versionsPath}},
+			Rule:             deliveries.Rule{Files: []string{versionsPath}},
 			MatchUpdateTypes: routine,
 			Force:            map[string]string{"groupName": known[u], "groupSlug": parkedSlug(u), "rebaseWhen": "conflicted"},
 		}
 		switch {
 		case u == nodePackages:
-			r.MatchFileNames = nodeFiles
+			r.Files = nodeFiles
 			r.Force["groupName"] = u
 		case known[u] == "":
-			r.MatchFileNames = []string{u + "/**"}
+			r.Files = []string{u + "/**"}
 			r.Force["groupName"] = u
 		default:
-			r.MatchDepNames = []string{known[u]}
+			r.Names = []string{known[u]}
 		}
 		rules = append(rules, r)
 	}

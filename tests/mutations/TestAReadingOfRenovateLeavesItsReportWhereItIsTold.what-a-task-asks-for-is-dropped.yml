@@ -1,0 +1,8 @@
+guard: TestAReadingOfRenovateLeavesItsReportWhereItIsTold
+file: scripts/tasks/update/read.sh
+find: "\t\t\"$@\" \\\n"
+replace: "\t\t--quiet \\\n"
+mentions: "a reading"
+why: >
+  What a task adds is how nothing is held back. Dropped, both readings are as
+  the settings have it, they agree, and no version is ever missed.

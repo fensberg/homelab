@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: '<<<"${aside}${fixes}"'
+replace: '<<<"${fixes}${aside}"'
+mentions: "a fix is not told of last"
+why: >
+  The last rule wins. An update set aside earlier would then keep the fix of
+  the same tool under its own rule, and the fix would wait with it.

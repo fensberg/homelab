@@ -15,6 +15,9 @@
 # guard on that program; the documents; and made-up ones in tests. This
 # estate's own images and releases are moved by what builds them (epoch 06).
 #
+# And each has somewhere its vulnerabilities are announced, or it is one to
+# replace: before every run Renovate is told which have a fix.
+#
 # Reads GITHUB_REPOSITORY, or origin's address where there is none.
 set -euo pipefail
 
@@ -30,30 +33,13 @@ owner="${repository%%/*}"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-mkdir "$work/everything" "$work/moved"
 # The image has a user of its own, which is not the one running this.
 chmod 0755 "$work"
-chmod 0777 "$work/everything" "$work/moved"
-
-reads() {
-	local into="$1"
-	shift
-	docker run --rm --network none \
-		--env RENOVATE_REPORT_TYPE=file \
-		--env RENOVATE_REPORT_PATH=/out/report.json \
-		--env LOG_LEVEL=error \
-		"$@" \
-		--volume "$PWD:/repository:ro" \
-		--volume "$work/$into:/out" \
-		--workdir /repository \
-		"$image" renovate --platform=local --dry-run=extract
-}
-
+# shellcheck source=scripts/tasks/update/read.sh
+source scripts/tasks/update/read.sh
 echo "Pulling Renovate, ${image%%@*}"
 docker pull --quiet "$image" >/dev/null
-# Every kind of file, every path, and no rule. pre-commit's is the one kind
-# that is off unless it is asked for.
-reads everything --env RENOVATE_FORCE='{"enabledManagers":[],"includePaths":[],"ignorePaths":[],"packageRules":[],"pre-commit":{"enabled":true,"managerFilePatterns":["**/.pre-commit-config.yaml"]}}' &
+reads_everything everything &
 first=$!
 reads moved
 wait "$first"

@@ -310,14 +310,38 @@ In scope:
   - **A version Renovate could not look up fails the run (2026-12-24).** It
     writes that beside the version and not among its problems, so a run that
     found nothing for an image said it had no problem.
+  - **A fix for a vulnerability does not wait (2026-12-25, the operator).**
+    The week protects against a release somebody poisoned, and a hole that is
+    announced is the worse of the two. Renovate knew of the ones GitHub raises
+    alerts for, which are Go and npm packages, so before each run
+    `procurement vulnerabilities` looks up every version and hands it a rule
+    for each fix.
+    - It asks the project's own advisories on GitHub, OSV, and the list
+      Kubernetes, Node and Tailscale each keep. None of them is enough alone:
+      OSV has nothing for some Talos and Kubernetes releases that do have
+      holes. A chart is looked up by the programs it runs, and its fix is the
+      first chart that carries them mended.
+    - The fix is the smallest in the line we run, and for a platform part
+      the next line's as well. The tools share one pull request; a platform
+      part, a provider and a chart have one each. Each says what is wrong, who
+      announced it and when.
+    - A version with nowhere to look is one to replace, and
+      `validate / updates` refuses it. There is no list to put it on. A
+      project that has a place and has announced nothing is not one.
+    - A place that cannot be read fails the run at its end, after every other
+      fix is proposed. So does a fix Renovate was told of and did not propose.
+      A hole with no fix yet, and an announcement in words that could not be
+      read, are said by name.
+    - What is left: a project taken over could announce a fix that is its
+      poison, which the review and the checks still stand before; and a
+      package only a lock names is not looked up by this.
   - **Talos and Kubernetes move, each by itself (2026-12-24, the operator).**
     What fits together decides what can merge, and never what we are told. So
     they are not a pair: a Kubernetes our Talos runs is proposed when it is a
     week old, however old the Talos is. One it does not run is not proposed
     until it fits. A fix for a vulnerability in the
-    version we have is to be proposed at once whether it fits or not, red and
-    saying what is in its way, which comes with the vulnerability check
-    (#1098).
+    version we have is proposed at once whether it fits or not, red and
+    saying what is in its way, as below.
     - Talos writes the oldest and newest Kubernetes it runs in its source.
       The order reads them when Talos moves, into
       `scripts/carried-versions.json`; Renovate is told of them before each

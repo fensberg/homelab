@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"homelab/details/deliveries"
+	"homelab/details/suppliers"
 )
 
 const (
@@ -18,7 +19,7 @@ const (
 )
 
 func from(manager, file string, d dependency) dependency {
-	d.manager, d.file = manager, file
+	d.Manager, d.File = manager, file
 	return d
 }
 
@@ -31,8 +32,8 @@ func TestAVersionRenovateDoesNotMoveIsListed(t *testing.T) {
 	pinned := image(dependency{Name: "r/a", Version: "1", Digest: "sha256:" + oneHash})
 	unread := from("dockerfile", "Dockerfile", dependency{Skipped: "contains-variable", Datasource: "docker", Written: "a:${V}@sha256:" + oneHash})
 	indirect := from("gomod", "go.mod", dependency{Name: "g/x", Version: "v1.0.0", Kind: "indirect", Datasource: "go", On: &no})
-	provider := from("terraform", "root.tf", dependency{Name: "p", Package: "maker/p", Version: "~> 1", Datasource: "terraform-provider"})
-	unsaid := from("terraform", "module.tf", dependency{Name: "p", Package: "hashicorp/p", Datasource: "terraform-provider", Skipped: "unspecified-version"})
+	provider := from("terraform", "root.tf", dependency{Name: "p", Package: "maker/p", Version: "~> 1", Datasource: deliveries.TerraformProvider})
+	unsaid := from("terraform", "module.tf", dependency{Name: "p", Package: "hashicorp/p", Datasource: deliveries.TerraformProvider, Skipped: "unspecified-version"})
 	at := func(file, hash string) []fingerprint { return []fingerprint{{file, "3", hash, "digest: " + hash}} }
 	for name, c := range map[string]struct {
 		everything, moved reading
@@ -51,9 +52,9 @@ func TestAVersionRenovateDoesNotMoveIsListed(t *testing.T) {
 		"another file's fingerprint":            {nil, reading{pinned}, nil, at("a.yaml", anotherHash), "a.yaml:3: Renovate does not move"},
 		"a fingerprint with no version":         {nil, reading{image(dependency{Name: "r/a", Digest: "sha256:" + oneHash})}, nil, at("a.yaml", oneHash), "a.yaml:3: Renovate does not move"},
 		"left alone by Renovate itself":         {reading{indirect}, reading{indirect}, nil, nil, "unless a rule in .github/renovate.json switches it on"},
-		"switched on":                           {reading{indirect}, reading{indirect}, []rule{{Managers: []string{"gomod"}, Kinds: []string{"indirect"}, On: &yes}}, nil, ""},
-		"switched on for something else":        {reading{indirect}, reading{indirect}, []rule{{Managers: []string{"npm"}, On: &yes}}, nil, "unless a rule"},
-		"switched on for some, by another word": {reading{indirect}, reading{indirect}, []rule{{On: &yes, narrower: true}}, nil, "unless a rule"},
+		"switched on":                           {reading{indirect}, reading{indirect}, []rule{{Rule: deliveries.Rule{Managers: []string{"gomod"}, Kinds: []string{"indirect"}, On: &yes}}}, nil, ""},
+		"switched on for something else":        {reading{indirect}, reading{indirect}, []rule{{Rule: deliveries.Rule{Managers: []string{"npm"}, On: &yes}}}, nil, "unless a rule"},
+		"switched on for some, by another word": {reading{indirect}, reading{indirect}, []rule{{Rule: deliveries.Rule{On: &yes}, narrower: true}}, nil, "unless a rule"},
 		"a module, which its root's covers":     {reading{provider, unsaid}, reading{provider}, nil, nil, ""},
 		"a module no root says a version for":   {reading{unsaid}, nil, nil, nil, "module.tf: p: Renovate cannot read it"},
 		"no token of GitHub's":                  {reading{provider}, reading{func() dependency { d := provider; d.Skipped = "github-token-required"; return d }()}, nil, nil, ""},
@@ -64,6 +65,31 @@ func TestAVersionRenovateDoesNotMoveIsListed(t *testing.T) {
 				t.Errorf("lists %q, want one line of %q", got, c.want)
 			}
 		})
+	}
+}
+
+// A version nobody announces a flaw of is one to replace, and there is no list
+// of those let off.
+func TestAVersionWithNowhereToLookIsListed(t *testing.T) {
+	docker := func(name string) dependency {
+		return from("flux", "a.yaml", dependency{Name: name, Version: "1", Datasource: "docker"})
+	}
+	entries := []suppliers.Announced{{Of: "docker.io/a/known", Project: "a/known"}}
+	for name, c := range map[string]struct {
+		d    dependency
+		want string
+	}{
+		"an image with no project":  {docker("docker.io/a/b"), "a.yaml: docker.io/a/b: nowhere its vulnerabilities are announced is known. Replace it"},
+		"an image with one":         {docker("docker.io/a/known"), ""},
+		"by the name it is had by":  {from("regex", "a.yaml", dependency{Name: "known", Package: "docker.io/a/b", Version: "1", Datasource: "docker"}), "docker.io/a/b"},
+		"a project's own release":   {from("regex", "a.yaml", dependency{Name: "o/r", Version: "1", Datasource: deliveries.GitHubReleases}), ""},
+		"a chart, by what it runs":  {from("flux", "a.yaml", dependency{Name: "c", Version: "1", Datasource: "helm"}), ""},
+		"an image this estate made": {docker("r/ours/a"), ""},
+	} {
+		got := strings.Join(nowhere(reading{c.d, c.d}, entries, "r/ours/", func(string) string { return "" }), "\n")
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) || strings.Contains(got, "\n") {
+			t.Errorf("%s: lists %q, want one line of %q", name, got, c.want)
+		}
 	}
 }
 
@@ -240,10 +266,10 @@ func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
 		"a directory of ours":        {from("terraform", "a.tf", dependency{Skipped: "local"}), true},
 		"a module beside it":         {from("gomod", "go.mod", dependency{Name: "ours/beside", Version: "v0.0.0"}), true},
 		"a module that is not":       {from("gomod", "go.mod", dependency{Name: "theirs/far", Version: "v0.0.0-2026-abc"}), false},
-		"a version said elsewhere":   {from("github-actions", "a.yml", dependency{Name: "go", Version: "${{ env.GO_VERSION }}"}), true},
+		"a version said elsewhere":   {from(deliveries.ReadsActions, "a.yml", dependency{Name: "go", Version: "${{ env.GO_VERSION }}"}), true},
 		"our own release":            {from("terraform", "a.tf", dependency{Name: "${var.a}/x", Datasource: "terraform-module"}), true},
 		"a package of the base's":    {from("dockerfile", "Dockerfile", dependency{Name: "curl", Datasource: "deb"}), true},
-		"which versions to take":     {from("renovate-config", deliveries.UpdatesPath, dependency{Name: "python", Version: "3.12"}), true},
+		"which versions to take":     {from(deliveries.ReadsRenovate, deliveries.UpdatesPath, dependency{Name: "python", Version: "3.12"}), true},
 		"an image built here":        {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Digest: "sha256:" + oneHash, Datasource: "docker"}), true},
 		"another's image":            {from("flux", "a.yaml", dependency{Name: "r/theirs/runner", Datasource: "docker"}), false},
 		"a build context":            {from("dockerfile", "Dockerfile", dependency{Name: "reads"}), true},
@@ -352,9 +378,10 @@ func TestARuleThatMatchesOnMoreIsNotTakenToSwitchAKindOn(t *testing.T) {
 // The verb, on a repository of its own: a clean one passes, and one it could
 // not read is no pass.
 func TestTheVerbPassesOnlyWhatItRead(t *testing.T) {
-	const has = `{"repositories":{"local":{"packageFiles":{"npm":[{"packageFile":"package.json","deps":[{"depName":"a","currentValue":"1"}]}],
+	const has = `{"repositories":{"local":{"packageFiles":{"npm":[{"packageFile":"package.json","deps":[{"depName":"a","currentValue":"1","datasource":"npm"}]}],
 		"flux":[{"packageFile":"a.yaml","deps":[{"depName":"i","currentValue":"1","datasource":"docker","currentDigest":"sha256:` + oneHash + `"}]}]}}}}`
 	const less = `{"repositories":{"local":{"packageFiles":{"flux":[{"packageFile":"a.yaml","deps":[{"depName":"i","currentValue":"1","datasource":"docker","currentDigest":"sha256:` + oneHash + `"}]}]}}}}`
+	unlisted := strings.ReplaceAll(has, `"npm"`, `"elsewhere"`)
 	const none = `{"repositories":{"local":{"packageFiles":{}}}}`
 	const line = "a.yaml:3:  image: i:1@sha256:" + oneHash + "\n"
 	for name, c := range map[string]struct {
@@ -362,6 +389,7 @@ func TestTheVerbPassesOnlyWhatItRead(t *testing.T) {
 		want                               int
 	}{
 		"all of it moves":                 {has, has, line, `{}`, 0},
+		"one has nowhere to look":         {unlisted, unlisted, line, `{}`, 1},
 		"one is left out":                 {has, less, line, `{}`, 1},
 		"one is switched off":             {has, has, line, `{"packageRules":[{"enabled":false}]}`, 1},
 		"nothing was read":                {none, none, line, `{}`, 1},
@@ -375,7 +403,7 @@ func TestTheVerbPassesOnlyWhatItRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
-			for file, body := range map[string]string{"everything": c.everything, "moved": c.moved, "found": c.found, deliveries.UpdatesPath: c.settings, ".git/HEAD": ""} {
+			for file, body := range map[string]string{"everything": c.everything, "moved": c.moved, "found": c.found, deliveries.UpdatesPath: c.settings, suppliers.Path: "advisories:\n  - of: i\n    project: o/i\n", ".git/HEAD": ""} {
 				if err := os.MkdirAll(filepath.Dir(filepath.Join(root, file)), 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -403,7 +431,7 @@ func TestAnImageMovesWithItsChartOnlyWhereOurCommandWritesIt(t *testing.T) {
 	taken := from("flux", "a.yaml", dependency{Name: "thing", Version: "1", Digest: "sha256:" + anotherHash, Datasource: "docker", Kind: "HelmChart"})
 	image := from("flux", "a.yaml", dependency{Name: "reg/a/b", Version: "v1", Datasource: "docker"})
 	locked := "values:\n  image:\n    repository: a/b\n    tag: v1\n    digest: sha256:" + oneHash + "\nother: 1\n"
-	runs := rule{Managers: []string{"flux"}, Kinds: []string{"HelmChart"}}
+	runs := rule{Rule: deliveries.Rule{Managers: []string{"flux"}, Kinds: []string{"HelmChart"}}}
 	runs.After.Commands = []string{"/x/procurement render-image-digests {{{packageFile}}}"}
 	another, narrower := runs, runs
 	another.After.Commands = []string{"/x/procurement order"}
@@ -419,10 +447,10 @@ func TestAnImageMovesWithItsChartOnlyWhereOurCommandWritesIt(t *testing.T) {
 		"no command":                       {nil, chart, locked, "digest: sha256:" + oneHash, 2},
 		"another command":                  {[]rule{another}, chart, locked, "digest: sha256:" + oneHash, 2},
 		"a command for some charts":        {[]rule{narrower}, chart, locked, "digest: sha256:" + oneHash, 2},
-		"a chart switched off":             {[]rule{runs, {Names: []string{"thing"}, On: &no}}, chart, locked, "digest: sha256:" + oneHash, 2},
+		"a chart switched off":             {[]rule{runs, {Rule: deliveries.Rule{Names: []string{"thing"}, On: &no}}}, chart, locked, "digest: sha256:" + oneHash, 2},
 		"a chart from its own source":      {[]rule{runs}, taken, locked, "digest: sha256:" + oneHash, 0},
-		"a chart switched off and on":      {[]rule{runs, {On: &no}, {Names: []string{"thing"}, On: &yes}}, chart, locked, "digest: sha256:" + oneHash, 0},
-		"on for some charts alone":         {[]rule{runs, {On: &no}, {Names: []string{"thing"}, On: &yes, narrower: true}}, chart, locked, "digest: sha256:" + oneHash, 2},
+		"a chart switched off and on":      {[]rule{runs, {Rule: deliveries.Rule{On: &no}}, {Rule: deliveries.Rule{Names: []string{"thing"}, On: &yes}}}, chart, locked, "digest: sha256:" + oneHash, 0},
+		"on for some charts alone":         {[]rule{runs, {Rule: deliveries.Rule{On: &no}}, {Rule: deliveries.Rule{Names: []string{"thing"}, On: &yes}, narrower: true}}, chart, locked, "digest: sha256:" + oneHash, 2},
 		"a chart in another file":          {[]rule{runs}, from("flux", "b.yaml", chart), locked, "digest: sha256:" + oneHash, 2},
 		"a version with no fingerprint":    {[]rule{runs}, chart, "image:\n  repository: a/b\n  tag: v1\ndigest: sha256:" + oneHash + "\n", "digest: sha256:" + oneHash, 1},
 		"an image the file does not name":  {[]rule{runs}, chart, "image: reg/a/b:v1\n", "digest: sha256:" + oneHash, 1},

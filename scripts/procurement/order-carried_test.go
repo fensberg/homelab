@@ -173,7 +173,7 @@ func TestRenovateProposesOnlyWhatOurTalosRuns(t *testing.T) {
 	}
 	known := map[string]string{deliveries.KubernetesVersion: name}
 	rules, err := withinWhatRuns(record("1.8", "1.10"), known)
-	if err != nil || len(rules) != 1 || rules[0].MatchDepNames[0] != name {
+	if err != nil || len(rules) != 1 || rules[0].Names[0] != name {
 		t.Fatalf("rules are %+v (%v)", rules, err)
 	}
 	pattern := regexp.MustCompile(strings.Trim(rules[0].AllowedVersions, "/"))

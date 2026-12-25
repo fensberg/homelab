@@ -16,15 +16,6 @@ import (
 // Path is the lock, relative to the repository's top.
 const Path = "scripts/deliveries.lock"
 
-// UpdatesPath is where Renovate is told which versions it may move.
-const UpdatesPath = ".github/renovate.json"
-
-// RuleFiles is the files a rule there is over. Procurement writes such rules
-// and security's guard reads them.
-type RuleFiles struct {
-	MatchFileNames []string `json:"matchFileNames"`
-}
-
 // NodePath and NodeLockPath are the Node packages the checks run with, and
 // their lock.
 const (

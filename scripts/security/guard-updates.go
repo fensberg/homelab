@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"homelab/details/deliveries"
+	"homelab/details/suppliers"
 )
 
 // A version nobody can move falls behind with nothing said. So every version
@@ -23,56 +24,18 @@ import (
 // .github/renovate.json has it.
 
 // dependency is one version, as Renovate's report has it.
-type dependency struct {
-	Name       string `json:"depName"`
-	Package    string `json:"packageName"`
-	Version    string `json:"currentValue"`
-	Digest     string `json:"currentDigest"`
-	Datasource string `json:"datasource"`
-	Kind       string `json:"depType"`
-	Skipped    string `json:"skipReason"`
-	Written    string `json:"replaceString"`
-	// On is false for what Renovate leaves alone unless a rule says otherwise,
-	// as it does every Go package taken in through another.
-	On      *bool `json:"enabled"`
-	file    string
-	manager string
-}
+type dependency deliveries.Dependency
 
 // reading is one run of Renovate over the repository.
 type reading []dependency
 
 func readingOf(file string) (reading, error) {
-	var report struct {
-		Repositories map[string]struct {
-			PackageFiles map[string][]struct {
-				File string       `json:"packageFile"`
-				Deps []dependency `json:"deps"`
-			} `json:"packageFiles"`
-		} `json:"repositories"`
-	}
-	body, err := os.ReadFile(file)
-	if err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(body, &report); err != nil {
-		return nil, fmt.Errorf("%s is no report of Renovate's: %w", file, err)
-	}
+	read, err := deliveries.Reading(file)
 	var all reading
-	for _, repository := range report.Repositories {
-		for manager, files := range repository.PackageFiles {
-			for _, f := range files {
-				for _, d := range f.Deps {
-					d.file, d.manager = f.File, manager
-					all = append(all, d)
-				}
-			}
-		}
+	for _, d := range read {
+		all = append(all, dependency(d))
 	}
-	if len(all) == 0 {
-		return nil, fmt.Errorf("%s holds no version at all, so nothing was compared", file)
-	}
-	return all, nil
+	return all, err
 }
 
 func (d dependency) called() string {
@@ -92,7 +55,7 @@ func (d dependency) left() bool {
 }
 
 // identity is what two readings of one version share.
-func (d dependency) identity() [2]string { return [2]string{d.file, d.called()} }
+func (d dependency) identity() [2]string { return [2]string{d.File, d.called()} }
 
 // fingerprint is one sha256 written in a file, as git grep found it.
 type fingerprint struct{ file, line, hash, text string }
@@ -134,16 +97,16 @@ func noVersion(d dependency, everything reading, built string, text func(string)
 		// Debian keeps the current version alone. The base it is installed on
 		// is held by its digest (policy/conftest/rules/image_bases).
 		return true
-	case d.manager == "renovate-config":
+	case d.Manager == deliveries.ReadsRenovate:
 		// Which versions Renovate may choose from, and nothing that runs.
 		return true
-	case d.manager == "dockerfile" && d.Version == "" && d.Digest == "" && d.Name != "" && !strings.Contains(d.Name, "/"):
+	case d.Manager == "dockerfile" && d.Version == "" && d.Digest == "" && d.Name != "" && !strings.Contains(d.Name, "/"):
 		// A build context, by the name its mount gives it.
-		return strings.Contains(text(d.file), "from="+d.Name+",") && !strings.Contains(text(d.file), "FROM "+d.Name)
-	case d.manager == "gomod" && strings.HasPrefix(d.Version, "v0.0.0"):
+		return strings.Contains(text(d.File), "from="+d.Name+",") && !strings.Contains(text(d.File), "FROM "+d.Name)
+	case d.Manager == "gomod" && strings.HasPrefix(d.Version, "v0.0.0"):
 		// A module of ours, taken from the directory beside it.
 		return slices.ContainsFunc(everything, func(r dependency) bool {
-			return r.Skipped == "local-dependency" && r.file == d.file && strings.HasSuffix(d.Name, path.Base(r.called()))
+			return r.Skipped == "local-dependency" && r.File == d.File && strings.HasSuffix(d.Name, path.Base(r.called()))
 		})
 	}
 	return false
@@ -153,33 +116,23 @@ func noVersion(d dependency, everything reading, built string, text func(string)
 // pin in versions.env has its hash in scripts/deliveries.lock, or its chart
 // rendered into the tree.
 func hasFingerprint(d dependency) bool {
-	return d.file != versionsPath && (d.Datasource == "docker" || d.Kind == "action")
+	return d.File != versionsPath && (d.Datasource == "docker" || d.Kind == "action")
 }
 
 // rule is one of packageRules, by what it matches on. A narrower one matches
 // on something not read here as well.
 type rule struct {
-	Managers    []string `json:"matchManagers"`
-	Datasources []string `json:"matchDatasources"`
-	Kinds       []string `json:"matchDepTypes"`
-	Names       []string `json:"matchDepNames"`
-	deliveries.RuleFiles
-	On    *bool `json:"enabled"`
-	After struct {
-		Commands []string `json:"commands"`
-	} `json:"postUpgradeTasks"`
+	deliveries.Rule
 	narrower bool
 }
 
 func rulesIn(settings []byte) ([]rule, error) {
-	var file struct {
-		Rules []json.RawMessage `json:"packageRules"`
-	}
-	if err := json.Unmarshal(settings, &file); err != nil {
+	written, err := deliveries.RulesIn(settings)
+	if err != nil {
 		return nil, err
 	}
 	var rules []rule
-	for _, body := range file.Rules {
+	for _, body := range written {
 		var r rule
 		var keys map[string]any
 		if err := errors.Join(json.Unmarshal(body, &r), json.Unmarshal(body, &keys)); err != nil {
@@ -189,7 +142,7 @@ func rulesIn(settings []byte) ([]rule, error) {
 			read := slices.Contains([]string{"matchManagers", "matchDatasources", "matchDepTypes", "matchDepNames", "matchFileNames"}, key)
 			r.narrower = r.narrower || strings.HasPrefix(key, "match") && !read
 		}
-		r.narrower = r.narrower || slices.ContainsFunc(r.MatchFileNames, aPattern)
+		r.narrower = r.narrower || slices.ContainsFunc(r.Files, aPattern)
 		rules = append(rules, r)
 	}
 	return rules, nil
@@ -208,8 +161,8 @@ func aPattern(file string) bool { return strings.ContainsAny(file, "*?[{!^$") }
 // over is whether what a rule matches on that is read here matches a version.
 func (r rule) over(d dependency) bool {
 	matches := func(names []string, name string) bool { return names == nil || slices.Contains(names, name) }
-	return matches(r.Managers, d.manager) && matches(r.Datasources, d.Datasource) && matches(r.Kinds, d.Kind) && matches(r.Names, d.Name) &&
-		(matches(r.MatchFileNames, d.file) || slices.ContainsFunc(r.MatchFileNames, aPattern))
+	return matches(r.Managers, d.Manager) && matches(r.Datasources, d.Datasource) && matches(r.Kinds, d.Kind) && matches(r.Names, d.Name) &&
+		(matches(r.Files, d.File) || slices.ContainsFunc(r.Files, aPattern))
 }
 
 var sourced = regexp.MustCompile(`(?m)^# renovate:.* depName=(\S+).*\n(?:#.*\n)*([A-Z0-9_]+)=`)
@@ -224,7 +177,7 @@ func orderedWith(rules []rule, moved reading, versions string) map[string]bool {
 	keys := map[string]bool{}
 	for _, m := range sourced.FindAllStringSubmatch(versions, -1) {
 		for _, d := range moved {
-			if d.file != versionsPath || d.Name != m[1] || d.left() {
+			if d.File != versionsPath || d.Name != m[1] || d.left() {
 				continue
 			}
 			ordered := slices.ContainsFunc(rules, func(r rule) bool {
@@ -245,7 +198,7 @@ func orderedWith(rules []rule, moved reading, versions string) map[string]bool {
 func bringsImages(rules []rule, moved reading) map[string]bool {
 	files := map[string]bool{}
 	for _, d := range moved {
-		if d.manager != "flux" || d.Kind != "HelmChart" || d.left() {
+		if d.Manager != "flux" || d.Kind != "HelmChart" || d.left() {
 			continue
 		}
 		over := func(wanted func(rule) bool) bool {
@@ -257,7 +210,7 @@ func bringsImages(rules []rule, moved reading) map[string]bool {
 			})
 		})
 		if brings && !heldStill(rules, d) {
-			files[d.file] = true
+			files[d.File] = true
 		}
 	}
 	return files
@@ -291,14 +244,14 @@ func movesWithItsChart(rule map[string]any, rules []rule, moved reading, built s
 	}
 	brings, matched := bringsImages(rules, moved), 0
 	for _, d := range moved {
-		if d.manager != "flux" || d.Datasource != "docker" {
+		if d.Manager != "flux" || d.Datasource != "docker" {
 			continue
 		}
 		matched++
 		switch {
 		case noVersion(d, moved, built, text):
 		case d.Kind == "HelmChart" && !heldStill(rules, d):
-		case d.Kind != "HelmChart" && brings[d.file] && pinnedBeside(text(d.file), d.called()):
+		case d.Kind != "HelmChart" && brings[d.File] && pinnedBeside(text(d.File), d.called()):
 		default:
 			return false
 		}
@@ -357,12 +310,12 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 		}
 		moves[d.identity()] = true
 		locked[d.identity()] = locked[d.identity()] || d.Digest != ""
-		hashes[[2]string{d.file, bare(d.Digest)}] = true
+		hashes[[2]string{d.File, bare(d.Digest)}] = true
 		elsewhere[d.Datasource+" "+path.Base(d.Package)] = true
 	}
 	brings, ordered := bringsImages(rules, moved), orderedWith(rules, moved, text(versionsPath))
 	for _, d := range everything {
-		if brings[d.file] && d.manager == "flux" && d.Datasource == "docker" && d.Kind != "HelmChart" && pinnedBeside(text(d.file), d.called()) {
+		if brings[d.File] && d.Manager == "flux" && d.Datasource == "docker" && d.Kind != "HelmChart" && pinnedBeside(text(d.File), d.called()) {
 			// It moves with its chart.
 			continue
 		}
@@ -370,7 +323,7 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 		if m := hashed.FindStringSubmatch(d.Written); m != nil {
 			hash = m[1]
 		}
-		if written[[2]string{d.file, hash}] || noVersion(d, everything, built, text) {
+		if written[[2]string{d.File, hash}] || noVersion(d, everything, built, text) {
 			// One with its fingerprint beside it is looked for by that, below.
 			continue
 		}
@@ -378,7 +331,7 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
 			// A module takes the version its root says.
 			continue
 		}
-		at := strings.TrimSpace(fmt.Sprintf("%s: %s %s", d.file, d.called(), d.Version))
+		at := strings.TrimSpace(fmt.Sprintf("%s: %s %s", d.File, d.called(), d.Version))
 		switch {
 		case moves[d.identity()] && hasFingerprint(d) && !locked[d.identity()]:
 			gaps = append(gaps, at+": not locked to a fingerprint")
@@ -443,7 +396,7 @@ func holdsNothing(rule map[string]any, everything reading) bool {
 		return false
 	}
 	for _, d := range everything {
-		if d.manager != "gomod" || !slices.ContainsFunc(names, func(name string) bool { ok, _ := path.Match(name, d.Name); return ok }) {
+		if d.Manager != "gomod" || !slices.ContainsFunc(names, func(name string) bool { ok, _ := path.Match(name, d.Name); return ok }) {
 			continue
 		}
 		if !noVersion(d, everything, "", nil) {
@@ -511,6 +464,34 @@ func switchedOff(settings any, harmless func(rule map[string]any) bool) []string
 	return off
 }
 
+// nowhere lists each version whose vulnerabilities nobody announces anywhere
+// that is looked. It is one to replace: there is no list to put it on (#1098).
+// A chart is looked into by the images it runs, each of which is listed too
+// where our values name it.
+func nowhere(everything reading, entries []suppliers.Announced, built string, text func(string) string) []string {
+	var gaps []string
+	for _, d := range everything {
+		name := d.Package
+		if name == "" {
+			name = d.Name
+		}
+		switch {
+		case name == "" || noVersion(d, everything, built, text):
+			continue
+		case d.Datasource == "helm", d.Kind == "HelmChart":
+			continue
+		case d.Datasource == deliveries.KubernetesKinds, d.Datasource == deliveries.GitHubRunners:
+			// Kubernetes' own kinds, and the machine GitHub keeps up to date.
+			continue
+		}
+		if _, ok := suppliers.PlaceOf(d.Datasource, name, entries); !ok {
+			gaps = append(gaps, fmt.Sprintf("%s: %s: nowhere its vulnerabilities are announced is known. Replace it, or name its project under advisories: in %s", d.File, name, suppliers.Path))
+		}
+	}
+	slices.Sort(gaps)
+	return slices.Compact(gaps)
+}
+
 func guardUpdates(args []string) int {
 	fs := flag.NewFlagSet("guard-updates", flag.ContinueOnError)
 	everything := fs.String("everything", "", "Renovate's report with nothing held back")
@@ -525,13 +506,13 @@ func guardUpdates(args []string) int {
 		return refusesUpdates(err)
 	}
 	if len(gaps) == 0 {
-		fmt.Printf("Renovate moves every version here, and each is locked to a fingerprint where its format has one (%d read).\n", read)
+		fmt.Printf("Renovate moves every version here, each is locked to a fingerprint where its format has one, and its vulnerabilities are announced somewhere (%d read).\n", read)
 		return 0
 	}
 	for _, gap := range gaps {
 		fmt.Println(gap)
 	}
-	return refusesUpdates(fmt.Errorf("%d gaps, listed above. Each is a version that falls behind with nothing said. "+
+	return refusesUpdates(fmt.Errorf("%d gaps, listed above. Each is a version that falls behind, or has a vulnerability, with nothing said. "+
 		"Have Renovate move it, in .github/renovate.json, and its fingerprint with it (#1098)", len(gaps)))
 }
 
@@ -580,7 +561,12 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, built string) ([
 		return holdsNothing(rule, everything) || movesWithAnother(rule, ordered, text(versionsPath)) ||
 			movesWithItsChart(rule, rules, moved, built, text)
 	}
-	return append(switchedOff(settings, harmless), immovable(everything, moved, rules, found, built, text)...), len(everything), nil
+	entries, err := suppliers.Announcements([]byte(text(suppliers.Path)))
+	if err != nil {
+		return nil, 0, err
+	}
+	gaps := append(switchedOff(settings, harmless), immovable(everything, moved, rules, found, built, text)...)
+	return append(gaps, nowhere(everything, entries, built, text)...), len(everything), nil
 }
 
 func refusesUpdates(err error) int {

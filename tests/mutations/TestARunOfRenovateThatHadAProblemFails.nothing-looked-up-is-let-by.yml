@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: '[ -n "$fixes" ] || {'
+replace: '[ -n "${fixes:=[]}" ] || {'
+mentions: "no_vulnerability_looked_up"
+why: >
+  The lookup breaking altogether is not the same as nothing being wrong, and
+  with no answer at all taken as an empty one the two look alike.
