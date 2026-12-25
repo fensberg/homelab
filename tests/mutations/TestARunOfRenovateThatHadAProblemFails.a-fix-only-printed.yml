@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "\tdone <<<\"$missed\"\n\texit 1\n"
+replace: "\tdone <<<\"$missed\"\n"
+mentions: "a_fix_it_does_not_propose"
+why: >
+  A setting of ours can hold a fix back where Renovate was told of it. The run
+  is then the one place that knows, and green it is read by nobody.

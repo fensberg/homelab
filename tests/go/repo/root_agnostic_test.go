@@ -17,6 +17,7 @@ import (
 
 	"homelab/contractor/steps"
 	"homelab/details/applications"
+	"homelab/details/flux"
 	"homelab/tests/harness"
 	"homelab/tests/parsed"
 )
@@ -266,7 +267,7 @@ const fluxTree = harness.FluxTree
 // The core every site runs, beside the Flux tree: the other top Flux applies
 // from, as the start of a path into it. A fixture written for a script that
 // walks it names it by this.
-const fluxCore = "infrastructure/"
+const fluxCore = flux.Core
 
 // The estate's root, named whole as the scope a site's converge leaves alone.
 const estateRoot = "management/estate"

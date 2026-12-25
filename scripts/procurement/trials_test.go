@@ -165,7 +165,7 @@ func TestAnOpenPullRequestKeepsItsUpdateSetAside(t *testing.T) {
 			if !reflect.DeepEqual(r.MatchUpdateTypes, []string{"minor", "patch"}) {
 				t.Errorf("a rule moves %v, and only routine updates share a pull request", r.MatchUpdateTypes)
 			}
-			out = append(out, r.Force["groupSlug"]+" "+strings.Join(append(r.MatchFileNames, r.MatchDepNames...), " ")+" "+r.Force["rebaseWhen"])
+			out = append(out, r.Force["groupSlug"]+" "+strings.Join(append(r.Files, r.Names...), " ")+" "+r.Force["rebaseWhen"])
 		}
 		return out
 	}

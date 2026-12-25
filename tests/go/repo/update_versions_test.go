@@ -23,6 +23,11 @@ import (
 // anything else is wrong with it. Its token is in no command line, where any
 // process on the machine could read it.
 //
+// It is told of every fix for a vulnerability, from a reading of the checkout
+// with no network. A fix it then does not propose fails the run, and so does
+// a place that could not be asked, though not before Renovate has run on what
+// the others said.
+//
 // The program it lets Renovate run reads YAML by running scripts/drafter from
 // the source it was built beside, so that has to be in the image where it is
 // here, and not to be written.
@@ -32,6 +37,10 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	light(t)
 	const token = "a-token-of-this-test"
 	const read = `"packageFiles":{"flux":[{"deps":[{"depName":"a"},{"depName":"b"}]}]}`
+	const ran = `{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{"flux":[{"deps":[{"depName":"a","updates":[{"newVersion":"1.3.0"},{"newVersion":"v1.2.0"}]},{"depName":"b"}]}]}}}}`
+	fix := func(name string) string {
+		return `[{"description":"` + name + ` has a hole","matchDepNames":["` + name + `"],"force":{"allowedVersions":"/^v?(?:1\\.2\\.0)$/"}}]`
+	}
 	const quiet = `{"level":20,"branchName":"renovate/tools","msg":"1 file(s) to commit"}`
 	const tooYoung = `{"fileName":"pnpm-lock.yaml","stderr":"none old enough: ` + "`a@2`" + `\n\nError: ERR_PNPM_NO_MATURE_MATCHING_VERSION\n"}`
 	young := func(under string) string {
@@ -43,36 +52,45 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		exit   string
 		passes bool
 		says   string
+		fixes  string
 	}{
-		"nothing wrong":         {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "0", true, "read 2 dependencies"},
-		"a problem in the repo": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, quiet, "0", false, "artifactErrors"},
-		"a package too young":   {`{"problems":[],"repositories":{"o/r":{"problems":[` + young("artifactErrors") + `,` + young("errors") + `],` + read + `}}}`, quiet, "0", true, "::notice title=Waiting out the week::renovate/npm: none old enough: "},
+		"nothing wrong":         {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "0", true, "read 2 dependencies", "[]"},
+		"a problem in the repo": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, quiet, "0", false, "artifactErrors", "[]"},
+		"a package too young":   {`{"problems":[],"repositories":{"o/r":{"problems":[` + young("artifactErrors") + `,` + young("errors") + `],` + read + `}}}`, quiet, "0", true, "::notice title=Waiting out the week::renovate/npm: none old enough: ", "[]"},
 		"too young and broken": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors","branch":"renovate/npm","artifactErrors":[` + tooYoung + `,{"stderr":"no such registry"}]}],` + read + `}}}`,
-			quiet, "0", false, "no such registry"},
-		"a problem before any": {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, quiet, "0", false, "no access"},
+			quiet, "0", false, "no such registry", "[]"},
+		"a problem before any": {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, quiet, "0", false, "no access", "[]"},
 		"a version not found": {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{"flux":[{"packageFile":"a.yaml","deps":[{"depName":"a","warnings":[{"topic":"a","message":"no-result"}]}]}]}}}}`,
-			quiet, "0", false, "a.yaml: a: no-result"},
-		"a run that read nothing":  {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{}}}}`, quiet, "0", false, "read no dependency"},
-		"a run with no report":     {"", quiet, "0", false, "wrote no report"},
-		"a run that failed itself": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "3", false, ""},
+			quiet, "0", false, "a.yaml: a: no-result", "[]"},
+		"a run that read nothing":  {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{}}}}`, quiet, "0", false, "read no dependency", "[]"},
+		"a run with no report":     {"", quiet, "0", false, "wrote no report", "[]"},
+		"a run that failed itself": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "3", false, "", "[]"},
 		"a commit GitHub refused": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`,
-			quiet + "\n" + `{"level":20,"branchName":"renovate/tools","err":{"message":"a rule says no"},"msg":"Platform-native commit: unknown error"}`, "0", false, "renovate/tools: a rule says no"},
-		"a run with no debug log": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, "", "0", false, "wrote no debug log"},
+			quiet + "\n" + `{"level":20,"branchName":"renovate/tools","err":{"message":"a rule says no"},"msg":"Platform-native commit: unknown error"}`, "0", false, "renovate/tools: a rule says no", "[]"},
+		"a run with no debug log":      {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, "", "0", false, "wrote no debug log", "[]"},
+		"a fix it proposes":            {ran, quiet, "0", true, "read 2 dependencies", fix("a")},
+		"a fix it does not propose":    {ran, quiet, "0", false, "Renovate proposed no fix for b: b has a hole", fix("b")},
+		"a place that cannot be asked": {ran, quiet, "0", false, "Not every place", fix("a") + "; exit 1"},
+		"no vulnerability looked up":   {ran, quiet, "0", false, "No vulnerability was looked up", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			scratch := t.TempDir()
 			given := filepath.Join(scratch, "given")
 			path := fakeTools(t, map[string]string{
-				"go":   `case "$*" in *set-aside*) echo '[{"force":{"groupSlug":"parked-a"}}]' ;; esac`,
+				"go": `case "$*" in
+*set-aside*) echo '[{"force":{"groupSlug":"parked-a"}}]' ;;
+*" vulnerabilities "*) printf '%s' "${FIXES%%; exit 1}"; [ "${FIXES%%; exit 1}" = "$FIXES" ] ;;
+esac`,
 				"curl": `case "${!#}" in */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; *) echo '[]' ;; esac`,
-				"docker": `printf '%s\n' "$@" >"$GIVEN"
+				"docker": `case "$*" in *--dry-run=extract*) printf '%s\n' "$@" >"$GIVEN.reading"; exit 0 ;; esac
+printf '%s\n' "$@" >"$GIVEN"
 printf '%s' "$RENOVATE_PACKAGE_RULES" >"$GIVEN.rules"
 for a in "$@"; do case "$a" in *:/out) out="${a%:/out}" ;; esac; done
 [ -z "$REPORT" ] || printf '%s' "$REPORT" >"$out/report.json"
 [ -z "$LOG" ] || printf '%s' "$LOG" >"$out/log.json"
 exit "$EXIT"`,
 			})
-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "EXIT=" + c.exit,
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "EXIT=" + c.exit, "FIXES=" + c.fixes,
 				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
 			said := string(out) + string(errs)
@@ -83,6 +101,12 @@ exit "$EXIT"`,
 				t.Errorf("does not say %q:\n%s", c.says, said)
 			}
 			args, err := os.ReadFile(given)
+			if c.fixes == "" {
+				if err == nil {
+					t.Error("Renovate ran, told of no fix because nothing was looked up")
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("docker was not run: %v\n%s", err, said)
 			}
@@ -98,6 +122,13 @@ exit "$EXIT"`,
 			rules, _ := os.ReadFile(given + ".rules")
 			if !strings.Contains(string(args), "RENOVATE_PACKAGE_RULES\n") || !strings.Contains(string(rules), "parked-a") {
 				t.Errorf("Renovate is not told which updates are set aside: it was handed %q", rules)
+			}
+			if c.fixes != "[]" && strings.Index(string(rules), "has a hole") < strings.Index(string(rules), "parked-a") {
+				t.Errorf("a fix is not told of last, where it wins: %q", rules)
+			}
+			reading, _ := os.ReadFile(given + ".reading")
+			if !strings.Contains(string(reading), "--network\nnone\n") || strings.Contains(string(reading), "TOKEN") {
+				t.Errorf("the reading that finds every version has a network or a token:\n%s", reading)
 			}
 			if strings.Contains(string(args), token) {
 				t.Errorf("the token is written on docker's command line:\n%s", args)

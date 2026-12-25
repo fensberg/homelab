@@ -99,3 +99,35 @@ done`,
 		})
 	}
 }
+
+// The one way Renovate is had to read the checkout, by whichever task asks. It
+// leaves its report where it is told, says so when Renovate failed, and reads
+// nothing for a task that did not say where its own directory is.
+func TestAReadingOfRenovateLeavesItsReportWhereItIsTold(t *testing.T) {
+	light(t)
+	for name, c := range map[string]struct {
+		work, exit string
+		passes     bool
+	}{
+		"a reading":            {t.TempDir(), "0", true},
+		"one that failed":      {t.TempDir(), "1", false},
+		"with nowhere to work": {"", "0", false},
+	} {
+		path := fakeTools(t, map[string]string{
+			"docker": `for a in "$@"; do case "$a" in *:/out) echo "$@" >"${a%:/out}/report.json" ;; esac; done
+exit "$EXIT"`,
+		})
+		run := parsed.Run{Env: []string{"PATH=" + path, "work=" + c.work, "image=an/image", "EXIT=" + c.exit}}
+		out, errs, err := repository(t).Invoke(run, "bash", "-c", `set -eu; source "$0"; reads here --env MORE=1`, parsed.Here("scripts/tasks/update/read.sh"))
+		if passed := err == nil; passed != c.passes {
+			t.Errorf("%s: passed is %v, want %v:\n%s%s", name, passed, c.passes, out, errs)
+		}
+		if !c.passes {
+			continue
+		}
+		report, err := os.ReadFile(filepath.Join(c.work, "here", "report.json"))
+		if err != nil || !strings.Contains(string(report), "--env MORE=1 ") || !strings.Contains(string(report), " an/image renovate ") {
+			t.Errorf("%s: %v, %s", name, err, report)
+		}
+	}
+}

@@ -402,6 +402,13 @@ var challenged = regexp.MustCompile(`(realm|service|scope)="([^"]*)"`)
 // registryDigest asks an image's registry for its digest, as anybody: a
 // registry that wants a token says where one is had.
 func registryDigest(name, tag string) (string, error) {
+	base, repository := registryOf(name)
+	return askRegistry(&http.Client{Timeout: time.Minute}, base, repository, tag)
+}
+
+// registryOf is the address of the registry an image is in, and what it is
+// called there.
+func registryOf(name string) (base, repository string) {
 	host, repository, found := strings.Cut(name, "/")
 	if !found || !strings.ContainsAny(host, ".:") {
 		host, repository = "docker.io", name
@@ -413,10 +420,25 @@ func registryDigest(name, tag string) (string, error) {
 	if host == "docker.io" {
 		host = "index.docker.io"
 	}
-	return askRegistry(&http.Client{Timeout: time.Minute}, "https://"+host, repository, tag)
+	return "https://" + host, repository
 }
 
 func askRegistry(client *http.Client, base, repository, tag string) (string, error) {
+	answer, err := registryAnswer(client, http.MethodHead, base, base+"/v2/"+repository+"/manifests/"+url.PathEscape(tag))
+	if err != nil {
+		return "", err
+	}
+	answer.Body.Close()
+	digest := answer.Header.Get("Docker-Content-Digest")
+	if !release.Digest.MatchString(digest) {
+		return "", fmt.Errorf("the registry gave no digest")
+	}
+	return digest, nil
+}
+
+// registryAnswer is what a registry answers anybody, asking for a token where
+// it wants one.
+func registryAnswer(client *http.Client, method, base, address string) (*http.Response, error) {
 	ask := func(method, address, token string) (*http.Response, error) {
 		request, err := http.NewRequest(method, address, nil)
 		if err != nil {
@@ -428,23 +450,22 @@ func askRegistry(client *http.Client, base, repository, tag string) (string, err
 		}
 		return client.Do(request)
 	}
-	manifest := base + "/v2/" + repository + "/manifests/" + url.PathEscape(tag)
-	answer, err := ask(http.MethodHead, manifest, "")
+	answer, err := ask(method, address, "")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	answer.Body.Close()
 	if answer.StatusCode == http.StatusUnauthorized {
+		answer.Body.Close()
 		says := map[string]string{}
 		for _, m := range challenged.FindAllStringSubmatch(answer.Header.Get("WWW-Authenticate"), -1) {
 			says[m[1]] = m[2]
 		}
 		if !strings.HasPrefix(says["realm"], "https://") && !strings.HasPrefix(says["realm"], base) {
-			return "", fmt.Errorf("the registry wants a token and names no address to ask for one")
+			return nil, fmt.Errorf("the registry wants a token and names no address to ask for one")
 		}
 		token, err := ask(http.MethodGet, says["realm"]+"?"+url.Values{"service": {says["service"]}, "scope": {says["scope"]}}.Encode(), "")
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		defer token.Body.Close()
 		var given struct {
@@ -452,22 +473,18 @@ func askRegistry(client *http.Client, base, repository, tag string) (string, err
 			Access string `json:"access_token"`
 		}
 		if err := json.NewDecoder(io.LimitReader(token.Body, 1<<20)).Decode(&given); err != nil {
-			return "", fmt.Errorf("reading the registry's token: %w", err)
+			return nil, fmt.Errorf("reading the registry's token: %w", err)
 		}
 		if given.Token == "" {
 			given.Token = given.Access
 		}
-		if answer, err = ask(http.MethodHead, manifest, given.Token); err != nil {
-			return "", err
+		if answer, err = ask(method, address, given.Token); err != nil {
+			return nil, err
 		}
-		answer.Body.Close()
 	}
 	if answer.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("the registry answered %s", answer.Status)
+		answer.Body.Close()
+		return nil, fmt.Errorf("the registry answered %s", answer.Status)
 	}
-	digest := answer.Header.Get("Docker-Content-Digest")
-	if !release.Digest.MatchString(digest) {
-		return "", fmt.Errorf("the registry gave no digest")
-	}
-	return digest, nil
+	return answer, nil
 }
