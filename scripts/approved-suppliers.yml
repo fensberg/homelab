@@ -617,7 +617,8 @@ endpoints:
     reason: >-
       Scorecard and dependency review. These call vulnerability and provenance
       services by design - the whole job is asking a third party what it knows
-      about this repository's dependencies.
+      about this repository's dependencies. Before each run of Renovate, OSV is
+      asked what is announced against each version here (#1098).
     hosts:
       - api.deps.dev:443
       - api.osv.dev:443
@@ -628,6 +629,16 @@ endpoints:
       - fulcio.sigstore.dev:443
       - rekor.sigstore.dev:443
       - tuf-repo-cdn.sigstore.dev:443
+
+  - group: vulnerability-lists
+    reason: >-
+      The lists Kubernetes and Tailscale keep of their own vulnerabilities,
+      which neither OSV nor their advisories on GitHub hold all of. Read
+      before each run of Renovate, for the fix to propose (#1098). Text is
+      read here and no code taken.
+    hosts:
+      - kubernetes.io:443
+      - tailscale.com:443
 
   - group: release-signatures
     reason: >-
@@ -1587,12 +1598,14 @@ egress:
   - job: renovate.yml/propose
     policy: block
     reason: >-
-      Renovate (#1098). Its image from ghcr; each publisher's list of versions;
+      Renovate (#1098). Its image from ghcr; each publisher's list of versions,
+      and of vulnerabilities;
       and, to order the tools' lock again, the files the new versions are.
       Nothing on GitHub's runners holds it to these (#795): what bounds it is
       a token that can propose and not merge.
     hosts:
       - api.github.com:443
+      - api.osv.dev:443
       - auth.docker.io:443
       - charts.jetstack.io:443
       - cloudnative-pg.github.io:443
@@ -1604,6 +1617,7 @@ egress:
       - go.dev:443
       - hub.docker.com:443
       - index.docker.io:443
+      - kubernetes.io:443
       - nodejs.org:443
       - objects.githubusercontent.com:443
       - openebs.github.io:443
@@ -1619,6 +1633,7 @@ egress:
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
       - sum.golang.org:443
+      - tailscale.com:443
       - traefik.github.io:443
       - us-central1-docker.pkg.dev:443
       - us-east1-docker.pkg.dev:443
@@ -2097,6 +2112,85 @@ tools:
       matches the lock. versions.env is its one pin: package.json names no
       packageManager, and pnpm-workspace.yaml's pmOnFail refuses one named
       later rather than letting pnpm download it.
+
+# Where a version's vulnerabilities are announced, for a thing whose name does
+# not say so.
+#
+# Before each run of Renovate every version here is looked up, and a fix for an
+# announced vulnerability is proposed at once (task update:versions, #1098). A
+# release on GitHub, an image under ghcr.io and a provider are named for the
+# project whose advisories speak for them, and a package of Go, Node or Python
+# is in OSV, so none of those is here. An image on any other registry is, and a
+# publisher that keeps a list of its own.
+#
+# `of` is the thing as Renovate names it, or everything under it where that
+# ends in a slash. A later entry is the closer one. `list` is one
+# scripts/procurement/advisories.go reads.
+#
+# A version with nowhere to look is one to replace, and `validate / updates`
+# refuses it. This is not a list of those to let off.
+advisories:
+  - of: docker.io/cloudflare/cloudflared
+    project: cloudflare/cloudflared
+  - of: docker.io/grafana/grafana
+    project: grafana/grafana
+  - of: docker.io/openebs/provisioner-localpv
+    project: openebs/dynamic-localpv-provisioner
+  - of: docker.io/moby/buildkit
+    project: moby/buildkit
+  - of: aquasec/trivy
+    project: aquasecurity/trivy
+  - of: renovate/renovate
+    project: renovatebot/renovate
+  - of: quay.io/jetstack/
+    project: cert-manager/cert-manager
+  - of: quay.io/kiwigrid/k8s-sidecar
+    project: kiwigrid/k8s-sidecar
+  - of: quay.io/prometheus/alertmanager
+    project: prometheus/alertmanager
+  - of: quay.io/prometheus/node-exporter
+    project: prometheus/node_exporter
+  - of: quay.io/prometheus/prometheus
+    project: prometheus/prometheus
+  - of: quay.io/prometheus-operator/
+    project: prometheus-operator/prometheus-operator
+  - of: quay.io/prometheuscommunity/json-exporter
+    project: prometheus-community/json_exporter
+  - of: quay.io/thanos/thanos
+    project: thanos-io/thanos
+  - of: registry.k8s.io/kube-state-metrics/kube-state-metrics
+    project: kubernetes/kube-state-metrics
+  - of: registry.k8s.io/pause
+    project: kubernetes/kubernetes
+  - of: registry.k8s.io/sig-storage/csi-attacher
+    project: kubernetes-csi/external-attacher
+  - of: registry.k8s.io/sig-storage/csi-node-driver-registrar
+    project: kubernetes-csi/node-driver-registrar
+  - of: registry.k8s.io/sig-storage/csi-provisioner
+    project: kubernetes-csi/external-provisioner
+  - of: registry.k8s.io/sig-storage/csi-resizer
+    project: kubernetes-csi/external-resizer
+  - of: registry.k8s.io/sig-storage/livenessprobe
+    project: kubernetes-csi/livenessprobe
+  - of: ghcr.io/actions/gha-runner-scale-set-controller
+    project: actions/actions-runner-controller
+  - of: ghcr.io/sergelogvinov/charts/proxmox-cloud-controller-manager
+    project: sergelogvinov/proxmox-cloud-controller-manager
+  - of: ghcr.io/siderolabs/charts/talos-cloud-controller-manager
+    project: siderolabs/talos-cloud-controller-manager
+  - of: ghcr.io/sergelogvinov/proxmox-csi-controller
+    project: sergelogvinov/proxmox-csi-plugin
+  - of: ghcr.io/sergelogvinov/proxmox-csi-node
+    project: sergelogvinov/proxmox-csi-plugin
+  - of: sigstore/root-signing
+    project: sigstore/root-signing
+  - of: kubernetes/kubernetes
+    list: kubernetes
+  - of: node
+    project: nodejs/node
+    list: node
+  - of: tailscale/tailscale
+    list: tailscale
 
 # Declared exemptions.
 #
