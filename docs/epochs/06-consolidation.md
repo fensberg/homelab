@@ -234,6 +234,18 @@ In scope:
     that. A guard refuses a `go.mod` that asks for what nothing imports, so
     such a pull request is red until its imports are moved, on the pull
     request itself.
+  - **When a new major version is taken (2026-12-25, the operator).** We expect
+    to move, and early is easier, while less depends on it. How early is
+    weighed by what breaks if it is bad. It is for whoever reviews the pull
+    request to judge, and no check does it.
+    - A new tool starts on the current one, unless its authors call it a
+      preview.
+    - Tests and tooling move early, once the checks pass: a bad one costs a
+      red check. goldmark's second version is the first taken so.
+    - What the site runs on moves once the new one has settled, and always
+      before the old one loses support.
+    - One that waits stays open and says what it waits for. That the old one
+      still works is no reason. Closed, Renovate never names that major again.
   - **npm moved here on 2026-12-23,** with its lock. A package only the lock
     names is moved by making the lock again (#1233), looked at in every run
     and in a pull request of its own, since Renovate does not mix that with
