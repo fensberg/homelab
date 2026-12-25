@@ -8,9 +8,7 @@
 # A gate, so it runs as main has it and never as the change does
 # (.github/workflows/main-gate): a change that could say what is planned
 # could say nothing is (#1171). The files it reads are the change's, the
-# config among them, so a site a change adds is planned with it. Only what
-# is under scripts/tasks/gate is main's in such a run, which is why the
-# sites are read here and not by scripts/tasks/sites.sh.
+# config among them, so a site a change adds is planned with it.
 #
 # The change is BASE..HEAD, and BASE defaults to the commit's first parent:
 # a pull request's merge commit, or the queue's own, whose first parent is

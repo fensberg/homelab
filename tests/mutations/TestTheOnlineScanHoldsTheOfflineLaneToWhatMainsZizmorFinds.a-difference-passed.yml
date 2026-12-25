@@ -4,6 +4,6 @@ find: if [ -n "$found$lost" ]; then
 replace: if false; then
 mentions: the offline lane hid what main's zizmor finds
 why:
-  "In the image main pins, the offline lane runs main's zizmor, so a difference
+  "When the change orders the zizmor main's image holds, the offline lane runs main's zizmor, so a difference
   means it did not say what that zizmor finds: a change that rewrote its own scan
   to hide a finding. That is the red flag the online lane exists to raise (#1104)."

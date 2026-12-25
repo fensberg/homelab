@@ -4,9 +4,11 @@
 #
 # Reads published/, where each task that publishes writes what it pushed,
 # one a line: <name>@<digest>, as the registry answered its own push, and
-# what it was made from, a fingerprint of its inputs or the commit. Signs
-# each by its digest, with what it was made from under the signature, and
-# checks the signature the way whatever uses it will.
+# what it was made from, a fingerprint of its inputs or the commit, and for
+# an image, latest. Signs each by its digest, with what it was made from under
+# the signature, and checks the signature the way whatever uses it will. Only
+# then is an image the newest of its name: whoever asks for latest is given
+# one main signed, however long a run takes between the push and here.
 #
 # For a job of its own, which builds nothing and is handed only digests:
 # whoever can sign is what the signature is worth. It holds no key. GitHub
@@ -29,22 +31,25 @@ fi
 # Every line, before the first is signed.
 mapfile -t lines < <(cat "${files[@]}")
 for line in "${lines[@]}"; do
-	if [[ ! $line =~ ^ghcr\.io/([a-z0-9._/-]+)@sha256:[0-9a-f]{64}" "(fp-[0-9a-f]{16}|[0-9a-f]{40})$ ]] || [[ ${BASH_REMATCH[1]} != "${GITHUB_REPOSITORY,,}"-* ]]; then
+	if [[ ! $line =~ ^ghcr\.io/([a-z0-9._/-]+)@sha256:[0-9a-f]{64}" "(fp-[0-9a-f]{16}|[0-9a-f]{40})(" latest")?$ ]] || [[ ${BASH_REMATCH[1]} != "${GITHUB_REPOSITORY,,}"-* ]]; then
 		echo "::error::'${line}' is not one of this repository's packages by its digest and what it was made from, so it is not signed" >&2
 		exit 1
 	fi
 done
-command -v cosign >/dev/null || {
-	bash scripts/take-delivery.sh cosign >&2
-	export PATH="${HOME}/.local/bin:${PATH}"
-}
+for tool in cosign oras; do
+	command -v "$tool" >/dev/null || {
+		bash scripts/take-delivery.sh "$tool" >&2
+		export PATH="${HOME}/.local/bin:${PATH}"
+	}
+done
 cosign login ghcr.io -u "${GITHUB_ACTOR:-x-access-token}" --password-stdin <<<"$GH_TOKEN"
 # The workflow file, out of owner/name/.github/workflows/<file>@<ref>.
 signer="${GITHUB_WORKFLOW_REF%%@*}"
 for line in "${lines[@]}"; do
-	read -r subject made_from <<<"$line"
+	read -r subject made_from newest <<<"$line"
 	cosign sign --yes --annotations "made-from=${made_from}" "$subject"
 	SUBJECT="$subject" MADE_FROM="$made_from" SIGNER="${signer##*/}" bash scripts/tasks/signature/verify.sh >/dev/null
+	[ -z "$newest" ] || oras tag "$subject" "$newest"
 	echo "signed ${subject}"
 	echo "- signed \`${subject}\`" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
 done

@@ -1,7 +1,7 @@
 guard: TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds
 file: scripts/tasks/gate/workflows.sh
-find: if [ "$ours" = "$theirs" ]; then
+find: if [ "$held" = "$ordered" ]; then
 replace: if true; then
-mentions: a change moving the pin was not passed
-why: A change moving the checks image runs a new zizmor in its offline lane, and
+mentions: a change moving zizmor was not passed
+why: A change moving zizmor runs the new one in its offline lane, and
   what that finds differently is shown for review, not refused.

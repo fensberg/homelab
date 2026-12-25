@@ -1,0 +1,8 @@
+guard: TestWhatThisRunPublishedIsSignedByItsDigest
+file: scripts/tasks/signature/sign.sh
+find: "\tcosign sign --yes"
+replace: "\t[ -z \"$newest\" ] || oras tag \"$subject\" \"$newest\"\n\tcosign sign --yes"
+mentions: was to be the newest once its signature was checked
+why: The checks of every pull request run in the newest image when their own is
+  not built. Newest before it is signed, it is refused, and every check stops
+  until the last build of the run is done.

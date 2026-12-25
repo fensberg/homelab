@@ -1,0 +1,7 @@
+guard: TestTheChecksRunInTheImageMainBuiltForWhatTheCommitOrders
+file: scripts/tasks/gate/checks-image.sh
+find: ' MADE_FROM="$fingerprint" bash'
+replace: " bash"
+mentions: main made from something else
+why: A workflow on a branch can move a fingerprint's tag onto an older image
+  main did sign, and the checks would run in it with nothing said.

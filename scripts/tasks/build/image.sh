@@ -30,7 +30,7 @@ reused="$(output build/reuse digest)"
 [ -z "$reused" ] || reused="$(ours "${IMAGE}@${reused}" "$(output build/reuse fingerprint)")"
 PINS="$(output build/pins args)" FINGERPRINT="$(output build/reuse fingerprint)" REUSED="$reused" READS_DIR="$(output build/reads dir)" \
 	step build/publish
-[ -n "$reused" ] || published "$name" "${IMAGE}@$(output build/publish digest)" "$(output build/reuse fingerprint)"
+[ -n "$reused" ] || published "$name" "${IMAGE}@$(output build/publish digest)" "$(output build/reuse fingerprint)" latest
 
 [ "$RELEASE" != null ] || exit 0
 PACKAGE="${REPO_NAME}-${name}-release"

@@ -22,13 +22,19 @@ import (
 func TestRenovateReadsEveryVersionWithNothingHeldBack(t *testing.T) {
 	light(t)
 	// Whoever's estate this is, its own images are under its owner's name.
-	var checks struct{ Image string }
-	repository(t).YAMLInto(t, ".github/workflows/offline/image.yml", &checks)
-	parts := strings.Split(checks.Image, "/")
-	if len(parts) != 3 {
-		t.Fatalf("the checks image is %q, which names no owner", checks.Image)
+	registry, owner := "", ""
+	images := imagesRun(t)
+	if len(images) == 0 {
+		t.Fatal("no manifest here names an image, so whose the estate's own are is not known")
 	}
-	registry, owner := parts[0]+"/"+parts[1]+"/", parts[1]
+	for _, image := range images {
+		if m := regexp.MustCompile(`^(ghcr\.io/([^/]+)/)[^/]+-runner@`).FindStringSubmatch(image); m != nil {
+			registry, owner = m[1], m[2]
+		}
+	}
+	if owner == "" {
+		t.Fatal("no manifest runs the estate's own runner image, so whose images these are is not known")
+	}
 	for name, c := range map[string]struct {
 		fails  string
 		passes bool

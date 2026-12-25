@@ -23,6 +23,9 @@ buildkit="docker.io/moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a52
 builder="fabricator-$$"
 docker buildx create --name "$builder" --driver docker-container --driver-opt "image=${buildkit}" >/dev/null
 trap 'docker buildx rm "$builder" >/dev/null 2>&1 || true' EXIT
+# Not tagged latest here: that is the newest one main signed, so the job that
+# signs it says it (scripts/tasks/signature/sign.sh).
+#
 # What was pushed, by its digest: the image is never in the runner's own
 # store, so the digest is read from what BuildKit says it pushed.
 metadata="$(mktemp)"
@@ -31,7 +34,6 @@ docker buildx build --builder "$builder" "${pins[@]}" \
 	--label "org.opencontainers.image.revision=${SHA}" \
 	--label "org.opencontainers.image.source=${SOURCE}" \
 	-t "${IMAGE}:${SHA}" \
-	-t "${IMAGE}:latest" \
 	-t "${IMAGE}:${FINGERPRINT}" \
 	--output "type=image,push=true,compression=zstd,force-compression=true,oci-mediatypes=true" \
 	--metadata-file "$metadata" \

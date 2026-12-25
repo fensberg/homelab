@@ -591,9 +591,9 @@ lives beside its reader (#962).
   pull request's own, with no network, and **scan / workflows (online)** is
   main's, reading the pull request's workflows as data with a read-only
   token for the audits that ask GitHub, and held to agree with the offline
-  lane when the two run one image. **scan / code**, **scan / vulnerabilities**
-  and **scan / secrets** are the security lanes, and overlap with each other
-  on purpose - none of them comes out.
+  lane when the change orders the zizmor `main`'s image holds. **scan / code**,
+  **scan / vulnerabilities** and **scan / secrets** are the security lanes, and
+  overlap with each other on purpose - none of them comes out.
 - `codeql.yml` — CodeQL on `actions`, the only language here it supports.
   Workflows are the part of this repository that runs with a token, so that is
   where a finding matters. Moved off GitHub's default setup so it is pinned and
@@ -612,16 +612,16 @@ lives beside its reader (#962).
   code with no network at all. That has begun: a job the suppliers list
   declares `offline` fetches what its lockfiles name, then runs its check
   through `$/.github/workflows/offline`, in the checks
-  image, with `docker run --network none`. The ledger, the removal check, the
-  shard count, policy, unit, vet, validate, shell, spelling, containers,
-  misconfiguration, vulnerabilities, workflows (offline), format,
-  frontend and the plan run this way;
-  `policy/conftest/rules/offline_jobs` refuses a step of such a job's own,
-  which would run on the runner with a network. The gates, which read
-  GitHub's API to decide what runs and what merges, run main's script and
-  not the pull request's, through `$/.github/workflows/main-gate`, with a
-  read-only token; `policy/conftest/rules/main_gate` refuses a gate run any
-  other way.
+  image, with `docker run --network none`: the one `main` built for what the
+  checkout orders, found by its fingerprint and named in no file (#1159). The
+  ledger, the removal check, the shard count, policy, unit, vet, validate,
+  shell, spelling, containers, misconfiguration, vulnerabilities, workflows
+  (offline), format, frontend and the plan run this way;
+  `policy/conftest/rules/offline_jobs` refuses a step of such a job's own, which
+  would run on the runner with a network. The gates, which read GitHub's API to
+  decide what runs and what merges, run main's script and not the pull
+  request's, through `$/.github/workflows/main-gate`, with a read-only token;
+  `policy/conftest/rules/main_gate` refuses a gate run any other way.
 
   **Which job may reach what is declared once**, in
   `scripts/approved-suppliers.yml` under `egress:`: one entry per job, carrying

@@ -462,7 +462,7 @@ func sameLedgerTask(before, after any, task string) bool {
 // checkEnvironment is what every proof's guard runs in: the actions the
 // ledger's job runs, found from its steps, and the image the offline action
 // runs it in - the build's context, what the build reads from outside it,
-// and its pins - with the file beside that action, which pins it by digest.
+// and its pins.
 // A change to any of it can alter any proof's answer, and the proofs it
 // reaches are not the ones whose files it touched: #879 moved the ledger into
 // an image three weeks behind its Dockerfile, its pull request proved a
@@ -480,7 +480,6 @@ func checkEnvironment(t *testing.T) func(rel string) bool {
 	if order.Pins != "" {
 		exact[order.Pins] = true
 	}
-	exact[checksImagePin] = true
 	return func(rel string) bool {
 		if exact[rel] {
 			return true
@@ -550,13 +549,12 @@ func TestARunProvesTheWholeLedgerOrTheChangeItCanRead(t *testing.T) {
 }
 
 // What every check runs in is found where it is declared: the action the
-// offline jobs run, the runner image's build and its pins, and the file that
-// pins it. Each reaches the whole ledger, and nothing beside them does.
+// offline jobs run, and the runner image's build and its pins. Each reaches the whole ledger, and nothing beside them does.
 func TestWhatEveryCheckRunsInReachesTheWholeLedger(t *testing.T) {
 	light(t)
 	in := checkEnvironment(t)
 	order := pullRequestRunnerOrder(t)
-	reached := []string{order.Context + "/Dockerfile", checksImagePin}
+	reached := []string{order.Context + "/Dockerfile"}
 	jobs := findLedgerJobs(t)
 	for _, job := range jobs {
 		if len(job.actions) == 0 {
