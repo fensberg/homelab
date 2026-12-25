@@ -173,7 +173,9 @@ func aLibrary() *library {
 	}
 	return &library{
 		ask: says(map[string]string{
-			page("o/tool"):     advisory("GHSA-tool", "< 1.2.0", "1.2.0"),
+			page("o/tool"): advisory("GHSA-tool", "< 1.2.0", "1.2.0"),
+			page("o/twice"): `[{"ghsa_id":"GHSA-first","vulnerabilities":[{"vulnerable_version_range":"< 1.2.1","patched_versions":"1.2.1"}]},` +
+				`{"ghsa_id":"GHSA-of-the-fix","vulnerabilities":[{"vulnerable_version_range":">= 1.2.1, < 1.3.1","patched_versions":"1.3.1"}]}]`,
 			page("o/quiet"):    "[]",
 			page("o/open"):     advisory("GHSA-open", ">= 0", ""),
 			page("o/unsaid"):   advisory("GHSA-unsaid", "some", ""),
@@ -192,14 +194,15 @@ func TestAVersionIsLookedUp(t *testing.T) {
 		rule, says string
 		fails      string
 	}{
-		"with a fix":       {pinned{Name: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "1\\.2\\.0", "", ""},
-		"with nothing":     {pinned{Name: "o/tool", Version: "1.2.0", Datasource: deliveries.GitHubReleases}, "", "", ""},
-		"with no fix":      {pinned{Name: "o/open", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "::warning title=A vulnerability with no fix announced::o/open 1.0.0: GHSA-open", ""},
-		"in unread words":  {pinned{Name: "o/unsaid", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "::notice title=Announced, and not clear about this version::", ""},
-		"by another name":  {pinned{Name: "tool", Package: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "1\\.2\\.0", "", ""},
-		"one GitHub tells": {pinned{Name: "github.com/o/tool", Version: "v1.0.0", Datasource: "go", Manager: "gomod"}, "", "", ""},
-		"nowhere":          {pinned{Name: "a/b", Version: "1.0.0", Datasource: "docker"}, "", "", "Replace it"},
-		"a place down":     {pinned{Name: "o/down", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "", "404"},
+		"with a fix":        {pinned{Name: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "1\\.2\\.0", "", ""},
+		"with a flawed fix": {pinned{Name: "o/twice", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "1\\.3\\.1", "", ""},
+		"with nothing":      {pinned{Name: "o/tool", Version: "1.2.0", Datasource: deliveries.GitHubReleases}, "", "", ""},
+		"with no fix":       {pinned{Name: "o/open", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "::warning title=A vulnerability with no fix announced::o/open 1.0.0: GHSA-open", ""},
+		"in unread words":   {pinned{Name: "o/unsaid", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "::notice title=Announced, and not clear about this version::", ""},
+		"by another name":   {pinned{Name: "tool", Package: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "1\\.2\\.0", "", ""},
+		"one GitHub tells":  {pinned{Name: "github.com/o/tool", Version: "v1.0.0", Datasource: "go", Manager: "gomod"}, "", "", ""},
+		"nowhere":           {pinned{Name: "a/b", Version: "1.0.0", Datasource: "docker"}, "", "", "Replace it"},
+		"a place down":      {pinned{Name: "o/down", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "", "404"},
 	} {
 		got, err := lookUp(c.p, aLibrary(), sharedFixes, never)
 		if (err == nil) != (c.fails == "") || err != nil && !strings.Contains(err.Error(), c.fails) {

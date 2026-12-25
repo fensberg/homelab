@@ -299,7 +299,9 @@ func lookUp(p pinned, l *library, group string, waits func(p pinned, to []versio
 	if group != sharedFixes {
 		closest = 2
 	}
-	to := cures(v, fixed, closest)
+	// Of every flaw announced, and not only those in v: the version that mends
+	// them may have one of its own.
+	to := cures(v, flaws, closest)
 	say, err := waits(p, to)
 	if err != nil {
 		return finding{}, err
