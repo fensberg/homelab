@@ -172,11 +172,12 @@ In scope:
   - **No version is out of its reach (2026-12-23, the operator).** Every
     version is locked to a fingerprint where its format allows it, and
     Renovate can move both together. `task validate:updates` fails while there
-    is one it cannot. Its check on pull requests comes in one of its own, as
-    a job with hosts to reach has to, and is red until nothing is out of
-    reach. Renovate reads the repository twice,
-    with nothing held back and as it is set, and what only the first finds is
-    a version that would fall behind with nothing said. A fingerprint
+    is one it cannot, and the check `validate / updates` runs it on every pull
+    request. The check came in a pull request of its own, as a job with hosts
+    to reach has to, and that one waited, red, until nothing was out of reach.
+    Renovate reads the repository twice, with nothing held back and as it is
+    set, and what only the first finds is a version
+    that would fall behind with nothing said. A fingerprint
     Renovate does not see at all is found in the files. There is no list of
     versions to let off, and no setting may switch one off, but for two that
     leave nothing behind: our own Go modules, which have no releases, and a

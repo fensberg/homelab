@@ -1245,6 +1245,22 @@ egress:
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
 
+  - job: pr-validation.yml/updates
+    policy: block
+    # Renovate's image, and Go to judge what it read. Renovate itself has no
+    # network.
+    hosts:
+      - api.github.com:443
+      - ghcr.io:443
+      - github.com:443
+      - go.dev:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
+      - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
+      - sum.golang.org:443
+
   - job: pr-validation.yml/test-go
     policy: offline
     hosts:
