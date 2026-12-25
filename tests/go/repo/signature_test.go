@@ -89,6 +89,7 @@ func TestOnlyWhatMainSignedIsAccepted(t *testing.T) {
 		"signed on a branch":        {`echo "Error: no matching attestations: no matching CertificateIdentity found" >&2; exit 1`, 1},
 		"made from something else":  {`echo "Error: no matching attestations: missing or incorrect annotation" >&2; exit 1`, 1},
 		"signed by an older cosign": {`echo "Error: no matching signatures: none of the expected identities matched" >&2; exit 1`, 1},
+		"nothing under that name":   {`echo "Error: image tag not found: GET https://ghcr.io/v2/a/manifests/b: MANIFEST_UNKNOWN: manifest unknown" >&2; exit 1`, 1},
 		"a registry that is down":   {`echo "Error: Get https://ghcr.io/v2/: connect: connection refused" >&2; exit 1`, 2},
 		"accepted without a digest": {`echo '[]'`, 2},
 		"accepted as two things":    {checkedAs(aDigest, anotherDigest), 2},
@@ -117,14 +118,14 @@ func TestWhatThisRunPublishedIsSignedByItsDigest(t *testing.T) {
 case "$1" in
   login) echo "password $(cat)" >> "` + log + `" ;;
   verify) ` + cosign + ` ;;
-esac`})
+esac`, "oras": `echo "oras $*" >> "` + log + `"`})
 		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + path, "HOME=" + t.TempDir(), "GH_TOKEN=the-token",
 			"GITHUB_REPOSITORY=Owner/Repo", "GITHUB_ACTOR=someone", "GITHUB_WORKFLOW_REF=Owner/Repo/.github/workflows/makes.yml@refs/heads/main",
 			"ACTIONS_ID_TOKEN_REQUEST_URL=https://example.invalid"}, env...)}, "bash", "scripts/tasks/signature/sign.sh")
 		got, _ := os.ReadFile(log)
 		return err == nil, string(got), string(out) + string(errs)
 	}
-	two := map[string]string{"kit": signedPackage + "@" + aDigest + " " + madeFrom + "\n", "bundle": "ghcr.io/owner/repo-bundle-release@" + anotherDigest + " " + aCommit + "\n"}
+	two := map[string]string{"kit": signedPackage + "@" + aDigest + " " + madeFrom + " latest\n", "bundle": "ghcr.io/owner/repo-bundle-release@" + anotherDigest + " " + aCommit + "\n"}
 
 	ok, asked, logs := sign(two, checkedAs(aDigest))
 	if !ok {
@@ -141,8 +142,14 @@ esac`})
 			t.Errorf("cosign was not asked for %q:\n%s", want, asked)
 		}
 	}
-	if ok, _, _ := sign(two, "exit 10"); ok {
-		t.Error("a signature nothing would accept was taken for one")
+	// The newest is one main signed, and only an image is one: what is asked
+	// for as latest is asked for before its signature is there otherwise.
+	tagged := "oras tag " + signedPackage + "@" + aDigest + " latest\n"
+	if _, after, _ := strings.Cut(asked, "verify "+signedPackage+"@"+aDigest); strings.Count(asked, "oras ") != 1 || !strings.Contains(after, tagged) {
+		t.Errorf("the image was to be the newest once its signature was checked, and nothing else was:\n%s", asked)
+	}
+	if ok, asked, _ := sign(two, "exit 10"); ok || strings.Contains(asked, "oras ") {
+		t.Errorf("a signature nothing would accept was taken for one:\n%s", asked)
 	}
 	if ok, asked, logs := sign(nil, "exit 10"); !ok || asked != "" || !strings.Contains(logs, "published nothing") {
 		t.Errorf("a run that published nothing: ok=%v, and cosign was asked %q\n%s", ok, asked, logs)
@@ -158,6 +165,7 @@ esac`})
 		"one that says no origin":     signedPackage + "@" + aDigest,
 		"one with a flag for origin":  signedPackage + "@" + aDigest + " --key=x",
 		"one with more after its own": signedPackage + "@" + aDigest + " " + madeFrom + " --key=x",
+		"one with a tag of its own":   signedPackage + "@" + aDigest + " " + madeFrom + " v1",
 	} {
 		if ok, asked, logs := sign(map[string]string{"a": two["kit"], "b": subject + "\n"}, checkedAs(aDigest)); ok || asked != "" {
 			t.Errorf("%s was handed over to be signed: ok=%v, and cosign was asked %q\n%s", name, ok, asked, logs)

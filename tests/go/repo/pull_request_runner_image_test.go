@@ -193,33 +193,26 @@ func runs(instructions []dockerInstruction) string {
 	return b.String()
 }
 
-// checksImagePin is the file pinning the image every offline check runs in.
-const checksImagePin = ".github/workflows/offline/image.yml"
+// checksImage is the script that finds the image every offline check runs in.
+const checksImage = "scripts/tasks/gate/checks-image.sh"
 
 // pullRequestRunnerOrder is the work order that builds the image the checks
-// are pinned to: one image for all of them, built here.
+// run in: the one the script that finds it names.
 func pullRequestRunnerOrder(t *testing.T) workorders.Order {
 	t.Helper()
-	orders := workOrders(t)
-	var pin struct {
-		Image string `yaml:"image"`
-	}
-	repository(t).YAMLInto(t, checksImagePin, &pin)
-	if pin.Image == "" {
-		t.Fatalf("%s names no image, so the offline checks have nothing to run in", checksImagePin)
-	}
-	checks, _, _ := strings.Cut(pin.Image, "@")
-	var found workorders.Order
-	// The longest name that fits: one order's name may end another's.
-	for _, o := range orders {
-		if o.Context != "" && strings.HasSuffix(checks, "-"+o.Name) && len(o.Name) > len(found.Name) {
-			found = o
+	name := ""
+	for _, c := range parsed.Commands(repository(t).Shell(t, checksImage)) {
+		if v, ok := c.Assigns["name"]; ok {
+			name = v
 		}
 	}
-	if found.Name == "" {
-		t.Fatalf("the checks run in %s, which no work order here builds, so what is in it is not this repository's to say", checks)
+	for _, o := range workOrders(t) {
+		if o.Name == name && o.Context != "" {
+			return o
+		}
 	}
-	return found
+	t.Fatalf("%s looks for the image of the order %q, which no work order here builds, so what is in it is not this repository's to say", checksImage, name)
+	return workorders.Order{}
 }
 
 func TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake(t *testing.T) {

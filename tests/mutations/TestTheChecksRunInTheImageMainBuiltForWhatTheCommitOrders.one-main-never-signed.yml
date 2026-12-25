@@ -1,0 +1,7 @@
+guard: TestTheChecksRunInTheImageMainBuiltForWhatTheCommitOrders
+file: scripts/tasks/gate/checks-image.sh
+find: 'if [ "$code" -ne 0 ]; then'
+replace: 'if [ "$code" -gt 9 ]; then'
+mentions: an image was named
+why: A workflow on any branch can put an image under a name here. With none
+  that main signed, the checks have nothing to run in, and say so.

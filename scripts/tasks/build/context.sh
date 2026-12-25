@@ -7,7 +7,7 @@
 # Also: order NAME, which prints the work order named NAME, and step, which
 # runs one of a task's steps and keeps what it writes to $GITHUB_OUTPUT; ours
 # REF FINGERPRINT, whether main's fabricator signed it as made from that; and
-# published NAME REF FINGERPRINT, which leaves what this run pushed for the
+# published NAME REF FINGERPRINT [latest], which leaves what this run pushed for the
 # job that signs.
 REPO="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 OWNER="${REPO%%/*}"
@@ -52,10 +52,10 @@ ours() {
 	[ "$code" -le 1 ]
 }
 
-# published NAME REF FINGERPRINT: write down what this run pushed, by its
-# digest, and what it was made from, for task sign, which a job of its own
-# runs.
+# published NAME REF FINGERPRINT [latest]: write down what this run pushed, by
+# its digest, what it was made from, and whether it is to be the newest of its
+# name once it is signed, for task sign, which a job of its own runs.
 published() {
 	mkdir -p published
-	echo "$2 ${3:?what it was made from}" >"published/$1"
+	echo "$2 ${3:?what it was made from}${4:+ $4}" >"published/$1"
 }

@@ -173,16 +173,7 @@ func TestEveryImageBuiltHereIsRunByAManifestHere(t *testing.T) {
 	light(t)
 	tree := repository(t)
 	tracked := tree.Files(t)
-	var checks struct{ Image string }
-	tree.YAMLInto(t, checksImagePin, &checks)
-	images := []string{checks.Image}
-	for _, rel := range tracked {
-		if (strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml")) && !strings.HasPrefix(rel, ".github/") && !testMaterial.MatchString(rel) {
-			if docs, isYAML := tree.MaybeYAML(t, rel); isYAML {
-				images = append(images, scalarsAt(docs, "image")...)
-			}
-		}
-	}
+	images := append(imagesRun(t), "the-"+pullRequestRunnerOrder(t).Name+":checks")
 
 	built := 0
 	for _, rel := range tracked {
@@ -210,4 +201,19 @@ func TestEveryImageBuiltHereIsRunByAManifestHere(t *testing.T) {
 	if built == 0 {
 		t.Fatal("found no Dockerfile, so nothing was checked")
 	}
+}
+
+// imagesRun is every image a manifest here names.
+func imagesRun(t *testing.T) []string {
+	t.Helper()
+	tree := repository(t)
+	var images []string
+	for _, rel := range tree.Files(t) {
+		if (strings.HasSuffix(rel, ".yaml") || strings.HasSuffix(rel, ".yml")) && !strings.HasPrefix(rel, ".github/") && !testMaterial.MatchString(rel) {
+			if docs, isYAML := tree.MaybeYAML(t, rel); isYAML {
+				images = append(images, scalarsAt(docs, "image")...)
+			}
+		}
+	}
+	return images
 }

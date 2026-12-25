@@ -12,7 +12,7 @@
 # Prints the digest it checked, which is what a caller goes on with: asked
 # by a tag, the tag may be moved to something else straight after.
 #
-# Exits 1 for something main did not sign, and 2 when that could not be
+# Exits 1 for something main did not sign, or that is not there, and 2 when that could not be
 # told - the registry or the list of authorities did not answer - which is
 # not the same, and is never taken for an answer.
 #
@@ -27,7 +27,8 @@ made=()
 repository="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 
 if ! command -v cosign >/dev/null; then
-	bash scripts/take-delivery.sh cosign >&2
+	# As the lock beside this script orders it, wherever it is run from.
+	(cd "$(dirname "$0")/../../.." && bash scripts/take-delivery.sh cosign >&2)
 	export PATH="${HOME}/.local/bin:${PATH}"
 fi
 
@@ -49,6 +50,11 @@ if [ "$code" -ne 0 ]; then
 	# told by its words.
 	if [ "$code" -eq 10 ] || grep -qE '^Error: no matching (attestations|signatures)' "$said"; then
 		echo "::notice::${SUBJECT} is not signed by ${SIGNER} on main" >&2
+		exit 1
+	fi
+	# The registry's own word that nothing is under that name.
+	if grep -q 'MANIFEST_UNKNOWN' "$said"; then
+		echo "::notice::there is no ${SUBJECT}" >&2
 		exit 1
 	fi
 	echo "::error::could not tell whether main signed ${SUBJECT}:" >&2

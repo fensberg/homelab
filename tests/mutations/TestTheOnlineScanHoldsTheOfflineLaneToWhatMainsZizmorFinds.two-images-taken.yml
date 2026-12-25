@@ -1,7 +1,7 @@
 guard: TestTheOnlineScanHoldsTheOfflineLaneToWhatMainsZizmorFinds
 file: scripts/tasks/gate/checks-image.sh
-find: if [ "${#images[@]}" -ne 1 ]; then
-replace: if [ "${#images[@]}" -lt 1 ]; then
-mentions: pinning two images
-why: The checks run in one image; a commit pinning two names no image a
+find: if length == 1 then
+replace: if length >= 1 then
+mentions: main orders two images
+why: The checks run in one image; a commit ordering two names no image a
   gate can run.

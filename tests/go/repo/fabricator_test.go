@@ -389,7 +389,12 @@ func releaseStep(t *testing.T, step string, tree *parsed.Tree, in, path string, 
 	out := filepath.Join(scratch, "output")
 	run := parsed.Run{Bare: true, In: in, Env: append(env, "PATH="+path, "GITHUB_OUTPUT="+out,
 		"GITHUB_STEP_SUMMARY="+filepath.Join(scratch, "summary"), "RUNNER_TEMP="+scratch)}
-	stdout, stderr, err := tree.Invoke(run, "bash", "-eo", "pipefail", "-c", script)
+	args := []string{"-c", script}
+	if in != "" {
+		// As the task runs it: a file, with the scripts it runs beside it.
+		args = []string{parsed.Here("scripts/tasks/" + step)}
+	}
+	stdout, stderr, err := tree.Invoke(run, "bash", append([]string{"-eo", "pipefail"}, args...)...)
 	b := append(stdout, stderr...)
 	written, readErr := os.ReadFile(out)
 	if readErr != nil && !os.IsNotExist(readErr) {
@@ -1694,7 +1699,7 @@ func TestTheBuildTaskHandsEachStepWhatTheOneBeforeFound(t *testing.T) {
 		want, toSign        string
 	}{
 		{"an order that makes no release", "null", "true", []string{ours}, upTo("reused"), ""},
-		{"an image of the same inputs main did not sign", "null", "true", nil, upTo(""), image + "@" + digest + " fp"},
+		{"an image of the same inputs main did not sign", "null", "true", nil, upTo(""), image + "@" + digest + " fp latest"},
 		{"an order that makes a release", `{"version":"x"}`, "true", []string{ours}, upTo("reused") + made, release + "@" + released + " rf"},
 		{"a release of the same inputs exists", `{"version":"x"}`, "false", []string{ours, itsRelease}, upTo("reused") + looked, ""},
 		{"a release of the same inputs main did not sign", `{"version":"x"}`, "false", []string{ours}, upTo("reused") + made, release + "@" + released + " rf"},

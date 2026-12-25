@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/superintendent/signature"
 	"homelab/tests/parsed"
 )
 
@@ -42,11 +43,13 @@ func TestMainGateKeepsTheHistoryTheJobCheckedOut(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	upstream.Write(t, "scripts/tasks/gate/x.sh", "true\n")
+	upstream.Write(t, signature.VerifyScript, "main's\n")
 	upstream.Commit(t, "where the change leaves main")
 	git(parsed.Run{}, "branch", "-M", "main")
 	fork := git(parsed.Run{}, "rev-parse", "HEAD")
 	git(parsed.Run{}, "checkout", "-q", "-b", "change")
 	upstream.Write(t, "scripts/x/x.go", "package x\n")
+	upstream.Write(t, signature.VerifyScript, "the change's\n")
 	upstream.Commit(t, "the change")
 	git(parsed.Run{}, "checkout", "-q", "main")
 	for _, later := range []string{"main moves on", "and on"} {
@@ -58,7 +61,7 @@ func TestMainGateKeepsTheHistoryTheJobCheckedOut(t *testing.T) {
 
 	// task stands in for the gate, and asks what the judge asks first.
 	bin := t.TempDir()
-	stand := "#!/usr/bin/env bash\nset -euo pipefail\n" +
+	stand := "#!/usr/bin/env bash\nset -euo pipefail\necho \"runs $(cat " + signature.VerifyScript + ")\"\n" +
 		"if [ \"$(git rev-parse --is-shallow-repository)\" = true ]; then echo shallow; else git merge-base \"$BASE\" HEAD; fi\n"
 	parsed.WriteProgram(t, filepath.Join(bin, "task"), stand)
 
@@ -82,6 +85,9 @@ func TestMainGateKeepsTheHistoryTheJobCheckedOut(t *testing.T) {
 		}
 		if !strings.Contains(string(out), c.want) {
 			t.Errorf("%s: the gate saw %q, want %q", c.name, out, c.want)
+		}
+		if !strings.Contains(string(out), "runs main's\n") {
+			t.Errorf("%s: a script the gate runs is the change's and not main's: %q", c.name, out)
 		}
 	}
 }

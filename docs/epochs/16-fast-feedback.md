@@ -653,6 +653,32 @@ The image carries every tool a check uses, in one Dockerfile, from
 a pull request that changes it builds its own, with `main`'s as the cache. What
 the image carries is fetched once, at build, and not by every run.
 
+**Which image, 2026-12-25 (#1159, #884, #877).** Found, and named nowhere. A
+line in a file named it by digest until now, and nothing moved that line: it
+fell 23 tools behind, and each job downloaded those again. The operator: _"A 2nd
+PR every time is a non starter."_ So a job works out the fingerprint of its own
+checkout, as the fabricator does when it builds, and asks the registry for the
+image under it, as `main` signed it for those inputs
+(`scripts/tasks/gate/checks-image.sh`). Until `main` has built one, which is so
+for the pull request that moves a tool and for the minutes after it merges, the
+checks run in the newest image `main` signed, with the tools that moved
+installed over it. So a pull request does not build its own, and one that moves
+a tool is one pull request.
+
+- **`main`'s scripts find it, not the pull request's,** in the checks and in
+  the gates alike. A pull request says what its image is made from, never which
+  one it is.
+- **`latest` is given by the job that signs,** once the signature is checked.
+  Given at the push, it named an unsigned image until the run's last build
+  ended, and every check would have stopped for that long.
+- **Not being able to tell is a failure.** The registry down is no image.
+- **The sharded lanes are handed the image** by the job that counts their
+  shards. Checking a signature takes a program of 150 MB, and those lanes are
+  most of a run's jobs.
+- **The online scan compares zizmor with zizmor.** It took one image for one
+  zizmor, which stopped being so when a check began to install the tools its
+  change moves.
+
 **The shape of a trusted job.** It runs only `main`'s code, holds the smallest
 permission that does its job, and holds it only for the job:
 
@@ -748,7 +774,8 @@ layer, unverified and with no network.
       needs the untrusted one (05).
    2. The checks image's version, read until now from the builds pool's
       file, gets a small file of its own beside the offline action
-      (`.github/workflows/offline/image.yml`).
+      (`.github/workflows/offline/image.yml`). Since 2026-12-25 it is found
+      by its fingerprint, and no file names it (#1159).
    3. The pools, their proofs and the sweeper's wipe go. In two pull
       requests, because a change that takes checks away may add nothing
       beside them (the weakening rule, #1067): the first writes what has to
@@ -1212,7 +1239,7 @@ layer, unverified and with no network.
    - _`scan / workflows (offline)`_ is the change's own zizmor, in the image
      its tree pins, with no network, through `offline`. It says what it
      found as zizmor's JSON.
-   - _`scan / workflows (online)`_ is main's zizmor, in the image main pins,
+   - _`scan / workflows (online)`_ is main's zizmor, in main's checks image,
      through `main-gate` (`task gate:workflows`). It reads the change's
      workflows as data, with the job's read-only token, for the audits that
      ask GitHub about the world: an impostor commit, a known-vulnerable
@@ -1221,10 +1248,11 @@ layer, unverified and with no network.
      run only when `.github/` changes was declined: its condition could
      miss a case.
    - _The red flag._ Main's zizmor also runs offline, and its findings are
-     held to what the offline lane said. When the two pins match, it is one
-     binary reading the same files, so any difference fails: the offline
-     lane did not say what its zizmor found. When the change moves the pin,
-     the difference is what the new zizmor finds; it is shown, and passes.
+     held to what the offline lane said. When the change orders the zizmor
+     main's image holds, it is one binary reading the same files, so any
+     difference fails: the offline lane did not say what its zizmor found. When
+     the change moves zizmor, the difference is what the new zizmor finds; it is
+     shown, and passes.
    - _`.github/zizmor.yml` is a suppression_ for `weakening`. Its exemptions
      are a map by audit, so the rule reads every value under each. A
      finding ignored by a comment inline in a workflow is not counted yet

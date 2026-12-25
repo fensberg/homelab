@@ -211,7 +211,7 @@ jobs:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
         with:
-          deliveries: cosign
+          deliveries: cosign oras
 
       - name: Collect what was published
         uses: $/.github/workflows/download-artifact
