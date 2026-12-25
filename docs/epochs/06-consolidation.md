@@ -330,8 +330,10 @@ In scope:
       project that has a place and has announced nothing is not one.
     - A place that cannot be read fails the run at its end, after every other
       fix is proposed. So does a fix Renovate was told of and did not propose.
-      A hole with no fix yet, and an announcement in words that could not be
-      read, are said by name.
+      A hole with no fix yet, and an announcement that is not clear about the
+      version here, are said by name.
+    - Each release line is judged by its own fix. One out for an older line
+      says nothing of a later one, whose own may still be coming.
     - What is left: a project taken over could announce a fix that is its
       poison, which the review and the checks still stand before; and a
       package only a lock names is not looked up by this.

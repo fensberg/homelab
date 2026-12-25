@@ -9,7 +9,7 @@
 //
 // A fix that does not fit what else is here is proposed all the same, and its
 // pull request says what it waits for. What has no fix, and what was announced
-// in words that could not be read, is said by name.
+// not clear about the version here, is said by name.
 package main
 
 import (
@@ -259,10 +259,10 @@ func unmended(what string, none, unsure []flaw) []string {
 		return strings.Join(names, ", ")
 	}
 	if len(none) > 0 {
-		out = append(out, fmt.Sprintf("::warning title=A vulnerability with no fix::%s: %s", what, list(none)))
+		out = append(out, fmt.Sprintf("::warning title=A vulnerability with no fix announced::%s: %s", what, list(none)))
 	}
 	if len(unsure) > 0 {
-		out = append(out, fmt.Sprintf("::notice title=Announced in words that could not be read::%s may be in these: %s", what, list(unsure)))
+		out = append(out, fmt.Sprintf("::notice title=Announced, and not clear about this version::%s may be in these: %s", what, list(unsure)))
 	}
 	return out
 }

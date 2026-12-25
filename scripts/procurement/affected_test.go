@@ -90,20 +90,27 @@ func TestARangeIsReadAsItsPublisherWroteIt(t *testing.T) {
 
 func TestAMendedVersionIsNotInARangeWithNoEnd(t *testing.T) {
 	every := flaw{In: []span{{{">=", aVersionOf(t, "1.8.0")}}}, Fixed: versionsOf(t, "1.13.13", "1.12.15")}
+	older := flaw{In: []span{
+		{{">=", aVersionOf(t, "10.0.0")}, {"<", aVersionOf(t, "10.2.0")}},
+		{{">=", aVersionOf(t, "11.0.0")}, {"<=", aVersionOf(t, "11.1.0")}},
+	}, Fixed: versionsOf(t, "10.2.0")}
 	unread := flaw{Unread: "all", Fixed: versionsOf(t, "1.12.15")}
 	for name, c := range map[string]struct {
 		f        flaw
 		v        string
 		in, sure bool
 	}{
-		"before the fix in its line":         {every, "1.12.6", true, true},
-		"at it":                              {every, "1.12.15", false, true},
-		"in the later line, before its fix":  {every, "1.13.1", true, true},
-		"after every fix":                    {every, "13.2.2", false, true},
-		"words nobody can read":              {unread, "1.12.6", false, false},
-		"the same, of one as new as its fix": {unread, "1.12.15", false, true},
-		"in what was read of it":             {flaw{Unread: "all", In: []span{{{"<", aVersionOf(t, "2.0.0")}}}}, "1.0.0", true, true},
-		"words nobody can read, and no fix":  {flaw{Unread: "all"}, "9.0.0", false, false},
+		"before the fix in its line":              {every, "1.12.6", true, true},
+		"at it":                                   {every, "1.12.15", false, true},
+		"in the later line, before its fix":       {every, "1.13.1", true, true},
+		"past every fix, in a range with no end":  {every, "13.2.2", false, false},
+		"named, and only an older line is mended": {older, "11.1.0", true, true},
+		"the older line, once mended":             {older, "10.2.0", false, true},
+		"a line nothing names":                    {older, "12.0.0", false, true},
+		"words nobody can read":                   {unread, "1.12.6", false, false},
+		"the same, of one as new as its fix":      {unread, "1.12.15", false, true},
+		"in what was read of it":                  {flaw{Unread: "all", In: []span{{{"<", aVersionOf(t, "2.0.0")}}}}, "1.0.0", true, true},
+		"words nobody can read, and no fix":       {flaw{Unread: "all"}, "9.0.0", false, false},
 	} {
 		if in, sure := c.f.known(aVersionOf(t, c.v)); in != c.in || sure != c.sure {
 			t.Errorf("%s: %v, and sure is %v", name, in, sure)

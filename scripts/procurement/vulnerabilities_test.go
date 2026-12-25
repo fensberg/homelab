@@ -194,8 +194,8 @@ func TestAVersionIsLookedUp(t *testing.T) {
 	}{
 		"with a fix":       {pinned{Name: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "1\\.2\\.0", "", ""},
 		"with nothing":     {pinned{Name: "o/tool", Version: "1.2.0", Datasource: deliveries.GitHubReleases}, "", "", ""},
-		"with no fix":      {pinned{Name: "o/open", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "::warning title=A vulnerability with no fix::o/open 1.0.0: GHSA-open", ""},
-		"in unread words":  {pinned{Name: "o/unsaid", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "::notice title=Announced in words that could not be read::", ""},
+		"with no fix":      {pinned{Name: "o/open", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "::warning title=A vulnerability with no fix announced::o/open 1.0.0: GHSA-open", ""},
+		"in unread words":  {pinned{Name: "o/unsaid", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "::notice title=Announced, and not clear about this version::", ""},
 		"by another name":  {pinned{Name: "tool", Package: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "1\\.2\\.0", "", ""},
 		"one GitHub tells": {pinned{Name: "github.com/o/tool", Version: "v1.0.0", Datasource: "go", Manager: "gomod"}, "", "", ""},
 		"nowhere":          {pinned{Name: "a/b", Version: "1.0.0", Datasource: "docker"}, "", "", "Replace it"},

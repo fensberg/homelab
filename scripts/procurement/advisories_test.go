@@ -76,7 +76,7 @@ func TestEachPlaceIsReadAsItWrites(t *testing.T) {
 				"database_specific":{"extracted_events":[{"source":"CPE_RANGE","range":[{"introduced":"0.8.0"},{"fixed":"0.9.2"}]}]}}]}]},
 				{"id":"CVE-2","affected":[{"ranges":[{"type":"GIT","repo":"https://github.com/o/r",
 				"database_specific":{"extracted_events":[{"source":"CPE_RANGE","range":[{"introduced":"0"},{"fixed":"20210304"}]}]}}]}]}]}`,
-		}, "1.1.0", "GHSA-4 CVE-2?"},
+		}, "1.1.0", "GHSA-4 GHSA-1? CVE-2?"},
 		"OSV, of a Python package": {suppliers.Place{Ecosystem: "PyPI", Names: []string{"p"}}, map[string]string{
 			osvPage: `{"vulns":[{"id":"GHSA-1","affected":[{"package":{"name":"p"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.16.19rc1"}]}]},{"package":{"name":"p"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"2.17.0b1"},{"fixed":"2.18.18rc1"}]}]}]},
 				{"id":"GHSA-2","affected":[{"package":{"name":"p"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.16.19rc1"}]}]}]},

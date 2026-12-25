@@ -120,6 +120,11 @@ func (s span) holds(v version) bool {
 	})
 }
 
+// ends is whether a range names the last version it holds.
+func (s span) ends() bool {
+	return slices.ContainsFunc(s, func(l limit) bool { return l.by != ">" && l.by != ">=" })
+}
+
 // spansIn is the ranges a publisher wrote, and whether all of it was read.
 func spansIn(text string) ([]span, bool) {
 	text = strings.TrimSpace(text)
@@ -175,23 +180,29 @@ type flaw struct {
 	Partly bool
 }
 
-// known is whether a flaw says of a version that it is in it, or is not. One
-// whose versions were not understood still says so of a version as new as
-// every one that mends it.
+// known is whether a flaw says of a version that it is in it, or is not.
+//
+// A fix is of the line it is in. That an older line has one says nothing of a
+// later line, whose own may not be out: past it is mended only where nothing
+// says otherwise, and not sure where a range with no end does.
 func (f flaw) known(v version) (in, sure bool) {
-	mended := !f.Partly && len(f.Fixed) > 0 && v.compare(slices.MaxFunc(f.Fixed, version.compare)) >= 0
 	for _, fix := range f.Fixed {
-		// Mended in the line this version is of, whatever a range that names
-		// no end says.
-		mended = mended || v.near(fix) == 2 && v.compare(fix) >= 0
+		if v.near(fix) == 2 && v.compare(fix) >= 0 {
+			return false, true
+		}
 	}
-	switch {
-	case mended:
-		return false, true
-	case slices.ContainsFunc(f.In, func(s span) bool { return s.holds(v) }):
-		return true, true
+	past := !f.Partly && len(f.Fixed) > 0 && v.compare(slices.MaxFunc(f.Fixed, version.compare)) >= 0
+	open := false
+	for _, s := range f.In {
+		switch {
+		case !s.holds(v):
+		case s.ends() || !past:
+			return true, true
+		default:
+			open = true
+		}
 	}
-	return false, f.Unread == ""
+	return false, !open && (past || f.Unread == "")
 }
 
 // fixFrom is the version nearest to one that mends a flaw: in its own line,
