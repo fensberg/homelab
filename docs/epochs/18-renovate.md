@@ -12,12 +12,12 @@
 
 As of 2026-12-26. A pull request that finishes a step ticks it here.
 
-| Work           | Where it stands                                                                                                                                          | What is left                                                      |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                                                          | Nothing                                                           |
-| **Signing**    | `main` signs what it publishes, and a build, a delivery, a plan and a converge refuse what is unsigned. The cluster's own check is #1314, not merged yet | Merge #1314 and release it, and then the runners use `latest`     |
-| **Cache**      | Done 2026-12-26. `main` fills it and the checks use it (#1312, #1313)                                                                                    | Nothing                                                           |
-| **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                                                       | The last pieces, a clean run, the timer, and Dependabot's removal |
+| Work           | Where it stands                                                                                                                                   | What is left                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                                                   | Nothing                                                           |
+| **Signing**    | `main` signs what it publishes, and a build, a delivery, a plan and a converge refuse what is unsigned. The cluster's own check is merged (#1314) | Release it (#1316), and then the runners use `latest`             |
+| **Cache**      | Done 2026-12-26. `main` fills it and the checks use it (#1312, #1313)                                                                             | Nothing                                                           |
+| **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                                                | The last pieces, a clean run, the timer, and Dependabot's removal |
 
 ### Runner, cache and signing, in this order
 
@@ -34,8 +34,8 @@ As of 2026-12-26. A pull request that finishes a step ticks it here.
       what its own change moves.
 - [ ] **5. The cluster refuses a runner image `main` did not sign.** With it: a
       check that Sigstore answers before a machine is restarted, and the way
-      back by hand, written down. Trying that way out is #1305. It is #1314, not
-      merged yet, and reaches the machines with a platform release.
+      back by hand, written down. Trying that way out is #1305. Merged as #1314,
+      and it reaches the machines with the platform release in #1316.
 - [ ] **6. The runners use `latest`.** The rule that wants every image pinned
       by digest changes with it, for this image alone. `validate / updates`
       stops passing over the images we build. First, how a waiting runner
@@ -46,6 +46,7 @@ As of 2026-12-26. A pull request that finishes a step ticks it here.
 This does not wait for the list above.
 
 - [ ] **7. The last pieces.**
+  - [x] What `main` holds already does not wait the week again (#1317).
   - [ ] A fix for an npm package that only the lock names does not wait the
         week (#1233).
   - [ ] One bad fix is taken out of the shared security pull request, so it
@@ -295,6 +296,21 @@ is a sign of this being built, not of normal running.
   fix for one of them therefore waits a week, where a fix for a package
   `package.json` names does not. Dependabot's entry for it left after it,
   with the rule that held its cooldown.
+- **The week is for what is new (2026-12-26, the operator).** An update less
+  than a week old is not taken, and nothing moves to an older version. pnpm
+  holds the whole lock to the week, what `main` holds already included, so two
+  packages Dependabot had moved early had an update two months old refused,
+  and its pull request opened with no lock (#1278). A fix merged the day it
+  came out would do the same for a week. So `task update:versions` tells the
+  pnpm Renovate runs each version `main`'s lock holds, read in every run and
+  written down nowhere (#1317).
+  - **Tried** with the pnpm in Renovate's image: the refused update got its
+    lock, one two days old was still refused, and a lock made again from
+    nothing moved nothing back, where without the list it moved two packages
+    back.
+  - **As flags, through a program of the same name found first.** Renovate
+    gives pnpm flags of its own, and pnpm then reads no setting that says the
+    same.
 - **Every provider moved here on 2026-12-23.** Proxmox's and Talos's write
   the machines, and the plan refuses one that alters a machine until the
   site's release moves with it. A run cannot try an update against the plan,
@@ -574,7 +590,7 @@ once per run, as a small fix.
   that is 13 mutation shards in place of 25, which the shard count's fix and the
   size of the change decide.
 - **Left out: the Node packages.** Saving them needs one more host allowed, and
-  that comes in a pull request of its own.
+  that comes in a pull request of its own (#1315).
 - **The store is over its limit already:** 10.7 GB against 10, about 9.4 GB of
   it copies nothing will read again (#1304).
 
