@@ -18,6 +18,12 @@
   "internalChecksFilter": "strict",
   "prHourlyLimit": 0,
   "prConcurrentLimit": 0,
+  "vulnerabilityAlerts": {
+    "description": "A fix GitHub tells of has how bad it is as a label, as the others have (scripts/procurement/vulnerabilities.go), so a critical one is told from the rest in the list",
+    "addLabels": [
+      "severity:{{#if (equals vulnerabilitySeverity 'MODERATE')}}medium{{else}}{{lowercase vulnerabilitySeverity}}{{/if}}"
+    ]
+  },
   "enabledManagers": [
     "custom.regex",
     "flux",

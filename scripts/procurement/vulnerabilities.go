@@ -91,6 +91,9 @@ type fixForce struct {
 	GroupName           string   `json:"groupName"`
 	Schedule            []string `json:"schedule"`
 	CommitMessageSuffix string   `json:"commitMessageSuffix"`
+	// Labels has how bad the worst of them is, so a critical one is told from
+	// the rest in the list of pull requests.
+	Labels []string `json:"addLabels"`
 }
 
 // exactly is a pattern for a version however it is written: with a v or
@@ -118,6 +121,7 @@ func ruleFor(p pinned, to []string, flaws []flaw, group string, waits []string) 
 		Force: fixForce{
 			Rule: deliveries.Rule{On: &on, Slug: "security-" + group}, AllowedVersions: exactly(p.at(), to...), Strategy: "highest",
 			GroupName: group + " security", Schedule: []string{"at any time"}, CommitMessageSuffix: "[SECURITY]",
+			Labels: []string{"severity:" + worst(flaws)},
 		},
 	}
 }

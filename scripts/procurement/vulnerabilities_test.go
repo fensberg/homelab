@@ -83,7 +83,7 @@ func TestAFixIsToldAsRenovateTellsItsOwn(t *testing.T) {
 	if !strings.Contains(string(body), `"minimumReleaseAge":null`) {
 		t.Errorf("the week is not lifted: %s", body)
 	}
-	if f := rule.Force; f.Slug != "security-tool" || f.GroupName != "tool security" || f.On == nil || !*f.On || !rule.Alert || rule.Severity != "HIGH" ||
+	if f := rule.Force; f.Slug != "security-tool" || f.GroupName != "tool security" || f.On == nil || !*f.On || !rule.Alert || rule.Severity != "HIGH" || fmt.Sprint(f.Labels) != "[severity:high]" ||
 		fmt.Sprint(rule.Files, rule.Names) != "["+versionsPath+"] [o/tool]" {
 		t.Errorf("%s", body)
 	}

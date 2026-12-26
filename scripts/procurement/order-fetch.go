@@ -24,18 +24,38 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
+
+	"homelab/details/deliveries"
 )
+
+// fetchedLine is a file's address and the hash it is held to.
+var fetchedLine = regexp.MustCompile(`^(\S+) --hash=sha256:[0-9a-f]{64}$`)
 
 // fetchFunc returns the SHA256 of the file served at a URL.
 type fetchFunc func(url string) (string, error)
 
 // fetchSections orders each fetched delivery: a fetch: is one file, a
 // schema: every file its source's entry lists, a line each.
-func fetchSections(deliveries []declaredDelivery, fetch fetchFunc) ([]lockSection, error) {
+//
+// A line the lock holds already, for the same version and address, is kept as
+// it is and nothing is downloaded for it. Each branch of Renovate's downloaded
+// all fifty files for the one that moved, so one bad minute at GitHub left ten
+// pull requests with no lock (2026-12-26). What is installed is held to the
+// hash either way.
+func fetchSections(ordered []declaredDelivery, held map[string]deliveries.Section, fetch fetchFunc) ([]lockSection, error) {
 	var out []lockSection
-	for _, d := range deliveries {
+	for _, d := range ordered {
+		kept := map[string]string{}
+		if was := held[d.Kind+":"+d.Name]; was.VersionKey == d.VersionKey && was.Version == d.Version {
+			for _, line := range was.Lines {
+				if m := fetchedLine.FindStringSubmatch(line); m != nil {
+					kept[m[1]] = line
+				}
+			}
+		}
 		specs := []string{d.Spec}
 		if d.Kind == "schema" {
 			specs = strings.Fields(d.Spec)
@@ -45,6 +65,10 @@ func fetchSections(deliveries []declaredDelivery, fetch fetchFunc) ([]lockSectio
 			u, err := fetchURL(d.Source, spec, d.Version)
 			if err != nil {
 				return nil, err
+			}
+			if line, ok := kept[u]; ok {
+				lines = append(lines, line)
+				continue
 			}
 			sum, err := fetch(u)
 			if err != nil {
