@@ -12,12 +12,12 @@
 
 As of 2026-12-26. A pull request that finishes a step ticks it here.
 
-| Work           | Where it stands                                                                                                                                            | What is left                                                      |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                                                            | Nothing                                                           |
-| **Signing**    | Done 2026-12-26. `main` signs what it publishes, everything here refuses what is unsigned, and so does every machine for the runners' image (#1314, #1316) | Nothing                                                           |
-| **Cache**      | Done 2026-12-26. `main` fills it and the checks use it (#1312, #1313)                                                                                      | Nothing                                                           |
-| **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                                                         | The last pieces, a clean run, the timer, and Dependabot's removal |
+| Work           | Where it stands                                                                                                                                            | What is left                                     |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                                                            | Nothing                                          |
+| **Signing**    | Done 2026-12-26. `main` signs what it publishes, everything here refuses what is unsigned, and so does every machine for the runners' image (#1314, #1316) | Nothing                                          |
+| **Cache**      | Done 2026-12-26. `main` fills it and the checks use it (#1312, #1313)                                                                                      | Nothing                                          |
+| **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                                                         | A clean run, the timer, and Dependabot's removal |
 
 ### Runner, cache and signing, in this order
 
@@ -45,7 +45,7 @@ As of 2026-12-26. A pull request that finishes a step ticks it here.
 
 This does not wait for the list above.
 
-- [ ] **7. The last pieces.**
+- [x] **7. The last pieces.** Done 2026-12-26.
   - [x] What `main` holds already does not wait the week again (#1317).
   - [x] A fix for an npm package that only the lock names does not wait the
         week (#1233). Built 2026-12-26: before a run, GitHub's advisories are
@@ -54,10 +54,8 @@ This does not wait for the list above.
         the same (the operator, 2026-12-26), since a poisoned release can be
         called a fix. Tried on `semver` 7.8.5: held back it stays, and named
         it moves to 7.8.6. No run of Renovate has used it yet; step 8 will.
-  - [ ] One bad fix is taken out of the shared security pull request, so it
-        does not hold up the others.
-  - [ ] A branch the agent has committed to still gets newer versions, as
-        commits.
+  - [x] A tool's security fix has a pull request of its own, so one our
+        checks refuse holds up no other (2026-12-26).
   - [x] `.github/workflows/offline/image.yml` goes. Nothing reads it since
         #1303. It went with step 6.
 - [ ] **8. A clean run,** started by hand. There has been none since
@@ -71,14 +69,16 @@ This does not wait for the list above.
 
 ### Afterwards, and not needed to close
 
-| What                                                                        | Where                               |
-| --------------------------------------------------------------------------- | ----------------------------------- |
-| What each chart makes is committed and scanned. Chart updates wait for it   | #1262, up next                      |
-| Go back to an older version when nothing newer has the fix                  | #1299                               |
-| Say when a package should be left for another one                           | Below                               |
-| Clear the Actions cache once a week and fill it again. Proposed, not agreed | #1304                               |
-| Each image is pinned once                                                   | #1143                               |
-| A site's pin moves itself                                                   | [16](16-fast-feedback.md), piece 14 |
+| What                                                                                  | Where                               |
+| ------------------------------------------------------------------------------------- | ----------------------------------- |
+| What each chart makes is committed and scanned. Chart updates wait for it             | #1262, up next                      |
+| Go back to an older version when nothing newer has the fix                            | #1299                               |
+| Say when a package should be left for another one                                     | Below                               |
+| Clear the Actions cache once a week and fill it again. Proposed, not agreed           | #1304                               |
+| Trials for a red security pull request. Parked, 2026-12-26                            | Below                               |
+| Newer versions, as commits on a branch the agent has committed to. Parked, 2026-12-26 | Below                               |
+| Each image is pinned once                                                             | #1143                               |
+| A site's pin moves itself                                                             | [16](16-fast-feedback.md), piece 14 |
 
 Renovate's own pull requests may sit open and red meanwhile. This is building
 Renovate, not working through what it proposes (the operator, 2026-12-24).
@@ -218,7 +218,8 @@ the operator's approval is the only gate before the estate.
 - **A branch the agent has committed to still gets newer versions, as commits
   (2026-12-23).** Renovate can only replace a branch, so it leaves such a one
   alone and its version stands still. Our own run adds the newer version on
-  top. Not built.
+  top. Not built, and parked (2026-12-26, the operator). Without it the version
+  that was fixed is merged, and the next run proposes the newer one.
 
 ### What goes in one pull request
 
@@ -456,9 +457,15 @@ does not wait, and neither does a fix for a vulnerability.
     holes. A chart is looked up by the programs it runs, and its fix is the
     first chart that carries them mended.
   - The fix is the smallest in the line we run, and for a platform part
-    the next line's as well. The tools share one pull request; a platform
-    part, a provider and a chart have one each. Each says what is wrong, who
+    the next line's as well. Each says what is wrong, who
     announced it and when.
+  - **Each fix has a pull request of its own (2026-12-26, the operator),** a
+    tool's as well as a platform part's, a provider's and a chart's. The tools
+    shared one, which never came to be opened, and a fix our checks refused
+    would have held up the rest. Trying each fix alone, as the routine shared
+    pull request does, was designed for that and is parked: with nothing
+    shared there is nothing to try. What it costs is a whole run for each,
+    when several tools have a fix at once.
   - A version with nowhere to look is one to replace, and
     `validate / updates` refuses it. There is no list to put it on. A
     project that has a place and has announced nothing is not one.
@@ -622,6 +629,7 @@ once per run, as a small fix.
 | 2026-12-25 | The check that no version is out of reach merges at zero gaps (#1240). Announced fixes skip the wait (#1296, #1297, #1300)                                                     |
 | 2026-12-25 | The checks find their image by what it is made from (#1303). Downloads fail in several runs. The estate's runners stop (#1307)                                                 |
 | 2026-12-26 | The runners' design and the cache are agreed, the new runner version merges (#1308), deploys run again (#1311), and this record is made                                        |
+| 2026-12-26 | The whole flow is reviewed before more is built. The shared security pull request goes, and two pieces are parked. The clean run is next                                       |
 
 ## Deferred
 
