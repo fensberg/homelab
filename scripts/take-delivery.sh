@@ -220,9 +220,12 @@ for name in "${fetches[@]}"; do
 	download "$name" "$url" "$sha" "$file"
 
 	case "$file" in
-	*.tar.gz | *.tgz | *.tar.xz)
+	*.tar.gz | *.tgz | *.tar.xz | *.zip)
 		mkdir "$work/$name.d"
-		tar -xf "$file" -C "$work/$name.d"
+		case "$file" in
+		*.zip) unzip -q "$file" -d "$work/$name.d" ;;
+		*) tar -xf "$file" -C "$work/$name.d" ;;
+		esac
 		# A program that needs its archive beside it is kept whole, in a fresh
 		# directory of this account's, and linked into the bin directory. Each
 		# is named here, as installers are below: pnpm's binary loads its own

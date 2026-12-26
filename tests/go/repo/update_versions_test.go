@@ -23,7 +23,8 @@ import (
 // not in its report, so that is read too. A lock that waits for a package to
 // be a week old is our own rule holding, so it is said and passes, unless
 // anything else is wrong with it, or the package is one main holds: the pnpm
-// it runs is told those do not wait, and no other. Its token is in no command line, where any
+// it runs is told those do not wait, nor what mends a flaw in one, and no
+// other. Its token is in no command line, where any
 // process on the machine could read it.
 //
 // It is told of every fix for a vulnerability, from a reading of the checkout
@@ -58,6 +59,7 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const noAdvisories = "npm's advisories out of reach"
 	young := func(under string) string {
 		return `{"level":40,"msg":"a lock was not written","branch":"renovate/npm","` + under + `":[` + tooYoung + `]}`
 	}
@@ -88,15 +90,21 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		"a fix it proposes":            {ran, quiet, "0", true, "read 2 dependencies", fix("a")},
 		"a fix it does not propose":    {ran, quiet, "0", false, "Renovate proposed no fix for b: b has a hole", fix("b")},
 		"a place that cannot be asked": {ran, quiet, "0", false, "Not every place", fix("a") + "; exit 1"},
+		noAdvisories:                   {ran, quiet, "0", false, "Not every place", "[]"},
 		"no vulnerability looked up":   {ran, quiet, "0", false, "No vulnerability was looked up", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			scratch := t.TempDir()
 			given := filepath.Join(scratch, "given")
+			mends, mended := `["a-fix@1.0.1"]`, []string{"a-fix@1.0.1"}
+			if name == noAdvisories {
+				mends, mended = "", nil
+			}
 			path := fakeTools(t, map[string]string{
 				"go": `case "$*" in
 *" draw "*) exec "$COMPILER" "$@" ;;
 *set-aside*) echo '[{"force":{"groupSlug":"parked-a"}}]' ;;
+*" locked-fixes "*) case "$*" in *"$HELD"*) printf '%s' "$MENDS"; [ -n "$MENDS" ] ;; *) exit 1 ;; esac ;;
 *" vulnerabilities "*) printf '%s' "${FIXES%%; exit 1}"; [ "${FIXES%%; exit 1}" = "$FIXES" ] ;;
 esac`,
 				"curl": `case "${!#}" in */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; *) echo '[]' ;; esac`,
@@ -113,7 +121,7 @@ esac; done
 exit "$EXIT"`,
 				"pnpm": `printf '%s\n' "$@" >"$GIVEN.pnpm"`,
 			})
-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "EXIT=" + c.exit, "FIXES=" + c.fixes, "COMPILER=" + compiler,
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "HELD=" + held[0], "COMPILER=" + compiler,
 				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
 			said := string(out) + string(errs)
@@ -144,11 +152,11 @@ exit "$EXIT"`,
 			}
 			told, _ := os.ReadFile(given + ".pnpm")
 			want := []string{"install", "--its-own"}
-			for _, one := range held {
+			for _, one := range append(slices.Clone(held), mended...) {
 				want = append(want, "--config.minimum-release-age-exclude="+one)
 			}
 			if got := strings.Fields(string(told)); !slices.Equal(got, want) {
-				t.Errorf("the pnpm Renovate runs is not told what main holds, and that alone, after what Renovate gives it: it was given %d words, want %d:\n%.300s", len(got), len(want), told)
+				t.Errorf("the pnpm Renovate runs is not told what main holds and what mends it, and that alone, after what Renovate gives it: it was given %d words, want %d:\n%.300s", len(got), len(want), told)
 			}
 			rules, _ := os.ReadFile(given + ".rules")
 			if !strings.Contains(string(args), "RENOVATE_PACKAGE_RULES\n") || !strings.Contains(string(rules), "parked-a") {

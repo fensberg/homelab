@@ -5,11 +5,11 @@
 # found on PATH". This layers exactly the binaries contractor shells out to, and
 # nothing else.
 #
-# Versions are build arguments fed from scripts/versions.env, the same file
-# scripts/install-dependencies.sh reads to provision a workstation. They are
-# not restated here: a plan produced by one version of tofu and applied by
-# another is a difference nobody sees until it matters, and a self-hosted
-# runner is exactly where that drift hides.
+# The tools come from scripts/deliveries.lock, by the script every other
+# machine takes them with, so a workstation, a check and a converge run one
+# file each, held to one hash. A plan produced by one version of tofu and
+# applied by another is a difference nobody sees until it matters, and a
+# self-hosted runner is exactly where that drift hides.
 # No default. GitHub retires runner versions server-side: a deprecated one
 # registers, is refused by the broker with "Runner version vX is deprecated and
 # cannot receive messages", and the pod exits - so the scale set churns pods
@@ -45,21 +45,6 @@ ARG RUNNER_VERSION
 # two disagreeing is a readability bug rather than a silent downgrade.
 FROM ghcr.io/actions/actions-runner:${RUNNER_VERSION}@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
 
-ARG TOFU_VERSION
-# Deliberately not named RCLONE_VERSION. rclone configures every one of its
-# flags from a matching RCLONE_<FLAG> environment variable, and docker puts a
-# build argument into the environment of the RUN that uses it - so an ARG by
-# that name reads to rclone as `--version=1.75.0`, and --version is a boolean.
-# Every rclone invocation during the build then dies on
-# `strconv.ParseBool: parsing "1.75.0": invalid syntax`, which is exactly how
-# this was found.
-#
-# This used to be an alias: versions.env said RCLONE_VERSION and the workflow
-# mapped it onto this name. That fixed the build and left the same trap set for
-# everyone else, because .github/actions/versions exports the pins into the job
-# environment too - and the nightly Backup phase walked into it (#487). So the
-# pin itself is now RCLONE_DEB_VERSION and this is simply its name.
-ARG RCLONE_DEB_VERSION
 ARG TARGETARCH=amd64
 
 # Numeric on purpose, here and at the bottom of the file. A name means the
@@ -73,8 +58,8 @@ USER 0
 # Every RUN below that pipes needs pipefail, or the exit status is the last
 # command's alone: `curl ... | gpg --dearmor` would write an empty keyring and
 # report success when the download failed, and the `rclone version | head -1`
-# and `kubectl version | head -3` checks at the end would pass without their
-# binary ever having run. That is the same masked-exit-code failure that made
+# and `kubectl version | head -3` checks would pass without their binary ever
+# having run. That is the same masked-exit-code failure that made
 # the Plan job post an empty comment instead of failing, so it is worth the
 # line here. The base image is Ubuntu; bash is present.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -91,8 +76,8 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # pinned one stops existing the moment a security update supersedes it and the
 # image fails to build outright - and until it does, the pin holds the image on
 # a version that is deliberately not receiving those updates. The versions that
-# actually decide what contractor does (the runner, tofu, rclone, kubectl) are
-# pinned explicitly, from release artefacts that do not disappear.
+# actually decide what contractor does are pinned: the runner by the base's
+# digest, and its tools by the lock.
 # proved by TestTheConfigurationRulesHold (policy/conftest/rules/image_bases/image_bases.rego)
 # hadolint ignore=DL3008
 RUN apt-get update \
@@ -115,56 +100,28 @@ RUN install -d -m 0755 /usr/share/keyrings \
     && apt-get install -y --no-install-recommends 1password-cli \
     && rm -rf /var/lib/apt/lists/*
 
-# OpenTofu, from the release archive rather than the official install script.
-# Same reasoning as install-dependencies.sh: that script is unpinned and
-# unverified and gets piped into a shell.
-RUN curl -fsSL -o /tmp/tofu.zip \
-        "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_${TARGETARCH}.zip" \
-    && unzip -q /tmp/tofu.zip tofu -d /usr/local/bin \
-    && chmod +x /usr/local/bin/tofu \
-    && rm /tmp/tofu.zip \
-    && tofu version
-
-# rclone, from the pinned .deb - the same artefact the workstation installs,
-# and the version whose absence made every backup fail its first attempt with
-# a 501 until the pin was actually enforced.
-RUN curl -fsSL -o /tmp/rclone.deb \
-        "https://github.com/rclone/rclone/releases/download/v${RCLONE_DEB_VERSION}/rclone-v${RCLONE_DEB_VERSION}-linux-${TARGETARCH}.deb" \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends /tmp/rclone.deb \
-    && rm -rf /tmp/rclone.deb /var/lib/apt/lists/* \
-    && rclone version | head -1
-
-# age, from its author's release at the version the workstation takes from
-# the lock. Debian's package is older than v1.3.0 and cannot encrypt to the
-# post-quantum recipient a state backup is held to (epoch 05, the rebuild).
-ARG AGE_VERSION
-RUN curl -fsSL -o /tmp/age.tar.gz \
-        "https://github.com/FiloSottile/age/releases/download/v${AGE_VERSION}/age-v${AGE_VERSION}-linux-${TARGETARCH}.tar.gz" \
-    && tar -xzf /tmp/age.tar.gz -C /usr/local/bin --strip-components=1 age/age age/age-keygen \
-    && rm /tmp/age.tar.gz \
-    && age --version
-
-# kubectl, for the Health phase. Pinned to the Talos-supported minor rather
-# than "stable", so an upstream release cannot change what CI runs overnight.
-ARG KUBECTL_VERSION
-RUN curl -fsSL -o /usr/local/bin/kubectl \
-        "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" \
-    && chmod +x /usr/local/bin/kubectl \
-    && kubectl version --client=true --output=yaml | head -3
-
-# talosctl, for the Health phase's etcd membership check.
+# What a converge runs, from the lock and each by its hash. Until #1321 every
+# one was downloaded here with nothing checked.
 #
-# The converge runs here, and until now this image had no way to reach the
-# Talos API at all - so the one question that would have caught a scale-up
-# where a new member joined and did not vote could not be asked on the path
-# that performs scale-ups (#137). Same pinned version the workstation
-# installs, from scripts/versions.env, for the reason versions.env exists.
-ARG TALOSCTL_VERSION
-RUN curl -fsSL -o /usr/local/bin/talosctl \
-        "https://github.com/siderolabs/talos/releases/download/${TALOSCTL_VERSION}/talosctl-linux-${TARGETARCH}" \
-    && chmod +x /usr/local/bin/talosctl \
-    && talosctl version --client --short
+# The script and its lock are mounted for this step and are in no layer: the
+# order for this image (scripts/work-orders.json) names them as what the build
+# reads, and a change to either is a new image. Delivered into a home of its
+# own and moved to where every account finds them, because a job's own
+# ~/.local/bin holds what that job took and comes first.
+#
+# Each then runs, because the check below only asks that it is there.
+# talosctl asks etcd for its members in the Health phase (#137), and age is
+# not Debian's, which is too old to encrypt to the post-quantum recipient a
+# state backup is held to (epoch 05, the rebuild).
+RUN --mount=type=bind,from=reads,target=/reads \
+    HOME=/tmp/delivered bash /reads/scripts/take-delivery.sh age age-keygen kubectl opentofu rclone talosctl \
+    && install -m 0755 /tmp/delivered/.local/bin/* /usr/local/bin/ \
+    && rm -rf /tmp/delivered \
+    && age --version \
+    && kubectl version --client=true --output=yaml | head -3 \
+    && rclone version | head -1 \
+    && talosctl version --client --short \
+    && tofu version
 
 # Prove the toolchain is complete before the image is ever published. A missing
 # binary here surfaces as a job that fails at Render, on the runner, minutes

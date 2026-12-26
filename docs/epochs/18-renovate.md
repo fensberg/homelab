@@ -47,8 +47,13 @@ This does not wait for the list above.
 
 - [ ] **7. The last pieces.**
   - [x] What `main` holds already does not wait the week again (#1317).
-  - [ ] A fix for an npm package that only the lock names does not wait the
-        week (#1233).
+  - [x] A fix for an npm package that only the lock names does not wait the
+        week (#1233). Built 2026-12-26: before a run, GitHub's advisories are
+        asked about every package the lock holds, in a few requests, and pnpm
+        is told of each version that mends one. It waits pnpm's own day all
+        the same (the operator, 2026-12-26), since a poisoned release can be
+        called a fix. Tried on `semver` 7.8.5: held back it stays, and named
+        it moves to 7.8.6. No run of Renovate has used it yet; step 8 will.
   - [ ] One bad fix is taken out of the shared security pull request, so it
         does not hold up the others.
   - [ ] A branch the agent has committed to still gets newer versions, as

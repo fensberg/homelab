@@ -14,7 +14,8 @@
 # so it is said, unless the package is one main's lock holds already. After
 # the week the next run makes the lock again; a pull request already open
 # without its lock stays red until it is finished or its rebase box is ticked,
-# since Renovate does not try that part again.
+# since Renovate does not try that part again. A fix for a vulnerability in
+# what the lock holds waits a day and not the week.
 set -euo pipefail
 : "${RENOVATE_TOKEN:?}" "${GITHUB_REPOSITORY:?}"
 
@@ -50,6 +51,12 @@ if [ "$(jq length <<<"$held")" -eq 0 ]; then
 	echo "::error::pnpm-lock.yaml holds no package, so it was not read as it is written now."
 	exit 1
 fi
+# And each version that mends a flaw announced in one of them (#1233): a
+# package only the lock names is moved by making it again, which would wait.
+# Not looked up is a failure at the end, and holds up nothing meanwhile.
+unasked=0
+mends="$(go run -C scripts/procurement . locked-fixes -held "$held")" || unasked=1
+held="$(jq -cs add <<<"${held}${mends:-[]}")"
 # Found before the image's own pnpm, which it runs: the image looks for a
 # program in this directory first.
 {
@@ -74,7 +81,6 @@ aside="$(bash "$(dirname "$0")/set-aside.sh")"
 # shellcheck source=scripts/tasks/update/read.sh
 source "$(dirname "$0")/read.sh"
 reads_everything everything
-unasked=0
 fixes="$(go run -C scripts/procurement . vulnerabilities \
 	-versions "$work/everything/report.json" -built "ghcr.io/${GITHUB_REPOSITORY%%/*}/")" || unasked=$?
 [ -n "$fixes" ] || {

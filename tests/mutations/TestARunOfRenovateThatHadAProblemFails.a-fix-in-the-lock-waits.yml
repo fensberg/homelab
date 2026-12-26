@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'held="$(jq -cs add <<<"${held}${mends:-[]}")"'
+replace: "true"
+mentions: "is not told what main holds and what mends it"
+why: >
+  The fix of a package only the npm lock names is looked up and never handed
+  to pnpm, so it waits the week with the flaw announced to everybody (#1233).

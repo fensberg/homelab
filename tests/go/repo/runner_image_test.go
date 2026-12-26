@@ -1,7 +1,6 @@
 package repo
 
 import (
-	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 	"path/filepath"
 	"regexp"
@@ -42,33 +41,29 @@ func TestVersionsAreDeclaredOnceAndSharedByBoth(t *testing.T) {
 		}
 	}
 
-	// The Dockerfile must take them as build arguments, not hard-code them.
-	//
-	// RUNNER_VERSION is here because it was not, and that is how the estate
-	// stopped working: it sat as an ARG default in the Dockerfile, governed by
-	// nothing, until GitHub retired that runner version server-side. Every pod
-	// then registered, was refused by the broker, and exited, while the
-	// converge job sat queued and no error anywhere named the cause.
-	//
-	// The mapping is identity for all four now, and the map is kept rather
-	// than collapsed because it is the thing that would have to change if a
-	// name ever diverged again.
-	//
-	// It did diverge once. rclone reads every flag from a matching
-	// RCLONE_<FLAG> environment variable, and docker exposes build arguments
-	// to the RUN that uses them, so an ARG called RCLONE_VERSION was read by
-	// rclone as `--version=1.75.0` and every rclone invocation in the build
-	// failed on it. The answer then was an alias here. That was half a fix:
-	// .github/actions/versions exports the same pins into the job environment,
-	// so the name went on breaking rclone everywhere outside the image build
-	// until the Backup phase lost five nights to it (#487). The pin itself is
-	// RCLONE_DEB_VERSION now, and the namespace is guarded in policy/conftest/rules/rclone_namespace/rclone_namespace.rego.
-	argFor := map[string]string{
-		"TOFU_VERSION":            "TOFU_VERSION",
-		"RCLONE_DEB_VERSION":      "RCLONE_DEB_VERSION",
-		"RUNNER_VERSION":          "RUNNER_VERSION",
-		deliveries.KubectlVersion: deliveries.KubectlVersion,
+	// The image takes its tools from the lock, which is ordered from the same
+	// file, and by the one script that holds each to its hash (#1321). It once
+	// took each version as a build argument and downloaded the tool itself,
+	// with nothing checked.
+	installs := runs(dockerfile(t, runnerImageDockerfile))
+	delivery := regexp.MustCompile(`take-delivery\.sh ([^&\n]+)`).FindStringSubmatch(installs)
+	if delivery == nil {
+		t.Fatalf("%s takes nothing from scripts/deliveries.lock, so nothing holds its tools to a version or a hash", runnerImageDockerfile)
 	}
+	for _, tool := range []string{"age", "age-keygen", "kubectl", "opentofu", "rclone", "talosctl"} {
+		if !slices.Contains(strings.Fields(delivery[1]), tool) {
+			t.Errorf("%s does not take %s from scripts/deliveries.lock, so a converge may run another version than was planned with", runnerImageDockerfile, tool)
+		}
+	}
+
+	// The runner's own version is a build argument, because it is part of the
+	// image this one starts from. It is here because it was not, and that is
+	// how the estate stopped working: it sat as an ARG default in the
+	// Dockerfile, governed by nothing, until GitHub retired that runner version
+	// server-side. Every pod then registered, was refused by the broker, and
+	// exited, while the converge job sat queued and no error anywhere named the
+	// cause.
+	argFor := map[string]string{"RUNNER_VERSION": "RUNNER_VERSION"}
 
 	args := map[string][]string{}
 	for _, i := range dockerfile(t, runnerImageDockerfile) {
