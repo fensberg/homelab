@@ -421,6 +421,31 @@ outside all of this.
 > capability - and the project's own rule is that a check which has only been
 > reasoned about is not a check.
 
+### Deploying while Sigstore is down
+
+Every machine refuses a runner image `main` did not sign, and asks Sigstore
+whose signatures count each time it starts. A machine that restarted while
+Sigstore is down cannot pull a runner image until it answers. Applications are
+not affected: the check covers that one image. An image the machine still has is
+started without asking.
+
+A planned restart asks first and stops. After a power cut, in this order. None of
+it has been tried on a site yet (#1305):
+
+1. **Wait, if nothing is urgent.** The machine keeps asking, and runners start by
+   themselves once Sigstore answers.
+2. **If a deploy cannot wait, run it from the workstation** with
+   `contractor converge-site`. It needs no runner, and checks the platform's
+   release against the copy of Sigstore's list in this repository. It can only
+   deploy a release that exists: a new one has to be signed, which needs
+   Sigstore.
+3. **If the outage lasts, take the check off the machines by hand** with
+   `talosctl patch machineconfig`, deleting the `ImageVerificationConfig`
+   document. Not by a pull request: that arrives as a new release. Until the
+   check is back, a machine pulls a runner image whoever signed it. The next
+   converge that applies the machines' configuration puts it back, so look that
+   it did: `talosctl get imageverificationrules`.
+
 ## What is deliberately not automated
 
 Layer 2 and Layer 3 are runbooks rather than code, for now. Automating a

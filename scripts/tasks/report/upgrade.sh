@@ -35,7 +35,7 @@ if [ "$TOUCHED" = true ]; then
 		title="The machine roll to Talos $VERSION stopped after its machines"
 		what="**No machine is mid-roll.** The roll stopped at the checks that follow the machines it moved - the site's health or the integration tier - and nothing is retried. The machines it moved are on $VERSION."
 	elif [ "$CORDONED" = false ]; then
-		what="**$MACHINE was given its work back**: its drain was refused, so nothing on it changed. Nothing is retried; the next window asks again. The machines before it are on $VERSION."
+		what="**$MACHINE was given its work back**: the roll was refused before it changed anything on it, for the reason below. Nothing is retried; the next window asks again. The machines before it are on $VERSION."
 	else
 		what="**$MACHINE is left cordoned**, deliberately: nothing is retried, and a machine that will not come back is replaced rather than repaired. The machines before it are on $VERSION."
 	fi

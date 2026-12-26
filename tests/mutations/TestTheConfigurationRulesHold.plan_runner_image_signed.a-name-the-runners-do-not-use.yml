@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_runner_image_signed
+file: config/facts/runner-image.json
+find: '/homelab-runner"'
+replace: '/homelab-runners"'
+mentions: "must check"
+why: >
+  Talos pulls an image no rule names without checking who signed it. A rule
+  with the name wrong looks like a check on every machine and is none.

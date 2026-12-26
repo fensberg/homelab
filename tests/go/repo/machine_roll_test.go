@@ -77,6 +77,7 @@ type rollCase struct {
 	keeps        int      // how many workers, from 200, the site's config keeps
 	retireOnly   bool     // run as it is before a converge
 	noPools      bool     // the site's config says nothing of its workers
+	sigstoreDown bool     // Sigstore does not answer
 }
 
 func baseRollCase() rollCase {
@@ -114,6 +115,8 @@ type rollWorld struct {
 	dispatched int
 	silenced   int
 	unsilenced int
+	// askedSigstore is how often the play asked whether Sigstore answers.
+	askedSigstore int
 }
 
 func (w *rollWorld) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
@@ -143,6 +146,13 @@ func (w *rollWorld) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(rw, `{"silenceID": "s-%d"}`, w.silenced)
 	case before == "silence" && r.Method == http.MethodDelete:
 		w.unsilenced++
+	case last == "timestamp.json":
+		w.askedSigstore++
+		if w.c.sigstoreDown {
+			rw.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprint(rw, `{"signed": {"_type": "timestamp"}}`)
 	case last == "dispatches":
 		w.dispatched++
 		rw.WriteHeader(http.StatusNoContent)
@@ -537,6 +547,7 @@ esac
 		"ANSIBLE_INVENTORY_UNPARSED_WARNING=False",
 	}}, "ansible-playbook", append([]string{"talos-upgrade.yml",
 		"-e", "github_host=" + strings.TrimPrefix(github.URL, "https://"), "-e", "github_ca=" + ca,
+		"-e", "sigstore_signers=" + github.URL + "/timestamp.json", "-e", "sigstore_ca=" + ca,
 		"-e", "volume_detach_tries=2", "-e", "volume_detach_delay=0"}, drainTimeout(c)...)...)
 	out := append(stdout, stderr...)
 	body, _ := os.ReadFile(calls)
@@ -771,6 +782,38 @@ func TestARollWhoseDrainIsRefusedGivesTheMachineBack(t *testing.T) {
 	}
 	if !strings.Contains(r.out, "gave it its work back") {
 		t.Errorf("the roll did not say it gave wk-200 its work back:\n%s", r.out)
+	}
+}
+
+// A machine that starts while Sigstore is down starts no runner until it is
+// back, so none is restarted then: not upgraded and not built again. It was
+// drained and nothing on it changed, so it has its work back (epoch 18).
+func TestARollRestartsNoMachineWhileSigstoreIsDown(t *testing.T) {
+	heavy(t, rollIsHeavy)
+	s := startRollSite(t)
+	for name, c := range map[string]rollCase{
+		"an upgrade":    baseRollCase(),
+		"a replacement": func() rollCase { c := allOnTheVersion(); c.replace = []string{"200"}; return c }(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			c.sigstoreDown = true
+			r := s.roll(t, c)
+			if r.err == nil || !strings.Contains(r.out, "Sigstore does not answer") {
+				t.Fatalf("the roll was not refused as that: %v\n%s", r.err, r.out)
+			}
+			if up := r.upgraded(); len(up) > 0 || len(r.contractor) > 0 {
+				t.Errorf("a machine was restarted while Sigstore was down: upgraded %v, replaced %v", up, r.contractor)
+			}
+			if state := s.nodeState(t)["wk-200"]; strings.HasSuffix(state, "/true") {
+				t.Errorf("wk-200 ended as %q, left cordoned although nothing on it changed", state)
+			}
+			if !strings.Contains(r.output, "cordoned=false") {
+				t.Errorf("the run did not say it gave wk-200 back: %q", r.output)
+			}
+			if r.world.askedSigstore != 1 {
+				t.Errorf("Sigstore was asked %d times, want once: a refusal is not retried", r.world.askedSigstore)
+			}
+		})
 	}
 }
 

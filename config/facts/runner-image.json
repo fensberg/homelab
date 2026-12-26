@@ -1,0 +1,16 @@
+{
+  "_comment": [
+    "The image the estate's own runners start from, and who has to have",
+    "signed it. Every machine's ImageVerificationConfig is made from this, by",
+    "the cluster module (epoch 18).",
+    "",
+    "Written here and not made from the site's config: that address is in the",
+    "vault, so nothing could hold it to the image the scale sets name, and",
+    "Talos pulls an image no rule names without checking it.",
+    "policy/conftest/rules/plan_runner_image_signed holds the two together.",
+    "A fork changes both when it changes where its images live."
+  ],
+  "image": "ghcr.io/fensberg/homelab-runner",
+  "issuer": "https://token.actions.githubusercontent.com",
+  "signer": "https://github.com/fensberg/homelab/.github/workflows/fabricator.yml@refs/heads/main"
+}

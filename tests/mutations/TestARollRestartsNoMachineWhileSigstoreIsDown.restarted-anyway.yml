@@ -1,0 +1,8 @@
+guard: TestARollRestartsNoMachineWhileSigstoreIsDown
+file: management/roll/talos-upgrade.yml
+find: "            that: sigstore.status == 200\n"
+replace: "            that: sigstore.status is defined\n"
+mentions: was not refused as that
+why: >
+  A machine restarted while Sigstore is down starts no runner until it is
+  back, and the deploy that would mend anything runs on those runners.
