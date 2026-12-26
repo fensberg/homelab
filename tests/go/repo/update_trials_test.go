@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,14 +13,17 @@ import (
 )
 
 const (
-	pinsBefore = "# renovate: a\nA_VERSION=1\nB_VERSION=1\n"
-	pinsAfter  = "# renovate: a\nA_VERSION=2\nB_VERSION=2\n"
-	lockBefore = "# head\n\n# [fetch: a A_VERSION=1]\nurl-a1\n# [end]\n\n# [fetch: a-keygen A_VERSION=1]\nurl-k1\n# [end]\n\n# [pypi: b B_VERSION=1]\nb==1\n# [end]\n"
-	lockAfter  = "# head\n\n# [fetch: a A_VERSION=2]\nurl-a2\n# [end]\n\n# [fetch: a-keygen A_VERSION=2]\nurl-k2\n# [end]\n\n# [pypi: b B_VERSION=2]\nb==2\nnew==1\n# [end]\n"
+	anAction     = ".github/workflows/an-action"
+	orderedImage = ".github/an-image/Dockerfile"
+	pinsBefore   = "# renovate: a\nA_VERSION=1\nB_VERSION=1\n"
+	pinsAfter    = "# renovate: a\nA_VERSION=2\nB_VERSION=2\n"
+	lockBefore   = "# head\n\n# [fetch: a A_VERSION=1]\nurl-a1\n# [end]\n\n# [fetch: a-keygen A_VERSION=1]\nurl-k1\n# [end]\n\n# [pypi: b B_VERSION=1]\nb==1\n# [end]\n"
+	lockAfter    = "# head\n\n# [fetch: a A_VERSION=2]\nurl-a2\n# [end]\n\n# [fetch: a-keygen A_VERSION=2]\nurl-k2\n# [end]\n\n# [pypi: b B_VERSION=2]\nb==2\nnew==1\n# [end]\n"
 )
 
 // sharedPullRequest is a checkout of main with the shared pull request beside
-// it, which moves two pins, one directory and the Node packages.
+// it, which moves two pins, an image the order writes, two directories and the
+// Node packages.
 func sharedPullRequest(t *testing.T, scripts ...string) (*parsed.Tree, func(args ...string) string) {
 	t.Helper()
 	root := repository(t).CopyOf(t, scripts...)
@@ -31,17 +35,19 @@ func sharedPullRequest(t *testing.T, scripts ...string) (*parsed.Tree, func(args
 		}
 		return strings.TrimSpace(string(out))
 	}
-	write := func(pins, lock, provider, node string) {
+	write := func(pins, lock, provider, action, node string) {
 		root.Write(t, "scripts/versions.env", pins)
 		root.Write(t, "scripts/deliveries.lock", lock)
 		root.Write(t, "management/a-root/.terraform.lock.hcl", provider)
+		root.Write(t, anAction+"/action.yml", action)
+		root.Write(t, orderedImage, "FROM scratch\n"+pins)
 		root.Write(t, deliveries.NodePath, node)
 		root.Write(t, deliveries.NodeLockPath, node)
 	}
-	write(pinsBefore, lockBefore, "version 1\n", "node 1\n")
+	write(pinsBefore, lockBefore, "version 1\n", "action 1\n", "node 1\n")
 	root.Commit(t, "main")
 	base := git("rev-parse", "HEAD")
-	write(pinsAfter, lockAfter, "version 2\n", "node 2\n")
+	write(pinsAfter, lockAfter, "version 2\n", "action 2\n", "node 2\n")
 	root.Commit(t, "the shared pull request")
 	git("update-ref", "refs/heads/renovate/all-minor-patch", git("rev-parse", "HEAD"))
 	git("checkout", "--quiet", "--detach", base)
@@ -55,14 +61,15 @@ func sharedPullRequest(t *testing.T, scripts ...string) (*parsed.Tree, func(args
 // main, so a check that compares a change with its base finds only that.
 func TestATrialHoldsOneUpdateAlone(t *testing.T) {
 	light(t)
-	for _, c := range []struct{ update, pins, lock, provider, node string }{
+	for _, c := range []struct{ update, pins, lock, provider, action, node string }{
 		{"A_VERSION", strings.Replace(pinsBefore, "A_VERSION=1", "A_VERSION=2", 1),
-			strings.NewReplacer("A_VERSION=1", "A_VERSION=2", "url-a1", "url-a2", "url-k1", "url-k2").Replace(lockBefore), "version 1\n", "node 1\n"},
+			strings.NewReplacer("A_VERSION=1", "A_VERSION=2", "url-a1", "url-a2", "url-k1", "url-k2").Replace(lockBefore), "version 1\n", "action 1\n", "node 1\n"},
 		{"B_VERSION", strings.Replace(pinsBefore, "B_VERSION=1", "B_VERSION=2", 1),
-			strings.NewReplacer("B_VERSION=1", "B_VERSION=2", "b==1\n", "b==2\nnew==1\n").Replace(lockBefore), "version 1\n", "node 1\n"},
-		{"management/a-root", pinsBefore, lockBefore, "version 2\n", "node 1\n"},
-		{"npm", pinsBefore, lockBefore, "version 1\n", "node 2\n"},
-		{"none", pinsBefore, lockBefore, "version 1\n", "node 1\n"},
+			strings.NewReplacer("B_VERSION=1", "B_VERSION=2", "b==1\n", "b==2\nnew==1\n").Replace(lockBefore), "version 1\n", "action 1\n", "node 1\n"},
+		{"management/a-root", pinsBefore, lockBefore, "version 2\n", "action 1\n", "node 1\n"},
+		{anAction, pinsBefore, lockBefore, "version 1\n", "action 2\n", "node 1\n"},
+		{"npm", pinsBefore, lockBefore, "version 1\n", "action 1\n", "node 2\n"},
+		{"none", pinsBefore, lockBefore, "version 1\n", "action 1\n", "node 1\n"},
 	} {
 		root, git := sharedPullRequest(t, "scripts/tasks/update/take.sh")
 		main := git("rev-parse", "HEAD")
@@ -70,7 +77,7 @@ func TestATrialHoldsOneUpdateAlone(t *testing.T) {
 			t.Errorf("%s: %v\n%s%s", c.update, err, out, errs)
 			continue
 		}
-		for file, want := range map[string]string{"scripts/versions.env": c.pins, "scripts/deliveries.lock": c.lock, "management/a-root/.terraform.lock.hcl": c.provider, deliveries.NodePath: c.node, deliveries.NodeLockPath: c.node} {
+		for file, want := range map[string]string{"scripts/versions.env": c.pins, "scripts/deliveries.lock": c.lock, "management/a-root/.terraform.lock.hcl": c.provider, anAction + "/action.yml": c.action, deliveries.NodePath: c.node, deliveries.NodeLockPath: c.node} {
 			if got := root.OwnText(t, file); got != want {
 				t.Errorf("%s: %s is\n%s\nwant\n%s", c.update, file, got, want)
 			}
@@ -79,7 +86,7 @@ func TestATrialHoldsOneUpdateAlone(t *testing.T) {
 			t.Errorf("%s: the update is not one commit on main", c.update)
 		}
 	}
-	for _, no := range []string{"C_VERSION", "../elsewhere", "a;b"} {
+	for _, no := range []string{"C_VERSION", "../elsewhere", ".", "a/../b", "a;b"} {
 		root, _ := sharedPullRequest(t, "scripts/tasks/update/take.sh")
 		if out, _, err := root.Invoke(parsed.Run{}, "bash", "scripts/tasks/update/take.sh", no); err == nil {
 			t.Errorf("%q was taken as an update:\n%s", no, out)
@@ -120,38 +127,51 @@ func TestATrialRunsThePullRequestsOwnCheck(t *testing.T) {
 
 // Something is tried only when the shared pull request's checks have ended
 // and failed, and could still say something: nothing while they run, and
-// nothing when it conflicts with main. What it moves is handed on whole.
+// nothing when it conflicts with main, which is found here: GitHub says so
+// only once it has worked it out. What it moves is handed on whole, but for
+// what the order writes, which moves with a pin.
 func TestTrialsAreListedOnlyForAFinishedRedPullRequest(t *testing.T) {
 	light(t)
 	const listed = `[{"name":"try A_VERSION against lint / shell"}]`
-	for name, c := range map[string]struct{ open, mergeable, run, says string }{
-		"red":           {`[{"number":7}]`, "true", `{"id":9,"status":"completed","conclusion":"failure"}`, "trials=" + listed},
-		"green":         {`[{"number":7}]`, "true", `{"id":9,"status":"completed","conclusion":"success"}`, "trials=[]"},
-		"still running": {`[{"number":7}]`, "true", `{"id":9,"status":"in_progress","conclusion":null}`, "trials=[]"},
-		"never checked": {`[{"number":7}]`, "true", ``, "trials=[]"},
-		"in conflict":   {`[{"number":7}]`, "false", `{"id":9,"status":"completed","conclusion":"failure"}`, "trials=[]"},
-		"none is open":  {`[]`, "true", ``, "trials=[]"},
+	for name, c := range map[string]struct{ open, run, says string }{
+		"red":           {`[{"number":7,"head":{"sha":"HEAD"}}]`, `{"id":9,"status":"completed","conclusion":"failure"}`, "trials=" + listed},
+		"green":         {`[{"number":7,"head":{"sha":"HEAD"}}]`, `{"id":9,"status":"completed","conclusion":"success"}`, "trials=[]"},
+		"still running": {`[{"number":7,"head":{"sha":"HEAD"}}]`, `{"id":9,"status":"in_progress","conclusion":null}`, "trials=[]"},
+		"never checked": {`[{"number":7,"head":{"sha":"HEAD"}}]`, ``, "trials=[]"},
+		"in conflict":   {`[{"number":7,"head":{"sha":"HEAD"}}]`, `{"id":9,"status":"completed","conclusion":"failure"}`, "trials=[]"},
+		"none is open":  {`[]`, ``, "trials=[]"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			root, git := sharedPullRequest(t, "scripts/tasks/update/trials.sh", "scripts/tasks/update/github.sh")
+			root, git := sharedPullRequest(t, "scripts/tasks/update/trials.sh", "scripts/tasks/update/github.sh", ".github/renovate.json")
+			if name == "in conflict" {
+				root.Write(t, "management/a-root/.terraform.lock.hcl", "version 3\n")
+				root.Commit(t, "main moves on")
+			}
 			given := filepath.Join(t.TempDir(), "given")
 			path := fakeTools(t, map[string]string{
 				"curl": `case "${!#}" in
 *pulls?state=open*) echo "$OPEN" ;;
-*/pulls/7) echo "{\"mergeable\":$MERGEABLE,\"head\":{\"sha\":\"$HEAD_SHA\"}}" ;;
 */runs?*) echo "{\"workflow_runs\":[$RUN]}" ;;
 */runs/9/jobs?*) echo '{"total_count":0,"jobs":[]}' ;;
 *) exit 22 ;;
 esac`,
 				"go": `printf '%s\n' "$@" >"$GIVEN"; echo '` + listed + `'`,
 			})
-			out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "OPEN=" + c.open, "MERGEABLE=" + c.mergeable, "RUN=" + c.run,
-				"HEAD_SHA=" + git("rev-parse", "refs/heads/renovate/all-minor-patch"), "GITHUB_TOKEN=reads", "GITHUB_REPOSITORY=o/r", "GITHUB_OUTPUT=/dev/stdout"}}, "bash", "scripts/tasks/update/trials.sh")
+			out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "OPEN=" + strings.ReplaceAll(c.open, "HEAD", git("rev-parse", "refs/heads/renovate/all-minor-patch")), "RUN=" + c.run,
+				"GITHUB_TOKEN=reads", "GITHUB_REPOSITORY=o/r", "GITHUB_OUTPUT=/dev/stdout"}}, "bash", "scripts/tasks/update/trials.sh")
 			if err != nil || !strings.Contains(string(out), c.says) {
 				t.Fatalf("got %v and\n%s%s\nwant %s", err, out, errs, c.says)
 			}
-			if args, _ := os.ReadFile(given); name == "red" && !strings.Contains(string(args), "A_VERSION B_VERSION management/a-root npm") {
-				t.Errorf("not told everything the pull request moves:\n%s", args)
+			if name != "red" {
+				return
+			}
+			args, _ := os.ReadFile(given)
+			_, rest, _ := strings.Cut(string(args), "-updates\n")
+			moved, _, _ := strings.Cut(rest, "\n")
+			got := strings.Fields(moved)
+			slices.Sort(got)
+			if want := []string{anAction, "A_VERSION", "B_VERSION", "management/a-root", "npm"}; !slices.Equal(got, want) {
+				t.Errorf("told the pull request moves %q, want %q", got, want)
 			}
 		})
 	}
@@ -230,5 +250,48 @@ esac`,
 	}
 	if len(said) != 3 || said["try A"] != "refused" || said["try B"] != "" {
 		t.Errorf("want try A refused and try B silent, and it was handed:\n%s", handed)
+	}
+}
+
+// A pull request of Renovate's whose lock could not be written is built again,
+// by the label Renovate reads. One whose lock is there is left alone, and so
+// is one that is not this repository's or not Renovate's. The token is in no
+// command line, where any process on the machine could read it.
+func TestAPullRequestWithNoLockIsBuiltAgain(t *testing.T) {
+	light(t)
+	const token = "a-token-of-this-test"
+	pull := func(number, repo, ref, head string) string {
+		return `{"number":` + number + `,"head":{"ref":"` + ref + `","sha":"` + head + `","repo":{"full_name":"` + repo + `"}}}`
+	}
+	given := filepath.Join(t.TempDir(), "given")
+	path := fakeTools(t, map[string]string{"curl": `printf '%s ' "$@" >>"$GIVEN"; echo >>"$GIVEN"
+grep -q "Bearer $RENOVATE_TOKEN" || exit 22
+case "${!#}" in
+*/pulls?*) printf '%s' "$PULLS" ;;
+*/commits/bad/status) echo '{"statuses":[{"context":"renovate/artifacts","state":"failure"}]}' ;;
+*/commits/good/status) echo '{"statuses":[{"context":"renovate/stability-days","state":"failure"}]}' ;;
+*/labels) ;;
+*) exit 22 ;;
+esac`})
+	pulls := "[" + strings.Join([]string{pull("1", "o/r", "renovate/a", "bad"), pull("2", "o/r", "renovate/b", "good"),
+		pull("3", "fork/r", "renovate/c", "bad"), pull("4", "o/r", "feat/d", "bad"), pull("5", "o/r", "renovate/e", "bad")}, ",") + "]"
+	out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "PULLS=" + pulls, "RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r"}},
+		"bash", parsed.Here("scripts/tasks/update/rebuild.sh"))
+	if err != nil {
+		t.Fatalf("%v\n%s%s", err, out, errs)
+	}
+	args, _ := os.ReadFile(given)
+	var labelled []string
+	for _, line := range strings.Split(string(args), "\n") {
+		if _, after, ok := strings.Cut(line, "/issues/"); ok && strings.Contains(line, `{"labels":["rebase"]}`) {
+			number, _, _ := strings.Cut(after, "/")
+			labelled = append(labelled, number)
+		}
+	}
+	if !slices.Equal(labelled, []string{"1", "5"}) {
+		t.Errorf("built again: %q, want 1 and 5:\n%s", labelled, args)
+	}
+	if strings.Contains(string(args), token) {
+		t.Errorf("the token is written on a command line:\n%s", args)
 	}
 }

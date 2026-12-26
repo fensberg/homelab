@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'rebuild.sh" || unbuilt=1'
+replace: 'rebuild.sh" || true'
+mentions: "a_pull_request_that_cannot_be_asked"
+why: >
+  A pull request nobody could ask about may be one with no lock. Green, the
+  run says that every one was built.

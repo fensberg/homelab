@@ -62,6 +62,10 @@ This does not wait for the list above.
       2026-12-23. What made the last one red is mended (#1284), and what was
       built after it has not run yet: Talos and Kubernetes (#1290), Flux
       (#1293) and the fixes for vulnerabilities (#1297, #1300).
+  - [x] The first try, 2026-12-26, was red. Its pull requests opened, ten of
+        them with no lock. What it showed is mended: see "A bad minute at
+        GitHub" below.
+  - [ ] The next one builds those ten again and is green.
 - [ ] **9. The timer,** twice a day, and the cluster's watch on whether it ran.
 - [ ] **10. Dependabot goes,** once Renovate has run on its own timer. It takes
       checks away, so it comes alone. #1098 closes with it, and this epoch
@@ -266,6 +270,29 @@ is a sign of this being built, not of normal running.
   - **What stopped OpenTofu 1.13 is mended (2026-12-24).** The rule on
     scripted steps takes from the plan which steps there are, and
     from the `.tf` files what runs each.
+
+### A bad minute at GitHub
+
+The run of 2026-12-26 moved or opened 23 pull requests. Ten had no lock,
+because the order that writes it downloaded some fifty files again for each
+one, and GitHub refused one of them (503).
+
+- **An order downloads only what moved.** A file whose version and address are
+  the lock's keeps its line. What is installed is held to the hash either way.
+  What comes from PyPI is still worked out again each time.
+- **A lock that was not written is tried again by the next run.** Renovate did
+  that only when somebody ticked a box. A pull request somebody else has
+  committed to since is left as it is.
+- **The trials ran for nothing.** The shared pull request was in conflict, and
+  GitHub had not worked that out yet, so it is found here now. Two trials broke
+  on a directory whose name starts with a dot.
+- **Each problem is one line with its cause.** The log was 142,000 lines, 98%
+  of them one page of release notes that GitHub did not serve, 36 times over.
+  Release notes that are missing are said and no longer fail the run.
+- **A pull request that mends a flaw says how bad it is** (the operator): a
+  label, `severity:critical` to `severity:low`. One with two critical flaws
+  looked the same as one with a single medium. A flaw nobody has rated, as
+  Go's own list leaves them, is `severity:unknown`.
 
 ### Which versions move
 
@@ -630,6 +657,7 @@ once per run, as a small fix.
 | 2026-12-25 | The checks find their image by what it is made from (#1303). Downloads fail in several runs. The estate's runners stop (#1307)                                                 |
 | 2026-12-26 | The runners' design and the cache are agreed, the new runner version merges (#1308), deploys run again (#1311), and this record is made                                        |
 | 2026-12-26 | The whole flow is reviewed before more is built. The shared security pull request goes, and two pieces are parked. The clean run is next                                       |
+| 2026-12-26 | The first try at a clean run is red: ten pull requests have no lock after a bad minute at GitHub. What it showed is mended, and security fixes say how bad they are            |
 
 ## Deferred
 

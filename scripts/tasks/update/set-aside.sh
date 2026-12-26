@@ -37,5 +37,6 @@ if [ "$(jq length "$work/pulls")" -ge 100 ]; then
 fi
 parked="$(jq -r --arg repo "$GITHUB_REPOSITORY" \
 	'[.[].head | select(.repo.full_name == $repo) | .ref | select(startswith("renovate/parked-"))] | join(" ")' "$work/pulls")"
+# Every file an update can be in, for the directories one is known by.
 go run -C scripts/procurement . set-aside -trials "$work/trials" -jobs "$work/jobs" -parked "$parked" \
-	-locks "$(git ls-files -- '*.terraform.lock.hcl' '*go.sum' pnpm-lock.yaml | xargs)"
+	-files "$(git ls-files -- '*.terraform.lock.hcl' '*go.sum' pnpm-lock.yaml '.github/*' 'infrastructure/*' 'scripts/tasks/*' 'tests/go/integration/*' | xargs)"

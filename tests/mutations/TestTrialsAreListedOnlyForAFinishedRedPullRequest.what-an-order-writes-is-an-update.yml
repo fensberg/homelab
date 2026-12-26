@@ -1,0 +1,8 @@
+guard: TestTrialsAreListedOnlyForAFinishedRedPullRequest
+file: scripts/tasks/update/trials.sh
+find: '-- "${ordered[@]}" |'
+replace: "-- . |"
+mentions: "told the pull request moves"
+why: >
+  An image the order writes moves with its pin. Taken as an update, it would
+  be tried without the pin, and set aside by a name Renovate does not know.
