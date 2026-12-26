@@ -12,12 +12,12 @@
 
 As of 2026-12-26. A pull request that finishes a step ticks it here.
 
-| Work           | Where it stands                                                                                                                                   | What is left                                                      |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                                                   | Nothing                                                           |
-| **Signing**    | `main` signs what it publishes, and a build, a delivery, a plan and a converge refuse what is unsigned. The cluster's own check is merged (#1314) | Release it (#1316), and then the runners use `latest`             |
-| **Cache**      | Done 2026-12-26. `main` fills it and the checks use it (#1312, #1313)                                                                             | Nothing                                                           |
-| **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                                                | The last pieces, a clean run, the timer, and Dependabot's removal |
+| Work           | Where it stands                                                                                                                                            | What is left                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                                                            | Nothing                                                           |
+| **Signing**    | Done 2026-12-26. `main` signs what it publishes, everything here refuses what is unsigned, and so does every machine for the runners' image (#1314, #1316) | Nothing                                                           |
+| **Cache**      | Done 2026-12-26. `main` fills it and the checks use it (#1312, #1313)                                                                                      | Nothing                                                           |
+| **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                                                         | The last pieces, a clean run, the timer, and Dependabot's removal |
 
 ### Runner, cache and signing, in this order
 
@@ -32,14 +32,14 @@ As of 2026-12-26. A pull request that finishes a step ticks it here.
 - [x] **4. The checks use the cache** (#490, #1313). Done 2026-12-26. `main`
       saves the downloads and the compiled dependencies, and a job fetches only
       what its own change moves.
-- [ ] **5. The cluster refuses a runner image `main` did not sign.** With it: a
+- [x] **5. The cluster refuses a runner image `main` did not sign.** With it: a
       check that Sigstore answers before a machine is restarted, and the way
-      back by hand, written down. Trying that way out is #1305. Merged as #1314,
-      and it reaches the machines with the platform release in #1316.
-- [ ] **6. The runners use `latest`.** The rule that wants every image pinned
-      by digest changes with it, for this image alone. `validate / updates`
-      stops passing over the images we build. First, how a waiting runner
-      behaves while the registry is down is tried.
+      back by hand, written down. Trying that way out is #1305. Done
+      2026-12-26 (#1314, #1316): all six machines list the rule.
+- [x] **6. The runners use `latest`.** Done 2026-12-26. A tool that moves
+      reaches them with one pull request. The rules that want every image pinned
+      by digest let this one by, and `validate / updates` passes over no other
+      image of ours.
 
 ### Renovate
 
@@ -53,8 +53,8 @@ This does not wait for the list above.
         does not hold up the others.
   - [ ] A branch the agent has committed to still gets newer versions, as
         commits.
-  - [ ] `.github/workflows/offline/image.yml` goes. Nothing reads it since
-        #1303.
+  - [x] `.github/workflows/offline/image.yml` goes. Nothing reads it since
+        #1303. It went with step 6.
 - [ ] **8. A clean run,** started by hand. There has been none since
       2026-12-23. What made the last one red is mended (#1284), and what was
       built after it has not run yet: Talos and Kubernetes (#1290), Flux
@@ -534,8 +534,15 @@ a stolen key signs as us from anywhere, and today only a run on `main` can.
 - **Tried:** Talos 1.14.7's own check, on the workstation, against the real
   images. It takes the newest runner image, refuses it when another branch is
   expected, and refuses the unsigned one in use today.
-- **Not tried:** the setting on the cluster, and a waiting runner's recovery
-  when the registry is down.
+- **The registry is asked at every start (2026-12-26).** `latest` with
+  `imagePullPolicy: Always`, which a rule holds. A machine that has an older
+  image would otherwise start the next runner from that.
+- **A runner waits while the registry is down, by the source and not by a
+  trial (2026-12-26).** Kubernetes 1.37.1 tries the pull again, at most five
+  minutes apart. The runner controller 0.14.2 counts a runner whose container
+  has not ended as running, so it neither gives up on it nor makes another.
+  Trying it takes a registry that fails and comes back, and nothing here can
+  make GitHub's do that.
 
 ### The downloads are kept in GitHub's Actions cache
 

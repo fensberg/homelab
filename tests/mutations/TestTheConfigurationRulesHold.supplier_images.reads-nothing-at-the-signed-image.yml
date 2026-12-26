@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: supplier_images
+file: policy/conftest/lib/lib.rego
+find: 'facts["runner-image"].image'
+replace: 'facts["runner-images"].image'
+mentions: "names no image, so which one the machines check"
+why: >
+  The fact renamed, or its key, and no image is the signed one. The rule says
+  so and not only that the runners' image lost a digest it no longer has.

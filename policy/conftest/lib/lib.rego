@@ -240,6 +240,12 @@ facts[name] := f.contents if {
 	name := trim_suffix(parts[2], ".json")
 }
 
+# signed_image is the one image that runs by a tag: the newest main signed.
+# Every machine refuses one it did not sign, which is what stands in for the
+# digest every other image has (plan_runner_image_signed). Joined and not
+# written as a template, which makes a name of a fact that was not read.
+signed_image := concat(":", [facts["runner-image"].image, "latest"])
+
 # flux is every document of every file Flux applies to a site: what each
 # site's entry reaches, as the rule harness follows it the way Flux does and
 # hands in as flux_applied. Where in the tree a file is kept says nothing.
