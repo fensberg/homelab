@@ -16,12 +16,14 @@
 // delivery at the pinned version, covers nothing else, and gives the installer
 // a hash for every line, which is the difference between a lock and a list.
 //
-// APPROVED BEFORE IT IS ORDERED. A tools: entry whose version scripts/versions.env
-// does not set yet is approved and not yet ordered: this says so on every run
-// and does not refuse it. A new supplier is a weakening that must come alone
-// (policy/conftest/rules/weakening), and refusing the entry until its version
-// and hashes were beside it made that impossible (#1104). Nothing can install
-// it meanwhile: take-delivery.sh refuses a name the lock does not hold, and
+// APPROVED BEFORE IT IS ORDERED. A tools: entry the lock has no section for is
+// approved and not yet ordered, whether or not scripts/versions.env sets its
+// version: this says so on every run and does not refuse it. A new supplier is
+// a weakening that must come alone (policy/conftest/rules/weakening). Refusing
+// the entry until its version and hashes were beside it made that impossible
+// (#1104), and refusing it for its hashes alone kept out every tool that was
+// pinned before it was approved (#1321). Nothing can install it meanwhile:
+// take-delivery.sh refuses a name the lock does not hold, and
 // policy/semgrep/deliveries.yml refuses an install that goes around it. A lock
 // section for an entry with no version is still refused: it was ordered for a
 // version nothing pins.
@@ -201,7 +203,11 @@ func checkDeliveriesLock(root string) ([]string, error) {
 			continue
 		}
 		if !ok {
-			findings = append(findings, fmt.Sprintf("%s is declared as a %s delivery and has no section in the lock", d.Name, d.Kind))
+			// Ordered as something else is a lock that disagrees; not in the
+			// lock at all is approved and not ordered, which awaitingOrder says.
+			if orderedAsAnother(sections, d) {
+				findings = append(findings, fmt.Sprintf("%s is declared as a %s delivery and has no section in the lock", d.Name, d.Kind))
+			}
 			continue
 		}
 		if s.VersionKey != d.VersionKey || s.Version != d.Version {
@@ -268,13 +274,34 @@ func awaitingOrder(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A lock that is missing or cannot be read is checkDeliveriesLock's to
+	// refuse, and says nothing of what is waiting.
+	var sections map[string]thelock.Section
+	if body, err := os.ReadFile(filepath.Join(root, lockPath)); err == nil {
+		sections, _ = thelock.Parse(string(body))
+	}
 	var out []string
 	for _, d := range deliveries {
-		if d.Unordered {
+		_, ordered := sections[d.Kind+":"+d.Name]
+		switch {
+		case d.Unordered:
 			out = append(out, fmt.Sprintf("%s (%s) is approved and not ordered yet: set %s in %s and run task order-deliveries to take delivery of it", d.Name, d.Source, d.VersionKey, versionsPath))
+		case sections != nil && !ordered && !orderedAsAnother(sections, d):
+			out = append(out, fmt.Sprintf("%s (%s) is approved, pinned at %s=%s and not ordered yet: run task order-deliveries to take delivery of it", d.Name, d.Source, d.VersionKey, d.Version))
 		}
 	}
 	return out, nil
+}
+
+// orderedAsAnother is whether the lock holds a delivery's name under another
+// kind than the one it is declared as.
+func orderedAsAnother(sections map[string]thelock.Section, d lockedDelivery) bool {
+	for _, s := range sections {
+		if s.Name == d.Name && s.Kind != d.Kind {
+			return true
+		}
+	}
+	return false
 }
 
 // disagreements is every package two Python sections lock differently.

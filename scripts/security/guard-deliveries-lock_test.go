@@ -90,8 +90,8 @@ func TestEveryWayALockDriftsIsRefused(t *testing.T) {
 			lockSuppliers, strings.Replace(lockVersions, "3.3.17", "3.3.18", 1), goodLock, "the lock was made for CHECKOV_VERSION=3.3.17"},
 		"a binary bumped without ordering again": {
 			lockSuppliers, strings.Replace(lockVersions, "2.15.1", "2.16.0", 1), goodLock, "must be a line for each of [\"https://github.com/hadolint/hadolint/releases/download/v2.16.0/"},
-		"a declared tool with no section": {
-			lockSuppliers, lockVersions, strings.Replace(goodLock, "# [pypi: pre-commit PRE_COMMIT_VERSION=4.6.2]\npre-commit==4.6.2 --hash=sha256:"+hashC+"\n# [end]\n", "", 1), "pre-commit is declared as a pypi delivery and has no section"},
+		"a declared tool ordered as another kind": {
+			lockSuppliers, lockVersions, strings.Replace(goodLock, "# [pypi: pre-commit ", "# [library: pre-commit ", 1), "pre-commit is declared as a pypi delivery and has no section"},
 		"a line with no hash": {
 			lockSuppliers, lockVersions, strings.Replace(goodLock, "pyyaml==6.0.3 --hash=sha256:"+hashB, "pyyaml==6.0.3", 1), "has a line with no SHA256"},
 		"a hash that is not a SHA256": {
@@ -179,6 +179,21 @@ func TestAToolApprovedAndNotOrderedIsSaidAndNotRefused(t *testing.T) {
 	waiting, err = awaitingOrder(writeLockFixture(t, lockSuppliers, lockVersions, goodLock))
 	if err != nil || len(waiting) != 0 {
 		t.Fatalf("every tool is ordered, and some were said to wait: %v %v", err, waiting)
+	}
+}
+
+// A tool can be pinned long before anybody approves it as a delivery, as
+// talosctl and rclone were. Its approval comes alone like any other, so it is
+// said and not refused; and it is said with the one thing left to do (#1321).
+func TestAToolPinnedBeforeItIsApprovedIsSaidAndNotRefused(t *testing.T) {
+	root := writeLockFixture(t, approvedNotOrdered, lockVersions+"NEWTOOL_VERSION=1.0.0\n", goodLock)
+	findings, err := checkDeliveriesLock(root)
+	if err != nil || len(findings) != 0 {
+		t.Fatalf("a tool approved, pinned and not yet ordered was refused: %v %v", err, findings)
+	}
+	waiting, err := awaitingOrder(root)
+	if err != nil || len(waiting) != 1 || !strings.Contains(waiting[0], "newtool (example/newtool) is approved, pinned at NEWTOOL_VERSION=1.0.0 and not ordered yet: run task order-deliveries") {
+		t.Fatalf("a tool approved, pinned and not yet ordered was not said: %v %v", err, waiting)
 	}
 }
 
