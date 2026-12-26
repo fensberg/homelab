@@ -29,8 +29,9 @@ As of 2026-12-26. A pull request that finishes a step ticks it here.
 - [ ] **3. GitHub's cache action is let in** (#490). It needs one bypass of the
       weakening rule, which the operator has agreed to, and a workflow patch.
       It takes effect when the estate next converges, so it needs step 2.
-- [ ] **4. The checks use the cache** (#490). `main` saves the downloads, and a
-      job fetches only what its own change moves.
+- [ ] **4. The checks use the cache** (#490). `main` saves the downloads and the
+      compiled dependencies, and a job fetches only what its own change moves.
+      Built. It waits for step 3 and the converge that applies it.
 - [ ] **5. The cluster refuses a runner image `main` did not sign.** With it: a
       check that Sigstore answers before a machine is restarted, and the way
       back by hand, written down. Trying that way out is #1305. It reaches the
@@ -537,6 +538,18 @@ once per run, as a small fix.
   minutes over the run, and `lint / vet` is 172 seconds of little else. In a
   scratch copy with four processors, compiling the repository's tests took 17
   seconds from nothing and 2 with the dependencies kept.
+- **Chose (2026-12-26): Warm Caches becomes the one job that saves.** It runs
+  `task cache:warm` in the checks image, the way the checks run, and replaces
+  the job that saved the unread Go cache. It saves four parts: the Go modules,
+  the providers, the pinned actions' files, and the compiled dependencies. A
+  check restores only the parts it uses. It runs when `main` moves any of them.
+- **No test result is saved,** so a check cannot pass on an old one.
+- **The compiled part, measured 2026-12-26:** 95 seconds to make from nothing.
+  1479 MB unpacked, and 264 MB as it is stored.
+- **What a check does not find it fetches,** as it does today, so an empty or
+  refused cache costs time and fails nothing.
+- **Left out: the Node packages.** Saving them needs one more host allowed, and
+  that comes in a pull request of its own.
 - **The store is over its limit already:** 10.7 GB against 10, about 9.4 GB of
   it copies nothing will read again (#1304).
 
