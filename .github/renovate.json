@@ -57,7 +57,7 @@
   "npm": {
     "description": [
       "A package only the lock names is moved by making the lock again, which is how a flaw mended in one arrives (#1233). Looked at in every run, and in a pull request of its own, because Renovate does not mix it with other updates.",
-      "The week's wait is handed to pnpm as well, which Renovate does not do unless told to. pnpm's own wait is a day (pnpm-workspace.yaml), and it alone would hold for what only the lock names."
+      "The week's wait is handed to pnpm as well, which Renovate does not do unless told to. pnpm's own wait is a day (pnpm-workspace.yaml), and it alone would hold for what only the lock names. What main's lock holds already does not wait again: scripts/tasks/update/versions.sh tells pnpm."
     ],
     "minimumReleaseAgePackageManagerSync": true,
     "lockFileMaintenance": {

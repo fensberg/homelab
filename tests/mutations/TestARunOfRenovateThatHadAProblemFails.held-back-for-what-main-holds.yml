@@ -1,0 +1,9 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: ' was published")) | not)'
+replace: ' was published")) | true)'
+mentions: "held_back_for_what_main_holds"
+why: >
+  The image moves its pnpm, and ours is no longer found first. Called a wait,
+  every refused lock is in the log of a green run, and nobody hears that the
+  list stopped arriving.
