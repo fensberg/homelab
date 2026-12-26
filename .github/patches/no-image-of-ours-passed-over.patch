@@ -1,0 +1,351 @@
+diff --git a/.github/workflows/offline/image.yml b/.github/workflows/offline/image.yml
+deleted file mode 100644
+index 4cdeea22..00000000
+--- a/.github/workflows/offline/image.yml
++++ /dev/null
+@@ -1,6 +0,0 @@
+-# The checks image: what every check with no network runs in, by digest. Read
+-# from git by the offline action beside this file, and by the gates that judge
+-# with main's tools (scripts/tasks/gate/checks-image.sh). Built by the
+-# fabricator from .github/pull-request-runner-image on main. Moving to a newer
+-# one is a change to this line, and is reviewed as one.
+-image: ghcr.io/fensberg/homelab-pull-request-runner@sha256:eef135e867d00dc649888fd9e97d8821f8f9dd0ad67176cf88cdcc397fd21fa9
+diff --git a/scripts/security/guard-updates.go b/scripts/security/guard-updates.go
+index 7a47da99..19e97502 100644
+--- a/scripts/security/guard-updates.go
++++ b/scripts/security/guard-updates.go
+@@ -14,6 +14,7 @@ import (
+ 	"strings"
+ 
+ 	"homelab/details/deliveries"
++	"homelab/details/facts"
+ 	"homelab/details/suppliers"
+ )
+ 
+@@ -23,6 +24,10 @@ import (
+ // back, which is every version there is, is compared with what it reads as
+ // .github/renovate.json has it.
+ 
++// signedImage is the one image that runs by a tag: every machine refuses one
++// main did not sign (epoch 18).
++const signedImage = facts.RunnerImageImage + ":latest"
++
+ // dependency is one version, as Renovate's report has it.
+ type dependency deliveries.Dependency
+ 
+@@ -83,10 +88,11 @@ func fingerprintsIn(found string) ([]fingerprint, error) {
+ }
+ 
+ // noVersion is what Renovate lists that names no version of somebody else's.
+-func noVersion(d dependency, everything reading, built string, text func(string) string) bool {
++func noVersion(d dependency, everything reading, signed string, text func(string) string) bool {
+ 	switch {
+-	case built != "" && strings.HasPrefix(d.called(), built):
+-		// An image of this estate's own, which what builds it moves.
++	case d.Digest == "" && d.called()+":"+d.Version == signed:
++		// The newest image main signed, by a tag that says no version. By its
++		// digest it would be one more version nobody moves.
+ 		return true
+ 	case d.Skipped == "local", d.Skipped == "local-dependency", d.Skipped == "workspace":
+ 		return true
+@@ -230,9 +236,9 @@ func heldStill(rules []rule, d dependency) bool {
+ 
+ // movesWithItsChart is whether what a rule over a release's images switches
+ // off is each moved by something else: an image with the chart that ships it,
+-// a chart by a later rule that switches it on again, and an image built here
++// a chart by a later rule that switches it on again, and the image main signs
+ // by what builds it. Such a rule is by its reader and its registries alone.
+-func movesWithItsChart(rule map[string]any, rules []rule, moved reading, built string, text func(string) string) bool {
++func movesWithItsChart(rule map[string]any, rules []rule, moved reading, signed string, text func(string) string) bool {
+ 	by := 0
+ 	for key := range rule {
+ 		if strings.HasPrefix(key, "match") {
+@@ -249,7 +255,7 @@ func movesWithItsChart(rule map[string]any, rules []rule, moved reading, built s
+ 		}
+ 		matched++
+ 		switch {
+-		case noVersion(d, moved, built, text):
++		case noVersion(d, moved, signed, text):
+ 		case d.Kind == "HelmChart" && !heldStill(rules, d):
+ 		case d.Kind != "HelmChart" && brings[d.File] && pinnedBeside(text(d.File), d.called()):
+ 		default:
+@@ -290,7 +296,7 @@ func pinnedBeside(text, image string) bool {
+ 
+ // immovable lists each version Renovate does not move, and each that is not
+ // locked to a fingerprint its format has, by the file it is in.
+-func immovable(everything, moved reading, rules []rule, found []fingerprint, built string, text func(string) string) []string {
++func immovable(everything, moved reading, rules []rule, found []fingerprint, signed string, text func(string) string) []string {
+ 	var gaps []string
+ 	moves, locked, off := map[[2]string]bool{}, map[[2]string]bool{}, map[[2]string]bool{}
+ 	hashes, written := map[[2]string]bool{}, map[[2]string]bool{}
+@@ -323,7 +329,7 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, bui
+ 		if m := hashed.FindStringSubmatch(d.Written); m != nil {
+ 			hash = m[1]
+ 		}
+-		if written[[2]string{d.File, hash}] || noVersion(d, everything, built, text) {
++		if written[[2]string{d.File, hash}] || noVersion(d, everything, signed, text) {
+ 			// One with its fingerprint beside it is looked for by that, below.
+ 			continue
+ 		}
+@@ -468,7 +474,7 @@ func switchedOff(settings any, harmless func(rule map[string]any) bool) []string
+ // that is looked. It is one to replace: there is no list to put it on (#1098).
+ // A chart is looked into by the images it runs, each of which is listed too
+ // where our values name it.
+-func nowhere(everything reading, entries []suppliers.Announced, built string, text func(string) string) []string {
++func nowhere(everything reading, entries []suppliers.Announced, signed string, text func(string) string) []string {
+ 	var gaps []string
+ 	for _, d := range everything {
+ 		name := d.Package
+@@ -476,7 +482,7 @@ func nowhere(everything reading, entries []suppliers.Announced, built string, te
+ 			name = d.Name
+ 		}
+ 		switch {
+-		case name == "" || noVersion(d, everything, built, text):
++		case name == "" || noVersion(d, everything, signed, text):
+ 			continue
+ 		case d.Datasource == "helm", d.Kind == "HelmChart":
+ 			continue
+@@ -497,11 +503,10 @@ func guardUpdates(args []string) int {
+ 	everything := fs.String("everything", "", "Renovate's report with nothing held back")
+ 	moved := fs.String("moved", "", "Renovate's report as its settings have it")
+ 	fingerprints := fs.String("fingerprints", "", "every fingerprint in the repository, as git grep wrote them")
+-	built := fs.String("built", "", "where this estate publishes the images it builds, which are not Renovate's to move")
+ 	if err := fs.Parse(args); err != nil {
+ 		return 2
+ 	}
+-	gaps, read, err := findImmovable(*everything, *moved, *fingerprints, *built)
++	gaps, read, err := findImmovable(*everything, *moved, *fingerprints, signedImage)
+ 	if err != nil {
+ 		return refusesUpdates(err)
+ 	}
+@@ -516,7 +521,7 @@ func guardUpdates(args []string) int {
+ 		"Have Renovate move it, in .github/renovate.json, and its fingerprint with it (#1098)", len(gaps)))
+ }
+ 
+-func findImmovable(everythingFile, movedFile, fingerprintsFile, built string) ([]string, int, error) {
++func findImmovable(everythingFile, movedFile, fingerprintsFile, signed string) ([]string, int, error) {
+ 	root, err := repositoryRoot()
+ 	if err != nil {
+ 		return nil, 0, err
+@@ -559,14 +564,14 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, built string) ([
+ 	ordered := orderedWith(rules, moved, text(versionsPath))
+ 	harmless := func(rule map[string]any) bool {
+ 		return holdsNothing(rule, everything) || movesWithAnother(rule, ordered, text(versionsPath)) ||
+-			movesWithItsChart(rule, rules, moved, built, text)
++			movesWithItsChart(rule, rules, moved, signed, text)
+ 	}
+ 	entries, err := suppliers.Announcements([]byte(text(suppliers.Path)))
+ 	if err != nil {
+ 		return nil, 0, err
+ 	}
+-	gaps := append(switchedOff(settings, harmless), immovable(everything, moved, rules, found, built, text)...)
+-	return append(gaps, nowhere(everything, entries, built, text)...), len(everything), nil
++	gaps := append(switchedOff(settings, harmless), immovable(everything, moved, rules, found, signed, text)...)
++	return append(gaps, nowhere(everything, entries, signed, text)...), len(everything), nil
+ }
+ 
+ func refusesUpdates(err error) int {
+diff --git a/scripts/security/guard-updates_test.go b/scripts/security/guard-updates_test.go
+index ee0e5681..3b308b19 100644
+--- a/scripts/security/guard-updates_test.go
++++ b/scripts/security/guard-updates_test.go
+@@ -60,7 +60,7 @@ func TestAVersionRenovateDoesNotMoveIsListed(t *testing.T) {
+ 		"no token of GitHub's":                  {reading{provider}, reading{func() dependency { d := provider; d.Skipped = "github-token-required"; return d }()}, nil, nil, ""},
+ 	} {
+ 		t.Run(name, func(t *testing.T) {
+-			got := strings.Join(immovable(c.everything, c.moved, c.rules, c.found, "r/ours/", func(string) string { return "" }), "\n")
++			got := strings.Join(immovable(c.everything, c.moved, c.rules, c.found, "r/ours/runner:latest", func(string) string { return "" }), "\n")
+ 			if (c.want == "") != (got == "") || !strings.Contains(got, c.want) || strings.Contains(got, "\n") {
+ 				t.Errorf("lists %q, want one line of %q", got, c.want)
+ 			}
+@@ -79,14 +79,14 @@ func TestAVersionWithNowhereToLookIsListed(t *testing.T) {
+ 		d    dependency
+ 		want string
+ 	}{
+-		"an image with no project":  {docker("docker.io/a/b"), "a.yaml: docker.io/a/b: nowhere its vulnerabilities are announced is known. Replace it"},
+-		"an image with one":         {docker("docker.io/a/known"), ""},
+-		"by the name it is had by":  {from("regex", "a.yaml", dependency{Name: "known", Package: "docker.io/a/b", Version: "1", Datasource: "docker"}), "docker.io/a/b"},
+-		"a project's own release":   {from("regex", "a.yaml", dependency{Name: "o/r", Version: "1", Datasource: deliveries.GitHubReleases}), ""},
+-		"a chart, by what it runs":  {from("flux", "a.yaml", dependency{Name: "c", Version: "1", Datasource: "helm"}), ""},
+-		"an image this estate made": {docker("r/ours/a"), ""},
++		"an image with no project": {docker("docker.io/a/b"), "a.yaml: docker.io/a/b: nowhere its vulnerabilities are announced is known. Replace it"},
++		"an image with one":        {docker("docker.io/a/known"), ""},
++		"by the name it is had by": {from("regex", "a.yaml", dependency{Name: "known", Package: "docker.io/a/b", Version: "1", Datasource: "docker"}), "docker.io/a/b"},
++		"a project's own release":  {from("regex", "a.yaml", dependency{Name: "o/r", Version: "1", Datasource: deliveries.GitHubReleases}), ""},
++		"a chart, by what it runs": {from("flux", "a.yaml", dependency{Name: "c", Version: "1", Datasource: "helm"}), ""},
++		"the image main signs":     {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Version: "latest", Datasource: "docker"}), ""},
+ 	} {
+-		got := strings.Join(nowhere(reading{c.d, c.d}, entries, "r/ours/", func(string) string { return "" }), "\n")
++		got := strings.Join(nowhere(reading{c.d, c.d}, entries, "r/ours/runner:latest", func(string) string { return "" }), "\n")
+ 		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) || strings.Contains(got, "\n") {
+ 			t.Errorf("%s: lists %q, want one line of %q", name, got, c.want)
+ 		}
+@@ -122,7 +122,7 @@ func TestABaseMovesWithTheVersionItIsAt(t *testing.T) {
+ 				t.Fatal(err)
+ 			}
+ 			at := []fingerprint{{c.file, "3", oneHash, "FROM r/tool:${" + c.key + "}-slim@sha256:" + oneHash}}
+-			got := immovable(nil, c.moved, rules, at, "r/ours/", func(string) string { return versions })
++			got := immovable(nil, c.moved, rules, at, "r/ours/runner:latest", func(string) string { return versions })
+ 			if (len(got) == 1) != c.gap {
+ 				t.Errorf("lists %q, want a gap: %v", got, c.gap)
+ 			}
+@@ -152,7 +152,7 @@ func TestAControllersImageMovesOnlyWithItsOwnChart(t *testing.T) {
+ 		"what is no image's line": {"chart", values, "checksum: " + oneHash, true},
+ 	} {
+ 		moved := reading{from("regex", versionsPath, dependency{Name: c.moves, Version: "1", Datasource: "x"})}
+-		got := immovable(nil, moved, rules, []fingerprint{{c.file, "3", oneHash, c.text}}, "r/ours/", func(string) string { return versions })
++		got := immovable(nil, moved, rules, []fingerprint{{c.file, "3", oneHash, c.text}}, "r/ours/runner:latest", func(string) string { return versions })
+ 		if (len(got) == 1) != c.gap {
+ 			t.Errorf("%s: lists %q, want a gap: %v", name, got, c.gap)
+ 		}
+@@ -180,7 +180,7 @@ func TestFluxsControllersMoveWithItsVersion(t *testing.T) {
+ 			t.Fatal(err)
+ 		}
+ 		at := []fingerprint{{c.file, "3", oneHash, c.by + oneHash}}
+-		if got := immovable(nil, flux, rules, at, "r/ours/", func(string) string { return versions }); (len(got) == 1) != c.gap {
++		if got := immovable(nil, flux, rules, at, "r/ours/runner:latest", func(string) string { return versions }); (len(got) == 1) != c.gap {
+ 			t.Errorf("%s: lists %q, want a gap: %v", name, got, c.gap)
+ 		}
+ 	}
+@@ -197,7 +197,7 @@ func TestImagesThatMoveWithTheirChartMayBeSwitchedOff(t *testing.T) {
+ 	inRegistry := from("flux", "b.yaml", dependency{Name: "r/chart", Version: "1", Datasource: "docker", Kind: "HelmChart"})
+ 	image := from("flux", "a.yaml", dependency{Name: "r/theirs", Version: "v1", Datasource: "docker"})
+ 	elsewhere := from("flux", "c.yaml", dependency{Name: "r/theirs", Version: "v1", Datasource: "docker"})
+-	ours := from("flux", "c.yaml", dependency{Name: "r/ours/runner", Datasource: "docker"})
++	ours := from("flux", "c.yaml", dependency{Name: "r/ours/runner", Version: "latest", Datasource: "docker"})
+ 	for name, c := range map[string]struct {
+ 		rule, rules, text string
+ 		moved             reading
+@@ -219,7 +219,7 @@ func TestImagesThatMoveWithTheirChartMayBeSwitchedOff(t *testing.T) {
+ 		if err := errors.Join(err, json.Unmarshal([]byte(c.rule), &rule)); err != nil {
+ 			t.Fatal(err)
+ 		}
+-		if got := movesWithItsChart(rule, rules, c.moved, "r/ours/", func(string) string { return c.text }); got != c.passes {
++		if got := movesWithItsChart(rule, rules, c.moved, "r/ours/runner:latest", func(string) string { return c.text }); got != c.passes {
+ 			t.Errorf("%s: may be switched off is %v, want %v", name, got, c.passes)
+ 		}
+ 	}
+@@ -247,7 +247,7 @@ func TestNodesChecksumsMoveWithItsVersion(t *testing.T) {
+ 				t.Fatal(err)
+ 			}
+ 			at := []fingerprint{{c.file, "3", oneHash, "amd64) NODE_ARCH=x64 " + c.by + oneHash + " ;;"}}
+-			if got := immovable(nil, node, rules, at, "r/ours/", func(string) string { return versions }); (len(got) == 1) != c.gap {
++			if got := immovable(nil, node, rules, at, "r/ours/runner:latest", func(string) string { return versions }); (len(got) == 1) != c.gap {
+ 				t.Errorf("lists %q, want a gap: %v", got, c.gap)
+ 			}
+ 		})
+@@ -270,13 +270,16 @@ func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
+ 		"our own release":            {from("terraform", "a.tf", dependency{Name: "${var.a}/x", Datasource: "terraform-module"}), true},
+ 		"a package of the base's":    {from("dockerfile", "Dockerfile", dependency{Name: "curl", Datasource: "deb"}), true},
+ 		"which versions to take":     {from(deliveries.ReadsRenovate, deliveries.UpdatesPath, dependency{Name: "python", Version: "3.12"}), true},
+-		"an image built here":        {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Digest: "sha256:" + oneHash, Datasource: "docker"}), true},
++		"the image main signs":       {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Version: "latest", Datasource: "docker"}), true},
++		"that image by its digest":   {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Digest: "sha256:" + oneHash, Datasource: "docker"}), false},
++		"both at once":               {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Version: "latest", Digest: "sha256:" + oneHash, Datasource: "docker"}), false},
++		"another built here":         {from("flux", "a.yaml", dependency{Name: "r/ours/other", Version: "latest", Datasource: "docker"}), false},
+ 		"another's image":            {from("flux", "a.yaml", dependency{Name: "r/theirs/runner", Datasource: "docker"}), false},
+ 		"a build context":            {from("dockerfile", "Dockerfile", dependency{Name: "reads"}), true},
+ 		"a base with no version":     {from("dockerfile", "Dockerfile", dependency{Name: "base"}), false},
+ 		"a chart by a plain version": {from("flux", "a.yaml", dependency{Name: "c", Version: "1"}), false},
+ 	} {
+-		if got := noVersion(c.d, reading{replaced}, "r/ours/", func(string) string { return drawn }); got != c.none {
++		if got := noVersion(c.d, reading{replaced}, "r/ours/runner:latest", func(string) string { return drawn }); got != c.none {
+ 			t.Errorf("%s: names no version is %v, want %v", name, got, c.none)
+ 		}
+ 	}
+diff --git a/scripts/tasks/validate/updates.sh b/scripts/tasks/validate/updates.sh
+index 3fe87015..0bef5293 100755
+--- a/scripts/tasks/validate/updates.sh
++++ b/scripts/tasks/validate/updates.sh
+@@ -13,12 +13,11 @@
+ # git tracks but these: a lock, which the tool that wrote it moves; a file a
+ # program renders, as .gitattributes marks it, held to its source by the
+ # guard on that program; the documents; and made-up ones in tests. This
+-# estate's own images and releases are moved by what builds them (epoch 06).
++# estate's own releases are moved by what builds them (epoch 06), and the
++# runners' image runs by `latest`, which main signs (epoch 18).
+ #
+ # And each has somewhere its vulnerabilities are announced, or it is one to
+ # replace: before every run Renovate is told which have a fix.
+-#
+-# Reads GITHUB_REPOSITORY, or origin's address where there is none.
+ set -euo pipefail
+ 
+ # The one version of Renovate there is, so what is read here is what a run
+@@ -28,8 +27,6 @@ image="$(sed -n 's/^image="\(.*\)"$/\1/p' scripts/tasks/update/versions.sh)"
+ 	echo "::error::scripts/tasks/update/versions.sh names no image of Renovate's by its digest"
+ 	exit 1
+ }
+-repository="${GITHUB_REPOSITORY:-$(git remote get-url origin | sed -E 's#(\.git)?$##; s#^.*[:/]([^/]+/[^/]+)$#\1#')}"
+-owner="${repository%%/*}"
+ 
+ work="$(mktemp -d)"
+ trap 'rm -rf "$work"' EXIT
+@@ -48,9 +45,7 @@ git ls-files -z | git check-attr -z --stdin linguist-vendored linguist-generated
+ 	jq -Rrs 'split("\u0000")[:-1] | [_nwise(3)] | map(select(.[2] == "set") | .[0]) | unique | .[]' >"$work/rendered"
+ git grep -nIiE "sha(256)?[\"']?[:= ]+[\"']?(sha256:)?[0-9a-f]{64}" -- . ':!docs' ':!tests/mutations' ':!scripts/**/*_test.go' \
+ 	':!*.lock' ':!*.lock.hcl' ':!pnpm-lock.yaml' ':!management/versions.json' |
+-	awk -F: 'NR == FNR { rendered[$0]; next } !($1 in rendered)' "$work/rendered" - |
+-	grep -vF "ghcr.io/${owner}/" >"$work/fingerprints"
++	awk -F: 'NR == FNR { rendered[$0]; next } !($1 in rendered)' "$work/rendered" - >"$work/fingerprints"
+ 
+ go run -C scripts/security . guard-updates \
+-	-everything "$work/everything/report.json" -moved "$work/moved/report.json" -fingerprints "$work/fingerprints" \
+-	-built "ghcr.io/${owner}/"
++	-everything "$work/everything/report.json" -moved "$work/moved/report.json" -fingerprints "$work/fingerprints"
+diff --git a/tests/go/repo/validate_updates_test.go b/tests/go/repo/validate_updates_test.go
+index 84d11f7f..9f4faeab 100644
+--- a/tests/go/repo/validate_updates_test.go
++++ b/tests/go/repo/validate_updates_test.go
+@@ -15,26 +15,12 @@ import (
+ // nothing held back and once as its settings have it. It reads a pull
+ // request's files, so with no network, no way to write to them and nothing of
+ // the job's environment. And every fingerprint written here but what a program
+-// renders, or this estate builds.
++// renders.
+ //
+ // Run as shipped, with a docker that leaves a report and a go that keeps what
+ // it is handed.
+ func TestRenovateReadsEveryVersionWithNothingHeldBack(t *testing.T) {
+ 	light(t)
+-	// Whoever's estate this is, its own images are under its owner's name.
+-	registry, owner := "", ""
+-	images := imagesRun(t)
+-	if len(images) == 0 {
+-		t.Fatal("no manifest here names an image, so whose the estate's own are is not known")
+-	}
+-	for _, image := range images {
+-		if m := regexp.MustCompile(`^(ghcr\.io/([^/]+)/)[^/]+-runner[:@]`).FindStringSubmatch(image); m != nil {
+-			registry, owner = m[1], m[2]
+-		}
+-	}
+-	if owner == "" {
+-		t.Fatal("no manifest runs the estate's own runner image, so whose images these are is not known")
+-	}
+ 	for name, c := range map[string]struct {
+ 		fails  string
+ 		passes bool
+@@ -57,7 +43,7 @@ for a in "$@"; do case "$a" in *:/out) echo '{}' >"${a%:/out}/report.json" ;; es
+ 	shift
+ done`,
+ 			})
+-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + scratch, "FAILS=" + c.fails, "GITHUB_REPOSITORY=" + owner + "/anything"}}
++			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + scratch, "FAILS=" + c.fails}}
+ 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/validate/updates.sh"))
+ 			if passed := err == nil; passed != c.passes {
+ 				t.Fatalf("passed is %v, want %v:\n%s%s", passed, c.passes, out, errs)
+@@ -93,8 +79,12 @@ done`,
+ 			if !strings.Contains(found, "scripts/tasks/update/versions.sh:") {
+ 				t.Errorf("Renovate's own image is not among the fingerprints:\n%s", found)
+ 			}
+-			others := []string{"management/versions.json:", registry, "scripts/deliveries.lock:"}
+-			for file := range vendoredFiles(t, repository(t).Files(t)) {
++			others := []string{"management/versions.json:", "scripts/deliveries.lock:"}
++			rendered := vendoredFiles(t, repository(t).Files(t))
++			if len(rendered) == 0 {
++				t.Fatal("no file here is marked as rendered, so none was looked for among the fingerprints")
++			}
++			for file := range rendered {
+ 				others = append(others, file+":")
+ 			}
+ 			for _, moved := range others {
