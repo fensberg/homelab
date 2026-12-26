@@ -43,7 +43,7 @@ ARG RUNNER_VERSION
 #
 # Docker resolves image:tag@digest by the digest and ignores the tag, so the
 # two disagreeing is a readability bug rather than a silent downgrade.
-FROM ghcr.io/actions/actions-runner:${RUNNER_VERSION}@sha256:e5496277be5d09bc968b3d64911b74e219ac4a3f2edce956a3ecf9271bea1ef4
+FROM ghcr.io/actions/actions-runner:${RUNNER_VERSION}@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
 
 ARG TOFU_VERSION
 # Deliberately not named RCLONE_VERSION. rclone configures every one of its
