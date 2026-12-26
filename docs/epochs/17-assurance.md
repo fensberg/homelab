@@ -72,14 +72,15 @@ guarantee, and the bookkeeping under `tests/`.
 
 Owned elsewhere, and not restated here:
 
-| Work                                                          | Owner                         |
-| ------------------------------------------------------------- | ----------------------------- |
-| Pull request time, lanes, runners, thin workflows             | [16](16-fast-feedback.md)     |
-| The static removal check                                      | 16, piece 7                   |
-| Signed releases, and Flux following a site's release          | 16, piece 13 and decision 11  |
-| Duplicated code (jscpd), and each language meeting Go's bar   | [06](06-consolidation.md), 7  |
-| Renovate, no shell, standard tools in place of the contractor | 06, criteria 1, 2, 6 and 8–15 |
-| The site's keys                                               | [15](15-expiring-keys.md)     |
+| Work                                                        | Owner                        |
+| ----------------------------------------------------------- | ---------------------------- |
+| Pull request time, lanes, runners, thin workflows           | [16](16-fast-feedback.md)    |
+| The static removal check                                    | 16, piece 7                  |
+| Signed releases, and Flux following a site's release        | 16, piece 13 and decision 11 |
+| Duplicated code (jscpd), and each language meeting Go's bar | [06](06-consolidation.md), 7 |
+| Renovate                                                    | [18](18-renovate.md)         |
+| No shell, standard tools in place of the contractor         | 06, criteria 6 and 8–15      |
+| The site's keys                                             | [15](15-expiring-keys.md)    |
 
 ## Guardrails for every kind of file, shifted left
 

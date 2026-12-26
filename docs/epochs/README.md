@@ -10,13 +10,14 @@ earlier epoch whose decisions you are about to touch.
 ## State of the world
 
 - **Next:** see [Where we are headed](#where-we-are-headed).
-- **Open epochs:** 03 — Workload, 04 — Observability and 05 — Node Lifecycle,
-  all in progress at once. Epoch 03 was brought forward because the game
-  server named as its success criterion needed enforced NetworkPolicy before
-  it could run at all; epoch 04 built the monitoring stack (#435). Epoch 01
-  signed off 2026-09-03. Epoch 02 closed 2026-10-02: it carried the
-  estate/site split, the as-built record and the release a site pins. Epoch
-  05 is built before any site has a second node.
+- **Open epochs:** 03 — Workload, 04 — Observability, 05 — Node Lifecycle and
+  18 — Renovate, all in progress at once. 18 is the one being worked on, and
+  its [roadmap](18-renovate.md#roadmap) says what is next. Epoch 03 was brought
+  forward because the game server named as its success criterion needed
+  enforced NetworkPolicy before it could run at all; epoch 04 built the
+  monitoring stack (#435). Epoch 01 signed off 2026-09-03. Epoch 02 closed
+  2026-10-02: it carried the estate/site split, the as-built record and the
+  release a site pins. Epoch 05 is built before any site has a second node.
 - **Built:** the site lifecycle program (`scripts/contractor`) and the
   estate's (`scripts/lawyer`), each holding only its own scope's credentials;
   an idempotent Proxmox playbook, Talos + Flux provisioning, codified
@@ -95,6 +96,10 @@ holds up everything else:
 On 2026-12-13, 16's offline moves had run ahead of this order. Their tail is
 deferred (decision 16), and the work returned to 05's criterion 9.
 
+Since 2026-12-22 the work in hand is [18](18-renovate.md), Renovate, with the
+estate's runners and the checks' downloads since 2026-12-26. Its record has the
+roadmap.
+
 A second site moves 16's signed releases, and Flux following them, ahead of 06.
 
 16's test site (Decision 17, agreed 2026-12-08) follows Flux following the
@@ -121,6 +126,7 @@ release, and comes before any client's estate (11).
 | 15  | Expiring Keys          | `management/`, `clusters/core/`, `scripts/contractor/` | Proposed    | [15-expiring-keys.md](15-expiring-keys.md)                 |
 | 16  | Fast Feedback          | `.github/workflows/`, `tests/`                         | Proposed    | [16-fast-feedback.md](16-fast-feedback.md)                 |
 | 17  | Assurance              | `tests/`, `policy/`, `scripts/`, `.github/workflows/`  | Proposed    | [17-assurance.md](17-assurance.md)                         |
+| 18  | Renovate               | `.github/`, `scripts/`, `infrastructure/`              | In progress | [18-renovate.md](18-renovate.md)                           |
 
 ## Working an epoch
 

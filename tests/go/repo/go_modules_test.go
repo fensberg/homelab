@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"go/token"
 	"homelab/details/applications"
 	"homelab/details/deliveries"
 	"slices"
@@ -251,5 +252,44 @@ func TestEveryGoModuleIsKeptUpToDate(t *testing.T) {
 	}
 	if config.Ignored == nil || len(*config.Ignored) != 0 {
 		t.Errorf("%s does not set ignorePaths to nothing, so Renovate passes by every module under a tests directory", deliveries.UpdatesPath)
+	}
+}
+
+// What a go.mod asks for is imported. A major version of a Go package is
+// another package with another path, and Renovate moves one by changing the
+// go.mod alone: the new version is asked for, nothing imports it, and the old
+// one, still imported, falls back to the oldest version anything else here
+// can do with. That built, passed every check and undid four minor versions
+// of a Markdown parser (#1260). go mod tidy would have said so. Renovate
+// leaves it out for a major version, and it needs a network, which no check
+// here has.
+//
+// Read from every Go file whatever its build tags, so a package only the
+// integration tier imports counts.
+func TestEveryPackageAGoModuleAsksForIsImported(t *testing.T) {
+	light(t)
+	tree := repository(t)
+	dirs := goModuleDirs(t)
+	imported := map[string][]string{}
+	for _, rel := range tree.Files(t) {
+		if strings.HasSuffix(rel, ".go") {
+			dir := owningModule(rel, dirs)
+			for _, i := range tree.Go(t, token.NewFileSet(), rel).Imports {
+				imported[dir] = append(imported[dir], strings.Trim(i.Path.Value, `"`))
+			}
+		}
+	}
+	asked := 0
+	for _, dir := range dirs {
+		requires := tree.Requires(t, dir)
+		asked += len(requires)
+		for _, mod := range parsed.NotImported(requires, imported[dir]) {
+			t.Errorf("%s/go.mod asks for %s, and nothing there imports it.\n\n"+
+				"If this is a new major version, the code still imports the old one, which is now at whatever version something else asked for: "+
+				"move the imports to %s and run go mod tidy. Otherwise run go mod tidy, which takes it out.", dir, mod, mod)
+		}
+	}
+	if asked == 0 {
+		t.Fatal("no go.mod asks for anything, so this checked nothing")
 	}
 }
