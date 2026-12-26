@@ -196,7 +196,7 @@ jobs:
     permissions: {}
     steps:
       - name: Every allowed action
-        uses: $/.github/workflows/allowed-actions
+        uses: $/.github/actions/allowed-actions
 
   # When the converge fails - the apply, or the read-back finding the estate
   # did not settle - or the probe is refused, the merge that caused it is

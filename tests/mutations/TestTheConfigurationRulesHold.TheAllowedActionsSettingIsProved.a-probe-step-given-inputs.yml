@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: allowed_actions_probe
-file: .github/workflows/allowed-actions/action.yml
+file: .github/actions/allowed-actions/action.yml
 find: "    - name: actions/download-artifact\n      if: github.run_attempt == '0'\n"
 replace: "    - name: actions/download-artifact\n      if: github.run_attempt == '0'\n      with:\n        name: anything\n"
 mentions: "has with. The probe runs nothing and is given nothing"

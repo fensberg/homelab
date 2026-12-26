@@ -1,7 +1,7 @@
 guard: TestTheConfigurationRulesHold
 rule: allowed_actions_probe
 file: .github/workflows/converge-estate.yml
-find: "        uses: $/.github/workflows/allowed-actions\n"
+find: "        uses: $/.github/actions/allowed-actions\n"
 replace: "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n"
 mentions: "stops the converge that would allow it"
 why: >

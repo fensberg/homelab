@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: allowed_actions_probe
-file: .github/workflows/allowed-actions/action.yml
+file: .github/actions/allowed-actions/action.yml
 find: "uses: actions/download-artifact@"
 replace: "uses: actions/cache@"
 mentions: "the allowed-actions probe references actions/cache, which the setting does not allow, so the probe would fail every converge"

@@ -510,9 +510,11 @@ jobs:
           tools: ""
           env: PROOFS_CHANGED_SINCE
         env:
-          # What this run compares itself with: the pull request's base, or
-          # the queue's.
-          PROOFS_CHANGED_SINCE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          # What this run compares itself with: the queue's base, or, on a pull
+          # request, main as the merge checked out here has it. Its base.sha
+          # stays where the branch was made, and what main merged since would
+          # count as the pull request's own (#1052).
+          PROOFS_CHANGED_SINCE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
 
   mutation:
     # One shard of the mutants the change reaches, as shards dealt them.
@@ -560,9 +562,11 @@ jobs:
           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           env: PROOFS_CHANGED_SINCE SHARD
         env:
-          # What this run compares itself with: the pull request's base, or
-          # the queue's.
-          PROOFS_CHANGED_SINCE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          # What this run compares itself with: the queue's base, or, on a pull
+          # request, main as the merge checked out here has it. Its base.sha
+          # stays where the branch was made, and what main merged since would
+          # count as the pull request's own (#1052).
+          PROOFS_CHANGED_SINCE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
           # Which shard this is, which the run counts again and fails on
           # if the count differs.
           SHARD: ${{ matrix.i }}/${{ matrix.n }}

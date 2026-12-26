@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: allowed_actions_probe
-file: .github/workflows/allowed-actions/action.yml
+file: .github/actions/allowed-actions/action.yml
 find: "    - name: actions/download-artifact\n      if: github.run_attempt == '0'\n"
 replace: "    - name: actions/download-artifact\n      if: github.run_attempt == '1'\n"
 mentions: "which is worked out when the job runs and is never true. Any other either runs the step"

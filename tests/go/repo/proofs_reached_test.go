@@ -493,6 +493,31 @@ func checkEnvironment(t *testing.T) func(rel string) bool {
 	}
 }
 
+// A pull request's checks run on its merge with main as main is now, while the
+// event's base.sha stays at the commit the branch was made from. Compared with
+// that, whatever main merged since counts as the pull request's own: six
+// documents killed all 838 mutants on 2026-12-26 (#1052).
+func TestAPullRequestIsNotComparedWithWhereItsBranchWasMade(t *testing.T) {
+	light(t)
+	tree := repository(t)
+	for _, job := range findLedgerJobs(t) {
+		var wf struct {
+			Jobs map[string]struct {
+				Steps []struct {
+					Env map[string]any `yaml:"env"`
+				} `yaml:"steps"`
+			} `yaml:"jobs"`
+		}
+		tree.YAMLInto(t, job.workflow, &wf)
+		for _, step := range wf.Jobs[job.name].Steps {
+			since, has := step.Env[changedSinceEnv]
+			if has && strings.Contains(fmt.Sprint(since), "pull_request.base.sha") {
+				t.Errorf("%s job %s compares a pull request with its base.sha, where its branch was made, but runs on its merge with main as it is now, so everything main merged since counts as its own change. Compare with HEAD^1, the main that merge was made from.", job.workflow, job.name)
+			}
+		}
+	}
+}
+
 func TestAChangeReachesTheProofsItCouldAlter(t *testing.T) {
 	light(t)
 	declares := func(rel string) []string {

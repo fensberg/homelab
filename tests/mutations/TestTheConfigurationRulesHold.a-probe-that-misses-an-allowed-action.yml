@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: allowed_actions_probe
-file: .github/workflows/allowed-actions/action.yml
+file: .github/actions/allowed-actions/action.yml
 find: "      uses: ossf/scorecard-action@"
 replace: "      uses: actions/setup-node@"
 mentions: "does not reference ossf/scorecard-action"
