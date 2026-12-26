@@ -50,7 +50,7 @@ spec:
   chart:
     spec:
       chart: traefik
-      version: "41.7.1"
+      version: "43.3.0"
       sourceRef:
         kind: HelmRepository
         name: traefik
@@ -72,8 +72,8 @@ spec:
       repository: traefik/traefik
       # Written by `task render-image-digests` when the chart moves. The chart
       # runs the digest and reads the version from the tag.
-      tag: v3.7.14
-      digest: sha256:e849695bc5c317da0cec22bfee4794fd9e15871fe554f864d31b625983e883ff
+      tag: v3.8.2
+      digest: sha256:72627d0bb6cf903d5bf83bc5c7ed623172b1d1abc3dd750cc00fb8f6890fe531
 
     # One, for now. Everything over the web stops while it restarts, which is
     # seconds, and a second one is a second reservation on workers that have
