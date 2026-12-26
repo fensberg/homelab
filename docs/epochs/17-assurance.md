@@ -370,6 +370,35 @@ The operator's to answer. Each has a recommendation, and none is decided.
    19): every refusal has a mutant, and the mutant is killed. Open question
    11 stays open for Rego, to be asked again when piece 9's survey runs.
 
+3. **Untested new code is refused, and old code's tests only improve (the
+   operator, 2026-12-26).** No slack, one direction, and the end goal is
+   100%. Recorded only: Renovate (epoch 18) comes first.
+
+   What prompted it: the percentage floors in `tests/coverage-baseline.json`
+   rise only by hand, and 9 of 15 sat below what CI measured, `procurement` by
+   10.6 points and `security` by 10.7. The half point of tolerance is there
+   for wobble between runs, and seven full runs showed next to none: 12 of 14
+   Go modules gave the same figure every time.
+
+   **A total cannot hold this, as a percentage or as a count.** Untested new
+   code can be paid for with a throwaway test of old code, and the total stays
+   where it was. `tests/coverage-exemptions.yml` has the same hole, since it
+   counts per file. So it takes two checks that cannot be traded against each
+   other: new and changed lines are tested, and old lines only get better.
+
+   Proposed for pieces 8 and 9, to be agreed when each is built:
+
+   - Piece 8 also compares with `main` line by line: a line tested there is
+     still tested. No number is left to raise, so the percentage floors go
+     along with the exemptions file.
+   - Piece 9 fails a pull request for a survivor on any changed line, not only
+     in a package that destroys or publishes. A line that ran does not show
+     that a test looked at the result. This would widen criterion 9.
+   - Code that only runs against real machines has its decisions split out and
+     tested, or the first change to such a file is stuck.
+   - Shell has no line coverage yet. Until it does, it keeps the rule that a
+     test runs every script.
+
 ## Deferred
 
 - **A shorter `CLAUDE.md`** (#836), after the guards it describes have changed.
