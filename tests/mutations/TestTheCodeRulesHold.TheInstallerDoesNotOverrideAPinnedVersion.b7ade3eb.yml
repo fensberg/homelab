@@ -1,8 +1,8 @@
 guard: TestTheCodeRulesHold
 rule: the-installer-does-not-override-a-pinned-version
 file: scripts/install-dependencies.sh
-find: "\tinfo \"installing kubectl ${KUBECTL_VERSION}\""
-replace: "\tKUBECTL_VERSION=\"$(curl -fsSL https://dl.k8s.io/release/stable.txt)\"\n\tinfo \"installing kubectl ${KUBECTL_VERSION}\""
+find: "\tinfo \"installing talosctl ${TALOSCTL_VERSION}\""
+replace: "\tTALOSCTL_VERSION=\"$(curl -fsSL https://example.com/stable.txt)\"\n\tinfo \"installing talosctl ${TALOSCTL_VERSION}\""
 mentions: "overriding the pin"
 why: >
   Sourcing versions.env and then overwriting the value is worse than not

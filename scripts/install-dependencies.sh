@@ -9,12 +9,14 @@
 # second run must not regenerate the signing key, because replacing the one
 # GitHub knows about turns a working setup into refused pushes.
 #
-# Mostly presence rather than version. Anything already on PATH is left alone -
-# with two exceptions that are checked against the pin and REPLACED when they
-# differ, rclone and task, because both are consumed by scripts that depend on
-# their behaviour rather than merely their existence. This header used to say
-# presence-only without qualification, which stopped being true when those two
-# gained version checks.
+# With --tools it does one part of that and nothing else: it brings the tools
+# here to the versions this checkout pins, and is silent when they are there.
+# githooks/pre-commit runs it on every commit, so that a machine follows the
+# pins without anybody remembering to. It never needs root.
+#
+# What that part does not cover is checked by presence: op and gh come from
+# their publishers' apt repositories, and talosctl and rclone have no hash in
+# scripts/deliveries.lock yet, so nothing may install them unasked.
 set -euo pipefail
 
 info() { printf '  -> %s\n' "$1"; }
@@ -50,6 +52,92 @@ export PATH="$HOME/.local/bin:$PATH"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+# Every tool this machine takes from scripts/deliveries.lock: what the hooks,
+# the guards that run at push and the tasks a person runs find on PATH.
+belt=(
+	# The hooks and the checks. actionlint finds shellcheck by name, and where
+	# it is not there it reports no finding in a workflow's shell and exits 0
+	# (#398).
+	actionlint checkov codespell gitleaks hadolint pre-commit pre-commit-hooks
+	semgrep shellcheck shfmt task trivy trufflehog zizmor
+	# The configuration rules: what runs them, reads them and lints them.
+	conftest opa regal
+	# What a site is given, rendered and validated as a pull request's runner
+	# does it.
+	flux helm kubeconform kubectl kubernetes-json-schema kustomize
+	# The plan, the plays and the backups. ansible is the collections, and
+	# kubernetes the client they import.
+	age age-keygen ansible ansible-core kubernetes opentofu
+	# The Node packages' manager.
+	pnpm
+)
+
+# toolbelt brings Go, Node, every tool in the belt and the Node packages to
+# what this checkout pins. Presence is not the question: "already present"
+# left kubectl, flux, Go and Node at whatever a machine once had. It says what
+# it changes, changes nothing that is right already, and needs no root:
+# everything lands under ~/.local, ahead of an older copy elsewhere on PATH.
+toolbelt() {
+	local scripts root whole
+	scripts="$(cd "$(dirname "$0")" && pwd)"
+	root="$(dirname "$scripts")"
+	whole="$HOME/.local/share/deliveries/whole"
+	mkdir -p "$whole"
+
+	# One at a time: two checkouts may commit at once, and both would write
+	# the same files.
+	exec 9>"$HOME/.local/share/deliveries/updating"
+	flock 9
+
+	# Go takes the version it is told to, and checks it against Go's own
+	# checksum database. Taken first and told after, because a Go told of a
+	# version it could not download runs nothing at all. +auto, so a project
+	# elsewhere that asks for a newer one still gets it.
+	if [ "$(cd "$root" && go env GOVERSION)" != "go${GO_VERSION}" ]; then
+		info "updating go to ${GO_VERSION}"
+		(cd "$root" && GOTOOLCHAIN="go${GO_VERSION}" go version >/dev/null)
+		go env -w "GOTOOLCHAIN=go${GO_VERSION}+auto"
+	fi
+
+	# From the official archive, by the checksum recorded here: one read from
+	# beside the download would prove only that it arrived whole. `task
+	# order-deliveries` writes them when the version moves.
+	local NODE_ARCH NODE_SHA256
+	case "$GOARCH" in
+	amd64) NODE_ARCH=x64 NODE_SHA256=14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647 ;;
+	arm64) NODE_ARCH=arm64 NODE_SHA256=01443c1e1a29e531ccad5a46fefa6df490d2189c49f7955904aecdbb0fe86fdc ;;
+	esac
+	if [ "$(node --version 2>/dev/null)" != "v${NODE_VERSION}" ]; then
+		info "updating node to ${NODE_VERSION}"
+		curl -fsSL -o "$TMP/node.tar.xz" \
+			"https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"
+		echo "${NODE_SHA256}  $TMP/node.tar.xz" | sha256sum -c --quiet -
+		mkdir "$TMP/node"
+		tar -C "$TMP/node" --strip-components=1 -xJf "$TMP/node.tar.xz"
+		rm -rf "$whole/node"
+		mv "$TMP/node" "$whole/node"
+		mkdir -p "$HOME/.local/bin"
+		for bin in node npm npx corepack; do
+			ln -sf "$whole/node/bin/${bin}" "$HOME/.local/bin/${bin}"
+		done
+	fi
+
+	# Each by hash, and one the lock orders as it is here is not fetched.
+	"$scripts/take-delivery.sh" "${belt[@]}" | sed '/ is already here, as the lock orders it$/d'
+
+	# prettier, markdownlint-cli2, commitlint and the test tier's packages, by
+	# the hashes in pnpm-lock.yaml. pnpm keeps a copy of the lock it installed.
+	if ! cmp -s "$root/pnpm-lock.yaml" "$root/node_modules/.pnpm/lock.yaml"; then
+		info "updating the Node packages to pnpm-lock.yaml"
+		(cd "$root" && pnpm install --frozen-lockfile)
+	fi
+}
+
+if [ "${1:-}" = --tools ]; then
+	toolbelt
+	exit 0
+fi
+
 need_apt=()
 
 step "Base packages (git, jq, curl, unzip)"
@@ -67,9 +155,10 @@ if [ "${#need_apt[@]}" -gt 0 ]; then
 	ok "base packages installed"
 fi
 
-step "Go (pinned)"
+step "Go"
+# The first Go on a machine. toolbelt, below, moves it to the pinned version.
 if has go; then
-	skip "go already present ($(go version))"
+	skip "go already present"
 else
 	info "downloading go${GO_VERSION}.linux-${GOARCH}.tar.gz"
 	curl -fsSL -o "$TMP/go.tar.gz" "https://go.dev/dl/go${GO_VERSION}.linux-${GOARCH}.tar.gz"
@@ -85,65 +174,6 @@ PROFILE
 	ok "go ${GO_VERSION} installed"
 fi
 
-step "Node.js (pinned)"
-# Needed only by the JavaScript/TypeScript test tier (vitest, playwright,
-# tsc - see tests/README.md). Nothing in the ignition path touches Node, so a
-# failure here does not stop the button working; `task test:frontend` self-skips
-# when it is absent.
-#
-# Installed from the official tarball rather than apt for the same reason Go
-# is: Debian ships whatever it ships, and this project pins. Both checksums
-# are recorded here rather than fetched from SHASUMS256.txt at run time -
-# fetching the checksum from the same place as the artefact proves only that
-# the download was not corrupted in transit, not that it is the file this
-# repository was tested against. `task order-deliveries` writes them when the
-# version moves.
-case "$GOARCH" in
-amd64) NODE_ARCH=x64 NODE_SHA256=14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647 ;;
-arm64) NODE_ARCH=arm64 NODE_SHA256=01443c1e1a29e531ccad5a46fefa6df490d2189c49f7955904aecdbb0fe86fdc ;;
-esac
-if has node; then
-	skip "node already present ($(node --version))"
-else
-	info "downloading node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"
-	curl -fsSL -o "$TMP/node.tar.xz" \
-		"https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"
-	echo "${NODE_SHA256}  $TMP/node.tar.xz" | sha256sum -c -
-	sudo rm -rf /usr/local/node
-	sudo mkdir -p /usr/local/node
-	sudo tar -C /usr/local/node --strip-components=1 -xJf "$TMP/node.tar.xz"
-	for bin in node npm npx corepack; do
-		sudo ln -sf "/usr/local/node/bin/${bin}" "/usr/local/bin/${bin}"
-	done
-	ok "node ${NODE_VERSION} installed"
-fi
-
-step "pnpm (pinned)"
-# From scripts/deliveries.lock by hash, at the version scripts/versions.env
-# pins, like every locked tool (#877). Not corepack, which installed whatever
-# package.json's packageManager named, with no hash; package.json names none
-# now, and pnpm-workspace.yaml's pmOnFail refuses one named later rather than
-# letting pnpm download it. Into ~/.local/bin, ahead of a pnpm corepack once
-# linked into /usr/local/bin.
-info "taking delivery of pnpm ${PNPM_VERSION}"
-"$(dirname "$0")/take-delivery.sh" pnpm
-ok "pnpm installed into ~/.local/bin"
-# The Node packages pnpm-lock.yaml pins, by their hashes: the test tier's, and
-# prettier, markdownlint-cli2 and commitlint, which the commit hooks run
-# through `pnpm exec` (#877). Without them a commit fails at its first hook.
-info "installing the Node packages pnpm-lock.yaml pins"
-(cd "$(dirname "$0")/.." && pnpm install --frozen-lockfile)
-ok "Node packages installed"
-
-step "OpenTofu (pinned)"
-# The release scripts/deliveries.lock pins by hash (#416, #1159). Into
-# ~/.local like every delivery, so no sudo, and not skipped when tofu is already
-# present - every locked tool is installed from the lock, every run, so a
-# machine converges on what the lock says rather than on what it once had.
-info "taking delivery of tofu ${TOFU_VERSION}"
-"$(dirname "$0")/take-delivery.sh" opentofu
-ok "tofu ${TOFU_VERSION} installed"
-
 step "1Password CLI"
 if has op; then
 	skip "op already present ($(op --version))"
@@ -158,25 +188,6 @@ else
 	ok "op installed"
 fi
 
-step "kubectl (pinned)"
-if has kubectl; then
-	skip "kubectl already present ($(kubectl version --client -o yaml 2>/dev/null | grep gitVersion | head -1))"
-else
-	# KUBECTL_VERSION comes from versions.env, like every other pin.
-	#
-	# This line used to overwrite it with `curl .../stable.txt`, so the
-	# workstation took whatever upstream called stable that day while the
-	# runner image honoured the pin - two clients against one cluster, from
-	# the file whose whole job is stopping exactly that. The talosctl block
-	# directly below was always correct, which is what made it an oversight
-	# rather than a decision. #178.
-	info "installing kubectl ${KUBECTL_VERSION}"
-	curl -fsSL -o "$TMP/kubectl" "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${GOARCH}/kubectl"
-	chmod +x "$TMP/kubectl"
-	sudo mv "$TMP/kubectl" /usr/local/bin/kubectl
-	ok "kubectl ${KUBECTL_VERSION} installed"
-fi
-
 step "talosctl (pinned)"
 if has talosctl; then
 	skip "talosctl already present"
@@ -187,40 +198,6 @@ else
 	sudo chmod +x /usr/local/bin/talosctl
 	ok "talosctl ${TALOSCTL_VERSION} installed"
 fi
-
-step "flux (pinned)"
-if has flux; then
-	skip "flux already present"
-else
-	info "installing flux ${FLUX_VERSION}"
-	curl -fsSL "https://github.com/fluxcd/flux2/releases/download/v${FLUX_VERSION}/flux_${FLUX_VERSION}_linux_${GOARCH}.tar.gz" \
-		-o "$TMP/flux.tar.gz"
-	tar -C "$TMP" -xzf "$TMP/flux.tar.gz" flux
-	sudo mv "$TMP/flux" /usr/local/bin/flux
-	ok "flux ${FLUX_VERSION} installed"
-fi
-
-step "helm (pinned)"
-# Only ever used to render a chart this repository commits -
-# scripts/tasks/render/chart.sh, behind task render-cni, render-gateway-api
-# and render-crds - never to install anything into a cluster. From the lock,
-# and not skipped when a helm is already here: this step used to skip any
-# helm it found, whatever its version, so a machine rendered with whichever
-# it once had. A /usr/local/bin/helm an earlier run left is behind
-# ~/.local/bin for the render, which puts that first.
-info "taking delivery of helm ${HELM_VERSION}"
-"$(dirname "$0")/take-delivery.sh" helm
-ok "helm ${HELM_VERSION} installed into ~/.local/bin"
-
-step "age (pinned)"
-# From the lock, and not skipped when an age is already here: Debian's package
-# was installed and kept whatever its version, and the one it ships is older
-# than v1.3.0, which cannot encrypt to the post-quantum recipient a backup is
-# held to, nor make one with age-keygen -pq. ~/.local/bin is ahead of the
-# package's /usr/bin on PATH.
-info "taking delivery of age ${AGE_VERSION}"
-"$(dirname "$0")/take-delivery.sh" age age-keygen
-ok "age ${AGE_VERSION} installed into ~/.local/bin"
 
 step "rclone (pinned)"
 # Presence is not the same question as version, and this step is the one place
@@ -256,16 +233,6 @@ else
 	ok "rclone ${RCLONE_DEB_VERSION} installed"
 fi
 
-step "task (go-task)"
-# From the lock, like every other tool here that has no ecosystem of its own:
-# the release's static archive, refused unless its SHA256 matches. It used to
-# be the .deb from the same release, installed with sudo and checked against
-# nothing. CI is to run it too (epoch 16, piece 3), and both then run the
-# one binary.
-info "taking delivery of task ${TASK_VERSION}"
-"$(dirname "$0")/take-delivery.sh" task
-ok "task installed into ~/.local/bin"
-
 step "gh (GitHub CLI)"
 if has gh; then
 	skip "gh already present ($(gh --version | head -1))"
@@ -280,25 +247,13 @@ else
 	ok "gh installed"
 fi
 
-step "Python tools, from the lock"
-# Every Python tool this machine uses, installed from scripts/deliveries.lock
-# by hash (#416), and deliberately NOT skipped when a tool is already present.
-# "Present" is not "at the version the lock pins": a tool installed before the
-# lock existed would otherwise stay at whatever it was, with dependencies
-# nobody checked, while every check here assumed otherwise. pip does nothing
-# when every pin is already satisfied, so running this every time costs a few
-# seconds and is the only way the machine converges on the one version.
-#
-# pre-commit-hooks is here because .pre-commit-config.yaml runs its checks as
-# local hooks from this install; without it every commit fails on "No module
-# named pre_commit_hooks".
-#
-# Into an isolated environment rather than the user site (#423). The first
-# version of this installed them with pip --user, where a package the OS
-# already ships satisfied the lock with no hash compared, and the locked
-# packages replaced Debian's own for every Python program this account runs.
-# Whatever that left behind is removed first - only packages the lock names,
-# and only from the user site - so nothing still shadows the OS.
+step "The toolbelt, from the lock"
+# The first version of the Python tools' install put them in the user site
+# with pip --user, where a package the OS already ships satisfied the lock
+# with no hash compared, and the locked packages replaced Debian's own for
+# every Python program this account runs (#423). Whatever that left behind is
+# removed first - only packages the lock names, and only from the user site -
+# so nothing still shadows the OS.
 user_site="$(python3 -m site --user-site 2>/dev/null || true)"
 leftovers=()
 if [ -n "$user_site" ] && [ -d "$user_site" ]; then
@@ -316,19 +271,8 @@ if [ "${#leftovers[@]}" -gt 0 ]; then
 	info "removing ${#leftovers[@]} locked packages an earlier install left in the user site"
 	python3 -m pip uninstall --break-system-packages --yes "${leftovers[@]}"
 fi
-info "installing ansible-core, pre-commit, pre-commit-hooks, checkov, zizmor, codespell and semgrep from the lock"
-"$(dirname "$0")/take-delivery.sh" ansible-core pre-commit pre-commit-hooks checkov zizmor codespell semgrep
-ok "python tools installed at the locked versions"
-
-step "Ansible collections"
-# ansible-core does not bundle community collections the way the full
-# 'ansible' package does, so that package is taken as well: community.crypto
-# and ansible.posix for hypervisor-prep.yml, kubernetes.core and the Python
-# client it imports for the machine roll. From the lock, by hash, like every
-# other delivery - they used to come from Galaxy on version ranges with
-# nothing checking what arrived.
-"$(dirname "$0")/take-delivery.sh" ansible kubernetes
-ok "ansible collections installed at the locked versions"
+toolbelt
+ok "every tool is at its pin"
 
 step "pre-commit"
 # Installing the tool is not enough on its own: without this, pre-commit only
@@ -410,90 +354,6 @@ ok "git hooks wired to githooks/, with the supplier guard ahead of pre-commit"
 # refused, and nothing anywhere saying why. So the registration happens here,
 # and a failure to register is a warning with the exact command rather than a
 # silent gap.
-
-step "hadolint and shellcheck (pinned)"
-# Single static binaries from their publishers' releases, installed only if
-# their SHA256 matches scripts/deliveries.lock, and deliberately NOT skipped
-# when already present: a binary on PATH says nothing about which file it was.
-# A download is cheap next to a check that runs on a binary nobody verified.
-#
-# Why shellcheck is here at all:
-#
-# Not only for the lint / shell lane's local equivalent.
-#
-# actionlint finds shellcheck by NAME on PATH and, when it is not there, it
-# disables the integration and exits 0. Its own help says so: with an empty
-# value, "shellcheck integration will be disabled". So a machine without the
-# binary runs `task validate:infrastructure` and the pre-commit actionlint hook unable to
-# report any SC-class finding in a workflow run: block, and they report clean
-# rather than reporting that they did not look (#398).
-#
-# (Written as one sentence rather than starting a line with the tool's name
-# and a space, which ShellCheck reads as a directive and then refuses to
-# parse - SC1072, caught by this very lane on the commit that added it.)
-#
-# ubuntu-latest ships shellcheck preinstalled, so CI's actionlint had it and
-# the devbox's did not. That is not hypothetical: a Go formatting check was
-# added to the Validate lane, `task fix`, `task validate:infrastructure` and `task test` all
-# exited 0 locally, and CI then failed the Format lane with SC2046 - a real
-# finding, since unquoted command substitution splits on whitespace and, with
-# no files matched at all, gofmt reads stdin and blocks until the job times out.
-info "taking delivery of hadolint ${HADOLINT_VERSION} and shellcheck ${SHELLCHECK_VERSION}"
-"$(dirname "$0")/take-delivery.sh" hadolint shellcheck
-ok "hadolint and shellcheck installed into ~/.local/bin"
-
-# The binaries the format hooks run as system hooks: actionlint, shfmt and
-# gitleaks, from the lock by hash rather than cloned and built by pre-commit
-# (#877). A commit runs them, so a machine without them cannot commit.
-info "taking delivery of actionlint ${ACTIONLINT_VERSION}, shfmt ${SHFMT_VERSION} and gitleaks ${GITLEAKS_VERSION}"
-"$(dirname "$0")/take-delivery.sh" actionlint shfmt gitleaks
-ok "actionlint, shfmt and gitleaks installed into ~/.local/bin"
-
-# kustomize, the renderer the drafter builds an application's directory with
-# (scripts/drafter), so that the plan's capacity check renders here what it
-# renders on a pull request's runner.
-info "taking delivery of kustomize ${KUSTOMIZE_VERSION}"
-"$(dirname "$0")/take-delivery.sh" kustomize
-ok "kustomize installed into ~/.local/bin"
-
-# kubeconform and the Kubernetes schemas it checks against, so that task
-# validate:infrastructure checks here what it checks on a pull request,
-# with nothing fetched while it runs.
-info "taking delivery of kubeconform ${KUBECONFORM_VERSION} and the schemas of Kubernetes ${KUBERNETES_VERSION}"
-"$(dirname "$0")/take-delivery.sh" kubeconform kubernetes-json-schema
-ok "kubeconform and its schemas installed under ~/.local"
-
-# Conftest, which runs the configuration rules in policy/conftest. The guards
-# that run at push are among them (TestTheConfigurationRulesHold), so a
-# workstation without it cannot push.
-info "taking delivery of conftest ${CONFTEST_VERSION}"
-"$(dirname "$0")/take-delivery.sh" conftest
-ok "conftest installed into ~/.local/bin"
-
-# OPA, which reads the configuration rules themselves: a guard that runs at
-# push (TestOnlyTheSelectorsReadTheInput) asks it for each rule's syntax tree.
-info "taking delivery of opa ${OPA_VERSION}"
-"$(dirname "$0")/take-delivery.sh" opa
-ok "opa installed into ~/.local/bin"
-
-# Regal, which lints the configuration rules: the push hook runs it over every
-# change to one (rego-lint, TestTheConfigurationRulesAreWrittenAsTheirLinterWouldHaveThem),
-# so a workstation without it cannot push a policy change.
-info "taking delivery of regal ${REGAL_VERSION}"
-"$(dirname "$0")/take-delivery.sh" regal
-ok "regal installed into ~/.local/bin"
-
-# TruffleHog, which the push hook runs over the commits a push would publish
-# (security guard-secrets), so a workstation without it cannot push.
-info "taking delivery of trufflehog ${TRUFFLEHOG_VERSION}"
-"$(dirname "$0")/take-delivery.sh" trufflehog
-ok "trufflehog installed into ~/.local/bin"
-
-# Trivy, which the scan / vulnerabilities lane runs: the same binary here, so
-# the lane's one command runs on this machine too.
-info "taking delivery of trivy ${TRIVY_VERSION}"
-"$(dirname "$0")/take-delivery.sh" trivy
-ok "trivy installed into ~/.local/bin"
 
 step "commit signing"
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"

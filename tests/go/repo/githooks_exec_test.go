@@ -120,6 +120,11 @@ func main() {
 }
 `, 0o644)
 
+	// The stand-in for the installer, which the commit shim asks to bring the
+	// tools to their pins.
+	write(filepath.Join(dir, "scripts", "install-dependencies.sh"),
+		"#!/usr/bin/env bash\necho \"tools $*\" >> \"$HOOK_LOG\"\n", 0o755)
+
 	write(filepath.Join(dir, ".pre-commit-config.yaml"), "repos: []\n", 0o644)
 
 	initRepo := exec.Command("git", "init", "-q", dir)
@@ -267,6 +272,43 @@ func TestAFailingGuardStopsTheHookBeforePreCommit(t *testing.T) {
 The guard's whole purpose is to stop before anything third-party is installed.`, hook, f.ran(t))
 			}
 		})
+	}
+}
+
+// A commit brings the tools to their pins after the guard and before
+// pre-commit, and is not stopped when it cannot.
+//
+// After the guard, because it installs what the lock says and the guard is
+// what holds the lock to the suppliers. Not stopped, because the operator
+// decided on 2026-12-26 that tools behind their pins are updated, never
+// reported as something to do.
+func TestACommitUpdatesTheToolsBeforeAnyHookRunsOne(t *testing.T) {
+	heavy(t, "builds and runs the commit shim for real, seconds apiece")
+	f := newHookFixture(t, 0)
+	if out, err := f.hook(t, "pre-commit", ""); err != nil {
+		t.Fatalf("the shim exited %v\n%s", err, out)
+	}
+	log := f.ran(t)
+	guard := strings.Index(log, "security guard-deliveries")
+	tools := strings.Index(log, "tools --tools")
+	precommit := strings.Index(log, "pre-commit ")
+	if tools < 0 {
+		t.Fatalf("the commit never brought the tools to their pins, so its hooks run whatever this machine has:\n%s", log)
+	}
+	if guard < 0 || tools < guard || precommit < tools {
+		t.Errorf("the order must be the guard, the tools, then pre-commit, and is:\n%s", log)
+	}
+
+	f = newHookFixture(t, 0)
+	if err := os.WriteFile(filepath.Join(f.dir, "scripts", "install-dependencies.sh"), []byte("#!/usr/bin/env bash\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err := f.hook(t, "pre-commit", "")
+	if err != nil || !strings.Contains(f.ran(t), "pre-commit ") {
+		t.Errorf("tools that could not be updated stopped the commit, so a machine with no network cannot commit: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "could not be updated") {
+		t.Errorf("the tools could not be updated and the shim did not say so:\n%s", out)
 	}
 }
 

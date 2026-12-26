@@ -1563,6 +1563,19 @@ while the work was built.
   - Whether a change weakens a check is a warning, because one may be meant.
   - Left to CI: the machine roll's tests, the mutation tests and the engineer's
     module, which take minutes. hadolint and zizmor failed none of our commits.
+- **A commit brings the machine's tools to their pins (the operator,
+  2026-12-26).** A check run by an old tool passes what CI refuses, and a
+  workstation was fourteen tools behind: the installer skipped kubectl, flux,
+  Go and Node when any version was there, and nothing ran it again.
+  - `githooks/pre-commit` runs `install-dependencies.sh --tools`, after the
+    supplier guard and before pre-commit. It takes a third of a second when
+    nothing has moved.
+  - It updates, and never reports something to do. Where it cannot fetch, it
+    says so and the commit goes on with the tools that are here; CI checks with
+    the pinned ones regardless.
+  - Left out: talosctl and rclone, which `scripts/deliveries.lock` holds no
+    hash for, so nothing may install them unasked; op and gh, which come from
+    apt.
 - **A patch is checked by the whole pre-push stage** on a copy with it
   applied, before it is handed over, not only by `-short`.
 - **A piece that moves code compares old with new whole** before it opens its

@@ -2,7 +2,7 @@
 guard: TestTheCodeRulesHold
 rule: nothing-installs-from-pypi-outside-take-delivery
 file: scripts/install-dependencies.sh
-find: '"$(dirname "$0")/take-delivery.sh" ansible-core pre-commit pre-commit-hooks checkov zizmor codespell'
+find: '"$scripts/take-delivery.sh" "${belt[@]}"'
 replace: 'python3 -m pip install --user --break-system-packages "checkov==${CHECKOV_VERSION}"'
 mentions: "installs from a Python package index outside scripts/take-delivery.sh"
 why: >

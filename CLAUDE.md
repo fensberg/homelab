@@ -289,7 +289,7 @@ guard-deliveries` refuses one that disagrees (#416). A `tools:` entry
 One entrypoint, a Go program, run from the Linux workstation:
 
 ```sh
-./scripts/install-dependencies.sh   # once
+./scripts/install-dependencies.sh   # once; each commit then keeps the tools at their pins
 task start SITE=site0               # builds the contractor and prints the command to run it
 GH_TOKEN=$(gh auth token) ./toolshed/contractor build-site -site site0 # the actual run - always run this directly, never through task
 ```

@@ -1,0 +1,9 @@
+guard: TestACommitUpdatesTheToolsBeforeAnyHookRunsOne
+file: githooks/pre-commit
+find: "if ! ./scripts/install-dependencies.sh --tools; then"
+replace: "if false; then"
+mentions: "the commit never brought the tools to their pins"
+why: >
+  Nothing else on a workstation follows the pins. Left to a person to rerun
+  the installer, one was fourteen tools behind on 2026-12-26, and its
+  commits passed checks that a pull request's runner then refused.
