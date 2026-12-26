@@ -1,0 +1,9 @@
+guard: TestVersionsAreDeclaredOnceAndSharedByBoth
+file: .github/runner-image/Dockerfile
+find: "kubectl opentofu rclone talosctl"
+replace: "kubectl opentofu talosctl"
+mentions: "does not take rclone from"
+why: >
+  The image downloaded its tools itself, with no hash, until #1321. One that
+  goes back to that is held to nothing, and it runs with the estate's
+  credentials.

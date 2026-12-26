@@ -26,13 +26,14 @@
     "build as a second context named reads, laid out by their paths here, and",
     "they are part of the image's fingerprint: a change to one is a new image.",
     "A read may be a file or a directory, which is every file tracked in it.",
-    "The pull-request runner reads the locked installer and its lock, so that",
-    "what it carries arrived by the same hashes as on every other machine."
+    "Both runners read the locked installer and its lock, so that what they",
+    "carry arrived by the same hashes as on every other machine."
   ],
   "orders": [
     {
       "name": "runner",
-      "context": ".github/runner-image"
+      "context": ".github/runner-image",
+      "reads": ["scripts/take-delivery.sh", "scripts/deliveries.lock"]
     },
     {
       "name": "pull-request-runner",
