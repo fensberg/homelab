@@ -18,17 +18,18 @@
 # is advice, and whether it ran is known only to the workstation, so nothing
 # in CI is ever skipped because a hook passed.
 # TestEveryLocalGuardIsAlsoEnforcedInCI and TestEveryPushHookRunsWhatCIRuns
-# hold that. Checkov stays CI's alone: given files rather than the
-# repository, it ignores .checkov.yaml's skip-path and loses what other files
-# say, so at push it would refuse what CI passes (measured 2026-12-09).
+# hold that. Checkov is run whole and never handed files: given files rather
+# than the repository, it ignores .checkov.yaml's skip-path and loses what
+# other files say, so it would refuse what CI passes (measured 2026-12-09).
 #
 # Three stages, three different jobs - default_stages keeps them from
 # bleeding into each other. Formatting has no explicit stage, so it inherits
 # pre-commit from the default and runs on every commit. The fast guards
-# (below) set their own stage to pre-push, and hold a budget: a commit and a
-# push together should take under ten seconds, so only what cannot be undone
-# after a push, and what answers in milliseconds, runs there - the rest is the
-# pull request's job. commitlint sets its own stage to commit-msg, the only
+# (below) set their own stage to pre-push, and hold a budget: a push should
+# take about thirty seconds, so what runs there is what cannot be undone
+# after a push, what answers in milliseconds, and the few checks that take
+# seconds and that pull requests fail on most, each only when the push changes
+# what it reads - the rest is the pull request's job. commitlint sets its own stage to commit-msg, the only
 # stage that ever sees the message text at all.
 default_install_hook_types: [pre-commit, pre-push, commit-msg]
 default_stages: [pre-commit]
@@ -310,8 +311,13 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push]
-        # Only what cannot be undone and what answers in milliseconds, so a
-        # commit and a push together stay under ten seconds.
+        # What cannot be undone, what answers in milliseconds, and five
+        # guards that take seconds and failed the most pull requests: the
+        # configuration rules, and those on the owner's name, on references
+        # to guards that are gone, on retries, and on policy no test runs.
+        # Side by side they add about three seconds here, and a hook of their
+        # own would add six. With the checks below, a push stays near thirty
+        # seconds.
         #
         # This used to be `task validate` and the whole of `task test`: 160
         # seconds per push, 107 of them in two checks on the checks - the
@@ -363,6 +369,59 @@ repos:
         language: system
         pass_filenames: false
         files: (_test\.go|\.tftest\.hcl|^tests/js/.*\.(test|spec)\.ts|^tests/coverage-baseline\.json)$
+        stages: [pre-push]
+
+      # The checks that failed the most pull requests here, counted over the
+      # month to 2026-12-26: 84 commits failed for a reason of their own, and
+      # what ran at push would have told of 4. With these and the five guards
+      # above it is 47 (epoch 16, decision 19). Each runs what CI runs, and
+      # the slower ones only when the push changes what they read.
+      #
+      # Untested functions, 15 commits: the guard CI runs, over the Go modules
+      # the push changes. 2 to 12 seconds a module.
+      - id: untested-functions
+        name: no untested function goes undeclared (pre-push)
+        entry: go test -C tests/go -count=1 ./repo -run ^TestEveryUncoveredFunctionIsDeclared$ -changed
+        language: system
+        pass_filenames: false
+        files: \.go$
+        stages: [pre-push]
+      # 9 commits, about 4 seconds. It warns and never refuses, because a
+      # weakening may be meant, so verbose: what a passing hook says is
+      # otherwise not shown.
+      - id: weakening
+        name: whether this weakens a check (pre-push, a warning)
+        entry: bash scripts/tasks/gate/weakening.sh --warn
+        language: system
+        pass_filenames: false
+        always_run: true
+        verbose: true
+        stages: [pre-push]
+      # 4 commits, about 10 seconds: the whole repository, for the reason at
+      # the top of this file.
+      - id: misconfiguration
+        name: checkov (pre-push)
+        entry: task scan:misconfiguration
+        language: system
+        pass_filenames: false
+        files: (^\.github/|^infrastructure/|^clusters/|^\.checkov\.yaml$|\.tf$|Dockerfile$)
+        stages: [pre-push]
+      # 3 commits, under a second.
+      - id: spelling
+        name: codespell (pre-push)
+        entry: task lint:spelling
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+      # 2 commits, about 2 seconds. Agreed on 2026-12-11 and not wired until
+      # this was.
+      - id: shellcheck
+        name: shellcheck (pre-push)
+        entry: task lint:shell
+        language: system
+        pass_filenames: false
+        types: [shell]
         stages: [pre-push]
 
   # gitleaks, a local system hook over the binary scripts/take-delivery.sh

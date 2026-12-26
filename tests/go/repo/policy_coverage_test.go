@@ -63,7 +63,7 @@ func policyCoverage(t *testing.T) regoCoverage {
 }
 
 func TestEveryLineOfThePolicyIsRunByItsOwnTests(t *testing.T) {
-	heavy(t, "runs every policy test again with coverage, after the push hook's verify has run them")
+	light(t)
 	c := policyCoverage(t)
 	files := policyFiles(t)
 	var unrun []string

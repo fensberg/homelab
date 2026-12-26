@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -111,8 +112,34 @@ func runConftest(t *testing.T, args ...string) (string, bool) {
 	return out, true
 }
 
+// pinnedActions is the file saying what the pinned actions run. A check has
+// it from .github/workflows/offline, which fetched it before the check began,
+// as the check has no network. Anywhere else the same program makes it here.
+// It keeps each action's file by its commit, in this machine's cache, so
+// GitHub is asked only about an action it has not seen.
+func pinnedActions(t *testing.T) string {
+	t.Helper()
+	if fetched := os.Getenv(pinnedActionsEnv); fetched != "" {
+		return fetched
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatalf("finding where to keep what the pinned actions run: %v", err)
+	}
+	tree := repository(t)
+	made := t.TempDir()
+	program, out := filepath.Join(made, "pinnedactions"), filepath.Join(made, "what-they-run.json")
+	if stdout, stderr, err := tree.Invoke(parsed.Run{}, "go", "build", "-C", ".github/workflows/offline/pinnedactions", "-o", program, "."); err != nil {
+		t.Fatalf("building the program that says what the pinned actions run: %v\n%s%s", err, stdout, stderr)
+	}
+	if stdout, stderr, err := tree.InvokeBinary(parsed.Run{}, program, out, filepath.Join(cache, "homelab", "pinned-actions")); err != nil {
+		t.Fatalf("asking what the pinned actions run: %v\n%s%s", err, stdout, stderr)
+	}
+	return out
+}
+
 func TestTheConfigurationRulesHold(t *testing.T) {
-	heavy(t, "plans every site's roots from nothing and renders every layer Flux applies, for the rules over what each makes, which takes seconds")
+	light(t)
 	if !repository(t).IsDir(conftestRules) {
 		t.Fatalf("%s is not there, so no configuration rule runs", conftestRules)
 	}
@@ -126,12 +153,8 @@ func TestTheConfigurationRulesHold(t *testing.T) {
 	// Which of the files are the ones Flux applies, found from each site's
 	// entry, so a rule over them reads what Flux reads.
 	args = append(args, repository(t).FluxApplied(t))
-	// What the pinned actions run, fetched before the check by
-	// .github/workflows/offline, so a rule can judge it with no network.
-	// Not set, nothing is handed in and the rule that needs it refuses.
-	if fetched := os.Getenv(pinnedActionsEnv); fetched != "" {
-		args = append(args, fetched)
-	}
+	// What the pinned actions run, so a rule can judge it.
+	args = append(args, pinnedActions(t))
 	out, ok := runConftest(t, args...)
 	if !ok {
 		var refused []string

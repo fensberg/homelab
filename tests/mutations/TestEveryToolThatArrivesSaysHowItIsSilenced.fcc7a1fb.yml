@@ -1,6 +1,6 @@
 guard: TestEveryToolThatArrivesSaysHowItIsSilenced
 file: tests/silencers.yml
-find: "arrives_as: [CHECKOV_VERSION]"
+find: "arrives_as: [CHECKOV_VERSION, misconfiguration]"
 replace: "arrives_as: []"
 mentions: "has not heard of"
 why: >

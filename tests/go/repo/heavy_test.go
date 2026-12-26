@@ -15,15 +15,16 @@ import (
 // heavy skips a guard under `go test -short`, which is what the pre-push hook
 // runs, and says why the guard can wait for the pull request.
 //
-// THE BUDGET. Committing and pushing together should take under ten seconds,
-// and a hook nobody waits on is a hook nobody bypasses. The full suite took
-// 160 seconds at push, and two checks on the checks were 107 of them. So a
-// push runs only what cannot be undone once it is public - a real name, a
-// secret, an unsigned commit - and the guards that answer in milliseconds.
+// THE BUDGET. A push should take about thirty seconds, and a hook nobody
+// waits on is a hook nobody bypasses. The full suite took 160 seconds at
+// push, and two checks on the checks were 107 of them. So a push runs what
+// cannot be undone once it is public - a real name, a secret, an unsigned
+// commit - the guards that answer in milliseconds, and those that take a few
+// seconds and are what pull requests fail on most (epoch 16, decision 19).
 // CI's Test lane runs everything, without -short, on every pull request.
 //
-// WHAT MAY BE HEAVY. A guard whose failure a later push can fix, and which
-// costs whole seconds. Never one that stops something being published that
+// WHAT MAY BE HEAVY. A guard whose failure a later push can fix, which costs
+// whole seconds, and which seldom fails. Never one that stops something being published that
 // cannot be unpublished - a real name or address in a fixture or a pasted
 // transcript is public the moment the push lands, and no later push takes it
 // back.

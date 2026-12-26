@@ -1,0 +1,9 @@
+guard: TestAPushIsWarnedOfAWeakeningAndGoesOn
+file: scripts/tasks/gate/weakening.sh
+find: "\tfi\n\texit 0\n"
+replace: "\t\texit 1\n\tfi\n\texit 0\n"
+mentions: "a weakening stopped the push, and it is only to warn"
+why: >
+  A weakening may be meant, and then it goes in past the check by the
+  operator's hand. A push hook that refused it would leave no way to publish
+  it at all.

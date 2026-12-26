@@ -1552,6 +1552,18 @@ while the work was built.
   294 refusals get their mutants now.
 - **ShellCheck runs at push** (`task lint:shell`, about a second), so a moved
   script cannot first meet it in CI.
+- **A push runs the checks pull requests fail on most, in about thirty seconds
+  (agreed 2026-12-26).** The limit was ten, for a commit and a push together.
+  Over the month before, 123 of our commits failed a check: 39 only by the
+  network or a cancelled run, and 84 for a reason of their own. What ran at push
+  would have told of 4 of the 84, and now it is 47.
+  - Added: untested functions in the Go modules a push changes, the
+    configuration rules, the guards on the owner's name, on references to guards
+    that are gone, on retries and on policy no test runs, Checkov, codespell,
+    and ShellCheck, which was agreed above and never wired.
+  - Whether a change weakens a check is a warning, because one may be meant.
+  - Left to CI: the machine roll's tests, the mutation tests and the engineer's
+    module, which take minutes. hadolint and zizmor failed none of our commits.
 - **A patch is checked by the whole pre-push stage** on a copy with it
   applied, before it is handed over, not only by `-short`.
 - **A piece that moves code compares old with new whole** before it opens its

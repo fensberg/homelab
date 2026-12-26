@@ -57,7 +57,7 @@ var declaredRetries = map[string]string{
 }
 
 func TestThereIsOnlyOneRetryAndANewOneIsRefused(t *testing.T) {
-	heavy(t, "semgrep reads every script and workflow for a retry, a few seconds")
+	light(t)
 
 	// Every file that could hold one: shell, Go, workflows, the taskfile.
 	candidates := tracked(t, func(rel string) bool {
