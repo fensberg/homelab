@@ -1,0 +1,75 @@
+# Every action the approved suppliers list allows, each in a step that never
+# runs. The estate's converge ends with a job that uses this, which GitHub
+# refuses to set up exactly when the allowed-actions setting refuses one of
+# them (#882).
+#
+# Each commit is a witness: the setting allows an action at every commit, so
+# any real commit of it proves it. Its version is beside it all the same, so
+# that Renovate moves it with the workflows' own (#1098).
+# policy/conftest/rules/allowed_actions_probe holds this file to every allowed
+# action and nothing else.
+name: "Every allowed action"
+description: Name every action the repository allows, and run none of them.
+
+runs:
+  using: composite
+  steps:
+    - name: actions/cache/restore
+      if: github.run_attempt == '0'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+
+    - name: actions/cache/save
+      if: github.run_attempt == '0'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+
+    - name: actions/checkout
+      if: github.run_attempt == '0'
+      # zizmor reads this step as if it ran. It never does, so what it finds
+      # cannot happen: proved by TestTheConfigurationRulesHold, whose rule
+      # (policy/conftest/rules/allowed_actions_probe) holds every step of
+      # this action to the condition github.run_attempt == '0', which is never true.
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
+
+    - name: actions/create-github-app-token
+      if: github.run_attempt == '0'
+      # zizmor reads this step as if it ran. It never does, so what it finds
+      # cannot happen: proved by TestTheConfigurationRulesHold, whose rule
+      # (policy/conftest/rules/allowed_actions_probe) holds every step of
+      # this action to the condition github.run_attempt == '0', which is never true.
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app]
+
+    - name: actions/dependency-review-action
+      if: github.run_attempt == '0'
+      uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+
+    - name: actions/download-artifact
+      if: github.run_attempt == '0'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+
+    - name: actions/github-script
+      if: github.run_attempt == '0'
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+
+    - name: actions/setup-go
+      if: github.run_attempt == '0'
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+
+    - name: actions/upload-artifact
+      if: github.run_attempt == '0'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+
+    - name: github/codeql-action/analyze
+      if: github.run_attempt == '0'
+      uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+
+    - name: github/codeql-action/init
+      if: github.run_attempt == '0'
+      uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+
+    - name: github/codeql-action/upload-sarif
+      if: github.run_attempt == '0'
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+
+    - name: ossf/scorecard-action
+      if: github.run_attempt == '0'
+      uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0

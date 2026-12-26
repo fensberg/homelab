@@ -1,0 +1,8 @@
+guard: TestAPullRequestIsNotComparedWithWhereItsBranchWasMade
+file: .github/workflows/pr-validation.yml
+find: "          PROOFS_CHANGED_SINCE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}\n          # Which shard this is"
+replace: "          PROOFS_CHANGED_SINCE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}\n          # Which shard this is"
+mentions: "so everything main merged since counts as its own change"
+why: >
+  A pull request behind main was compared with the commit its branch was made
+  from, so a change to six documents killed every mutant in 25 shards.

@@ -14,7 +14,11 @@
 // fetched in turn; anything else - a tag, `./`, `docker://` - is kept as it is
 // written, and the rule refuses what the suppliers list does not name.
 //
-//	pinnedactions <out.json>
+//	pinnedactions <out.json> <kept>
+//
+// What is fetched is kept under <kept>, by its commit, and read from there
+// when it is there already (#490). A commit's files never change, so a copy
+// is as good as the source, and the source is asked only for what is new.
 //
 // Run from the top of a checkout by .github/workflows/offline before a check,
 // in the image the check runs in, with the network on: it lives beside that
@@ -33,6 +37,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -49,15 +54,15 @@ const sourceEnv = "PINNED_ACTIONS_SOURCE"
 const defaultSource = "https://raw.githubusercontent.com"
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: pinnedactions <out.json>")
+	if len(os.Args) != 3 {
+		fmt.Fprintln(os.Stderr, "usage: pinnedactions <out.json> <kept>")
 		os.Exit(2)
 	}
 	source := os.Getenv(sourceEnv)
 	if source == "" {
 		source = defaultSource
 	}
-	n, err := write(os.Args[1], source, client())
+	n, err := write(os.Args[1], os.Args[2], source, client())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "pinnedactions:", err)
 		os.Exit(1)
@@ -73,7 +78,7 @@ func client() *http.Client {
 }
 
 // write fetches what every pinned action runs and writes it to out.
-func write(out, source string, c *http.Client) (int, error) {
+func write(out, kept, source string, c *http.Client) (int, error) {
 	files, err := tracked()
 	if err != nil {
 		return 0, err
@@ -82,7 +87,9 @@ func write(out, source string, c *http.Client) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	graph, err := fetchAll(named, func(ref string) ([]byte, error) { return metadata(c, source, ref) })
+	graph, err := fetchAll(named, func(ref string) ([]byte, error) {
+		return keeping(kept, ref, func() ([]byte, error) { return metadata(c, source, ref) })
+	})
 	if err != nil {
 		return 0, err
 	}
@@ -143,6 +150,33 @@ func fetchAll(named []string, fetch func(ref string) ([]byte, error)) (map[strin
 		}
 	}
 	return graph, nil
+}
+
+// keeping is an action's metadata as it was kept under its commit, or as it is
+// fetched, which is then kept. A name that climbs out of its own directory is
+// refused: it would be read from, or kept as, another action's.
+func keeping(kept, ref string, fetch func() ([]byte, error)) ([]byte, error) {
+	if path.Clean(ref) != ref {
+		return nil, fmt.Errorf("%s does not name an action by a path of its own", ref)
+	}
+	at := filepath.Join(kept, filepath.FromSlash(ref)+".yml")
+	body, err := os.ReadFile(at)
+	if err == nil {
+		return body, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("reading what was kept of %s: %w", ref, err)
+	}
+	if body, err = fetch(); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+		return nil, fmt.Errorf("keeping %s: %w", ref, err)
+	}
+	if err := os.WriteFile(at, body, 0o644); err != nil {
+		return nil, fmt.Errorf("keeping %s: %w", ref, err)
+	}
+	return body, nil
 }
 
 // metadata is an action's action.yml, or action.yaml, at its commit. One the

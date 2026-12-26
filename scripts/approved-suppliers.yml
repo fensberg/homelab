@@ -1532,18 +1532,6 @@ egress:
       - objects.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
 
-  - job: warm-caches.yml/go
-    policy: block
-    hosts:
-      - api.github.com:443
-      - github.com:443
-      - go.dev:443
-      - objects.githubusercontent.com:443
-      - proxy.golang.org:443
-      - release-assets.githubusercontent.com:443
-      - storage.googleapis.com:443
-      - sum.golang.org:443
-
   - job: warm-caches.yml/downloads
     policy: offline
     hosts:
@@ -2326,9 +2314,10 @@ actions:
       practices, from the foundation that publishes the measure.
 
 # The job that proves the repository's allowed-actions setting straight after
-# the estate converge applies it (#882), as <workflow file>/<job>. What it
-# names is a witness that the setting lets an action through, not a use of
-# it, so the rules asking what the workflows use leave it out.
+# the estate converge applies it (#882), as <workflow file>/<job>. The action
+# of ours it uses names every action above. What that names is a witness that
+# the setting lets an action through, not a use of it, so the rules asking
+# what the workflows use leave it out.
 actions_probe: converge-estate.yml/probe-allowed-actions
 
 exemptions: []

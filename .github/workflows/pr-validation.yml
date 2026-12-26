@@ -299,9 +299,8 @@ jobs:
   # slowest thing on every pull request: 8m47s on #505, of which the
   # repository tier was 274s and vetting every build tag 165s. It was one job
   # on the argument that splitting would repeat the toolchain install in each
-  # lane. That cost is real but small - Setup Go is seconds once its cache is
-  # warm, and warm-caches.yml keeps main's warm so a pull request's first run
-  # is not a cold compile. Nothing in the job depended on anything before it
+  # lane. That cost is real but small - warm-caches.yml keeps what the lanes
+  # fetch and compile, so no lane starts from nothing. Nothing in the job depended on anything before it
   # except the toolchains, so it is now five lanes that run at once, and the
   # pull request waits for the slowest one rather than for the sum.
   #
@@ -344,6 +343,7 @@ jobs:
         uses: $/.github/workflows/offline
         with:
           run: task test:unit
+          compiles: "true"
           working-directory: .
           image: ${{ needs.shards.outputs.image }}
           tools: opentofu kustomize kwokctl etcd kube-apiserver kube-scheduler kubectl
@@ -384,6 +384,7 @@ jobs:
         uses: $/.github/workflows/offline
         with:
           run: task lint:vet
+          compiles: "true"
           working-directory: .
           tools: ""
 
@@ -422,6 +423,7 @@ jobs:
         uses: $/.github/workflows/offline
         with:
           run: task test:policy
+          compiles: "true"
           working-directory: .
           image: ${{ needs.shards.outputs.image }}
           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
@@ -458,6 +460,7 @@ jobs:
         uses: $/.github/workflows/offline
         with:
           run: task test:app-removal
+          compiles: "true"
           working-directory: .
           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
 
@@ -502,13 +505,16 @@ jobs:
         uses: $/.github/workflows/offline
         with:
           run: task test:shards
+          compiles: "true"
           working-directory: .
           tools: ""
           env: PROOFS_CHANGED_SINCE
         env:
-          # What this run compares itself with: the pull request's base, or
-          # the queue's.
-          PROOFS_CHANGED_SINCE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          # What this run compares itself with: the queue's base, or, on a pull
+          # request, main as the merge checked out here has it. Its base.sha
+          # stays where the branch was made, and what main merged since would
+          # count as the pull request's own (#1052).
+          PROOFS_CHANGED_SINCE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
 
   mutation:
     # One shard of the mutants the change reaches, as shards dealt them.
@@ -550,14 +556,17 @@ jobs:
         uses: $/.github/workflows/offline
         with:
           run: task test:mutation
+          compiles: "true"
           working-directory: .
           image: ${{ needs.shards.outputs.image }}
           tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           env: PROOFS_CHANGED_SINCE SHARD
         env:
-          # What this run compares itself with: the pull request's base, or
-          # the queue's.
-          PROOFS_CHANGED_SINCE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          # What this run compares itself with: the queue's base, or, on a pull
+          # request, main as the merge checked out here has it. Its base.sha
+          # stays where the branch was made, and what main merged since would
+          # count as the pull request's own (#1052).
+          PROOFS_CHANGED_SINCE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
           # Which shard this is, which the run counts again and fails on
           # if the count differs.
           SHARD: ${{ matrix.i }}/${{ matrix.n }}

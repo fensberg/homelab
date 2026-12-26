@@ -1,0 +1,9 @@
+guard: TestAProviderMainKeptIsNotAskedForAgain
+file: .github/workflows/offline/action.yml
+find: 'xargs -r ls -- < "$dir/providers"'
+replace: 'false < "$dir/providers"'
+mentions: "the registry was asked for"
+why: >
+  tofu fetches a provider the mirror holds all over again. Asked for every
+  lock, what main kept would be downloaded and then fetched as before, and a
+  registry that does not answer would stop every check again (#490).

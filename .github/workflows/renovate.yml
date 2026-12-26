@@ -99,6 +99,7 @@ jobs:
         uses: $/.github/workflows/offline
         with:
           run: task update:try
+          compiles: "true"
           working-directory: .
           tools: ${{ matrix.trial.tools }}
           update: ${{ matrix.trial.update }}

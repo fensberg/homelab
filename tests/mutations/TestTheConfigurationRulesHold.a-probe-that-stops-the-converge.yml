@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: allowed_actions_probe
+file: .github/workflows/converge-estate.yml
+find: "        uses: $/.github/actions/allowed-actions\n"
+replace: "        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9\n"
+mentions: "stops the converge that would allow it"
+why: >
+  GitHub refuses a whole workflow when a job of it names an action the
+  setting does not allow yet. Named in the converge's own workflow, an action
+  just added stopped the converge that would have allowed it (#1266).

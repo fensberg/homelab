@@ -393,7 +393,7 @@ uses contains [file, where, ref] if {
 	count(where) > 0
 	where[count(where) - 1] == "uses"
 	is_string(ref)
-	not in_actions_probe(file, where) # exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses
+	not in_actions_probe(file) # exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses
 }
 
 # actions_probe is the job that proves the repository's allowed-actions
@@ -409,10 +409,15 @@ actions_probe := [$".github/workflows/{parts[0]}", parts[1]] if {
 	count(parts) == 2
 }
 
-in_actions_probe(file, where) if {
-	actions_probe == [file, where[1]]
-	where[0] == "jobs"
+# actions_probe_list is the action of this repository that job uses, which
+# names every allowed action (#1266): the one thing the job does, so a job
+# with another step has none.
+actions_probe_list := dir if {
+	[step] := workflows[actions_probe[0]].jobs[actions_probe[1]].steps
+	dir := same_repo_action(step.uses)
 }
+
+in_actions_probe(file) if file == $"{actions_probe_list}/action.yml"
 
 # outside_actions is every action from another repository a runnable file
 # names, by its whole name without the commit: owner/repository, and the

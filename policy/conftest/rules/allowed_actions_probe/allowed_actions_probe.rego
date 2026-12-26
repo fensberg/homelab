@@ -8,13 +8,16 @@
 #
 # The platform checks every action a job references while setting the job up,
 # before any step runs - a step that will be skipped and an action nested in
-# another included. So a job that references every allowed action, each in a
-# step that never runs, is refused exactly when the setting refuses one of
-# them: the same operation that relies on the setting, at the moment it
-# changes. The suppliers list declares which job that is, under
-# actions_probe; this holds it to being that job:
+# another included. So a job that uses an action of ours naming every allowed
+# action, each in a step that never runs, is refused exactly when the setting
+# refuses one of them: the same operation that relies on the setting, at the
+# moment it changes. The suppliers list declares which job that is, under
+# actions_probe; this holds the two to being that:
 #
-#   - it references every action the setting allows, and nothing else, each
+#   - the job names no action but ours, and only that one. An action a
+#     workflow names itself is checked before any of its jobs start, so one
+#     just added to the list would stop the converge that allows it (#1266);
+#   - ours references every action the setting allows, and nothing else, each
 #     at a full commit. Any commit of an action proves it, as the setting
 #     allows the action at every commit, so the probe's commits are witnesses
 #     and need not move when a workflow's do;
@@ -57,9 +60,8 @@ probe contains [file, name, job] if {
 }
 
 steps contains [where, i, step] if {
-	some [file, name, job] in probe
-	where := $"{file} job {name}"
-	some i, step in object.get(job, "steps", [])
+	where := lib.actions_probe_list
+	some i, step in lib.steps_of(where)
 }
 
 witnessed contains split(step.uses, "@")[0] if {
@@ -85,6 +87,18 @@ deny contains msg if {
 deny contains msg if {
 	count(probe) == 0
 	msg := "no job proves the allowed-actions setting after the estate converges: the suppliers list's actions_probe names no job of a workflow, as <workflow file>/<job>"
+}
+
+deny contains msg if {
+	some [file, name, job] in probe
+	not only_uses_the_list(job)
+	msg := $"{file} job {name} has to have one step, which uses the action of ours that names every allowed action and has nothing else but a name. The platform refuses a whole workflow that names an action the setting does not allow yet, so one named here stops the converge that would allow it."
+}
+
+deny contains msg if {
+	count(probe) > 0
+	not lib.actions[lib.actions_probe_list]
+	msg := "the action of ours the allowed-actions probe uses was not read, so what it names was not checked"
 }
 
 deny contains msg if {
@@ -135,6 +149,12 @@ deny contains msg if {
 	some [file, _, _] in probe
 	not suppliers_list in started_by(lib.workflows[file])
 	msg := $"{file} does not start on a push that changes {suppliers_list}, so an action added there is approved and still refused until something else starts the converge. Name the list under on.push.paths."
+}
+
+only_uses_the_list(job) if {
+	[step] := job.steps
+	object.keys(step) == {"name", "uses"}
+	startswith(step.uses, "$/")
 }
 
 # The files a push to which starts the workflow. The bare key `on` is read as
