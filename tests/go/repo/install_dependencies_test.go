@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 	"os"
 	"path/filepath"
@@ -44,8 +45,9 @@ var setupTools = []string{
 // true` against `$(dirname $0)/..`, so a test running it in place would rewrite
 // the developer's own checkout.
 type setupFixture struct {
-	repo *parsed.Tree
-	env  []string
+	repo      *parsed.Tree
+	bin, home string
+	env       []string
 }
 
 // noAccount is gh on a machine signed in to no GitHub account: every
@@ -85,14 +87,12 @@ func newSetupFixture(t *testing.T, ghBehaviour string) *setupFixture {
 		parsed.WriteProgram(t, filepath.Join(bin, tool), stub)
 	}
 
-	// rclone is checked by VERSION rather than by presence, so a generic stub
-	// makes the script decide to replace it - and replacing needs sudo, which
-	// is neither available nor wanted here.
+	// rclone, Go and Node are checked by VERSION rather than by presence, so a
+	// generic stub makes the script decide to replace them - and that needs
+	// sudo or a network, neither available nor wanted here.
 	//
 	// The versions come from the same versions.env the script sources, so this
-	// cannot drift away from the pin it is impersonating. Worth noting that the
-	// script's own header still claims it "checks for presence, not for a
-	// specific pinned version"; that stopped being true for this one.
+	// cannot drift away from the pin it is impersonating.
 	//
 	// The pin key is named rather than derived from the tool name. rclone's is
 	// RCLONE_DEB_VERSION, because RCLONE_VERSION is a name rclone itself reads
@@ -102,6 +102,8 @@ func newSetupFixture(t *testing.T, ghBehaviour string) *setupFixture {
 	pins := versionsPinned(t)
 	for tool, stub := range map[string]struct{ key, format string }{
 		"rclone": {"RCLONE_DEB_VERSION", "rclone v%s\n- os/version: stub\n"},
+		"go":     {"GO_VERSION", "go%s\n"},
+		"node":   {deliveries.NodeVersion, "v%s\n"},
 	} {
 		key, format := stub.key, stub.format
 		version, ok := pins[key]
@@ -130,12 +132,12 @@ func newSetupFixture(t *testing.T, ghBehaviour string) *setupFixture {
 		"GIT_CONFIG_SYSTEM=/dev/null",
 	}
 
-	return &setupFixture{repo: repo, env: env}
+	return &setupFixture{repo: repo, bin: bin, home: home, env: env}
 }
 
-func (f *setupFixture) run(t *testing.T) (string, error) {
+func (f *setupFixture) run(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	stdout, stderr, err := f.repo.Invoke(parsed.Run{Env: f.env, Bare: true}, "bash", parsed.Here(filepath.Join("scripts", "install-dependencies.sh")))
+	stdout, stderr, err := f.repo.Invoke(parsed.Run{Env: f.env, Bare: true}, "bash", append([]string{parsed.Here(filepath.Join("scripts", "install-dependencies.sh"))}, args...)...)
 	return string(stdout) + string(stderr), err
 }
 
@@ -303,6 +305,63 @@ func TestSetupIsSafeToReRun(t *testing.T) {
 
 Replacing the key GitHub knows about turns a working setup into refused pushes,
 and the script says in its own header that it is safe to re-run.`, first, second)
+	}
+}
+
+// --tools, which every commit runs, brings the tools to their pins and touches
+// nothing else.
+//
+// WHY. The installer skipped Go, Node, kubectl and flux when any version was
+// there, and nothing ran it again after the first day, so on 2026-12-26 a
+// workstation was behind the pins on fourteen tools and checked its commits
+// with them.
+func TestTheToolsAreBroughtToTheirPins(t *testing.T) {
+	light(t)
+	f := newSetupFixture(t, "")
+	f.repo.Write(t, deliveries.NodeLockPath, "lockfileVersion: '9.0'\n")
+	f.repo.Write(t, "node_modules/.pnpm/lock.yaml", "lockfileVersion: '9.0'\n")
+
+	out, err := f.run(t, "--tools")
+	if err != nil {
+		t.Fatalf("--tools failed where every tool is at its pin: %v\n%s", err, out)
+	}
+	if strings.TrimSpace(out) != "" {
+		t.Errorf("--tools had nothing to change and said so on every commit:\n%s", out)
+	}
+	if got := f.gitConfig(t, "commit.gpgsign"); got != "" {
+		t.Errorf("--tools set commit.gpgsign to %q; a commit must not reconfigure the checkout it is made in", got)
+	}
+	asked := map[string]bool{}
+	for _, name := range strings.Fields(f.repo.OwnText(t, "scripts/deliveries-taken")) {
+		asked[name] = true
+	}
+	for _, name := range []string{"kubectl", "flux", "opentofu", "conftest", "pre-commit"} {
+		if !asked[name] {
+			t.Errorf("--tools never asks the lock for %s, so it stays at whatever version this machine once had", name)
+		}
+	}
+
+	// A Go that is behind is moved to the pin, once the pin has been fetched.
+	f = newSetupFixture(t, "")
+	f.repo.Write(t, deliveries.NodeLockPath, "lockfileVersion: '9.0'\n")
+	parsed.WriteProgram(t, filepath.Join(f.bin, "go"),
+		"#!/usr/bin/env bash\necho \"${GOTOOLCHAIN:-} $*\" >>\"$HOME/go-asked\"\n[ \"$2\" != GOVERSION ] || echo go1.0.0\n")
+	parsed.WriteProgram(t, filepath.Join(f.bin, "pnpm"), "#!/usr/bin/env bash\necho \"$*\" >>\"$HOME/pnpm-asked\"\n")
+	if out, err := f.run(t, "--tools"); err != nil {
+		t.Fatalf("--tools failed where Go is behind: %v\n%s", err, out)
+	}
+	pin := "go" + versionsPinned(t)["GO_VERSION"]
+	goAsked, err := os.ReadFile(filepath.Join(f.home, "go-asked"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetched := strings.Index(string(goAsked), pin+" version")
+	told := strings.Index(string(goAsked), "env -w GOTOOLCHAIN="+pin+"+auto")
+	if fetched < 0 || told < fetched {
+		t.Errorf("a Go that is behind was not fetched at %s and then told to use it; told of a version it cannot download, it runs nothing at all:\n%s", pin, goAsked)
+	}
+	if pnpmAsked, err := os.ReadFile(filepath.Join(f.home, "pnpm-asked")); err != nil || !strings.Contains(string(pnpmAsked), "install --frozen-lockfile") {
+		t.Errorf("the Node packages differ from pnpm-lock.yaml and were not installed again: %v %s", err, pnpmAsked)
 	}
 }
 

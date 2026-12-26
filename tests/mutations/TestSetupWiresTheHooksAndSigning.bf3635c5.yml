@@ -1,7 +1,7 @@
 guard: TestSetupWiresTheHooksAndSigning
 file: scripts/install-dependencies.sh
-find: '"$(dirname "$0")/take-delivery.sh" ansible-core pre-commit pre-commit-hooks checkov zizmor codespell'
-replace: '"$(dirname "$0")/take-delivery.sh" ansible-core pre-commit checkov zizmor codespell'
+find: "hadolint pre-commit pre-commit-hooks\n"
+replace: "hadolint pre-commit\n"
 mentions: "never takes delivery of pre-commit-hooks"
 why: >
   .pre-commit-config.yaml runs pre-commit-hooks as local hooks from this

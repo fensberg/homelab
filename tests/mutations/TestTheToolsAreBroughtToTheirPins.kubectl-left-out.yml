@@ -1,0 +1,8 @@
+guard: TestTheToolsAreBroughtToTheirPins
+file: scripts/install-dependencies.sh
+find: "flux helm kubeconform kubectl kubernetes-json-schema"
+replace: "flux helm kubeconform kubernetes-json-schema"
+mentions: "never asks the lock for kubectl"
+why: >
+  A tool missing from the belt stays at the version a machine first had, and
+  nothing says so: the installer skipped any kubectl it found for months.

@@ -1,7 +1,7 @@
 guard: TestTheCodeRulesHold
 rule: nothing-installs-a-collection-outside-take-delivery
 file: scripts/install-dependencies.sh
-find: '"$(dirname "$0")/take-delivery.sh" ansible kubernetes'
+find: '"$scripts/take-delivery.sh" "${belt[@]}"'
 replace: 'ansible-galaxy collection install -r "$(dirname "$0")/../management/hypervisor/requirements.yml"'
 mentions: "installs an Ansible collection outside scripts/take-delivery.sh"
 why: >

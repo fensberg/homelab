@@ -46,6 +46,19 @@ go build -C scripts/security -o ../../toolshed/security .
 # on purpose: the system Python no longer holds pre-commit, and one that did
 # would be a copy nothing locked by hash.
 PATH="$HOME/.local/bin:$PATH"
+
+# This machine's tools, brought to the versions this checkout pins, before any
+# hook runs one: a check run by last month's tool passes what CI refuses. It
+# updates rather than refuses, and half a second is what it costs when there
+# is nothing to do. After the guard, because it installs, and before
+# pre-commit, because pre-commit is one of the tools.
+#
+# A machine that cannot fetch still commits, with the tools it has: CI runs
+# every check again with the pinned ones.
+if ! ./scripts/install-dependencies.sh --tools; then
+	echo "The tools here could not be updated to their pins, so this commit is checked with the ones already here." >&2
+fi
+
 args=(
 	hook-impl
 	--config=.pre-commit-config.yaml
