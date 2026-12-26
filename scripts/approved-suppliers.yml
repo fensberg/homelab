@@ -2025,6 +2025,23 @@ tools:
       Validates what Flux will apply against the Kubernetes schemas, in the
       Validate lane. Already in use, never written down here, and until #416
       downloaded with no hash at all.
+  - source: siderolabs/talos
+    version: TALOSCTL_VERSION
+    binary: talosctl
+    fetch: https://github.com/siderolabs/talos/releases/download/{version}/talosctl-linux-amd64
+    reason: >-
+      The client a person operates the machines with, from the publisher of
+      the system they run. A workstation already took it from this same
+      release, with no hash, and kept whichever version it had first. In the
+      lock it is verified, and a workstation's tools can be brought to their
+      pins without anybody asking.
+  - source: rclone/rclone
+    version: RCLONE_DEB_VERSION
+    fetch: https://github.com/rclone/rclone/releases/download/v{version}/rclone-v{version}-linux-amd64.zip
+    reason: >-
+      Uploads the encrypted backups. A workstation already took it from this
+      same release, as the .deb, with sudo and no hash. The archive holds the
+      one program and installs without root, as every other locked tool does.
   - source: opentofu/opentofu
     version: TOFU_VERSION
     fetch: https://github.com/opentofu/opentofu/releases/download/v{version}/tofu_{version}_linux_amd64.tar.gz
