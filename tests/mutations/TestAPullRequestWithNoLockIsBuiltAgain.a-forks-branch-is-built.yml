@@ -1,7 +1,7 @@
 guard: TestAPullRequestWithNoLockIsBuiltAgain
 file: scripts/tasks/update/rebuild.sh
 find: ".head.repo.full_name == $repo and "
-replace: ""
+replace: '.head.repo.full_name != "" and '
 mentions: "built again"
 why: >
   A fork names its branches as it likes. Labelled by us, it is taken for one

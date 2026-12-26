@@ -283,17 +283,18 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 
 	// Ordered again, a file whose version and address are the lock's is kept as
 	// it is there and not downloaded. One whose version moved is downloaded.
-	const one, two = "https://example.com/abc/a/one.json --hash=sha256:", "https://example.com/abc/b/two.json --hash=sha256:"
+	held := func(file, hash string) string { return "https://" + file + " --hash=sha256:" + hash + "\n" }
+	const one, two = "example.com/abc/a/one.json", "example.com/abc/b/two.json"
 	hash := strings.Repeat("a", 64)
 	must(os.WriteFile(filepath.Join(root, lockPath), []byte("# [fetch: hadolint HADOLINT_VERSION=2.0.0]\n"+
-		"https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64 --hash=sha256:"+hash+"\n# [end]\n"+
-		"# [schema: schema-catalog SCHEMAS_VERSION=abc]\n"+one+hash+"\n"+two+"cut-short\n# [end]\n"), 0o644))
+		held("github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64", hash)+"# [end]\n"+
+		"# [schema: schema-catalog SCHEMAS_VERSION=abc]\n"+held(one, hash)+held(two, "cut-short")+"# [end]\n"), 0o644))
 	fetched = nil
 	again, err := renderDeliveriesLock(root, resolve, hashes, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(again, one+hash+"\n"+two+"f-hash\n") || len(fetched) != 2 || !strings.Contains(fetched[0], "hadolint") {
+	if !strings.Contains(again, held(one, hash)+held(two, "f-hash")) || len(fetched) != 2 || !strings.Contains(fetched[0], "hadolint") {
 		t.Errorf("downloaded %v, want hadolint, which moved, and the one file with no whole hash:\n%s", fetched, again)
 	}
 	must(os.WriteFile(filepath.Join(root, lockPath), []byte("# [fetch: a A_VERSION=1]\n"), 0o644))

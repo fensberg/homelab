@@ -142,7 +142,7 @@ func TestTrialsAreListedOnlyForAFinishedRedPullRequest(t *testing.T) {
 		"none is open":  {`[]`, ``, "trials=[]"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			root, git := sharedPullRequest(t, "scripts/tasks/update/trials.sh", "scripts/tasks/update/github.sh", ".github/renovate.json")
+			root, git := sharedPullRequest(t, "scripts/tasks/update/trials.sh", "scripts/tasks/update/github.sh", deliveries.UpdatesPath)
 			if name == "in conflict" {
 				root.Write(t, "management/a-root/.terraform.lock.hcl", "version 3\n")
 				root.Commit(t, "main moves on")
