@@ -1,0 +1,581 @@
+# Epoch 18 — Renovate
+
+- **Tier / path:** `.github/renovate.json`, `scripts/procurement/`,
+  `scripts/tasks/update/`, `.github/workflows/`, `infrastructure/`
+- **Branch:** one per piece, from `main`
+- **PR:** one per piece, listed under [History](#history)
+- **Status:** In progress. Began 2026-12-22 on #1098, which held this record
+  until 2026-12-26
+- **Closed:**
+
+## Roadmap
+
+As of 2026-12-26. A pull request that finishes a step ticks it here.
+
+| Work           | Where it stands                                                                                                              | What is left                                                           |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| **Runner fix** | **Deploys are stopped** since 2026-12-25 (#1307). The new runner version is approved, in #1308                               | Merge it, then move the runners to the image it builds                 |
+| **Signing**    | `main` signs what it publishes, and a build, a delivery, a plan and a converge refuse what is unsigned. The cluster does not | The cluster checks our runner image, and then the runners use `latest` |
+| **Cache**      | Agreed and measured. Nothing is built (#490)                                                                                 | Let GitHub's cache action in, then use it                              |
+| **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                           | The last pieces, a clean run, the timer, and Dependabot's removal      |
+
+### Runner, cache and signing, in this order
+
+- [ ] **1. The new runner version merges** (#1308), and `main` builds and signs
+      the image.
+- [ ] **2. Both sets of runners move to that image.** Deploys run again, and
+      #1307 closes.
+- [ ] **3. GitHub's cache action is let in** (#490). It needs one bypass of the
+      weakening rule, which the operator has agreed to, and a workflow patch.
+      It takes effect when the estate next converges, so it needs step 2.
+- [ ] **4. The checks use the cache** (#490). `main` saves the downloads, and a
+      job fetches only what its own change moves.
+- [ ] **5. The cluster refuses a runner image `main` did not sign.** With it: a
+      check that Sigstore answers before a machine is restarted, and the way
+      back by hand, written down. Trying that way out is #1305. It reaches the
+      machines with a platform release.
+- [ ] **6. The runners use `latest`.** The rule that wants every image pinned
+      by digest changes with it, for this image alone. `validate / updates`
+      stops passing over the images we build. First, how a waiting runner
+      behaves while the registry is down is tried.
+
+### Renovate
+
+This does not wait for the list above.
+
+- [ ] **7. The last pieces.**
+  - [ ] A fix for an npm package that only the lock names does not wait the
+        week (#1233).
+  - [ ] One bad fix is taken out of the shared security pull request, so it
+        does not hold up the others.
+  - [ ] A branch the agent has committed to still gets newer versions, as
+        commits.
+  - [ ] `.github/workflows/offline/image.yml` goes. Nothing reads it since
+        #1303.
+- [ ] **8. A clean run,** started by hand. There has been none since
+      2026-12-23. What made the last one red is mended (#1284), and what was
+      built after it has not run yet: Talos and Kubernetes (#1290), Flux
+      (#1293) and the fixes for vulnerabilities (#1297, #1300).
+- [ ] **9. The timer,** twice a day, and the cluster's watch on whether it ran.
+- [ ] **10. Dependabot goes,** once Renovate has run on its own timer. It takes
+      checks away, so it comes alone. #1098 closes with it, and this epoch
+      closes when both lists are done.
+
+### Afterwards, and not needed to close
+
+| What                                                                        | Where                               |
+| --------------------------------------------------------------------------- | ----------------------------------- |
+| What each chart makes is committed and scanned. Chart updates wait for it   | #1262, up next                      |
+| Go back to an older version when nothing newer has the fix                  | #1299                               |
+| Say when a package should be left for another one                           | Below                               |
+| Clear the Actions cache once a week and fill it again. Proposed, not agreed | #1304                               |
+| Each image is pinned once                                                   | #1143                               |
+| A site's pin moves itself                                                   | [16](16-fast-feedback.md), piece 14 |
+
+Renovate's own pull requests may sit open and red meanwhile. This is building
+Renovate, not working through what it proposes (the operator, 2026-12-24).
+
+## Goal
+
+Every version this repository pins has something that proposes its next
+release, by itself, and an announced vulnerability is proposed at once. One
+tool does it. A tool that moves is in use when its pull request has merged,
+with no second one behind it, and a stranger's server having a bad minute does
+not stop the work.
+
+## Why
+
+Talos 1.14.0 came out on 2026-09-16. Nothing had proposed it three months
+later, when the operator noticed (#1098). Dependabot failed on every run for
+the machines' providers, because it cannot read OpenTofu's lock, and nothing
+read `scripts/versions.env` at all.
+
+Dependabot was a stopgap, used until there was a cluster to run anything on
+([01](01-ignition.md)). It cannot move a chart, or an image inside a workflow's
+`container:` block. It also never runs this repository's hooks, so what a hook
+tidies became an exception written for a bot.
+
+**Found 2026-12-17: what kept Dependabot from fixing a critical advisory.**
+Thirteen advisories in the test toolchain, one critical (vite), sat open
+while Dependabot ran every day and reported "No update possible", for
+three reasons:
+
+1. It updates a nested package with `pnpm update <name> -r`, which pnpm 11
+   does nothing with outside a workspace. A `pnpm-workspace.yaml` naming
+   the root fixed it.
+2. Vite is a peer of vitest that pnpm installed without anything naming
+   it, and pnpm will not update such a peer by name. Vite is named in
+   `package.json` now.
+3. Vitest's packages name each other at exact versions, so none can move
+   alone. Dependabot aims at the newest version, a major the group leaves
+   out, so it proposed nothing, not even the 4.1 patch. #399's rule that
+   majors stay out of every group was changed for this (the operator,
+   2026-12-17): a named family of packages released together takes its
+   majors in a group of its own, left out of the group taking everything.
+
+The workspace file brought Semgrep's pnpm rules with it, which ask pnpm
+to refuse a version under seven days old. pnpm waits one day instead (the
+operator, 2026-12-17): at seven, pnpm refused the vite release
+Dependabot's security update aimed at, so a package releasing weekly could
+never be fixed. Renovate still holds routine updates seven
+days, and `policy/conftest/rules/release_age` holds both waits.
+
+Renovate groups packages released together on its own (its monorepo
+presets), which is one more reason.
+
+**Why the runners and the cache are here.** Both follow from versions that
+move. The checks image fell 23 tools behind, because a line named it by digest
+and nothing moved that line, so every job downloaded those tools again. On
+2026-12-25 such downloads failed several runs, one of them in the merge queue.
+The same day the estate's runners stopped, on a runner version from August.
+
+## Scope
+
+In scope: what proposes a version, what refuses one, how an update reaches the
+image it is used from, and what a check downloads.
+
+Owned elsewhere:
+
+| Work                                          | Owner                                    |
+| --------------------------------------------- | ---------------------------------------- |
+| Signing what `main` publishes                 | [16](16-fast-feedback.md), piece 13      |
+| How a check finds its image                   | [16](16-fast-feedback.md), "Which image" |
+| A site's pin moving itself                    | [16](16-fast-feedback.md), piece 14      |
+| Moving Kubernetes on a site that stands       | [05](05-node-lifecycle.md)               |
+| The cluster refusing any other unsigned image | [17](17-assurance.md), piece 13          |
+
+## Acceptance tests
+
+"Built" means merged. It is ticked when it has been seen to work.
+
+- [x] **1. A provider's release opens a pull request.** Proxmox's did (#1258).
+- [ ] **2. A Talos, Kubernetes or tool release opens one.** A tool's did
+      (#1256). Talos and Kubernetes are built (#1290), and no run has happened
+      since.
+- [ ] **3. An announced vulnerability has its fix proposed in the next run,**
+      with no wait, marked as security, whatever kind of version it is. Every
+      other update still waits. Built (#1297, #1300); no run since.
+- [x] **4. A version Renovate cannot move, or with nowhere to look up its
+      vulnerabilities, fails the check** (#1240, #1297).
+- [ ] **5. Renovate runs by itself, twice a day.**
+- [ ] **6. Dependabot is gone,** not merely joined. `.github/dependabot.yml` is
+      deleted, and Renovate has landed at least one update Dependabot could not
+      reach: a chart's version or a workflow's `container:` digest. "Renovate
+      is configured" is not the test. From [06](06-consolidation.md).
+- [ ] **7. A bump raised by Renovate passes the Format lane without a person
+      running `task fix`.** From [06](06-consolidation.md).
+- [ ] **8. A tool that moves reaches the runners with one pull request.**
+- [ ] **9. A check downloads only what its change moves** (#490).
+
+## Decisions
+
+Dates are when the operator decided.
+
+### How Renovate runs
+
+**Chose (2026-12-22):** Renovate alone, on GitHub's runner, as an App of its
+own whose key nobody holds. It proposes and can never merge.
+**Because:** signing in with no stored key works only from a GitHub job, and a
+job there has no way into a site.
+**Rejected:** running it in the cluster, as 06 had planned. A dashboard,
+because an issue that never closes says nothing: a run that had a problem fails
+instead. Its GitHub Action, which writes the token on a command line; the
+project's own image is run directly. Merging small updates by itself, because
+the operator's approval is the only gate before the estate.
+
+- **One file defines what it does (2026-12-23):** `.github/renovate.json`.
+  Rules are not spread over the repository. A version Renovate cannot read by
+  itself gets a pattern there that matches the text as it stands, not a comment
+  beside the version.
+- **Twice a day (2026-12-23).** The first run brings the shared pull request up
+  to date. The second, after its checks have had time to finish, tries what
+  failed and sets the culprit aside, so a refused update holds up the rest for
+  hours and not a day. Two hours between them is proposed. If the checks are
+  still running, it is left to the next day.
+- **It starts by hand.** `renovate.yml` runs when somebody starts it, until
+  a run has been read. The daily timer comes after, with the cluster's
+  watch on it.
+- **Its branches are its own (2026-12-23).** It brings a pull request up to
+  date by replacing the commit, and the rule against rewriting a branch
+  refused that, silently. So its branches have a rule of their own, as
+  Dependabot's do: only its App makes or moves them, and every commit is
+  signed. The job fails when GitHub refuses a commit.
+  - **The agent may add a commit to one (2026-12-23, the operator).** What
+    a refused update needs is built on its own pull request, not in another
+    one and a run after it. The agent's App adds signed commits, and cannot
+    make one of these branches or rewrite Renovate's commits. Nobody may
+    leave a commit unsigned there, Renovate included. Renovate
+    leaves a branch alone once somebody else has committed to it: it can
+    only replace what is there, never add to it.
+- **A branch the agent has committed to still gets newer versions, as commits
+  (2026-12-23).** Renovate can only replace a branch, so it leaves such a one
+  alone and its version stands still. Our own run adds the newer version on
+  top. Not built.
+
+### What goes in one pull request
+
+**Chose (2026-12-22):** one open pull request with every routine update. Each
+run adds to it, and the next starts when it has merged. A major version and a
+security fix are apart from it.
+**Because:** the twenty runners are to be used well, and each pull request that
+moves a tool costs a whole run.
+**Rejected:** a weekly schedule, and a limit on open pull requests. Both were
+agreed earlier the same day and dropped for this. A rule that takes the
+runner's version out of the shared one (2026-12-26): one sitting open for days
+is a sign of this being built, not of normal running.
+
+- **An update our checks refuse gets a pull request of its own, and
+  Renovate's run finds which one it is (2026-12-23).** One refused version
+  held up all the rest. Now, when the shared pull request is red, the run
+  tries each update alone against each check that failed, if the check takes
+  the tool it moves: on main, with no network and no credential. One that is
+  refused gets its own pull request, which stays open and red until the work
+  is done and so shows what is waiting on it (the operator), and the shared
+  one is built again without it. Nothing is written down: while that pull
+  request is open its update is set aside, and once it is merged the tool is
+  back with the rest. If no update fails alone, the run says so, and builds
+  the shared one again on main as it is.
+  - **A refusal is not a failure (2026-12-24).** A run of Renovate that
+    worked was red three times over: two trials that did their job by
+    finding the refused update, and a lock pnpm would not write because a
+    package in it was younger than our own week (the operator). A trial now
+    says "passed" or "refused" as a notice and passes either way, and a
+    wait is said as a notice too. Red is left for what broke, and a trial
+    that broke blames no update.
+  - **Why not a pull request for each update:** the twenty runners. A pull
+    request that moves a tool took 199 runner-minutes, 157 of them mutation
+    tests, and all of them change the same two files, so each merge would
+    check the others again.
+  - **Mutation tests** are not run on the pull request of an update that
+    was set aside; the merge queue runs them before it lands. They are tried
+    only when nothing else failed, since they fail with any test that does.
+  - **Charts have one each from the start.** `workload_placement_test.go`
+    refuses every chart's new version until somebody has read it.
+  - **OpenTofu is the first.** From 1.13 a plan no longer says what a
+    scripted step runs under, and the rule that reads it refuses a plan that
+    does not say.
+  - **What stopped OpenTofu 1.13 is mended (2026-12-24).** The rule on
+    scripted steps takes from the plan which steps there are, and
+    from the `.tf` files what runs each.
+
+### Which versions move
+
+- **No version is out of its reach (2026-12-23, the operator).** Every
+  version is locked to a fingerprint where its format allows it, and
+  Renovate can move both together. `task validate:updates` fails while there
+  is one it cannot, and the check `validate / updates` runs it on every pull
+  request. The check came in a pull request of its own, as a job with hosts
+  to reach has to, and that one waited, red, until nothing was out of reach.
+  Renovate reads the repository twice, with nothing held back and as it is
+  set, and what only the first finds is a version
+  that would fall behind with nothing said. A fingerprint
+  Renovate does not see at all is found in the files. There is no list of
+  versions to let off, and no setting may switch one off, but for two that
+  leave nothing behind: our own Go modules, which have no releases, and a
+  major version of a Go package taken in through another, which in Go is a
+  different package. Left out are what
+  names no version of a publisher's, a file a program renders from a version
+  that is held, and this estate's own images and releases, which what builds
+  them moves.
+- **Go moved here on 2026-12-23,** every package, those taken in through
+  another included, with `go mod tidy` run in the same commit. A release
+  that needs a newer Go than a `go.mod` says is not proposed until Go has
+  moved. Four packages have no releases, and Renovate does not look at which
+  Go they need, so they have one pull request between them. When one breaks
+  a check, its whole module is set aside, since what moves is one `go.sum`.
+  Dependabot's entries for it left after it, with the rule that held them:
+  a retirement comes alone.
+- **npm moved here on 2026-12-23,** with its lock. A package only the lock
+  names is moved by making the lock again (#1233), looked at in every run
+  and in a pull request of its own, since Renovate does not mix that with
+  other updates. The week's wait is handed to pnpm for those too, and a rule
+  holds that it is: without it pnpm's own wait of a day is all there is. A
+  fix for one of them therefore waits a week, where a fix for a package
+  `package.json` names does not. Dependabot's entry for it left after it,
+  with the rule that held its cooldown.
+- **Every provider moved here on 2026-12-23.** Proxmox's and Talos's write
+  the machines, and the plan refuses one that alters a machine until the
+  site's release moves with it. A run cannot try an update against the plan,
+  so those two have a pull request each from the start. A module has no lock
+  of its own any more and is tested on its root's: the two had parted, and
+  the cluster's module was tested on Proxmox's provider 0.114.0 while the
+  site ran 0.111.1. Dependabot's entries for the roots left after it.
+- **An image a chart ships moves with the chart (2026-12-23, the
+  operator).** Renovate moves the chart, and before it commits runs
+  `task render-image-digests`' own program on the file: the chart is asked
+  which version of each image it ships, and that version's digest is written
+  beside it. Not Renovate moving each image by itself, which could put one
+  ahead of its chart. A version that did not change keeps its digest, so an
+  old version pointed at a new image is not carried in with something else.
+  Traefik's is the first, and the storage driver's the second.
+- **An image a chart ships is switched off by a rule, and the guard follows
+  each (2026-12-24).** It moves with its chart, and proposed by itself it
+  would leave that chart. So the rule stays, and passes only while every
+  version it matches is moved by something else.
+- **Every chart moves (2026-12-24).** cert-manager's, CloudNativePG's and
+  the monitoring stack's waited for a run to make the schemas of what they
+  define. A run does not: that takes a program run from the update's own
+  branch, which is what a run may not do. So such an update fails until the
+  schemas are made on its own pull request (`task render-crds`).
+- **A chart in a registry is locked to its fingerprint (2026-12-24, the
+  operator).** The runner controller's, its runners' and the storage
+  driver's were taken by version, and a version in a registry can be moved.
+  Each is now a source of its own, by version and digest, as an
+  application's release is, and Renovate moves the two together: GitHub's
+  API gives a version's digest beside its date. The source is named for the
+  chart it holds (`policy/conftest/rules/releases`), because that name is
+  how the rules about the runners and the storage driver find them.
+  What it costs: a chart and its values reach the cluster as two objects,
+  so an upgrade that changes both may run once with the old chart, and is
+  tried again five minutes later as every release here is.
+- **An image a manifest, a script or a test of ours names is moved by
+  Renovate itself (2026-12-24)**, its version and its digest together: the
+  tunnel's connector, the exporter that watches the scheduled workflows,
+  BuildKit, and the image a test holds a volume with. Quay and Kubernetes'
+  registry each say when an image was put there, in a list Renovate does
+  not read for it, so each is asked for that. The workstation's connector
+  is the same program and moves in the same pull request.
+- **An image a Dockerfile starts from moves with its version
+  (2026-12-24).** The version is in `versions.env` and the digest in the
+  Dockerfile, so the order that writes the tools' lock writes it as well:
+  Go's and the runner's, and Node's with the checksums of its files, which
+  the workstation's install script holds them to.
+- **Cilium and the cloud controllers move, a pull request for each family
+  (2026-12-24, the operator).** Merged, a new version waits for a platform
+  release, and the plan refuses one that alters a machine before it. The
+  controllers' charts are dated by GitHub's API like the others, and the
+  order writes the digest of the image each ships into the values it is
+  rendered with. What is rendered is made again on the pull request, which
+  fails until it is (`task render-cni`, `task render-cloud-controllers`).
+  Talos and Kubernetes came next (below), because Talos says which
+  Kubernetes it can run and nothing refused one it cannot: 1.38 was released on
+  2026-12-16, and Talos 1.14 runs none newer than 1.37.
+- **Talos and Kubernetes move, each by itself (2026-12-24, the operator).**
+  What fits together decides what can merge, and never what we are told. So
+  they are not a pair: a Kubernetes our Talos runs is proposed when it is a
+  week old, however old the Talos is. One it does not run is not proposed
+  until it fits. A fix for a vulnerability in the
+  version we have is proposed at once whether it fits or not, red and
+  saying what is in its way, as below.
+  - Talos writes the oldest and newest Kubernetes it runs in its source.
+    The order reads them when Talos moves, into
+    `scripts/carried-versions.json`; Renovate is told of them before each
+    run, and `policy/conftest/rules/carried_versions` refuses a pair that
+    does not fit, whichever of the two moved.
+  - Three versions are nobody's to choose, and the order pins them with the
+    one they come with: etcd with Talos, kustomize with kubectl, and the
+    Gateway API with the chart its definitions are rendered from. Two had
+    been left behind: etcd was 3.6.10 where Talos 1.14.7 runs 3.7.4, and
+    kustomize 5.7.1 where kubectl 1.36.4 has 5.8.1.
+  - **A site that stands keeps its Kubernetes** until epoch 05's Kubernetes
+    stage is built, because a converge sends it to every machine at once.
+    The plan refuses it on the pull request that moves the pin, and not only
+    on the release that would carry it: merged, it would be in every later
+    release of the platform, and each would be refused whatever else it
+    held (`policy/conftest/rules/plan_keeps_a_sites_kubernetes`).
+- **Flux moves, in a pull request of its own (2026-12-24, the operator).**
+  The order writes the digest of each controller from the install that
+  version's release publishes, and the install is rendered again on the pull
+  request, which fails until it is (`task render-flux-digests`). Unlike
+  Cilium it does not wait for a platform release: each site's Flux reads
+  `main`, and applies a new Flux to itself once it is merged.
+- **The workflows' actions and GitHub's runner images (2026-12-24, the
+  operator: next and not last).** Renovate's App may change a workflow
+  file from here on, on its own branches. The vault's credential goes to
+  `main` alone and the estate's runners admit named workflows as they are
+  on `main`. But a workflow on a branch can write to the registry, and main
+  reused and delivered what it found there, so this waited until nothing is
+  reused, delivered, planned or converged onto unless main signed it (#286;
+  epoch 16, piece 13). What is left: one can report a check of any name as
+  passed, and cannot approve; and no site's cluster asks who signed the
+  runner's image, which is pinned by digest in a reviewed change (steps 5 and
+  6 of the roadmap end that). CodeQL's
+  action was pinned to a tag Renovate cannot order, and is pinned to a
+  release now.
+
+### How long a version waits
+
+**Chose:** seven days, for what a bot proposes. A version we pick ourselves
+does not wait, and neither does a fix for a vulnerability.
+**Because:** the week protects against a release somebody poisoned.
+
+- **A chart on GitHub's registry is dated by GitHub's API (2026-12-24).**
+  The registry gives no dates, and without one a version is never proposed.
+  The API at `api.github.com` says when each version reached it, to the
+  token Renovate already has, so nobody new is asked. A version pushed again
+  under its old number is dated again, and waits its week again: the storage
+  driver's chart 0.5.13 was, sixteen days after its release.
+  The rule for all of them (the operator): a version is dated by whatever
+  serves the file we install. So the runner charts are dated there too, and
+  not by their project's releases, and a package from PyPI or Docker Hub is
+  dated by PyPI or Docker Hub: GitHub's date would be the source's, and a
+  bad file uploaded today for an old release would not wait.
+- **Renovate moves its own image (2026-12-24, the operator).** It comes from
+  GitHub's registry, which gives no dates, and GitHub's API lists every
+  build, hundreds a day, so the seven days could not be held to it. Its
+  dates and digest are read from Docker Hub, where the publisher puts the
+  same image. **This is the one exception** to dating a version by whatever
+  serves it: the digest is what makes it safe, since one that differed would
+  not be found where the image is pulled from. It goes when GitHub's
+  registry says when a version reached it.
+- **A version Renovate could not look up fails the run (2026-12-24).** It
+  writes that beside the version and not among its problems, so a run that
+  found nothing for an image said it had no problem.
+- **A fix for a vulnerability does not wait (2026-12-25, the operator).**
+  The week protects against a release somebody poisoned, and a hole that is
+  announced is the worse of the two. Renovate knew of the ones GitHub raises
+  alerts for, which are Go and npm packages, so before each run
+  `procurement vulnerabilities` looks up every version and hands it a rule
+  for each fix.
+  - It asks the project's own advisories on GitHub, OSV, and the list
+    Kubernetes, Node and Tailscale each keep. None of them is enough alone:
+    OSV has nothing for some Talos and Kubernetes releases that do have
+    holes. A chart is looked up by the programs it runs, and its fix is the
+    first chart that carries them mended.
+  - The fix is the smallest in the line we run, and for a platform part
+    the next line's as well. The tools share one pull request; a platform
+    part, a provider and a chart have one each. Each says what is wrong, who
+    announced it and when.
+  - A version with nowhere to look is one to replace, and
+    `validate / updates` refuses it. There is no list to put it on. A
+    project that has a place and has announced nothing is not one.
+  - A place that cannot be read fails the run at its end, after every other
+    fix is proposed. So does a fix Renovate was told of and did not propose.
+    A hole with no fix yet, and an announcement that is not clear about the
+    version here, are said by name.
+  - Each release line is judged by its own fix. One out for an older line
+    says nothing of a later one, whose own may still be coming.
+  - What is left: a project taken over could announce a fix that is its
+    poison, which the review and the checks still stand before; and a
+    package only a lock names is not looked up by this.
+- **Going back to an older version (2026-12-25, #1299).** When nothing newer
+  has the fix, a tool goes back to the newest older version with no known
+  vulnerability, judged by release line, and the bad one stays blocked until a
+  fix is announced. For a platform part, a provider or a chart the run only
+  says so. Kept out of this epoch: standing Renovate up does not need it.
+
+### When to leave a package, and when to take a major version
+
+**Chose (2026-12-24):** a step at the end of the run opens one issue for a
+package when a reason to leave it first appears: no release for a year, an
+archived repository, its author marked it deprecated, a vulnerability with no
+fix, or nothing uses it any more. It is replaced, dropped, or kept with the
+reason written, and it fails no check. Not built.
+
+**When a new major version is taken (2026-12-25).** We expect to move, and
+early is easier, while less depends on it. How early is weighed by what breaks
+if it is bad. Whoever reviews the pull request judges it, and no check does.
+
+- A new tool starts on the current one, unless its authors call it a preview.
+- Tests and tooling move early, once the checks pass: a bad one costs a red
+  check. goldmark's second version is the first taken so (#1260).
+- What the site runs on moves once the new one has settled, and always before
+  the old one loses support.
+- One that waits stays open and says what it waits for. That the old one still
+  works is no reason. Closed, Renovate never names that major again.
+
+### The runners use `latest`, and the cluster checks who signed it
+
+**Chose (2026-12-26):** tools are pinned in code and changed by one reviewed
+pull request. `main` builds the image, signs it, and only then calls it
+`latest`. The runners name `latest`, and Talos refuses a runner image that
+`fabricator.yml` on `main` did not sign.
+**Because:** the review already happened when the tool was approved. An image's
+digest exists only after it is built, so pinning it always takes a second pull
+request. The operator: _"A 2nd PR every time is a non starter."_
+**Rejected:** a name made from what the image is built from, written with the
+tool. New runners would wait for every build. Storing a signing key of our own:
+a stolen key signs as us from anywhere, and today only a run on `main` can.
+
+- **It covers our runner image only.** Covering what a site needs to come back
+  up would let an outage at Sigstore keep the site down. Widening it is a new
+  decision.
+- **The digest rule stays for every other image.** Ours goes without one only
+  while the Talos check covers it.
+- **Sigstore is asked right before a machine is restarted,** and the run stops
+  with that reason if it does not answer. Talos fetches the list of trusted
+  signers from there at boot and once a day, keeps it in memory, and cannot
+  read the copy in this repository. The operator asked for this ahead of a
+  machine's pull request. It sits before the restart instead, because a pull
+  request can wait for hours between its check and its merge.
+- **What it costs.** Jobs run on the old image while the new one builds, 13
+  minutes at the last build, and until it is mended if the build fails. No
+  runner starts while the registry is down. `latest` could be pointed back at
+  an older image `main` signed.
+- **Tried:** Talos 1.14.7's own check, on the workstation, against the real
+  images. It takes the newest runner image, refuses it when another branch is
+  expected, and refuses the unsigned one in use today.
+- **Not tried:** the setting on the cluster, and a waiting runner's recovery
+  when the registry is down.
+
+### The downloads are kept in GitHub's Actions cache
+
+**Chose (2026-12-26):** `main` saves what the checks download, and each job
+restores the parts it uses. The cache comes before the Talos check, because it
+takes network calls away before that adds any.
+**Because:** a check that stops on somebody else's server is a fault of ours to
+remove.
+**Rejected:** dropping it because the checks image is current since #1303.
+Putting the downloads in the checks image. Fetching the pinned actions' files
+once per run, as a small fix.
+
+- **Measured 2026-12-25:** tools and providers 679 MB, Go modules 186 MB. A
+  419 MB copy was restored in 7 to 8 seconds. Saved whole, the smallest jobs
+  would lose time by it, which is why it is saved in parts.
+- **Two pull requests,** because GitHub refuses a job that names an action the
+  repository does not allow yet, and what is allowed is applied after a merge.
+- **The store is over its limit already:** 10.7 GB against 10, about 9.4 GB of
+  it copies nothing will read again (#1304).
+
+## History
+
+| Date       | What happened                                                                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-17 | The operator finds Talos three months behind. #1098 is filed and parked                                                                                                        |
+| 2026-12-22 | Taken up: Renovate alone, on GitHub's runner. Approved and configured (#1186, #1190)                                                                                           |
+| 2026-12-23 | The workflow, and the first pull requests (#1195, #1197). Renovate could not update its own pull requests, and said nothing (#1208)                                            |
+| 2026-12-23 | A refused update is found and set aside by the run (#1223, #1230, #1232). The agent may add commits to one (#1235)                                                             |
+| 2026-12-23 | The operator is shown the 40 versions switched off, and wants a check that refuses any version out of reach, before more is built. It finds 255 (#1236, #1239, #1240)          |
+| 2026-12-23 | Go, npm and the providers move here, and leave Dependabot (#1241 to #1248)                                                                                                     |
+| 2026-12-24 | Charts and images (#1250 to #1264). What a chart makes becomes a project of its own (#1262)                                                                                    |
+| 2026-12-24 | Signing is brought forward, because a workflow on a branch can write to the registry (#1267 to #1272). Then the actions (#1265)                                                |
+| 2026-12-24 | Node, Renovate itself, Cilium, the cloud controllers, Talos, Kubernetes and Flux (#1286, #1287, #1289, #1290, #1293). A refused update no longer reads as a failed run (#1284) |
+| 2026-12-25 | The check that no version is out of reach merges at zero gaps (#1240). Announced fixes skip the wait (#1296, #1297, #1300)                                                     |
+| 2026-12-25 | The checks find their image by what it is made from (#1303). Downloads fail in several runs. The estate's runners stop (#1307)                                                 |
+| 2026-12-26 | The runners' design and the cache are agreed, the new runner version is approved (#1308), and this record is made                                                              |
+
+## Deferred
+
+- **Renovate's image is dated by Docker Hub** and pulled from GitHub's
+  registry. It is the one exception to the rule on dates, and is meant to be
+  closed: when GitHub's registry says when a version reached it, or when the
+  image is pulled from Docker Hub as well.
+- **Kubernetes' pull requests stay red** until epoch 05's Kubernetes stage
+  exists (2026-12-24).
+- **"Merged" is not "fixed" for a machine.** It takes a new version with a
+  platform release, which comes later.
+- **Scanning inside the images we run,** for projects that announce nothing.
+
+## Gotchas
+
+- **Renovate can finish green having done nothing.** It logs a refused push at
+  debug level and leaves it out of its report. The job reads the log for it.
+- **A green update can be wrong.** Renovate leaves `go mod tidy` out for a
+  major version of a Go package, so on #1260 the new one was imported by
+  nothing and the old one went back from 1.8.7 to 1.4.13. A guard on that pull
+  request refuses it.
+- **A proof must not name the version it starts from.** Four did, and stopped
+  finding their place when the version moved, which made the shared pull
+  request red with no update to blame.
+- **An old runner can stop every deploy.** The estate's runners stopped on a
+  version from August. GitHub refusing it is the likely cause, as it was in
+  August (#77), but the refusal itself was not seen. Version 0.14.2 of the
+  runner controller does not recover from it by itself. By its own bug report,
+  a change to the runners' settings clears it (#1307).
+- **A digest says which bytes, not who made them.** Renovate's App was nearly
+  given the right to change workflows on the reasoning that sites pin by
+  digest, while `main`'s build took up whatever the registry held under a tag
+  (#286).
+- **The npm gap keeps one part of Dependabot on.** Its security updates are a
+  setting of the repository, apart from `.github/dependabot.yml`, and mend
+  packages only a lock names. They stay until step 7 covers those.
