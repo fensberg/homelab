@@ -260,13 +260,12 @@ and the second is checks on checks.
     one-line change in `management/versions.json`; it replaces the fabricator's
     delivery job and procurement's `deliver`, and the 4am standing order points
     at what Renovate opens. See Decision 7. Waits on piece 13 and on the roll
-    being proved. It is the same Renovate that 06's criteria 1 and 2 want for
-    dependency bumps, so it is set up once: Dependabot leaving stays on hold,
-    but nothing here should stand in its way.
-    Until it is, nothing proposes a new Talos or Kubernetes version, or one of
-    the cluster root's providers: they move with a release, and Renovate's
-    configuration leaves them alone (#1098; epoch 06 has the design). One of
-    them bumped on its own is how #1101 happened.
+    being proved. It is the same Renovate that [18](18-renovate.md) sets up for
+    dependency bumps, so it is set up once.
+    Talos, Kubernetes and the cluster root's providers are proposed by
+    Renovate since 2026-12-24, and the plan refuses one that alters a machine
+    ahead of its release ([18](18-renovate.md)). One of them bumped on its own
+    is how #1101 happened.
 
 15. **The bake.** Decisions 9, 10 and 11: the post-merge stage, the required
     check, and Flux following the release.

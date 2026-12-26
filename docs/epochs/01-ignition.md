@@ -1834,8 +1834,8 @@ command.
   it.** Dependabot is a stopgap here and should be described as one: it is
   what the estate uses until Renovate has somewhere to run, not a tool the
   estate chose. Trigger: once the cluster is up and running - **fired**:
-  site0 is up, so this is actionable rather than blocked. Owned by epoch 06,
-  where it is an acceptance criterion.
+  site0 is up, so this is actionable rather than blocked. Owned by epoch
+  [18](18-renovate.md).
 
   Two things it cannot cover at all, which is why the replacement is needed
   rather than merely tidier: a Flux `HelmRelease`'s chart version (Longhorn's
