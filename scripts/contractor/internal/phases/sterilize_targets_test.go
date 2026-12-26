@@ -1,7 +1,9 @@
 package phases
 
 import (
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,5 +66,26 @@ func TestSterilizeRemovesBothStateFileAndBackendRecord(t *testing.T) {
 	}
 	if !backendRecord {
 		t.Error("tofu's backend record is not sterilized; task validate:infrastructure breaks after any completed run")
+	}
+}
+
+// A state command copies the local state first, under a name with the time in
+// it, in whichever root it ran. Each is a whole state, and is removed with it.
+func TestSterilizeRemovesTheCopiesStateCommandsMake(t *testing.T) {
+	ctx := run.NewContext(t.TempDir(), "site0")
+	for _, root := range ctx.Roots() {
+		if err := os.MkdirAll(root.Dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		copied, kept := root.LocalState+".1788145635.backup", filepath.Join(root.Dir, "main.tf")
+		mustWrite(t, copied, "a state")
+		mustWrite(t, kept, "a root")
+		got := sterilizeTargets(ctx)
+		if !slices.Contains(got, copied) {
+			t.Errorf("sterilize leaves %s behind, a whole copy of the state", copied)
+		}
+		if slices.Contains(got, kept) {
+			t.Errorf("sterilize removes %s, which no run wrote", kept)
+		}
 	}
 }
