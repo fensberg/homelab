@@ -39,7 +39,9 @@ tf(source) := {"path": "management/p/.terraform.lock.hcl", "contents": {"provide
 	key := $"registry.opentofu.org/{source}"
 }
 
-good := [list({}), own, deployment(pinned), source("https://charts.example.org"), workflow("github.com:443\n"), hooks([hook, {"repo": "local"}]), tf("hashicorp/kubernetes")]
+signed := {"path": "config/facts/runner-image.json", "contents": {"image": "ghcr.io/owner/thing"}}
+
+good := [list({}), own, deployment(pinned), source("https://charts.example.org"), workflow("github.com:443\n"), hooks([hook, {"repo": "local"}]), tf("hashicorp/kubernetes"), signed]
 
 swap(i, f) := array.flatten([array.slice(good, 0, i), [f], array.slice(good, i + 1, count(good))])
 
@@ -82,4 +84,16 @@ test_no_image_reference_is_refused if {
 test_reading_nothing_through_at_scripts_approved_suppliers_yml_is_refused if {
 	some msg in supplier_images.deny with input as []
 	msg == "the suppliers list was not read, so no image was checked against it"
+}
+
+test_the_image_the_machines_check_passes_by_latest if {
+	count(supplier_images.deny) == 0 with input as applied(swap(2, deployment("ghcr.io/owner/thing:latest")))
+}
+
+test_another_image_by_latest_is_refused if {
+	denies(supplier_images.deny, `"ghcr.io/owner/other:latest" is not pinned by digest`) with input as applied(swap(2, deployment("ghcr.io/owner/other:latest")))
+}
+
+test_no_signed_image_named_is_refused if {
+	denies(supplier_images.deny, "names no image, so which one the machines check") with input as applied(array.slice(good, 0, count(good) - 1))
 }

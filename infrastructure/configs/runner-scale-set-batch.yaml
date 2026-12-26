@@ -91,7 +91,9 @@ spec:
             type: RuntimeDefault
         containers:
           - name: runner
-            image: ghcr.io/fensberg/homelab-runner@sha256:b485980c388592954e9a4536071ce720eddee7552a9beead234749794811326d
+            # As the set beside this one says it (runner-scale-set.yaml).
+            image: ghcr.io/fensberg/homelab-runner:latest
+            imagePullPolicy: Always
             command: ["/home/runner/run.sh"]
             securityContext:
               allowPrivilegeEscalation: false

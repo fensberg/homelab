@@ -3,7 +3,8 @@
 # The digest half matters as much as the registry. A tag is a mutable pointer:
 # the same name resolves to different software over time and git records
 # nothing when it moves, so a tagged image from an approved registry is still
-# an unreviewed change waiting to happen.
+# an unreviewed change waiting to happen. One image goes without: ours, whose
+# signature every machine checks as it pulls it (lib.signed_image).
 #
 # The digest is in the file that deploys. A tag once passed when the
 # kustomization beside it pinned the image by name, which was how Flux's
@@ -61,11 +62,17 @@ exempt contains e.path if {
 unpinned contains [path, ref] if {
 	some [path, ref] in remote
 	not contains(ref, "@sha256:")
+	not ref == lib.signed_image
 }
 
 deny contains msg if {
 	count(lib.at(suppliers_list)) == 0
 	msg := "the suppliers list was not read, so no image was checked against it"
+}
+
+deny contains msg if {
+	not lib.signed_image
+	msg := "config/facts/runner-image.json names no image, so which one the machines check the signature of is unknown"
 }
 
 deny contains msg if {

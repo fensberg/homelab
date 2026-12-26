@@ -15,26 +15,12 @@ import (
 // nothing held back and once as its settings have it. It reads a pull
 // request's files, so with no network, no way to write to them and nothing of
 // the job's environment. And every fingerprint written here but what a program
-// renders, or this estate builds.
+// renders.
 //
 // Run as shipped, with a docker that leaves a report and a go that keeps what
 // it is handed.
 func TestRenovateReadsEveryVersionWithNothingHeldBack(t *testing.T) {
 	light(t)
-	// Whoever's estate this is, its own images are under its owner's name.
-	registry, owner := "", ""
-	images := imagesRun(t)
-	if len(images) == 0 {
-		t.Fatal("no manifest here names an image, so whose the estate's own are is not known")
-	}
-	for _, image := range images {
-		if m := regexp.MustCompile(`^(ghcr\.io/([^/]+)/)[^/]+-runner@`).FindStringSubmatch(image); m != nil {
-			registry, owner = m[1], m[2]
-		}
-	}
-	if owner == "" {
-		t.Fatal("no manifest runs the estate's own runner image, so whose images these are is not known")
-	}
 	for name, c := range map[string]struct {
 		fails  string
 		passes bool
@@ -57,7 +43,7 @@ for a in "$@"; do case "$a" in *:/out) echo '{}' >"${a%:/out}/report.json" ;; es
 	shift
 done`,
 			})
-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + scratch, "FAILS=" + c.fails, "GITHUB_REPOSITORY=" + owner + "/anything"}}
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + scratch, "FAILS=" + c.fails}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/validate/updates.sh"))
 			if passed := err == nil; passed != c.passes {
 				t.Fatalf("passed is %v, want %v:\n%s%s", passed, c.passes, out, errs)
@@ -93,8 +79,12 @@ done`,
 			if !strings.Contains(found, "scripts/tasks/update/versions.sh:") {
 				t.Errorf("Renovate's own image is not among the fingerprints:\n%s", found)
 			}
-			others := []string{"management/versions.json:", registry, "scripts/deliveries.lock:"}
-			for file := range vendoredFiles(t, repository(t).Files(t)) {
+			others := []string{"management/versions.json:", "scripts/deliveries.lock:"}
+			rendered := vendoredFiles(t, repository(t).Files(t))
+			if len(rendered) == 0 {
+				t.Fatal("no file here is marked as rendered, so none was looked for among the fingerprints")
+			}
+			for file := range rendered {
 				others = append(others, file+":")
 			}
 			for _, moved := range others {

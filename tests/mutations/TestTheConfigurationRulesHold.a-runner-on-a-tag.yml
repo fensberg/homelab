@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: runner_images
 file: infrastructure/configs/runner-scale-set.yaml
-find: "            image: ghcr.io/fensberg/homelab-runner@sha256:"
-replace: "            image: ghcr.io/fensberg/homelab-runner:sha256-"
+find: "            image: ghcr.io/fensberg/homelab-runner:latest"
+replace: "            image: ghcr.io/fensberg/homelab-runner:newest"
 mentions: "is not pinned by digest"
 why: >
   The runner converges the estate. On a tag, it is whatever the tag was last

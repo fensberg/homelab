@@ -6,6 +6,7 @@ import (
 	"homelab/details/tcp"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"time"
 
 	"homelab/contractor/config"
@@ -63,10 +64,14 @@ func sterilizeTargets(ctx *run.Context) []string {
 // rootTargets is what a run may leave in one root. Every root, the same list:
 // a root this missed would keep its state and its saved plan on disk.
 func rootTargets(root run.Root) []string {
-	return []string{
+	// `tofu state rm` on a local state copies it first, under a name with the
+	// time in it. Eighteen had stayed in one checkout, the oldest for almost four
+	// months (2026-12-26). The pattern is fixed, so it cannot fail.
+	copies, _ := filepath.Glob(root.LocalState + ".*.backup")
+	return append(copies,
 		root.BackendPgOn,
 		root.LocalState,
-		root.LocalState + ".backup",
+		root.LocalState+".backup",
 
 		// tofu's record of which backend is configured - not state, but it
 		// remembers that the last one was encrypted Postgres. Left behind, the
@@ -83,7 +88,7 @@ func rootTargets(root run.Root) []string {
 		// A saved plan is a file of resource attributes. Listed here for the
 		// run that fails before the Plan phase removes it itself.
 		root.PlanFile,
-	}
+	)
 }
 
 // EmergencyDestroy tears down infrastructure a failed run may have created,

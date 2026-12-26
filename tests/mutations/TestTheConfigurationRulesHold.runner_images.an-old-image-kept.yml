@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: runner_images
+file: infrastructure/configs/runner-scale-set-batch.yaml
+find: "            imagePullPolicy: Always\n"
+replace: "            imagePullPolicy: IfNotPresent\n"
+mentions: "does not say imagePullPolicy: Always"
+why: >
+  A machine that ran a runner last month has that image, by the same name. It
+  starts the next one from it, with last month's tools, and says nothing.

@@ -218,11 +218,12 @@ spec:
     # "1Password CLI not found on PATH". .github/runner-image/ layers exactly
     # the binaries the program shells out to, and nothing else.
     #
-    # Pinned by digest, not by tag. A tag is a pointer someone can move; the
-    # digest is the image. `:latest` exists for humans reading the registry and
-    # must never be what a cluster resolves - "pin everything" means the thing
-    # that actually runs, and a mutable tag is the one pin that silently is not
-    # one.
+    # By `latest`, the only image here that is not pinned by digest (epoch 18).
+    # Its tools are pinned in code, and the pull request that moved one was the
+    # review; a digest exists only after the build, so pinning it took a second
+    # pull request every time. A tag can be moved by whoever can push, so what
+    # it names is checked where it is pulled: every machine refuses one the
+    # fabricator did not sign on main (config/facts/runner-image.json).
     template:
       spec:
         # CI never runs on a machine holding quorum.
@@ -266,7 +267,7 @@ spec:
                     - key: node-role.kubernetes.io/control-plane
                       operator: DoesNotExist
         # runAsUser is set explicitly, and for now it still has to be. The
-        # image PINNED ABOVE has a non-numeric USER - the name "runner" - and
+        # image was pinned to one with a non-numeric USER - the name "runner" - and
         # the kubelet refuses a pod with runAsNonRoot: true and a non-numeric
         # image user, because it cannot verify a name is not root. 1001 is that
         # account's uid, read out of the published image's /etc/passwd rather
@@ -274,10 +275,8 @@ spec:
         # renumbering fails there instead of here.
         #
         # The Dockerfile now declares USER 1001 instead, which is what the
-        # listener above relies on to need no pin at all. This one cannot drop
-        # yet: the digest above predates that change, so removing the pin
-        # before the digest is bumped would stop the runner starting. #389 carries
-        # that follow-up and the order it has to happen in.
+        # listener above relies on to need no pin at all. #389 carries dropping
+        # this one.
         securityContext:
           runAsNonRoot: true
           runAsUser: 1001
@@ -288,13 +287,12 @@ spec:
             type: RuntimeDefault
         containers:
           - name: runner
-            # Bumped because the converge that failed on 2026-09-03 ran on an
-            # image built on 31 August, three days before talosctl was added to
-            # the Dockerfile the Health phase had started depending on (#195).
-            # The digest pin was doing its job; nothing connected it to the
-            # Dockerfile changing underneath it. tests/go/repo asserts that
-            # link now, so a stale pin fails the build instead of a converge.
-            image: ghcr.io/fensberg/homelab-runner@sha256:b485980c388592954e9a4536071ce720eddee7552a9beead234749794811326d
+            # The newest image main signed. Asked of the registry at every start,
+            # because a machine that has an older one would otherwise keep
+            # running it, and one it already has is started unchecked. While
+            # the registry is down a runner waits, and is not given up on.
+            image: ghcr.io/fensberg/homelab-runner:latest
+            imagePullPolicy: Always
             # Required whenever the template is overridden: the chart supplies
             # this only for its own default runner container.
             command: ["/home/runner/run.sh"]
