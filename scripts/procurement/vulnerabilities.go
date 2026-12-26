@@ -32,8 +32,10 @@ import (
 )
 
 const (
-	// sharedFixes is the one pull request for every tool with a fix.
-	sharedFixes = "security"
+	// How near a fix has to be (cures): a tool keeps to its major version, and
+	// a part of the platform to its minor one.
+	sameMajor = 1
+	sameMinor = 2
 
 	talosProject      = "siderolabs/talos"
 	kubernetesProject = "kubernetes/kubernetes"
@@ -105,11 +107,6 @@ func exactly(now string, to ...string) string {
 }
 
 func ruleFor(p pinned, to []string, flaws []flaw, group string, waits []string) fixRule {
-	name := group + " security"
-	slug := "security-" + group
-	if group == sharedFixes {
-		name, slug = "security fixes for the tools", sharedFixes
-	}
 	on := true
 	return fixRule{
 		Description:         fmt.Sprintf("%s %s has %d vulnerabilities announced in it", p.Name, p.at(), len(flaws)),
@@ -119,8 +116,8 @@ func ruleFor(p pinned, to []string, flaws []flaw, group string, waits []string) 
 		Severity:            strings.ToUpper(worst(flaws)),
 		Notes:               append(waits, notesOn(p, flaws)),
 		Force: fixForce{
-			Rule: deliveries.Rule{On: &on, Slug: slug}, AllowedVersions: exactly(p.at(), to...), Strategy: "highest",
-			GroupName: name, Schedule: []string{"at any time"}, CommitMessageSuffix: "[SECURITY]",
+			Rule: deliveries.Rule{On: &on, Slug: "security-" + group}, AllowedVersions: exactly(p.at(), to...), Strategy: "highest",
+			GroupName: group + " security", Schedule: []string{"at any time"}, CommitMessageSuffix: "[SECURITY]",
 		},
 	}
 }
@@ -173,25 +170,26 @@ func on(day string) string {
 	return " on " + day
 }
 
-// groupOf is which pull request a fix comes in: a platform part and a chart
-// have one each, under the name of their routine one, and every tool shares
-// one.
-func groupOf(p pinned, settings []deliveries.Rule) string {
+// groupOf is which pull request a fix comes in, and how near it has to be.
+// Everything has one of its own, so that a fix our checks refuse holds up no
+// other: a platform part and a chart under the name of their routine one, and
+// a tool under its own, wherever it is pinned.
+func groupOf(p pinned, settings []deliveries.Rule) (group string, closest int) {
 	for _, r := range slices.Backward(settings) {
 		if r.Slug == "" || !slices.Contains(r.Names, p.Name) || r.Files != nil && !slices.Contains(r.Files, p.File) {
 			continue
 		}
 		if !strings.Contains(r.Slug, "{{") {
-			return r.Slug
+			return r.Slug, sameMinor
 		}
 	}
 	switch p.Manager {
 	case "terraform":
-		return p.Name + "-provider"
+		return p.Name + "-provider", sameMinor
 	case "flux", "kubernetes":
-		return path.Base(p.Name)
+		return path.Base(p.Name), sameMinor
 	}
-	return sharedFixes
+	return path.Base(p.Name), sameMajor
 }
 
 // errNowhere is that nobody says what is wrong with a thing.
@@ -279,7 +277,7 @@ func withoutFix(v version, flaws []flaw) (fixed, none []flaw) {
 }
 
 // lookUp is one version by itself.
-func lookUp(p pinned, l *library, group string, waits func(p pinned, to []version) ([]string, error)) (finding, error) {
+func lookUp(p pinned, l *library, group string, closest int, waits func(p pinned, to []version) ([]string, error)) (finding, error) {
 	name := p.Package
 	if name == "" {
 		name = p.Name
@@ -294,10 +292,6 @@ func lookUp(p pinned, l *library, group string, waits func(p pinned, to []versio
 	out := finding{notes: unmended(p.Name+" "+p.at(), none, unsure)}
 	if len(fixed) == 0 || p.alertedOn() {
 		return out, nil
-	}
-	closest := 1
-	if group != sharedFixes {
-		closest = 2
 	}
 	// Of every flaw announced, and not only those in v: the version that mends
 	// them may have one of its own.
@@ -544,7 +538,8 @@ func vulnerabilities(report, built string, ask asking, read readFunc, render ren
 			// One version of an action is used in many files.
 			p.File = ".github/**"
 		}
-		jobs = append(jobs, func() (finding, error) { return lookUp(p, l, groupOf(p, groups), waits) })
+		group, closest := groupOf(p, groups)
+		jobs = append(jobs, func() (finding, error) { return lookUp(p, l, group, closest, waits) })
 	}
 	if len(jobs) == 0 {
 		return nil, nil, errors.New("no version was looked up")
@@ -564,7 +559,8 @@ func vulnerabilities(report, built string, ask asking, read readFunc, render ren
 	// One at a time: each renders with the one helm there is.
 	for i, c := range carriers {
 		p := pinned{Name: c.Name, File: c.File, Manager: "flux"}
-		found[looked+i], errs[looked+i] = lookInto(c, l, groupOf(p, groups), built)
+		group, _ := groupOf(p, groups)
+		found[looked+i], errs[looked+i] = lookInto(c, l, group, built)
 	}
 	rules, notes := []fixRule{}, []string{}
 	for _, f := range found {

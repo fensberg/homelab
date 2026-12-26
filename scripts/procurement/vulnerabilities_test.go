@@ -75,7 +75,7 @@ func TestAFixIsNamedExactly(t *testing.T) {
 // in .github/renovate.json, which would win.
 func TestAFixIsToldAsRenovateTellsItsOwn(t *testing.T) {
 	p := pinned{Name: "o/tool", Version: "v1.0.0", File: versionsPath}
-	rule := ruleFor(p, []string{"1.2.0"}, []flaw{aFlaw(t, "CVE-1", "1.2.0", "MODERATE"), aFlaw(t, "CVE-2", "1.1.0", "HIGH")}, sharedFixes, []string{"It waits."})
+	rule := ruleFor(p, []string{"1.2.0"}, []flaw{aFlaw(t, "CVE-1", "1.2.0", "MODERATE"), aFlaw(t, "CVE-2", "1.1.0", "HIGH")}, "tool", []string{"It waits."})
 	body, err := json.Marshal(rule)
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestAFixIsToldAsRenovateTellsItsOwn(t *testing.T) {
 	if !strings.Contains(string(body), `"minimumReleaseAge":null`) {
 		t.Errorf("the week is not lifted: %s", body)
 	}
-	if f := rule.Force; f.Slug != "security" || f.On == nil || !*f.On || !rule.Alert || rule.Severity != "HIGH" ||
+	if f := rule.Force; f.Slug != "security-tool" || f.GroupName != "tool security" || f.On == nil || !*f.On || !rule.Alert || rule.Severity != "HIGH" ||
 		fmt.Sprint(rule.Files, rule.Names) != "["+versionsPath+"] [o/tool]" {
 		t.Errorf("%s", body)
 	}
@@ -91,9 +91,6 @@ func TestAFixIsToldAsRenovateTellsItsOwn(t *testing.T) {
 	if !strings.HasPrefix(notes, "It waits.") || strings.Index(notes, "CVE-2") > strings.Index(notes, "CVE-1") ||
 		!strings.Contains(notes, "medium: Wrong. Announced by") || !strings.Contains(notes, " on 2026-12-02.") {
 		t.Errorf("%s", notes)
-	}
-	if own := ruleFor(p, []string{"1.2.0"}, nil, "talos", nil); own.Force.Slug != "security-talos" {
-		t.Errorf("%+v", own.Force)
 	}
 }
 
@@ -105,21 +102,26 @@ func TestSomebodyElsesWordsAreOnlyWords(t *testing.T) {
 	}
 }
 
-func TestAPartHasItsOwnPullRequestAndToolsShareOne(t *testing.T) {
+func TestAFixComesInAPullRequestOfItsOwn(t *testing.T) {
 	settings := []deliveries.Rule{{Names: []string{"o/talos"}, Slug: "talos"}, {Names: []string{"o/kube"}, Files: []string{"a.env"}, Slug: "kubernetes"}, {Names: []string{"o/each"}, Slug: "x-{{depName}}"}}
-	for want, p := range map[string]pinned{
-		"talos":            {Name: "o/talos"},
-		"kubernetes":       {Name: "o/kube", File: "a.env"},
-		"security":         {Name: "o/kube", File: "b.env"},
-		"proxmox-provider": {Name: "proxmox", Manager: "terraform"},
-		"thing":            {Name: "ghcr.io/o/thing", Manager: "flux"},
+	for name, c := range map[string]struct {
+		p       pinned
+		group   string
+		closest int
+	}{
+		"a part":                      {pinned{Name: "o/talos"}, "talos", sameMinor},
+		"a part, in its file":         {pinned{Name: "o/kube", File: "a.env"}, "kubernetes", sameMinor},
+		"a provider":                  {pinned{Name: "proxmox", Manager: "terraform"}, "proxmox-provider", sameMinor},
+		"a chart":                     {pinned{Name: "ghcr.io/o/thing", Manager: "flux"}, "thing", sameMinor},
+		"a tool":                      {pinned{Name: "o/tool"}, "tool", sameMajor},
+		"a second tool":               {pinned{Name: "o/other"}, "other", sameMajor},
+		"the same tool, as an image":  {pinned{Name: "docker.io/o/tool"}, "tool", sameMajor},
+		"a part, in another's file":   {pinned{Name: "o/kube", File: "b.env"}, "kube", sameMajor},
+		"by a slug Renovate fills in": {pinned{Name: "o/each"}, "each", sameMajor},
 	} {
-		if got := groupOf(p, settings); got != want {
-			t.Errorf("%+v is in %s, want %s", p, got, want)
+		if group, closest := groupOf(c.p, settings); group != c.group || closest != c.closest {
+			t.Errorf("%s is in %s, as near as %d. Want %s and %d", name, group, closest, c.group, c.closest)
 		}
-	}
-	if got := groupOf(pinned{Name: "o/each"}, settings); got != sharedFixes {
-		t.Errorf("a slug Renovate fills in is taken as it is written: %s", got)
 	}
 }
 
@@ -204,7 +206,7 @@ func TestAVersionIsLookedUp(t *testing.T) {
 		"nowhere":           {pinned{Name: "a/b", Version: "1.0.0", Datasource: "docker"}, "", "", "Replace it"},
 		"a place down":      {pinned{Name: "o/down", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "", "404"},
 	} {
-		got, err := lookUp(c.p, aLibrary(), sharedFixes, never)
+		got, err := lookUp(c.p, aLibrary(), "tool", sameMajor, never)
 		if (err == nil) != (c.fails == "") || err != nil && !strings.Contains(err.Error(), c.fails) {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -217,7 +219,7 @@ func TestAVersionIsLookedUp(t *testing.T) {
 		}
 	}
 	broken := func(pinned, []version) ([]string, error) { return nil, errors.New("unsaid") }
-	if _, err := lookUp(pinned{Name: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, aLibrary(), sharedFixes, broken); err == nil {
+	if _, err := lookUp(pinned{Name: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, aLibrary(), "tool", sameMajor, broken); err == nil {
 		t.Error("what a fix waits for cannot be told, and that is no error")
 	}
 }
@@ -293,7 +295,7 @@ func TestAPlaceThatIsDownHoldsUpNoOtherFix(t *testing.T) {
 	for _, r := range rules {
 		names = append(names, r.Names[0]+" "+r.Force.Slug)
 	}
-	if got := strings.Join(names, ", "); got != "o/tool security, thing security-thing" {
+	if got := strings.Join(names, ", "); got != "o/tool security-tool, thing security-thing" {
 		t.Errorf("told of %s", got)
 	}
 	if said := strings.Join(notes, "\n"); !strings.Contains(said, "GHSA-open") || !strings.Contains(said, "Looked up 3 versions") {
