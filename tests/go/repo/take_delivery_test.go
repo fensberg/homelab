@@ -2,6 +2,8 @@ package repo
 
 import (
 	"archive/tar"
+	"archive/zip"
+	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
@@ -263,6 +265,38 @@ func TestTakeDeliveryTakesTheNamedFileOutOfAnArchive(t *testing.T) {
 	}
 	if body, _ := f.installed(t, "LICENSE"); body != nil {
 		t.Error("the archive's other files were installed as tools")
+	}
+}
+
+// rclone's publisher ships a .zip, with the program in a directory named for
+// its version. Taken for a program as it stands, the archive itself would be
+// installed as the tool (#1321).
+func TestTakeDeliveryTakesTheNamedFileOutOfAZip(t *testing.T) {
+	light(t)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range map[string]string{"tool-v2.0-linux-amd64/README.txt": "text", "tool-v2.0-linux-amd64/tool": "#!/bin/sh\necho from the zip\n"} {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	lock := "# [fetch: tool TOOL_VERSION=2.0]\n" +
+		"https://example.com/v2.0/tool-v2.0-linux-amd64.zip --hash=sha256:" + sha256Hex(buf.Bytes()) + "\n# [end]\n"
+	f := newDeliveryFixture(t, lock)
+	f.serveFile(t, "tool-v2.0-linux-amd64.zip", buf.Bytes())
+	if out, err := f.run(t, "tool"); err != nil {
+		t.Fatalf("take-delivery.sh could not take the tool out of its zip: %v\n%s", err, out)
+	}
+	body, info := f.installed(t, "tool")
+	if string(body) != "#!/bin/sh\necho from the zip\n" || info.Mode()&0o111 == 0 {
+		t.Fatalf("~/.local/bin/tool is %q, not the zip's tool as a program", body)
 	}
 }
 

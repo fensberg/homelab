@@ -14,9 +14,8 @@
 # githooks/pre-commit runs it on every commit, so that a machine follows the
 # pins without anybody remembering to. It never needs root.
 #
-# What that part does not cover is checked by presence: op and gh come from
-# their publishers' apt repositories, and talosctl and rclone have no hash in
-# scripts/deliveries.lock yet, so nothing may install them unasked.
+# What that part does not cover is checked by presence: op and gh, which come
+# from their publishers' apt repositories.
 set -euo pipefail
 
 info() { printf '  -> %s\n' "$1"; }
@@ -65,9 +64,11 @@ belt=(
 	# What a site is given, rendered and validated as a pull request's runner
 	# does it.
 	flux helm kubeconform kubectl kubernetes-json-schema kustomize
-	# The plan, the plays and the backups. ansible is the collections, and
-	# kubernetes the client they import.
-	age age-keygen ansible ansible-core kubernetes opentofu
+	# The plan, the machines, the plays and the backups. ansible is the
+	# collections, and kubernetes the client they import. Debian ships an
+	# rclone of its own, years older: R2 answers some of what it asks with 501,
+	# and its own retry can turn that into a success nobody reads.
+	age age-keygen ansible ansible-core kubernetes opentofu rclone talosctl
 	# The Node packages' manager.
 	pnpm
 )
@@ -186,51 +187,6 @@ else
 	sudo apt-get update -qq
 	sudo apt-get install -y 1password-cli
 	ok "op installed"
-fi
-
-step "talosctl (pinned)"
-if has talosctl; then
-	skip "talosctl already present"
-else
-	info "installing talosctl ${TALOSCTL_VERSION}"
-	curl -fsSL -o /usr/local/bin/talosctl \
-		"https://github.com/siderolabs/talos/releases/download/${TALOSCTL_VERSION}/talosctl-linux-${GOARCH}"
-	sudo chmod +x /usr/local/bin/talosctl
-	ok "talosctl ${TALOSCTL_VERSION} installed"
-fi
-
-step "rclone (pinned)"
-# Presence is not the same question as version, and this step is the one place
-# that difference has teeth. Debian ships an rclone package that arrives as a
-# dependency of other things, so the binary can already be on PATH years older
-# than the pin - and `has rclone` would then skip, print whatever it found, and
-# leave the step called "pinned" enforcing nothing. R2 is the backend least
-# tolerant of that: an old client fails S3 operations R2 answers with 501
-# NotImplemented, and rclone's own retry can turn that into a success nobody
-# reads, which is how a broken backup passes for a working one.
-rclone_installed_version() {
-	rclone version 2>/dev/null | awk 'NR == 1 { sub(/^v/, "", $2); print $2 }'
-}
-if has rclone && [ "$(rclone_installed_version)" = "$RCLONE_DEB_VERSION" ]; then
-	skip "rclone already at the pinned ${RCLONE_DEB_VERSION}"
-else
-	if has rclone; then
-		# Includes distribution rebuilds, which report a -DEV suffix and so
-		# never compare equal to the pin. That is deliberate: the pin names a
-		# release binary, and a rebuild of the same version number is not it.
-		warn "rclone $(rclone_installed_version) is not the pinned ${RCLONE_DEB_VERSION} - replacing it"
-	fi
-	# Not the official install script: it pipes an unpinned, unverified
-	# remote script straight into `sudo bash`, which is both a real
-	# supply-chain risk and unpinned, contrary to this project's own rule.
-	# A pinned .deb from the same GitHub release everything else here
-	# downloads from is no less official and never executes anything the
-	# way a fetched shell script would.
-	info "installing rclone ${RCLONE_DEB_VERSION}"
-	curl -fsSL -o "$TMP/rclone.deb" \
-		"https://github.com/rclone/rclone/releases/download/v${RCLONE_DEB_VERSION}/rclone-v${RCLONE_DEB_VERSION}-linux-${GOARCH}.deb"
-	sudo apt-get install -y "$TMP/rclone.deb"
-	ok "rclone ${RCLONE_DEB_VERSION} installed"
 fi
 
 step "gh (GitHub CLI)"

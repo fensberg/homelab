@@ -97,6 +97,10 @@ https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_a
 https://github.com/pnpm/pnpm/releases/download/v11.24.0/pnpm-linux-x64.tar.gz --hash=sha256:0a9b76dedb5fe8cc5e7f3a9fd70854181cfb08a487ebaf0c9cfb044dc860936c
 # [end]
 
+# [fetch: rclone RCLONE_DEB_VERSION=1.75.0]
+https://github.com/rclone/rclone/releases/download/v1.75.0/rclone-v1.75.0-linux-amd64.zip --hash=sha256:aa2804e08f48250e71009c727124b6341cd0288465804a9a09d14663cabafbaa
+# [end]
+
 # [fetch: regal REGAL_VERSION=0.43.0]
 https://github.com/open-policy-agent/regal/releases/download/v0.43.0/regal_Linux_x86_64 --hash=sha256:5e7d030064e307d54e6ffa3d85b8d9052d3d40b7afa10262c86c886f8a76559d
 # [end]
@@ -107,6 +111,10 @@ https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.1
 
 # [fetch: shfmt SHFMT_VERSION=3.15.0]
 https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_amd64 --hash=sha256:f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41
+# [end]
+
+# [fetch: talosctl TALOSCTL_VERSION=v1.14.7]
+https://github.com/siderolabs/talos/releases/download/v1.14.7/talosctl-linux-amd64 --hash=sha256:823deb86e20d79f08d000b266e63e4bffc772ee80364ce405bad5659bcacfb18
 # [end]
 
 # [fetch: task TASK_VERSION=3.55.0]

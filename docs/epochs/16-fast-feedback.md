@@ -1582,9 +1582,8 @@ while the work was built.
   - It updates, and never reports something to do. Where it cannot fetch, it
     says so and the commit goes on with the tools that are here; CI checks with
     the pinned ones regardless.
-  - Left out: talosctl and rclone, which `scripts/deliveries.lock` holds no
-    hash for, so nothing may install them unasked; op and gh, which come from
-    apt.
+  - talosctl and rclone joined once `scripts/deliveries.lock` held their
+    hashes (#1321). Left out: op and gh, which come from apt.
 - **A patch is checked by the whole pre-push stage** on a copy with it
   applied, before it is handed over, not only by `-short`.
 - **A piece that moves code compares old with new whole** before it opens its

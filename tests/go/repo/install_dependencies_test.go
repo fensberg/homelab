@@ -87,23 +87,16 @@ func newSetupFixture(t *testing.T, ghBehaviour string) *setupFixture {
 		parsed.WriteProgram(t, filepath.Join(bin, tool), stub)
 	}
 
-	// rclone, Go and Node are checked by VERSION rather than by presence, so a
-	// generic stub makes the script decide to replace them - and that needs
-	// sudo or a network, neither available nor wanted here.
+	// Go and Node are checked by VERSION rather than by presence, so a generic
+	// stub makes the script decide to replace them - and that needs a network,
+	// which a test must not use.
 	//
 	// The versions come from the same versions.env the script sources, so this
 	// cannot drift away from the pin it is impersonating.
-	//
-	// The pin key is named rather than derived from the tool name. rclone's is
-	// RCLONE_DEB_VERSION, because RCLONE_VERSION is a name rclone itself reads
-	// as `--version` (#487, and policy/conftest/rules/rclone_namespace/rclone_namespace.rego guards the namespace), so
-	// upper-casing the tool name would ask for a key that is deliberately not
-	// there.
 	pins := versionsPinned(t)
 	for tool, stub := range map[string]struct{ key, format string }{
-		"rclone": {"RCLONE_DEB_VERSION", "rclone v%s\n- os/version: stub\n"},
-		"go":     {"GO_VERSION", "go%s\n"},
-		"node":   {deliveries.NodeVersion, "v%s\n"},
+		"go":   {"GO_VERSION", "go%s\n"},
+		"node": {deliveries.NodeVersion, "v%s\n"},
 	} {
 		key, format := stub.key, stub.format
 		version, ok := pins[key]
@@ -335,7 +328,7 @@ func TestTheToolsAreBroughtToTheirPins(t *testing.T) {
 	for _, name := range strings.Fields(f.repo.OwnText(t, "scripts/deliveries-taken")) {
 		asked[name] = true
 	}
-	for _, name := range []string{"kubectl", "flux", "opentofu", "conftest", "pre-commit"} {
+	for _, name := range []string{"kubectl", "flux", "opentofu", "conftest", "pre-commit", "talosctl", "rclone"} {
 		if !asked[name] {
 			t.Errorf("--tools never asks the lock for %s, so it stays at whatever version this machine once had", name)
 		}

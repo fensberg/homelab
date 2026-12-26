@@ -1,0 +1,8 @@
+guard: TestTakeDeliveryTakesTheNamedFileOutOfAZip
+file: scripts/take-delivery.sh
+find: "*.tar.gz | *.tgz | *.tar.xz | *.zip)"
+replace: "*.tar.gz | *.tgz | *.tar.xz)"
+mentions: "not the zip's tool"
+why: >
+  An archive the script does not know is installed as the program itself. The
+  hash matches, the delivery is recorded, and every run of the tool fails.
