@@ -1359,6 +1359,15 @@ layer, unverified and with no network.
    an install that goes around it. A version set to nothing is still
    refused.
 
+   _The same holds for a tool that was pinned first (operator, 2026-12-26,
+   #1321)._ talosctl and rclone had a version in `scripts/versions.env` long
+   before their approval, so theirs was refused for having no hashes, and
+   with the hashes beside it the weakening rule refused it. An entry the
+   lock has no section for is now said to wait, whatever its version. The
+   cost: a section lost from the lock is said too, not refused, and it is
+   `take-delivery.sh` that stops whatever wanted the tool. A section that
+   disagrees with its declaration or its pin is refused as before.
+
    _The move lands in two steps, 2026-12-20._ The tools have to be in an
    image `main` built before a job can run them with no network, and the
    image may carry only what its jobs take
