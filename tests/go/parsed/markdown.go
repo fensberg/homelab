@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	east "github.com/yuin/goldmark/extension/ast"
-	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/v2/ast"
+	"github.com/yuin/goldmark/v2/extension"
+	east "github.com/yuin/goldmark/v2/extension/ast"
+	"github.com/yuin/goldmark/v2/parser"
+	"github.com/yuin/goldmark/v2/text"
 )
 
 // MarkdownPart is one piece of a Markdown document as goldmark reads it:
@@ -38,57 +38,32 @@ func (r *Tree) Markdown(t testing.TB, rel string) []MarkdownPart {
 
 // MarkdownOf parses Markdown a parse handed over as a value.
 func MarkdownOf(src []byte) []MarkdownPart {
-	doc := goldmark.New().Parser().Parse(text.NewReader(src))
-	line := func(offset int) int { return bytes.Count(src[:offset], []byte("\n")) + 1 }
+	doc := parser.New().Parse(src)
+	line := func(offset int) int { return bytes.Count(src[:max(offset, 0)], []byte("\n")) + 1 }
 	var out []MarkdownPart
+	add := func(kind, body string, start int) { out = append(out, MarkdownPart{kind, body, line(start)}) }
+	block := func(kind string, lines text.Lines) {
+		start := 0
+		if segments := lines.Segments(); len(segments) > 0 {
+			start = segments[0].Start
+		}
+		add(kind, string(lines.Bytes(src)), start)
+	}
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
 		switch n := n.(type) {
 		case *ast.Text:
-			out = append(out, MarkdownPart{MarkdownText, string(n.Segment.Value(src)), line(n.Segment.Start)})
+			add(MarkdownText, string(n.Value.Bytes(src)), n.Value.Index().Start)
 		case *ast.CodeSpan:
-			var b strings.Builder
-			for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-				if t, ok := c.(*ast.Text); ok {
-					b.Write(t.Segment.Value(src))
-				}
-			}
-			start := 0
-			if c, ok := n.FirstChild().(*ast.Text); ok {
-				start = c.Segment.Start
-			}
-			out = append(out, MarkdownPart{MarkdownCodeSpan, b.String(), line(start)})
-			return ast.WalkSkipChildren, nil
-		case *ast.FencedCodeBlock, *ast.CodeBlock, *ast.HTMLBlock:
-			kind := MarkdownCodeBlock
-			if _, ok := n.(*ast.HTMLBlock); ok {
-				kind = MarkdownHTML
-			}
-			lines := n.Lines()
-			var b strings.Builder
-			for i := 0; i < lines.Len(); i++ {
-				seg := lines.At(i)
-				b.Write(seg.Value(src))
-			}
-			start := 0
-			if lines.Len() > 0 {
-				start = lines.At(0).Start
-			}
-			out = append(out, MarkdownPart{kind, b.String(), line(start)})
-			return ast.WalkSkipChildren, nil
+			add(MarkdownCodeSpan, string(n.Value.Bytes(src)), n.Value.Index().Start)
+		case *ast.CodeBlock:
+			block(MarkdownCodeBlock, n.Value)
+		case *ast.HTMLBlock:
+			block(MarkdownHTML, n.Value)
 		case *ast.RawHTML:
-			var b strings.Builder
-			for i := 0; i < n.Segments.Len(); i++ {
-				seg := n.Segments.At(i)
-				b.Write(seg.Value(src))
-			}
-			start := 0
-			if n.Segments.Len() > 0 {
-				start = n.Segments.At(0).Start
-			}
-			out = append(out, MarkdownPart{MarkdownHTML, b.String(), line(start)})
+			add(MarkdownHTML, string(n.Value.Bytes(src)), n.Value.Index().Start)
 		}
 		return ast.WalkContinue, nil
 	})
@@ -106,23 +81,19 @@ func (r *Tree) MarkdownTables(t testing.TB, rel string) [][][]string {
 
 // MarkdownTablesOf reads the tables of Markdown a parse handed over.
 func MarkdownTablesOf(src []byte) [][][]string {
-	doc := goldmark.New(goldmark.WithExtensions(extension.Table)).Parser().Parse(text.NewReader(src))
+	doc := parser.New(parser.WithExtensions(extension.TableParser)).Parse(src)
 	var tables [][][]string
 	var cellText func(n ast.Node) string
 	cellText = func(n ast.Node) string {
 		var b strings.Builder
-		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		for c := range n.Children() {
 			switch c := c.(type) {
 			case *ast.Text:
-				b.Write(c.Segment.Value(src))
-			case *ast.Emphasis:
-				if c.Level == 2 {
-					b.WriteString("**" + cellText(c) + "**")
-				} else {
-					b.WriteString(cellText(c))
-				}
+				b.Write(c.Value.Bytes(src))
+			case *ast.Strong:
+				b.WriteString("**" + cellText(c) + "**")
 			case *ast.CodeSpan:
-				b.WriteString("`" + cellText(c) + "`")
+				b.WriteString("`" + string(c.Value.Bytes(src)) + "`")
 			default:
 				b.WriteString(cellText(c))
 			}
@@ -135,12 +106,22 @@ func MarkdownTablesOf(src []byte) [][][]string {
 			return ast.WalkContinue, nil
 		}
 		var rows [][]string
-		for row := table.FirstChild(); row != nil; row = row.NextSibling() {
+		add := func(row ast.Node) {
 			var cells []string
-			for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
+			for cell := range row.Children() {
 				cells = append(cells, strings.TrimSpace(cellText(cell)))
 			}
 			rows = append(rows, cells)
+		}
+		for part := range table.Children() {
+			body, ok := part.(*east.TableBody)
+			if !ok {
+				add(part)
+				continue
+			}
+			for row := range body.Children() {
+				add(row)
+			}
 		}
 		tables = append(tables, rows)
 		return ast.WalkSkipChildren, nil
