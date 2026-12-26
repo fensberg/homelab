@@ -147,6 +147,7 @@ jobs:
           SITE: ${{ matrix.site }}
         with:
           run: task plan:as-built
+          compiles: "true"
           working-directory: .
           tools: opentofu conftest kwokctl etcd kube-apiserver kube-scheduler kustomize kubectl oras
           env: SITE GITHUB_REPOSITORY

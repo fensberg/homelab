@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: allowed_actions_probe
-file: .github/workflows/converge-estate.yml
+file: .github/workflows/allowed-actions/action.yml
 find: "uses: actions/download-artifact@"
 replace: "uses: actions/download-artifact@v"
 mentions: "does not reference an action at a full commit. Each step of the probe only references an action"

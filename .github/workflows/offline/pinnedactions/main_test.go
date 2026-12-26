@@ -64,7 +64,7 @@ func run(t *testing.T, repo, source string) (map[string][]string, error) {
 	t.Helper()
 	t.Chdir(repo)
 	out := filepath.Join(t.TempDir(), "pinned-actions.json")
-	if _, err := write(out, source, client()); err != nil {
+	if _, err := write(out, filepath.Join(repo, "..", "kept"), source, client()); err != nil {
 		return nil, err
 	}
 	body, err := os.ReadFile(out)
@@ -97,6 +97,58 @@ func TestWhatEachPinnedActionRunsIsFetchedAllTheWayDown(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("what the pinned actions run was\n  %v\nwant\n  %v", got, want)
+	}
+}
+
+// What was fetched once is not asked for again: with the source gone, the
+// same actions are read as they were kept, and one that was not kept is still
+// refused rather than taken as running nothing (#490).
+func TestAnActionKeptIsNotAskedForAgain(t *testing.T) {
+	repo, source := fixture(t, "jobs:\n  a:\n    steps:\n      - uses: owner/outer@"+outerSHA+"\n")
+	first, err := run(t, repo, source)
+	if err != nil {
+		t.Fatalf("the fetch failed: %v", err)
+	}
+	gone := "file://" + t.TempDir()
+	again, err := run(t, repo, gone)
+	if err != nil || !reflect.DeepEqual(first, again) {
+		t.Errorf("with the source gone, what was kept was read as %v (%v), and was %v", again, err, first)
+	}
+	if err := os.RemoveAll(filepath.Join(repo, "..", "kept", "owner", "inner")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, repo, gone); err == nil || !strings.Contains(err.Error(), "owner/inner/sub@"+innerSHA) {
+		t.Errorf("an action neither kept nor there was not refused by name: %v", err)
+	}
+}
+
+// A name that climbs is another action's place, or no action's.
+func TestANameThatClimbsIsNotRead(t *testing.T) {
+	kept := t.TempDir()
+	for _, ref := range []string{"o/a/../../../out@" + outerSHA, "o/a/../b@" + outerSHA} {
+		_, err := keeping(kept, ref, func() ([]byte, error) { return []byte("runs: {}\n"), nil })
+		if err == nil || !strings.Contains(err.Error(), "by a path of its own") {
+			t.Errorf("%s was taken: %v", ref, err)
+		}
+	}
+}
+
+// What cannot be read or kept is said, and never taken as not there.
+func TestWhatCannotBeKeptIsRefused(t *testing.T) {
+	ref := "o/a@" + outerSHA
+	fetched := func() ([]byte, error) { return []byte("runs: {}\n"), nil }
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	held := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(held, "o", "a@"+outerSHA+".yml"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, kept := range []string{file, held} {
+		if _, err := keeping(kept, ref, fetched); err == nil {
+			t.Errorf("%s holds nothing that can be read, and nothing was said", kept)
+		}
 	}
 }
 

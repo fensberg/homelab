@@ -142,6 +142,19 @@ inputs:
       it: this action's own output of the same name. Empty, it is found here.
     required: false
     default: ""
+  compiles:
+    description: >-
+      Whether the command compiles Go, so that it is handed the dependencies
+      as main compiled them. Left out, it compiles them itself.
+    required: false
+    default: "false"
+  keep:
+    description: >-
+      Keep what was fetched and compiled, for the checks after this one.
+      Everything is then fetched afresh, so what is kept is what the locks
+      name and nothing older. Only main says it, in warm-caches.yml.
+    required: false
+    default: "false"
   record:
     description: >-
       The site whose as-built record to fetch, handed to the command as the
@@ -243,6 +256,71 @@ runs:
         IMAGE: ${{ steps.image.outputs.ref }}
       run: docker pull --quiet "$IMAGE"
 
+    # WHAT MAIN KEPT (#490). Most of what a check fetches is what the last
+    # one fetched, and a supplier that does not answer for a minute stopped it
+    # all the same. So main keeps it in GitHub's cache, in parts, and a check
+    # takes the parts it uses and asks a supplier only for what its own change
+    # moved. When the locks differ the newest copy is taken and added to.
+    #
+    # Only main's copies are read here, or this branch's own, which nothing
+    # makes: GitHub hands a run no other branch's. A provider is held to its
+    # lock when it is installed, a module to go.sum by the go command, and an
+    # action's file is named by its commit. Compiled code is held to nothing,
+    # which is why only main may keep it.
+    #
+    # An older copy, or none, or a cache that does not answer, costs time and
+    # changes no answer: what is missing is fetched as it always was.
+    - name: Read which Go compiles
+      id: go
+      shell: bash
+      run: |
+        set -euo pipefail
+        version="$(sed -n 's/^GO_VERSION=//p' scripts/versions.env)"
+        if [[ ! "$version" =~ ^[0-9][0-9.]*$ ]]; then
+          echo "::error::scripts/versions.env names no version of Go, so what main compiled cannot be told apart by it"
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Take what main kept of the Go modules
+      id: modules
+      uses: $/.github/workflows/cache-restore
+      with:
+        path: ${{ runner.temp }}/offline/go
+        key: offline-modules-${{ hashFiles('**/go.sum') }}
+        restore-keys: offline-modules-
+        lookup-only: ${{ inputs.keep }}
+
+    - name: Take what main kept of the providers
+      id: providers
+      if: ${{ contains(format(' {0} ', inputs.tools), ' opentofu ') }}
+      uses: $/.github/workflows/cache-restore
+      with:
+        path: ${{ runner.temp }}/offline/providers
+        key: offline-providers-${{ hashFiles('**/.terraform.lock.hcl') }}
+        restore-keys: offline-providers-
+        lookup-only: ${{ inputs.keep }}
+
+    - name: Take what main kept of the pinned actions' files
+      id: actions
+      if: ${{ contains(format(' {0} ', inputs.tools), ' conftest ') }}
+      uses: $/.github/workflows/cache-restore
+      with:
+        path: ${{ runner.temp }}/offline/actions
+        key: offline-actions-${{ hashFiles('.github/**/*.yml') }}
+        restore-keys: offline-actions-
+        lookup-only: ${{ inputs.keep }}
+
+    - name: Take what main kept of the compiled dependencies
+      id: compiled
+      if: ${{ inputs.compiles == 'true' }}
+      uses: $/.github/workflows/cache-restore
+      with:
+        path: ${{ runner.temp }}/offline/cache/go-build
+        key: offline-compiled-${{ steps.go.outputs.version }}-${{ hashFiles('**/go.sum') }}
+        restore-keys: offline-compiled-${{ steps.go.outputs.version }}-
+        lookup-only: ${{ inputs.keep }}
+
     - name: Fetch what the lockfiles name
       shell: bash
       env:
@@ -253,7 +331,7 @@ runs:
         RELEASE_OF: ${{ inputs.release }}
       run: |
         set -euo pipefail
-        mkdir -p "$OFFLINE/go" "$OFFLINE/cache"
+        mkdir -p "$OFFLINE/go" "$OFFLINE/cache" "$OFFLINE/actions"
         takes() { [[ " $TOOLS " == *" $1 "* ]]; }
         PROVIDERS=""
         PINNED=""
@@ -381,7 +459,10 @@ runs:
         fi
         # A configuration per lock, requiring exactly what the lock holds: two
         # roots may lock one provider at two versions, which one configuration
-        # cannot ask for.
+        # cannot ask for. Beside it, where the mirror puts each: tofu asks
+        # for every one again whether it is there or not, so a lock whose
+        # providers are all there already is not mirrored. The lock holds each
+        # to its hash when it is installed, wherever it came from.
         n=0
         if [ -n "$PROVIDERS" ]; then
           mkdir -p "$OFFLINE/providers" "$OFFLINE/locks"
@@ -396,6 +477,10 @@ runs:
               /^  version *=/ { v = $3; gsub(/"/, "", v); printf "    %s = { source = \"%s\", version = \"= %s\" }\n", name, src, v }
               END { print "  }\n}" }
             ' "$lock" > "$dir/main.tf"
+            awk '
+              /^provider "/ { src = $2; gsub(/"/, "", src); k = split(src, part, "/"); name = part[k] }
+              /^  version *=/ { v = $3; gsub(/"/, "", v); printf "%s/terraform-provider-%s_%s_linux_amd64.zip\n", src, name, v }
+            ' "$lock" > "$dir/providers"
           done < <(git ls-files -z -- '*.terraform.lock.hcl')
           if [ "$n" -eq 0 ]; then
             echo "::error::offline found no provider lock, so it fetched no provider and every plan would fail with no network to fetch one"
@@ -421,6 +506,9 @@ runs:
             done
             if [ -n "$PROVIDERS" ]; then
               for dir in "$OFFLINE"/locks/*/; do
+                if (cd "$OFFLINE/providers" && xargs -r ls -- < "$dir/providers" >/dev/null 2>&1); then
+                  continue
+                fi
                 (cd "$dir" && "$retry" 3 15 tofu providers mirror -platform=linux_amd64 "$OFFLINE/providers" >/dev/null)
               done
             fi
@@ -431,7 +519,7 @@ runs:
             if [ -n "$PINNED" ]; then
               go -C "$GITHUB_WORKSPACE/.github/workflows/offline/pinnedactions" build -o "$OFFLINE/pinnedactions" .
               cd "$GITHUB_WORKSPACE"
-              "$retry" 3 15 "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json"
+              "$retry" 3 15 "$OFFLINE/pinnedactions" "$OFFLINE/pinned-actions.json" "$OFFLINE/actions"
             fi
             # The Node packages the lockfile names, into a store of this
             # run, each checked against its integrity hash as it lands.
@@ -554,3 +642,32 @@ runs:
           -e CI=true "${fetched[@]}" \
           "${handed[@]}" \
           "$IMAGE" bash -euo pipefail -c "$COMMAND"
+
+    # After the check, so what a check cannot run with is not kept.
+    - name: Keep the Go modules
+      if: ${{ inputs.keep == 'true' && steps.modules.outputs.hit != 'true' }}
+      uses: $/.github/workflows/cache-save
+      with:
+        path: ${{ runner.temp }}/offline/go
+        key: ${{ steps.modules.outputs.key }}
+
+    - name: Keep the providers
+      if: ${{ inputs.keep == 'true' && steps.providers.outputs.hit != 'true' }}
+      uses: $/.github/workflows/cache-save
+      with:
+        path: ${{ runner.temp }}/offline/providers
+        key: ${{ steps.providers.outputs.key }}
+
+    - name: Keep the pinned actions' files
+      if: ${{ inputs.keep == 'true' && steps.actions.outputs.hit != 'true' }}
+      uses: $/.github/workflows/cache-save
+      with:
+        path: ${{ runner.temp }}/offline/actions
+        key: ${{ steps.actions.outputs.key }}
+
+    - name: Keep the compiled dependencies
+      if: ${{ inputs.keep == 'true' && steps.compiled.outputs.hit != 'true' }}
+      uses: $/.github/workflows/cache-save
+      with:
+        path: ${{ runner.temp }}/offline/cache/go-build
+        key: ${{ steps.compiled.outputs.key }}

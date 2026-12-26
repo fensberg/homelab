@@ -22,11 +22,11 @@ test_a_task_handed_to_a_wrapper_passes if {
 	count(one_task_per_job.deny) == 0 with input as workflow({"j": {"steps": steps}})
 }
 
-# What main keeps for the checks is asked for before the task and saved after
-# it (#490), as an artifact is.
-test_the_cache_around_a_task_passes if {
-	steps := [mobilize, {"uses": "$/.github/workflows/cache-restore"}, {"uses": "$/.github/workflows/offline", "with": {"run": "task validate:infrastructure"}}, {"uses": "$/.github/workflows/cache-save"}]
-	count(one_task_per_job.deny) == 0 with input as workflow({"j": {"steps": steps}})
+# What main keeps for the checks is taken and kept by the offline action, which
+# holds the keys (#490). A job doing it for itself is a second place for them.
+test_the_cache_in_a_job_of_its_own_is_refused if {
+	steps := [mobilize, {"name": "Take", "uses": "$/.github/workflows/cache-restore"}, {"uses": "$/.github/workflows/offline", "with": {"run": "task cache:warm"}}]
+	says(one_task_per_job.deny, `("Take", $/.github/workflows/cache-restore)`) with input as workflow({"j": {"steps": steps}})
 }
 
 # Node and pnpm are the checks image's, as every tool is (#877): a
