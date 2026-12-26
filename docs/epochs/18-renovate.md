@@ -16,7 +16,7 @@ As of 2026-12-26. A pull request that finishes a step ticks it here.
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                              | Nothing                                                                |
 | **Signing**    | `main` signs what it publishes, and a build, a delivery, a plan and a converge refuse what is unsigned. The cluster does not | The cluster checks our runner image, and then the runners use `latest` |
-| **Cache**      | Agreed and measured. GitHub's cache action is let in by #1312, not merged yet (#490)                                         | Merge it, then make the checks read from the cache                     |
+| **Cache**      | GitHub's cache action is let in (#1312). The checks' half is #1313, not merged yet (#490)                                    | Merge #1313, and measure what it saves                                 |
 | **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                           | The last pieces, a clean run, the timer, and Dependabot's removal      |
 
 ### Runner, cache and signing, in this order
@@ -26,12 +26,12 @@ As of 2026-12-26. A pull request that finishes a step ticks it here.
 - [x] **2. Both sets of runners move to that image** (#1311). Done 2026-12-26.
       A deploy ran on the main set three minutes after the merge, and the
       nightly integration tests on the batch set.
-- [ ] **3. GitHub's cache action is let in** (#490). It needs one bypass of the
-      weakening rule, which the operator has agreed to, and a workflow patch.
-      It takes effect when the estate next converges, so it needs step 2.
+- [x] **3. GitHub's cache action is let in** (#490, #1312). Done 2026-12-26. The
+      operator added it to the setting by hand, because the merge stopped the
+      converge that would have (#1266).
 - [ ] **4. The checks use the cache** (#490). `main` saves the downloads and the
       compiled dependencies, and a job fetches only what its own change moves.
-      Built. It waits for step 3 and the converge that applies it.
+      It is #1313, not merged yet.
 - [ ] **5. The cluster refuses a runner image `main` did not sign.** With it: a
       check that Sigstore answers before a machine is restarted, and the way
       back by hand, written down. Trying that way out is #1305. It reaches the
@@ -546,6 +546,13 @@ once per run, as a small fix.
 - **No test result is saved,** so a check cannot pass on an old one.
 - **The compiled part, measured 2026-12-26:** 95 seconds to make from nothing.
   1479 MB unpacked, and 264 MB as it is stored.
+- **An action just added stopped the converge that allows it.** GitHub refuses
+  a whole workflow that names an action the setting does not allow, and the job
+  that proves the setting named every one in the converge's own workflow. The
+  list moves into an action of ours, read only when that job is set up (#1313).
+- **The compiled dependencies and the actions' files are taken as `main` made
+  them.** No lock has a hash for either. Only `main` saves, and a pull request
+  cannot change what it saved.
 - **What a check does not find it fetches,** as it does today, so an empty or
   refused cache costs time and fails nothing.
 - **Left out: the Node packages.** Saving them needs one more host allowed, and
