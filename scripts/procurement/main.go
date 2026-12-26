@@ -15,6 +15,8 @@
 //	set-aside              what Renovate is told, once the trials have ended
 //	vulnerabilities        what has been announced against a version here, and
 //	                       which fix Renovate is told to propose
+//	locked-fixes           which fixes of what only the npm lock names do not
+//	                       wait the week
 //	expedite-upstreams     which applications declare an upstream to be kept on
 //	expedite-check         has a supplier published anything? one HTTPS call, no key
 //	expedite-release-due   is it the hour when taking delivery disturbs nobody?
@@ -75,6 +77,7 @@ func verbs() []verb {
 		{deliveries.ImageDigestsVerb, "write the version and fingerprint of each image a file's charts ship", renderImageDigests},
 		{"trials", "list each update to try alone against a check the shared pull request failed", trialsVerb},
 		{"vulnerabilities", "write Renovate's rules that propose the fix of every announced vulnerability", vulnerabilitiesVerb},
+		{"locked-fixes", "list the fixes of what the npm lock holds, for pnpm to take without the week", lockedFixesVerb},
 		{"set-aside", "write Renovate's rules that part a refused update from the rest", setAsideVerb},
 		{"expedite-upstreams", "list every application that declares an upstream to be kept on", expediteUpstreams},
 		{"expedite-check", "ask whether a supplier has published anything worth collecting", expediteCheck},

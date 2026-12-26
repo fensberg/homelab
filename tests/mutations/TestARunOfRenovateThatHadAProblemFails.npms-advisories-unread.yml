@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: '-held "$held")" || unasked=1'
+replace: '-held "$held")" || true'
+mentions: "npm's_advisories_out_of_reach"
+why: >
+  Advisories that cannot be read look the same as none, so a flaw in the lock
+  waits the week and the run is green.
