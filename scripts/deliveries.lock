@@ -21,8 +21,8 @@ https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd
 https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz --hash=sha256:63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
 # [end]
 
-# [fetch: cloudflared CLOUDFLARED_VERSION=2026.9.1]
-https://github.com/cloudflare/cloudflared/releases/download/2026.9.1/cloudflared-linux-amd64 --hash=sha256:03f1f25d1cc93b9ad6c60569d44060bc4f17ed97075760ed8cfca4b12dcd68cc
+# [fetch: cloudflared CLOUDFLARED_VERSION=2026.12.1]
+https://github.com/cloudflare/cloudflared/releases/download/2026.12.1/cloudflared-linux-amd64 --hash=sha256:0b11d07d65a43a66da5f9a883a8defe8aa5da0d69b4cfcf461601cd32cbf7657
 # [end]
 
 # [fetch: conftest CONFTEST_VERSION=0.71.1]
@@ -77,8 +77,8 @@ https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.8.
 https://github.com/kubernetes-sigs/kwok/releases/download/v0.8.0/kwokctl-linux-amd64 --hash=sha256:d5743166c657283d6e827c7c4c20cacfd9009fd94830f06718ca7b2c7099461f
 # [end]
 
-# [fetch: opa OPA_VERSION=1.23.2]
-https://github.com/open-policy-agent/opa/releases/download/v1.23.2/opa_linux_amd64_static --hash=sha256:287fd4055e516c612d6beaf04d29413cdea2c3bcbac57d8e0b385f83ec025c5b
+# [fetch: opa OPA_VERSION=1.23.3]
+https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64_static --hash=sha256:eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c
 # [end]
 
 # [fetch: openapi2jsonschema KUBECONFORM_VERSION=0.8.0]
@@ -93,8 +93,8 @@ https://github.com/opentofu/opentofu/releases/download/v1.13.12/tofu_1.13.12_lin
 https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_amd64.tar.gz --hash=sha256:a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6
 # [end]
 
-# [fetch: pnpm PNPM_VERSION=11.24.0]
-https://github.com/pnpm/pnpm/releases/download/v11.24.0/pnpm-linux-x64.tar.gz --hash=sha256:0a9b76dedb5fe8cc5e7f3a9fd70854181cfb08a487ebaf0c9cfb044dc860936c
+# [fetch: pnpm PNPM_VERSION=11.29.1]
+https://github.com/pnpm/pnpm/releases/download/v11.29.1/pnpm-linux-x64.tar.gz --hash=sha256:03ef20107ae3738cfad4c3cc32e54c3c1ba145d1b28c51ad6043515674aa87dc
 # [end]
 
 # [fetch: regal REGAL_VERSION=0.43.0]
