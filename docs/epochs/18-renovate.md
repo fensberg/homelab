@@ -14,17 +14,18 @@ As of 2026-12-26. A pull request that finishes a step ticks it here.
 
 | Work           | Where it stands                                                                                                              | What is left                                                           |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **Runner fix** | **Deploys are stopped** since 2026-12-25 (#1307). `main` has built the image with the new runner version (#1308)             | Move the runners to it                                                 |
+| **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                              | Nothing                                                                |
 | **Signing**    | `main` signs what it publishes, and a build, a delivery, a plan and a converge refuse what is unsigned. The cluster does not | The cluster checks our runner image, and then the runners use `latest` |
-| **Cache**      | Agreed and measured. Nothing is built (#490)                                                                                 | Let GitHub's cache action in, then use it                              |
+| **Cache**      | Agreed and measured. GitHub's cache action is let in by #1312, not merged yet (#490)                                         | Merge it, then make the checks read from the cache                     |
 | **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                           | The last pieces, a clean run, the timer, and Dependabot's removal      |
 
 ### Runner, cache and signing, in this order
 
 - [x] **1. The new runner version merges** (#1308), and `main` builds and signs
       the image. Done 2026-12-26.
-- [ ] **2. Both sets of runners move to that image.** Deploys run again, and
-      #1307 closes.
+- [x] **2. Both sets of runners move to that image** (#1311). Done 2026-12-26.
+      A deploy ran on the main set three minutes after the merge, and the
+      nightly integration tests on the batch set.
 - [ ] **3. GitHub's cache action is let in** (#490). It needs one bypass of the
       weakening rule, which the operator has agreed to, and a workflow patch.
       It takes effect when the estate next converges, so it needs step 2.
@@ -524,6 +525,18 @@ once per run, as a small fix.
   would lose time by it, which is why it is saved in parts.
 - **Two pull requests,** because GitHub refuses a job that names an action the
   repository does not allow yet, and what is allowed is applied after a merge.
+- **What a pull request's checks spend, measured 2026-12-26** on #1260's run:
+  184 runner-minutes in 48 jobs. 32 of them pull the checks image, 13 fetch what
+  the locks name, and 128 are the checks themselves.
+- **The Go cache Warm Caches writes is read by no check.** It was built for them
+  on 2026-09-24 (#506). They have run in the checks image since, which looks for
+  compiled code in a place of its own, and only the nightly integration tests
+  ask for a Go cache now. That run keeps its own, under another path.
+- **So every Go check compiles the same dependencies again.** It takes 9 to 27
+  seconds before the first test in each mutation and policy shard, about 9
+  minutes over the run, and `lint / vet` is 172 seconds of little else. In a
+  scratch copy with four processors, compiling the repository's tests took 17
+  seconds from nothing and 2 with the dependencies kept.
 - **The store is over its limit already:** 10.7 GB against 10, about 9.4 GB of
   it copies nothing will read again (#1304).
 
@@ -542,7 +555,7 @@ once per run, as a small fix.
 | 2026-12-24 | Node, Renovate itself, Cilium, the cloud controllers, Talos, Kubernetes and Flux (#1286, #1287, #1289, #1290, #1293). A refused update no longer reads as a failed run (#1284) |
 | 2026-12-25 | The check that no version is out of reach merges at zero gaps (#1240). Announced fixes skip the wait (#1296, #1297, #1300)                                                     |
 | 2026-12-25 | The checks find their image by what it is made from (#1303). Downloads fail in several runs. The estate's runners stop (#1307)                                                 |
-| 2026-12-26 | The runners' design and the cache are agreed, the new runner version merges (#1308), and this record is made                                                                   |
+| 2026-12-26 | The runners' design and the cache are agreed, the new runner version merges (#1308), deploys run again (#1311), and this record is made                                        |
 
 ## Deferred
 
