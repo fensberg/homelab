@@ -1,0 +1,382 @@
+diff --git a/.github/workflows/cache-restore/action.yml b/.github/workflows/cache-restore/action.yml
+new file mode 100644
+index 00000000..922d84bf
+--- /dev/null
++++ b/.github/workflows/cache-restore/action.yml
+@@ -0,0 +1,38 @@
++# The one place the actions/cache/restore commit is written.
++#
++# policy/conftest/rules/action_commits/action_commits.rego allows an action's commit to be written
++# once. Only the key as it is asked for counts: an older copy under a like key
++# is not offered, because what is kept is named by the lock it was made from.
++name: "Restore from the cache"
++description: Take what main kept under a key, or only ask whether it is there.
++
++inputs:
++  path:
++    description: Where it goes, written as it was when it was saved.
++    required: true
++  key:
++    description: The key it was saved under.
++    required: true
++  lookup-only:
++    description: Ask whether it is there, and download nothing.
++    required: false
++    default: "false"
++
++outputs:
++  hit:
++    description: true when the key is there.
++    value: ${{ steps.restore.outputs.cache-hit }}
++  key:
++    description: The key that was asked for, to save under when it is not there.
++    value: ${{ steps.restore.outputs.cache-primary-key }}
++
++runs:
++  using: composite
++  steps:
++    - name: Restore from the cache
++      id: restore
++      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
++      with:
++        path: ${{ inputs.path }}
++        key: ${{ inputs.key }}
++        lookup-only: ${{ inputs.lookup-only }}
+diff --git a/.github/workflows/cache-save/action.yml b/.github/workflows/cache-save/action.yml
+new file mode 100644
+index 00000000..fb70755d
+--- /dev/null
++++ b/.github/workflows/cache-save/action.yml
+@@ -0,0 +1,24 @@
++# The one place the actions/cache/save commit is written.
++#
++# policy/conftest/rules/action_commits/action_commits.rego allows an action's commit to be written
++# once. Only a run on main saves: GitHub hands a pull request its own copies
++# and main's, so one saved anywhere else is read by nothing else.
++name: "Save to the cache"
++description: Keep a path under a key, for later runs to restore.
++
++inputs:
++  path:
++    description: What to keep. Whoever restores it names the same path.
++    required: true
++  key:
++    description: The key to keep it under. A key is written once and never again.
++    required: true
++
++runs:
++  using: composite
++  steps:
++    - name: Save to the cache
++      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
++      with:
++        path: ${{ inputs.path }}
++        key: ${{ inputs.key }}
+diff --git a/.github/workflows/converge-estate.yml b/.github/workflows/converge-estate.yml
+index 2a9fbbc6..6df0df31 100644
+--- a/.github/workflows/converge-estate.yml
++++ b/.github/workflows/converge-estate.yml
+@@ -31,6 +31,10 @@ on:
+       # What the lawyer is built from (its go.mod's replace): a change there
+       # is a change to the lawyer.
+       - "scripts/details/**"
++      # Which actions a job may run is made from this list. Until this was
++      # here an action added to it was approved, and still refused, until
++      # something else started a converge (#1266).
++      - "scripts/approved-suppliers.yml"
+   schedule:
+     # 03:13 UTC, between the night's other work, and off the hour, when
+     # GitHub is busiest and starts schedules late.
+@@ -191,6 +195,14 @@ jobs:
+     timeout-minutes: 5
+     permissions: {}
+     steps:
++      - name: actions/cache/restore
++        if: github.run_attempt == '0'
++        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
++
++      - name: actions/cache/save
++        if: github.run_attempt == '0'
++        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
++
+       - name: actions/checkout
+         if: github.run_attempt == '0'
+         # zizmor reads this step as if it ran. It never does, so what it finds
+diff --git a/.github/workflows/warm-caches.yml b/.github/workflows/warm-caches.yml
+index 033ec89b..a0cddc06 100644
+--- a/.github/workflows/warm-caches.yml
++++ b/.github/workflows/warm-caches.yml
+@@ -71,3 +71,69 @@ jobs:
+       # the Vet lane pays for. setup-go saves the result when the job ends.
+       - name: Compile what the test lanes compile
+         run: task cache:warm
++
++  # What the offline checks download, kept so that a supplier that does not
++  # answer for a minute does not stop them (#490): saved here, in parts, each
++  # under a key made from the locks that name what is in it. Fetched by the
++  # checks' own fetch, so what is saved is what they look for, held to the
++  # same hashes. Nothing reads it yet: the checks' half comes next.
++  #
++  # Only main writes it, as with the Go cache above, and for the same reason.
++  downloads:
++    name: Save what the checks download
++    # By hand, until the setting lets actions/cache in. GitHub refuses a job
++    # that names an action the repository does not allow, and the estate's
++    # converge allows this one only after the merge that adds it. A push runs
++    # this job from the pull request that makes the checks read what it saves.
++    if: github.event_name == 'workflow_dispatch'
++    runs-on: ubuntu-24.04
++    # Bounded so a stuck job cannot bill a metered vendor for six hours, which
++    # is what GitHub's default timeout allows.
++    timeout-minutes: 20
++    permissions:
++      contents: read
++    steps:
++      - name: Mobilize
++        uses: $/.github/workflows/mobilize
++
++      # A key is written once and never again, so what is there already is not
++      # fetched. This only asks.
++      - name: Ask for the Go modules
++        id: modules
++        uses: $/.github/workflows/cache-restore
++        with:
++          path: ${{ runner.temp }}/offline/go
++          key: offline-modules-${{ hashFiles('**/go.sum') }}
++          lookup-only: true
++
++      - name: Ask for the providers
++        id: providers
++        uses: $/.github/workflows/cache-restore
++        with:
++          path: ${{ runner.temp }}/offline/providers
++          key: offline-providers-${{ hashFiles('**/.terraform.lock.hcl') }}
++          lookup-only: true
++
++      # Run as the check that takes every provider runs, with no network, so
++      # what cannot be planned with is not saved.
++      - name: Fetch them as the checks do
++        if: steps.modules.outputs.hit != 'true' || steps.providers.outputs.hit != 'true'
++        uses: $/.github/workflows/offline
++        with:
++          run: task validate:infrastructure
++          working-directory: .
++          tools: opentofu kubeconform kustomize
++
++      - name: Save the Go modules
++        if: steps.modules.outputs.hit != 'true'
++        uses: $/.github/workflows/cache-save
++        with:
++          path: ${{ runner.temp }}/offline/go
++          key: ${{ steps.modules.outputs.key }}
++
++      - name: Save the providers
++        if: steps.providers.outputs.hit != 'true'
++        uses: $/.github/workflows/cache-save
++        with:
++          path: ${{ runner.temp }}/offline/providers
++          key: ${{ steps.providers.outputs.key }}
+diff --git a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego
+index 19ff1108..84cb2e80 100644
+--- a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego
++++ b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego
+@@ -24,7 +24,10 @@
+ #     cannot drop the step before setting the job up; the job itself has no
+ #     condition;
+ #   - it follows the job that converges the estate - the one given the
+-#     estate's environment.
++#     estate's environment;
++#   - a merge that changes the list starts its workflow. Without that an
++#     approved action is still refused until something else starts a converge
++#     (#1266).
+ package rules.allowed_actions_probe
+ 
+ import data.lib
+@@ -74,6 +77,11 @@ deny contains msg if {
+ 	msg := "the suppliers list was not read, so which job proves the allowed-actions setting was not checked"
+ }
+ 
++deny contains msg if {
++	count(lib.workflows) == 0
++	msg := "found no workflows, so none was read for what starts the job that proves the setting"
++}
++
+ deny contains msg if {
+ 	count(probe) == 0
+ 	msg := "no job proves the allowed-actions setting after the estate converges: the suppliers list's actions_probe names no job of a workflow, as <workflow file>/<job>"
+@@ -123,6 +131,19 @@ deny contains msg if {
+ 	msg := $"{file} job {name} does not need the job that converges the estate - the one given the estate's environment - so it can run before the setting it proves is applied."
+ }
+ 
++deny contains msg if {
++	some [file, _, _] in probe
++	not suppliers_list in started_by(lib.workflows[file])
++	msg := $"{file} does not start on a push that changes {suppliers_list}, so an action added there is approved and still refused until something else starts the converge. Name the list under on.push.paths."
++}
++
++# The files a push to which starts the workflow. The bare key `on` is read as
++# true, as lib.triggers says.
++started_by(workflow) := {p |
++	on := object.get(workflow, "on", object.get(workflow, "true", {}))
++	some p in object.get(on, ["push", "paths"], [])
++}
++
+ follows_the_converge(file, job) if {
+ 	some need in needs(object.get(job, "needs", []))
+ 	some [other_file, other_name, other] in lib.jobs
+diff --git a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego
+index 3da2723b..1f5990c1 100644
+--- a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego
++++ b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego
+@@ -21,7 +21,9 @@ probe_steps := [
+ 	{"name": "finish", "uses": $"github/scan/finish@{sha}", "if": never},
+ ]
+ 
+-workflow(probe) := {"path": ".github/workflows/converge.yml", "contents": {"jobs": {
++started := {"push": {"paths": ["scripts/approved-suppliers.yml"]}}
++
++workflow(probe) := {"path": ".github/workflows/converge.yml", "contents": {"on": started, "jobs": {
+ 	"converge": {"environment": "estate", "steps": [{"run": "converge"}]},
+ 	"probe": probe,
+ }}}
+@@ -39,7 +41,7 @@ test_a_probe_of_every_allowed_action_that_runs_nothing_passes if {
+ }
+ 
+ test_an_environment_written_with_its_name_is_read if {
+-	named := {"path": ".github/workflows/converge.yml", "contents": {"jobs": {
++	named := {"path": ".github/workflows/converge.yml", "contents": {"on": started, "jobs": {
+ 		"converge": {"environment": {"name": "estate"}, "steps": [{"run": "converge"}]},
+ 		"probe": good_probe,
+ 	}}}
+@@ -51,6 +53,17 @@ test_no_probe_is_refused if {
+ 	denies(allowed_actions_probe.deny, "no job proves") with input as [object.union(suppliers, {"contents": {"actions_probe": "converge.yml/other"}}), workflow(good_probe)]
+ }
+ 
++test_a_converge_the_list_does_not_start_is_refused if {
++	elsewhere := json.patch(workflow(good_probe), [{"op": "replace", "path": "/contents/on", "value": {"push": {"paths": ["management/estate/**"]}}}])
++	as_yaml := json.patch(workflow(good_probe), [{"op": "move", "from": "/contents/on", "path": "/contents/true"}])
++	count(allowed_actions_probe.deny) == 0 with input as [suppliers, as_yaml]
++	denies(allowed_actions_probe.deny, "does not start on a push that changes scripts/approved-suppliers.yml") with input as [suppliers, elsewhere]
++}
++
++test_reading_no_workflow_is_refused if {
++	denies(allowed_actions_probe.deny, "found no workflows") with input as [suppliers]
++}
++
+ test_an_allowed_action_the_probe_misses_is_refused if {
+ 	denies(allowed_actions_probe.deny, "does not reference github/scan/finish") with input as [suppliers, workflow({"needs": "converge", "steps": array.slice(probe_steps, 0, 2)})]
+ }
+diff --git a/policy/conftest/rules/one_task_per_job/one_task_per_job.rego b/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
+index 21a9e0a8..3fa522c9 100644
+--- a/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
++++ b/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
+@@ -34,6 +34,8 @@ setup := {
+ 	".github/actions/versions",
+ 	".github/workflows/setup-go",
+ 	".github/workflows/app-token",
++	".github/workflows/cache-restore",
++	".github/workflows/cache-save",
+ 	".github/workflows/upload-artifact",
+ 	".github/workflows/download-artifact",
+ 	".github/workflows/upload-sarif",
+diff --git a/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego b/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego
+index 325509d7..b572c198 100644
+--- a/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego
++++ b/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego
+@@ -22,6 +22,13 @@ test_a_task_handed_to_a_wrapper_passes if {
+ 	count(one_task_per_job.deny) == 0 with input as workflow({"j": {"steps": steps}})
+ }
+ 
++# What main keeps for the checks is asked for before the task and saved after
++# it (#490), as an artifact is.
++test_the_cache_around_a_task_passes if {
++	steps := [mobilize, {"uses": "$/.github/workflows/cache-restore"}, {"uses": "$/.github/workflows/offline", "with": {"run": "task validate:infrastructure"}}, {"uses": "$/.github/workflows/cache-save"}]
++	count(one_task_per_job.deny) == 0 with input as workflow({"j": {"steps": steps}})
++}
++
+ # Node and pnpm are the checks image's, as every tool is (#877): a
+ # publisher's setup action in a job is work of its own beside the task.
+ test_node_setup_from_its_publishers_is_refused if {
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index c8d15b0b..2dd54780 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -1544,6 +1544,20 @@ egress:
+       - storage.googleapis.com:443
+       - sum.golang.org:443
+ 
++  - job: warm-caches.yml/downloads
++    policy: offline
++    hosts:
++      - api.github.com:443
++      - ghcr.io:443
++      - github.com:443
++      - objects.githubusercontent.com:443
++      - pkg-containers.githubusercontent.com:443
++      - proxy.golang.org:443
++      - raw.githubusercontent.com:443
++      - registry.opentofu.org:443
++      - release-assets.githubusercontent.com:443
++      - storage.googleapis.com:443
++
+   - job: scorecard.yml/scorecard
+     policy: block
+     hosts:
+@@ -2271,6 +2285,13 @@ hooks: []
+ #
+ # Dependabot's own jobs are not held by the setting: GitHub runs them past it.
+ actions:
++  - action: actions/cache
++    paths: [restore, save]
++    reason: >-
++      Keeps what the checks download between runs, in GitHub's own cache, so
++      a supplier that does not answer does not stop them (#490). Only main
++      saves. The two halves by name, and not the action at the root, which
++      saves by itself at the end of any job that reads.
+   - action: actions/checkout
+     reason: >-
+       Checks out the commit a job is for. Every job's first step, through
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.actions-under-another-key.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.actions-under-another-key.yml
+index 3a40b461..77a18f9e 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.actions-under-another-key.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryActionAJobRunsIsApproved.actions-under-another-key.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: supplier_actions
+ file: scripts/approved-suppliers.yml
+-find: "\nactions:\n  - action: actions/checkout\n"
+-replace: "\naction:\n  - action: actions/checkout\n"
++find: "\nactions:\n  - action: actions/cache\n"
++replace: "\naction:\n  - action: actions/cache\n"
+ mentions: "the approved suppliers list names no action, so nothing says what a job may run"
+ why: >
+   A name written wrong, or a file that renamed it, leaves the rule reading
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.a-converge-the-suppliers-list-does-not-start.yml b/tests/mutations/TestTheConfigurationRulesHold.a-converge-the-suppliers-list-does-not-start.yml
+new file mode 100644
+index 00000000..350842c8
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.a-converge-the-suppliers-list-does-not-start.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: allowed_actions_probe
++file: .github/workflows/converge-estate.yml
++find: "      - \"scripts/approved-suppliers.yml\"\n"
++replace: "      - \"scripts/tasks/**\"\n"
++mentions: "does not start on a push that changes scripts/approved-suppliers.yml"
++why: >
++  An action added to the suppliers list is allowed only when the estate
++  converges. A list that starts no converge leaves it refused, and every job
++  that uses it with it, until something else starts one (#1266).
+diff --git a/tests/silencers.yml b/tests/silencers.yml
+index ccc1cc54..cd8ef9d2 100644
+--- a/tests/silencers.yml
++++ b/tests/silencers.yml
+@@ -200,6 +200,8 @@ judges_nothing:
+   SIGSTORE_ROOT_VERSION: the list of authorities cosign checks a signature against, which is data and runs nothing
+   PNPM_VERSION: installs the Node packages pnpm-lock.yaml names
+   tofu-fmt: formats OpenTofu
++  actions/cache/restore: takes back what main kept of the downloads
++  actions/cache/save: keeps what main downloaded
+   actions/checkout: fetches the repository
+   actions/create-github-app-token: mints a token
+   actions/download-artifact: fetches an artifact
