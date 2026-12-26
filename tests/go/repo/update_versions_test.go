@@ -2,7 +2,9 @@ package repo
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -20,7 +22,8 @@ import (
 // written beside that version alone, and counts as a problem. A commit GitHub refused is in its debug log and
 // not in its report, so that is read too. A lock that waits for a package to
 // be a week old is our own rule holding, so it is said and passes, unless
-// anything else is wrong with it. Its token is in no command line, where any
+// anything else is wrong with it, or the package is one main holds: the pnpm
+// it runs is told those do not wait, and no other. Its token is in no command line, where any
 // process on the machine could read it.
 //
 // It is told of every fix for a vulnerability, from a reading of the checkout
@@ -43,6 +46,18 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	}
 	const quiet = `{"level":20,"branchName":"renovate/tools","msg":"1 file(s) to commit"}`
 	const tooYoung = `{"fileName":"pnpm-lock.yaml","stderr":"none old enough: ` + "`a@2`" + `\n\nError: ERR_PNPM_NO_MATURE_MATCHING_VERSION\n"}`
+	var locked struct {
+		Packages map[string]any `yaml:"packages"`
+	}
+	repository(t).YAMLInto(t, deliveries.NodeLockPath, &locked)
+	held := slices.Sorted(maps.Keys(locked.Packages))
+	if len(held) < 2 {
+		t.Fatalf("%s holds %v, so this read the wrong thing", deliveries.NodeLockPath, held)
+	}
+	compiler, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
 	young := func(under string) string {
 		return `{"level":40,"msg":"a lock was not written","branch":"renovate/npm","` + under + `":[` + tooYoung + `]}`
 	}
@@ -59,6 +74,8 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		"a package too young":   {`{"problems":[],"repositories":{"o/r":{"problems":[` + young("artifactErrors") + `,` + young("errors") + `],` + read + `}}}`, quiet, "0", true, "::notice title=Waiting out the week::renovate/npm: none old enough: ", "[]"},
 		"too young and broken": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors","branch":"renovate/npm","artifactErrors":[` + tooYoung + `,{"stderr":"no such registry"}]}],` + read + `}}}`,
 			quiet, "0", false, "no such registry", "[]"},
+		"held back for what main holds": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors","branch":"renovate/npm","artifactErrors":[{"stderr":"Error: ERR_PNPM_NO_MATURE_MATCHING_VERSION\n  ` + held[0] + ` was published at noon"}]}],` + read + `}}}`,
+			quiet, "0", false, "::error::Renovate: artifactErrors", "[]"},
 		"a problem before any": {`{"problems":[{"level":40,"msg":"no access"}],"repositories":{}}`, quiet, "0", false, "no access", "[]"},
 		"a version not found": {`{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{"flux":[{"packageFile":"a.yaml","deps":[{"depName":"a","warnings":[{"topic":"a","message":"no-result"}]}]}]}}}}`,
 			quiet, "0", false, "a.yaml: a: no-result", "[]"},
@@ -78,6 +95,7 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 			given := filepath.Join(scratch, "given")
 			path := fakeTools(t, map[string]string{
 				"go": `case "$*" in
+*" draw "*) exec "$COMPILER" "$@" ;;
 *set-aside*) echo '[{"force":{"groupSlug":"parked-a"}}]' ;;
 *" vulnerabilities "*) printf '%s' "${FIXES%%; exit 1}"; [ "${FIXES%%; exit 1}" = "$FIXES" ] ;;
 esac`,
@@ -85,12 +103,17 @@ esac`,
 				"docker": `case "$*" in *--dry-run=extract*) printf '%s\n' "$@" >"$GIVEN.reading"; exit 0 ;; esac
 printf '%s\n' "$@" >"$GIVEN"
 printf '%s' "$RENOVATE_PACKAGE_RULES" >"$GIVEN.rules"
-for a in "$@"; do case "$a" in *:/out) out="${a%:/out}" ;; esac; done
+for a in "$@"; do case "$a" in
+*:/out) out="${a%:/out}" ;;
+*:/home/ubuntu/bin/pnpm:ro) first="${a%%:*}" ;;
+esac; done
+[ -z "$first" ] || PATH="${first%/*}:$PATH" pnpm install --its-own
 [ -z "$REPORT" ] || printf '%s' "$REPORT" >"$out/report.json"
 [ -z "$LOG" ] || printf '%s' "$LOG" >"$out/log.json"
 exit "$EXIT"`,
+				"pnpm": `printf '%s\n' "$@" >"$GIVEN.pnpm"`,
 			})
-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "EXIT=" + c.exit, "FIXES=" + c.fixes,
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "EXIT=" + c.exit, "FIXES=" + c.fixes, "COMPILER=" + compiler,
 				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
 			said := string(out) + string(errs)
@@ -118,6 +141,14 @@ exit "$EXIT"`,
 			}
 			if !sourced {
 				t.Errorf("nothing mounts the checkout read-only where it is here, so ordering cannot read a YAML file:\n%s", args)
+			}
+			told, _ := os.ReadFile(given + ".pnpm")
+			want := []string{"install", "--its-own"}
+			for _, one := range held {
+				want = append(want, "--config.minimum-release-age-exclude="+one)
+			}
+			if got := strings.Fields(string(told)); !slices.Equal(got, want) {
+				t.Errorf("the pnpm Renovate runs is not told what main holds, and that alone, after what Renovate gives it: it was given %d words, want %d:\n%.300s", len(got), len(want), told)
 			}
 			rules, _ := os.ReadFile(given + ".rules")
 			if !strings.Contains(string(args), "RENOVATE_PACKAGE_RULES\n") || !strings.Contains(string(rules), "parked-a") {

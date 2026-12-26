@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "\t--volume \"$work/bin/pnpm:/home/ubuntu/bin/pnpm:ro\" \\\n"
+replace: "\t--env LOG_LEVEL=info \\\n"
+mentions: "is not told what main holds"
+why: >
+  A lock is refused for a package main took days ago, so every other Node
+  update waits, and its pull request opens with no lock (#1317).

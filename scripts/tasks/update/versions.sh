@@ -11,9 +11,10 @@
 # carries on, and a version nobody could look up is one that stops moving
 # with nothing said. A lock pnpm will not write because a package is younger
 # than the week we hold every version back is no problem but the wait itself,
-# so it is said. After the week the next run makes the lock again; a pull
-# request already open without its lock stays red until it is finished or its
-# rebase box is ticked, since Renovate does not try that part again.
+# so it is said, unless the package is one main's lock holds already. After
+# the week the next run makes the lock again; a pull request already open
+# without its lock stays red until it is finished or its rebase box is ticked,
+# since Renovate does not try that part again.
 set -euo pipefail
 : "${RENOVATE_TOKEN:?}" "${GITHUB_REPOSITORY:?}"
 
@@ -36,6 +37,31 @@ chmod 0777 "$work/out"
 # reads YAML through scripts/drafter, which it runs from the source it was
 # built beside. With only the program there, every order failed (2026-12-23).
 CGO_ENABLED=0 go build -C scripts/procurement -o "$work/bin/procurement" .
+
+# The week is for what is new. pnpm holds the whole lock to it, so what main
+# holds already, such as a fix merged the day it came out, had every other
+# update refused, and moved back when the lock was made again (#1317). So the
+# pnpm Renovate runs is told each version main's lock holds, and no other: read
+# in every run, and kept nowhere. As flags, because Renovate gives it flags of
+# its own, and pnpm then reads no setting that says the same.
+held="$(go run -C scripts/drafter . draw -root "$PWD" pnpm-lock.yaml |
+	jq -c '[.["pnpm-lock.yaml"][] | .packages // {} | keys[]]')"
+if [ "$(jq length <<<"$held")" -eq 0 ]; then
+	echo "::error::pnpm-lock.yaml holds no package, so it was not read as it is written now."
+	exit 1
+fi
+# Found before the image's own pnpm, which it runs: the image looks for a
+# program in this directory first.
+{
+	cat <<'PNPM'
+#!/bin/bash
+PATH="${PATH//"$(dirname "$0")":/}"
+exec pnpm "$@" \
+PNPM
+	jq -j '.[] | " " + ("--config.minimum-release-age-exclude=\(.)" | @sh)' <<<"$held"
+	echo
+} >"$work/bin/pnpm"
+chmod 0755 "$work/bin/pnpm"
 
 # Handed in as rules and never as RENOVATE_FORCE: a list of rules there takes
 # the place of every rule in .github/renovate.json, and what those hold back
@@ -76,6 +102,7 @@ docker run --rm \
 	--env RENOVATE_REPORT_PATH=/out/report.json \
 	--env LOG_FILE=/out/log.json \
 	--volume "$work/bin:/procurement:ro" \
+	--volume "$work/bin/pnpm:/home/ubuntu/bin/pnpm:ro" \
 	--volume "$PWD:$PWD:ro" \
 	--volume "$work/out:/out" \
 	"$image" || status=$?
@@ -89,8 +116,16 @@ fi
 # those beside the version instead (2026-12-24: an image nobody could look up,
 # in a report that said nothing was wrong).
 # Said only of a problem every part of which is the wait: a lock that failed
-# for anything else besides is still a failure.
-waits='def waits: ((.artifactErrors // []) + (.errors // [])) | length > 0 and all(.[]; .stderr // "" | contains("Error: ERR_PNPM_NO_MATURE_MATCHING_VERSION"));'
+# for anything else besides is still a failure, and so is one refused for what
+# main holds, which pnpm was then not told.
+waits="def held: ${held};
+$(
+	cat <<'JQ'
+def waits: ((.artifactErrors // []) + (.errors // [])) | length > 0 and all(.[]; .stderr // ""
+	| contains("Error: ERR_PNPM_NO_MATURE_MATCHING_VERSION")
+	and (. as $said | any(held[]; . as $one | $said | contains(" \($one) was published")) | not));
+JQ
+)"
 jq -r "$waits"' [.problems[]?, .repositories[]?.problems[]?] | .[] | select(waits)
 	| "::notice title=Waiting out the week::\(.branch): \((.artifactErrors // []) + (.errors // []) | map(.stderr | split("\n")[0]) | join("; "))"' "$report"
 problems="$(jq -r "$waits"' [.problems[]?, .repositories[]?.problems[]?] | .[] | select(waits | not) | "\(.msg) \(del(.msg, .name, .level, .logContext, .hostname, .pid, .time, .v) | tostring | .[0:600])"' "$report")"
