@@ -73,7 +73,7 @@ defaults:
 jobs:
   patrol:
     name: "Security Patrol"
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 10
@@ -116,7 +116,7 @@ jobs:
   # ---------------------------------------------------------------------
   keys:
     name: "Every App still lets us in"
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 10

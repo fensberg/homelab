@@ -81,7 +81,7 @@ jobs:
   # What main is failing, and so what this run owes beyond its own lanes.
   main-failing:
     name: "check what main is failing"
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -123,7 +123,7 @@ jobs:
     name: "skip if already tested"
     needs: main-failing
     if: github.event_name == 'merge_group'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -156,7 +156,7 @@ jobs:
     name: "lint / format"
     # GitHub's runner: the check runs with no network, in the
     # checks image (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 15
@@ -195,7 +195,7 @@ jobs:
     name: "lint / shell"
     # GitHub's runner: the check runs with no network, in the
     # checks image (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 10
@@ -230,7 +230,7 @@ jobs:
     name: "validate / infrastructure"
     # GitHub's runner: the check runs with no network, in the
     # checks image (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 20
@@ -325,7 +325,7 @@ jobs:
         include: ${{ fromJSON(needs.shards.outputs.unit) }}
     # GitHub's runner: the check runs with no network, in the
     # checks image (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows. Thirty, from
     # what it took at a quarter of a processor (#1039). Set again from what
@@ -365,7 +365,7 @@ jobs:
     name: "lint / vet"
     # GitHub's runner: the check runs with no network, in the
     # checks image (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     # Thirty, where it took past fifteen at a quarter of a processor (the
@@ -402,7 +402,7 @@ jobs:
         include: ${{ fromJSON(needs.shards.outputs.policy) }}
     # GitHub's runner: the check runs with no network, in the
     # checks image (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows; above Go's own bound
     # on the tests below, so a slow run fails as a timeout that names the
@@ -440,7 +440,7 @@ jobs:
     if: ${{ !cancelled() && needs.main-failing.outputs.removal == 'true' && needs.already-tested.outputs.identical != 'true' }}
     name: "test / app removal"
     # GitHub's runner, for the reason the mutation lane is there (mutation).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows; above Go's own bound
     # on the tests below, so a slow run fails as a timeout that names the
@@ -476,7 +476,7 @@ jobs:
     if: ${{ github.event_name != 'push' }}
     name: "test / shards"
     # GitHub's runner, for the reason the shards are there (mutation).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows. Above the count's own
     # bound in the task.
@@ -531,7 +531,7 @@ jobs:
     # worker the mutation tests and the removal check together waited for a
     # processor most of the time and ran out of time (#855; epoch 16,
     # decision 1).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows. Above the tests' own
     # bound below, so that a slow run is reported by Go, naming the test,
@@ -570,7 +570,7 @@ jobs:
     name: "test / frontend"
     # GitHub's runner: the check runs with no network, in the
     # checks image (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 15
@@ -623,7 +623,7 @@ jobs:
     # always(), or a failed lane would SKIP this job - and a skipped required
     # check counts as passing. The result is read explicitly instead.
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -679,7 +679,7 @@ jobs:
     # The offer is a courtesy to the operator; failing to make it does not
     # make main's checks any more failed.
     continue-on-error: true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -705,7 +705,7 @@ jobs:
     needs: [offer-revert]
     if: needs.offer-revert.outputs.offer == 'true'
     continue-on-error: true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -745,7 +745,7 @@ jobs:
     needs: [tests-passed]
     if: always() && github.event_name == 'push' && github.run_attempt > 1 && needs.tests-passed.result == 'success'
     continue-on-error: true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -768,7 +768,7 @@ jobs:
     needs: [withdraw-revert]
     if: needs.withdraw-revert.outputs.number != ''
     continue-on-error: true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -815,7 +815,7 @@ jobs:
     name: "scan / misconfiguration"
     # GitHub's runner: the check runs with no network, in the
     # checks image (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours, which
     # is what GitHub's default timeout allows.
     timeout-minutes: 10
@@ -843,7 +843,7 @@ jobs:
     name: "scan / containers"
     # GitHub's runner: the check runs with no network, in the
     # checks image (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -870,7 +870,7 @@ jobs:
     # image its tree pins (offline, below). The audits that ask GitHub are
     # scan / workflows (online)'s, which holds what this says it found to
     # what main's zizmor finds (#1104).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -903,7 +903,7 @@ jobs:
     # change's workflows as data with the job's read-only token, for the
     # audits that ask GitHub - an impostor commit, a known-vulnerable
     # action. Nothing of the change's runs (#1104).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -927,7 +927,7 @@ jobs:
     name: "lint / spelling"
     # GitHub's runner: the check runs with no network, in the
     # checks image (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -950,7 +950,7 @@ jobs:
     needs: already-tested
     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
     name: "scan / code"
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 15
@@ -994,7 +994,7 @@ jobs:
     name: "scan / vulnerabilities"
     # GitHub's runner: the check runs with no network, in the
     # checks image (offline, below; epoch 16, decision 16).
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 15
@@ -1023,7 +1023,7 @@ jobs:
     needs: already-tested
     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
     name: "scan / secrets"
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 15
@@ -1066,7 +1066,7 @@ jobs:
     needs: already-tested
     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
     name: "test / shared actions"
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1089,7 +1089,7 @@ jobs:
     needs: already-tested
     if: ${{ !cancelled() && github.event_name != 'push' && needs.already-tested.outputs.identical != 'true' }}
     name: "test / shared script"
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read

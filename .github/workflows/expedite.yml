@@ -147,7 +147,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.schedule == '7 * * * *'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
       look: ${{ steps.check.outputs.look }}
@@ -175,7 +175,7 @@ jobs:
     name: "Take delivery"
     needs: check
     if: needs.check.outputs.look == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck run cannot bill forever. It asks SteamCMD one
     # question per application; the image is the fabricator's to build.
     timeout-minutes: 20
@@ -203,7 +203,7 @@ jobs:
     name: "Submit the delivery"
     needs: deliver
     if: needs.deliver.outputs.deliver == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -246,7 +246,7 @@ jobs:
       always() && !cancelled() &&
       (github.event_name == 'workflow_dispatch' ||
        github.event.schedule == '0 * * * *')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     outputs:
       due: ${{ steps.due.outputs.due }}
@@ -270,7 +270,7 @@ jobs:
     name: "Release what is waiting"
     needs: window
     if: always() && !cancelled() && needs.window.outputs.due == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Long enough to merge the expediter's pull request, wait for the
     # fabricator to build and deliver the release, and take that too.
     timeout-minutes: 100
