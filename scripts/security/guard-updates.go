@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"homelab/details/deliveries"
-	"homelab/details/facts"
 	"homelab/details/suppliers"
 )
 
@@ -23,10 +22,6 @@ import (
 // where its format has one (#1098). What Renovate reads with nothing held
 // back, which is every version there is, is compared with what it reads as
 // .github/renovate.json has it.
-
-// signedImage is the one image that runs by a tag: every machine refuses one
-// main did not sign (epoch 18).
-const signedImage = facts.RunnerImageImage + ":latest"
 
 // dependency is one version, as Renovate's report has it.
 type dependency deliveries.Dependency
@@ -88,11 +83,10 @@ func fingerprintsIn(found string) ([]fingerprint, error) {
 }
 
 // noVersion is what Renovate lists that names no version of somebody else's.
-func noVersion(d dependency, everything reading, signed string, text func(string) string) bool {
+func noVersion(d dependency, everything reading, built string, text func(string) string) bool {
 	switch {
-	case d.Digest == "" && d.called()+":"+d.Version == signed:
-		// The newest image main signed, by a tag that says no version. By its
-		// digest it would be one more version nobody moves.
+	case built != "" && strings.HasPrefix(d.called(), built):
+		// An image of this estate's own, which what builds it moves.
 		return true
 	case d.Skipped == "local", d.Skipped == "local-dependency", d.Skipped == "workspace":
 		return true
@@ -236,9 +230,9 @@ func heldStill(rules []rule, d dependency) bool {
 
 // movesWithItsChart is whether what a rule over a release's images switches
 // off is each moved by something else: an image with the chart that ships it,
-// a chart by a later rule that switches it on again, and the image main signs
+// a chart by a later rule that switches it on again, and an image built here
 // by what builds it. Such a rule is by its reader and its registries alone.
-func movesWithItsChart(rule map[string]any, rules []rule, moved reading, signed string, text func(string) string) bool {
+func movesWithItsChart(rule map[string]any, rules []rule, moved reading, built string, text func(string) string) bool {
 	by := 0
 	for key := range rule {
 		if strings.HasPrefix(key, "match") {
@@ -255,7 +249,7 @@ func movesWithItsChart(rule map[string]any, rules []rule, moved reading, signed 
 		}
 		matched++
 		switch {
-		case noVersion(d, moved, signed, text):
+		case noVersion(d, moved, built, text):
 		case d.Kind == "HelmChart" && !heldStill(rules, d):
 		case d.Kind != "HelmChart" && brings[d.File] && pinnedBeside(text(d.File), d.called()):
 		default:
@@ -296,7 +290,7 @@ func pinnedBeside(text, image string) bool {
 
 // immovable lists each version Renovate does not move, and each that is not
 // locked to a fingerprint its format has, by the file it is in.
-func immovable(everything, moved reading, rules []rule, found []fingerprint, signed string, text func(string) string) []string {
+func immovable(everything, moved reading, rules []rule, found []fingerprint, built string, text func(string) string) []string {
 	var gaps []string
 	moves, locked, off := map[[2]string]bool{}, map[[2]string]bool{}, map[[2]string]bool{}
 	hashes, written := map[[2]string]bool{}, map[[2]string]bool{}
@@ -329,7 +323,7 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, sig
 		if m := hashed.FindStringSubmatch(d.Written); m != nil {
 			hash = m[1]
 		}
-		if written[[2]string{d.File, hash}] || noVersion(d, everything, signed, text) {
+		if written[[2]string{d.File, hash}] || noVersion(d, everything, built, text) {
 			// One with its fingerprint beside it is looked for by that, below.
 			continue
 		}
@@ -474,7 +468,7 @@ func switchedOff(settings any, harmless func(rule map[string]any) bool) []string
 // that is looked. It is one to replace: there is no list to put it on (#1098).
 // A chart is looked into by the images it runs, each of which is listed too
 // where our values name it.
-func nowhere(everything reading, entries []suppliers.Announced, signed string, text func(string) string) []string {
+func nowhere(everything reading, entries []suppliers.Announced, built string, text func(string) string) []string {
 	var gaps []string
 	for _, d := range everything {
 		name := d.Package
@@ -482,7 +476,7 @@ func nowhere(everything reading, entries []suppliers.Announced, signed string, t
 			name = d.Name
 		}
 		switch {
-		case name == "" || noVersion(d, everything, signed, text):
+		case name == "" || noVersion(d, everything, built, text):
 			continue
 		case d.Datasource == "helm", d.Kind == "HelmChart":
 			continue
@@ -503,10 +497,11 @@ func guardUpdates(args []string) int {
 	everything := fs.String("everything", "", "Renovate's report with nothing held back")
 	moved := fs.String("moved", "", "Renovate's report as its settings have it")
 	fingerprints := fs.String("fingerprints", "", "every fingerprint in the repository, as git grep wrote them")
+	built := fs.String("built", "", "where this estate publishes the images it builds, which are not Renovate's to move")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	gaps, read, err := findImmovable(*everything, *moved, *fingerprints, signedImage)
+	gaps, read, err := findImmovable(*everything, *moved, *fingerprints, *built)
 	if err != nil {
 		return refusesUpdates(err)
 	}
@@ -521,7 +516,7 @@ func guardUpdates(args []string) int {
 		"Have Renovate move it, in .github/renovate.json, and its fingerprint with it (#1098)", len(gaps)))
 }
 
-func findImmovable(everythingFile, movedFile, fingerprintsFile, signed string) ([]string, int, error) {
+func findImmovable(everythingFile, movedFile, fingerprintsFile, built string) ([]string, int, error) {
 	root, err := repositoryRoot()
 	if err != nil {
 		return nil, 0, err
@@ -564,14 +559,14 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, signed string) (
 	ordered := orderedWith(rules, moved, text(versionsPath))
 	harmless := func(rule map[string]any) bool {
 		return holdsNothing(rule, everything) || movesWithAnother(rule, ordered, text(versionsPath)) ||
-			movesWithItsChart(rule, rules, moved, signed, text)
+			movesWithItsChart(rule, rules, moved, built, text)
 	}
 	entries, err := suppliers.Announcements([]byte(text(suppliers.Path)))
 	if err != nil {
 		return nil, 0, err
 	}
-	gaps := append(switchedOff(settings, harmless), immovable(everything, moved, rules, found, signed, text)...)
-	return append(gaps, nowhere(everything, entries, signed, text)...), len(everything), nil
+	gaps := append(switchedOff(settings, harmless), immovable(everything, moved, rules, found, built, text)...)
+	return append(gaps, nowhere(everything, entries, built, text)...), len(everything), nil
 }
 
 func refusesUpdates(err error) int {

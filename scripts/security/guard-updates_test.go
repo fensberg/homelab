@@ -60,7 +60,7 @@ func TestAVersionRenovateDoesNotMoveIsListed(t *testing.T) {
 		"no token of GitHub's":                  {reading{provider}, reading{func() dependency { d := provider; d.Skipped = "github-token-required"; return d }()}, nil, nil, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := strings.Join(immovable(c.everything, c.moved, c.rules, c.found, "r/ours/runner:latest", func(string) string { return "" }), "\n")
+			got := strings.Join(immovable(c.everything, c.moved, c.rules, c.found, "r/ours/", func(string) string { return "" }), "\n")
 			if (c.want == "") != (got == "") || !strings.Contains(got, c.want) || strings.Contains(got, "\n") {
 				t.Errorf("lists %q, want one line of %q", got, c.want)
 			}
@@ -79,14 +79,14 @@ func TestAVersionWithNowhereToLookIsListed(t *testing.T) {
 		d    dependency
 		want string
 	}{
-		"an image with no project": {docker("docker.io/a/b"), "a.yaml: docker.io/a/b: nowhere its vulnerabilities are announced is known. Replace it"},
-		"an image with one":        {docker("docker.io/a/known"), ""},
-		"by the name it is had by": {from("regex", "a.yaml", dependency{Name: "known", Package: "docker.io/a/b", Version: "1", Datasource: "docker"}), "docker.io/a/b"},
-		"a project's own release":  {from("regex", "a.yaml", dependency{Name: "o/r", Version: "1", Datasource: deliveries.GitHubReleases}), ""},
-		"a chart, by what it runs": {from("flux", "a.yaml", dependency{Name: "c", Version: "1", Datasource: "helm"}), ""},
-		"the image main signs":     {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Version: "latest", Datasource: "docker"}), ""},
+		"an image with no project":  {docker("docker.io/a/b"), "a.yaml: docker.io/a/b: nowhere its vulnerabilities are announced is known. Replace it"},
+		"an image with one":         {docker("docker.io/a/known"), ""},
+		"by the name it is had by":  {from("regex", "a.yaml", dependency{Name: "known", Package: "docker.io/a/b", Version: "1", Datasource: "docker"}), "docker.io/a/b"},
+		"a project's own release":   {from("regex", "a.yaml", dependency{Name: "o/r", Version: "1", Datasource: deliveries.GitHubReleases}), ""},
+		"a chart, by what it runs":  {from("flux", "a.yaml", dependency{Name: "c", Version: "1", Datasource: "helm"}), ""},
+		"an image this estate made": {docker("r/ours/a"), ""},
 	} {
-		got := strings.Join(nowhere(reading{c.d, c.d}, entries, "r/ours/runner:latest", func(string) string { return "" }), "\n")
+		got := strings.Join(nowhere(reading{c.d, c.d}, entries, "r/ours/", func(string) string { return "" }), "\n")
 		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) || strings.Contains(got, "\n") {
 			t.Errorf("%s: lists %q, want one line of %q", name, got, c.want)
 		}
@@ -122,7 +122,7 @@ func TestABaseMovesWithTheVersionItIsAt(t *testing.T) {
 				t.Fatal(err)
 			}
 			at := []fingerprint{{c.file, "3", oneHash, "FROM r/tool:${" + c.key + "}-slim@sha256:" + oneHash}}
-			got := immovable(nil, c.moved, rules, at, "r/ours/runner:latest", func(string) string { return versions })
+			got := immovable(nil, c.moved, rules, at, "r/ours/", func(string) string { return versions })
 			if (len(got) == 1) != c.gap {
 				t.Errorf("lists %q, want a gap: %v", got, c.gap)
 			}
@@ -152,7 +152,7 @@ func TestAControllersImageMovesOnlyWithItsOwnChart(t *testing.T) {
 		"what is no image's line": {"chart", values, "checksum: " + oneHash, true},
 	} {
 		moved := reading{from("regex", versionsPath, dependency{Name: c.moves, Version: "1", Datasource: "x"})}
-		got := immovable(nil, moved, rules, []fingerprint{{c.file, "3", oneHash, c.text}}, "r/ours/runner:latest", func(string) string { return versions })
+		got := immovable(nil, moved, rules, []fingerprint{{c.file, "3", oneHash, c.text}}, "r/ours/", func(string) string { return versions })
 		if (len(got) == 1) != c.gap {
 			t.Errorf("%s: lists %q, want a gap: %v", name, got, c.gap)
 		}
@@ -180,7 +180,7 @@ func TestFluxsControllersMoveWithItsVersion(t *testing.T) {
 			t.Fatal(err)
 		}
 		at := []fingerprint{{c.file, "3", oneHash, c.by + oneHash}}
-		if got := immovable(nil, flux, rules, at, "r/ours/runner:latest", func(string) string { return versions }); (len(got) == 1) != c.gap {
+		if got := immovable(nil, flux, rules, at, "r/ours/", func(string) string { return versions }); (len(got) == 1) != c.gap {
 			t.Errorf("%s: lists %q, want a gap: %v", name, got, c.gap)
 		}
 	}
@@ -197,7 +197,7 @@ func TestImagesThatMoveWithTheirChartMayBeSwitchedOff(t *testing.T) {
 	inRegistry := from("flux", "b.yaml", dependency{Name: "r/chart", Version: "1", Datasource: "docker", Kind: "HelmChart"})
 	image := from("flux", "a.yaml", dependency{Name: "r/theirs", Version: "v1", Datasource: "docker"})
 	elsewhere := from("flux", "c.yaml", dependency{Name: "r/theirs", Version: "v1", Datasource: "docker"})
-	ours := from("flux", "c.yaml", dependency{Name: "r/ours/runner", Version: "latest", Datasource: "docker"})
+	ours := from("flux", "c.yaml", dependency{Name: "r/ours/runner", Datasource: "docker"})
 	for name, c := range map[string]struct {
 		rule, rules, text string
 		moved             reading
@@ -219,7 +219,7 @@ func TestImagesThatMoveWithTheirChartMayBeSwitchedOff(t *testing.T) {
 		if err := errors.Join(err, json.Unmarshal([]byte(c.rule), &rule)); err != nil {
 			t.Fatal(err)
 		}
-		if got := movesWithItsChart(rule, rules, c.moved, "r/ours/runner:latest", func(string) string { return c.text }); got != c.passes {
+		if got := movesWithItsChart(rule, rules, c.moved, "r/ours/", func(string) string { return c.text }); got != c.passes {
 			t.Errorf("%s: may be switched off is %v, want %v", name, got, c.passes)
 		}
 	}
@@ -247,7 +247,7 @@ func TestNodesChecksumsMoveWithItsVersion(t *testing.T) {
 				t.Fatal(err)
 			}
 			at := []fingerprint{{c.file, "3", oneHash, "amd64) NODE_ARCH=x64 " + c.by + oneHash + " ;;"}}
-			if got := immovable(nil, node, rules, at, "r/ours/runner:latest", func(string) string { return versions }); (len(got) == 1) != c.gap {
+			if got := immovable(nil, node, rules, at, "r/ours/", func(string) string { return versions }); (len(got) == 1) != c.gap {
 				t.Errorf("lists %q, want a gap: %v", got, c.gap)
 			}
 		})
@@ -270,16 +270,13 @@ func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
 		"our own release":            {from("terraform", "a.tf", dependency{Name: "${var.a}/x", Datasource: "terraform-module"}), true},
 		"a package of the base's":    {from("dockerfile", "Dockerfile", dependency{Name: "curl", Datasource: "deb"}), true},
 		"which versions to take":     {from(deliveries.ReadsRenovate, deliveries.UpdatesPath, dependency{Name: "python", Version: "3.12"}), true},
-		"the image main signs":       {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Version: "latest", Datasource: "docker"}), true},
-		"that image by its digest":   {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Digest: "sha256:" + oneHash, Datasource: "docker"}), false},
-		"both at once":               {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Version: "latest", Digest: "sha256:" + oneHash, Datasource: "docker"}), false},
-		"another built here":         {from("flux", "a.yaml", dependency{Name: "r/ours/other", Version: "latest", Datasource: "docker"}), false},
+		"an image built here":        {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Digest: "sha256:" + oneHash, Datasource: "docker"}), true},
 		"another's image":            {from("flux", "a.yaml", dependency{Name: "r/theirs/runner", Datasource: "docker"}), false},
 		"a build context":            {from("dockerfile", "Dockerfile", dependency{Name: "reads"}), true},
 		"a base with no version":     {from("dockerfile", "Dockerfile", dependency{Name: "base"}), false},
 		"a chart by a plain version": {from("flux", "a.yaml", dependency{Name: "c", Version: "1"}), false},
 	} {
-		if got := noVersion(c.d, reading{replaced}, "r/ours/runner:latest", func(string) string { return drawn }); got != c.none {
+		if got := noVersion(c.d, reading{replaced}, "r/ours/", func(string) string { return drawn }); got != c.none {
 			t.Errorf("%s: names no version is %v, want %v", name, got, c.none)
 		}
 	}

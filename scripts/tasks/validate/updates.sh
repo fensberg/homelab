@@ -13,11 +13,12 @@
 # git tracks but these: a lock, which the tool that wrote it moves; a file a
 # program renders, as .gitattributes marks it, held to its source by the
 # guard on that program; the documents; and made-up ones in tests. This
-# estate's own releases are moved by what builds them (epoch 06), and the
-# runners' image runs by `latest`, which main signs (epoch 18).
+# estate's own images and releases are moved by what builds them (epoch 06).
 #
 # And each has somewhere its vulnerabilities are announced, or it is one to
 # replace: before every run Renovate is told which have a fix.
+#
+# Reads GITHUB_REPOSITORY, or origin's address where there is none.
 set -euo pipefail
 
 # The one version of Renovate there is, so what is read here is what a run
@@ -27,6 +28,8 @@ image="$(sed -n 's/^image="\(.*\)"$/\1/p' scripts/tasks/update/versions.sh)"
 	echo "::error::scripts/tasks/update/versions.sh names no image of Renovate's by its digest"
 	exit 1
 }
+repository="${GITHUB_REPOSITORY:-$(git remote get-url origin | sed -E 's#(\.git)?$##; s#^.*[:/]([^/]+/[^/]+)$#\1#')}"
+owner="${repository%%/*}"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -45,7 +48,9 @@ git ls-files -z | git check-attr -z --stdin linguist-vendored linguist-generated
 	jq -Rrs 'split("\u0000")[:-1] | [_nwise(3)] | map(select(.[2] == "set") | .[0]) | unique | .[]' >"$work/rendered"
 git grep -nIiE "sha(256)?[\"']?[:= ]+[\"']?(sha256:)?[0-9a-f]{64}" -- . ':!docs' ':!tests/mutations' ':!scripts/**/*_test.go' \
 	':!*.lock' ':!*.lock.hcl' ':!pnpm-lock.yaml' ':!management/versions.json' |
-	awk -F: 'NR == FNR { rendered[$0]; next } !($1 in rendered)' "$work/rendered" - >"$work/fingerprints"
+	awk -F: 'NR == FNR { rendered[$0]; next } !($1 in rendered)' "$work/rendered" - |
+	grep -vF "ghcr.io/${owner}/" >"$work/fingerprints"
 
 go run -C scripts/security . guard-updates \
-	-everything "$work/everything/report.json" -moved "$work/moved/report.json" -fingerprints "$work/fingerprints"
+	-everything "$work/everything/report.json" -moved "$work/moved/report.json" -fingerprints "$work/fingerprints" \
+	-built "ghcr.io/${owner}/"
