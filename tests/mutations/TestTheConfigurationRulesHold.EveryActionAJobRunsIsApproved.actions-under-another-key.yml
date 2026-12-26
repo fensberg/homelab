@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: supplier_actions
 file: scripts/approved-suppliers.yml
-find: "\nactions:\n  - action: actions/checkout\n"
-replace: "\naction:\n  - action: actions/checkout\n"
+find: "\nactions:\n  - action: actions/cache\n"
+replace: "\naction:\n  - action: actions/cache\n"
 mentions: "the approved suppliers list names no action, so nothing says what a job may run"
 why: >
   A name written wrong, or a file that renamed it, leaves the rule reading

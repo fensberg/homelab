@@ -24,7 +24,10 @@
 #     cannot drop the step before setting the job up; the job itself has no
 #     condition;
 #   - it follows the job that converges the estate - the one given the
-#     estate's environment.
+#     estate's environment;
+#   - a merge that changes the list starts its workflow. Without that an
+#     approved action is still refused until something else starts a converge
+#     (#1266).
 package rules.allowed_actions_probe
 
 import data.lib
@@ -75,6 +78,11 @@ deny contains msg if {
 }
 
 deny contains msg if {
+	count(lib.workflows) == 0
+	msg := "found no workflows, so none was read for what starts the job that proves the setting"
+}
+
+deny contains msg if {
 	count(probe) == 0
 	msg := "no job proves the allowed-actions setting after the estate converges: the suppliers list's actions_probe names no job of a workflow, as <workflow file>/<job>"
 }
@@ -121,6 +129,19 @@ deny contains msg if {
 	some [file, name, job] in probe
 	not follows_the_converge(file, job)
 	msg := $"{file} job {name} does not need the job that converges the estate - the one given the estate's environment - so it can run before the setting it proves is applied."
+}
+
+deny contains msg if {
+	some [file, _, _] in probe
+	not suppliers_list in started_by(lib.workflows[file])
+	msg := $"{file} does not start on a push that changes {suppliers_list}, so an action added there is approved and still refused until something else starts the converge. Name the list under on.push.paths."
+}
+
+# The files a push to which starts the workflow. The bare key `on` is read as
+# true, as lib.triggers says.
+started_by(workflow) := {p |
+	on := object.get(workflow, "on", object.get(workflow, "true", {}))
+	some p in object.get(on, ["push", "paths"], [])
 }
 
 follows_the_converge(file, job) if {

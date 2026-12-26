@@ -1,0 +1,38 @@
+# The one place the actions/cache/restore commit is written.
+#
+# policy/conftest/rules/action_commits/action_commits.rego allows an action's commit to be written
+# once. Only the key as it is asked for counts: an older copy under a like key
+# is not offered, because what is kept is named by the lock it was made from.
+name: "Restore from the cache"
+description: Take what main kept under a key, or only ask whether it is there.
+
+inputs:
+  path:
+    description: Where it goes, written as it was when it was saved.
+    required: true
+  key:
+    description: The key it was saved under.
+    required: true
+  lookup-only:
+    description: Ask whether it is there, and download nothing.
+    required: false
+    default: "false"
+
+outputs:
+  hit:
+    description: true when the key is there.
+    value: ${{ steps.restore.outputs.cache-hit }}
+  key:
+    description: The key that was asked for, to save under when it is not there.
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore from the cache
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}
+        lookup-only: ${{ inputs.lookup-only }}

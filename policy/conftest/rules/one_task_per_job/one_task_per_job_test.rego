@@ -22,6 +22,13 @@ test_a_task_handed_to_a_wrapper_passes if {
 	count(one_task_per_job.deny) == 0 with input as workflow({"j": {"steps": steps}})
 }
 
+# What main keeps for the checks is asked for before the task and saved after
+# it (#490), as an artifact is.
+test_the_cache_around_a_task_passes if {
+	steps := [mobilize, {"uses": "$/.github/workflows/cache-restore"}, {"uses": "$/.github/workflows/offline", "with": {"run": "task validate:infrastructure"}}, {"uses": "$/.github/workflows/cache-save"}]
+	count(one_task_per_job.deny) == 0 with input as workflow({"j": {"steps": steps}})
+}
+
 # Node and pnpm are the checks image's, as every tool is (#877): a
 # publisher's setup action in a job is work of its own beside the task.
 test_node_setup_from_its_publishers_is_refused if {

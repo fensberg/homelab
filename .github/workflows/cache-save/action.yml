@@ -1,0 +1,24 @@
+# The one place the actions/cache/save commit is written.
+#
+# policy/conftest/rules/action_commits/action_commits.rego allows an action's commit to be written
+# once. Only a run on main saves: GitHub hands a pull request its own copies
+# and main's, so one saved anywhere else is read by nothing else.
+name: "Save to the cache"
+description: Keep a path under a key, for later runs to restore.
+
+inputs:
+  path:
+    description: What to keep. Whoever restores it names the same path.
+    required: true
+  key:
+    description: The key to keep it under. A key is written once and never again.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Save to the cache
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}

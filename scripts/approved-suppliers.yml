@@ -1544,6 +1544,20 @@ egress:
       - storage.googleapis.com:443
       - sum.golang.org:443
 
+  - job: warm-caches.yml/downloads
+    policy: offline
+    hosts:
+      - api.github.com:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - pkg-containers.githubusercontent.com:443
+      - proxy.golang.org:443
+      - raw.githubusercontent.com:443
+      - registry.opentofu.org:443
+      - release-assets.githubusercontent.com:443
+      - storage.googleapis.com:443
+
   - job: scorecard.yml/scorecard
     policy: block
     hosts:
@@ -2271,6 +2285,13 @@ hooks: []
 #
 # Dependabot's own jobs are not held by the setting: GitHub runs them past it.
 actions:
+  - action: actions/cache
+    paths: [restore, save]
+    reason: >-
+      Keeps what the checks download between runs, in GitHub's own cache, so
+      a supplier that does not answer does not stop them (#490). Only main
+      saves. The two halves by name, and not the action at the root, which
+      saves by itself at the end of any job that reads.
   - action: actions/checkout
     reason: >-
       Checks out the commit a job is for. Every job's first step, through
