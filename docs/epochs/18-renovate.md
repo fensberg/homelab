@@ -12,12 +12,12 @@
 
 As of 2026-12-26. A pull request that finishes a step ticks it here.
 
-| Work           | Where it stands                                                                                                              | What is left                                                           |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                              | Nothing                                                                |
-| **Signing**    | `main` signs what it publishes, and a build, a delivery, a plan and a converge refuse what is unsigned. The cluster does not | The cluster checks our runner image, and then the runners use `latest` |
-| **Cache**      | GitHub's cache action is let in (#1312). The checks' half is #1313, not merged yet (#490)                                    | Merge #1313, and measure what it saves                                 |
-| **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                           | The last pieces, a clean run, the timer, and Dependabot's removal      |
+| Work           | Where it stands                                                                                                                                          | What is left                                                      |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                                                          | Nothing                                                           |
+| **Signing**    | `main` signs what it publishes, and a build, a delivery, a plan and a converge refuse what is unsigned. The cluster's own check is #1314, not merged yet | Merge #1314 and release it, and then the runners use `latest`     |
+| **Cache**      | Done 2026-12-26. `main` fills it and the checks use it (#1312, #1313)                                                                                    | Nothing                                                           |
+| **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                                                       | The last pieces, a clean run, the timer, and Dependabot's removal |
 
 ### Runner, cache and signing, in this order
 
@@ -29,13 +29,13 @@ As of 2026-12-26. A pull request that finishes a step ticks it here.
 - [x] **3. GitHub's cache action is let in** (#490, #1312). Done 2026-12-26. The
       operator added it to the setting by hand, because the merge stopped the
       converge that would have (#1266).
-- [ ] **4. The checks use the cache** (#490). `main` saves the downloads and the
-      compiled dependencies, and a job fetches only what its own change moves.
-      It is #1313, not merged yet.
+- [x] **4. The checks use the cache** (#490, #1313). Done 2026-12-26. `main`
+      saves the downloads and the compiled dependencies, and a job fetches only
+      what its own change moves.
 - [ ] **5. The cluster refuses a runner image `main` did not sign.** With it: a
       check that Sigstore answers before a machine is restarted, and the way
-      back by hand, written down. Trying that way out is #1305. It reaches the
-      machines with a platform release.
+      back by hand, written down. Trying that way out is #1305. It is #1314, not
+      merged yet, and reaches the machines with a platform release.
 - [ ] **6. The runners use `latest`.** The rule that wants every image pinned
       by digest changes with it, for this image alone. `validate / updates`
       stops passing over the images we build. First, how a waiting runner
@@ -504,6 +504,17 @@ a stolen key signs as us from anywhere, and today only a run on `main` can.
   minutes at the last build, and until it is mended if the build fails. No
   runner starts while the registry is down. `latest` could be pointed back at
   an older image `main` signed.
+- **The image's name is a committed fact, held to the scale sets.** Talos pulls
+  an image no rule names without a word, so a wrong name checks nothing. Made
+  from the site's config, the name would sit in the vault, where no check could
+  compare it (2026-12-26, #1314).
+- **Sigstore is asked after the drain,** the last thing before the machine
+  changes. If it does not answer, the machine has its work back.
+- **The check cannot be taken out by a pull request while Sigstore is down.** The
+  machines' configuration arrives as a release, and a release has to be signed.
+  It is taken off by hand, and a converge puts it back.
+- **An image a machine still has is started without asking.** Talos checks at
+  the pull.
 - **Tried:** Talos 1.14.7's own check, on the workstation, against the real
   images. It takes the newest runner image, refuses it when another branch is
   expected, and refuses the unsigned one in use today.
@@ -555,6 +566,13 @@ once per run, as a small fix.
   cannot change what it saved.
 - **What a check does not find it fetches,** as it does today, so an empty or
   refused cache costs time and fails nothing.
+- **What it saved, measured 2026-12-26** on #1314's first run, the first with the
+  cache filled, against #1313's. Both ran 2 policy and 2 unit shards. The jobs
+  that are not mutation shards went from 43 runner-minutes to 39, and
+  `lint / vet` from 233 seconds to 102. 80 parts were restored, none was
+  missing, and no job met a 503. The whole run went from 180 to 125, but most of
+  that is 13 mutation shards in place of 25, which the shard count's fix and the
+  size of the change decide.
 - **Left out: the Node packages.** Saving them needs one more host allowed, and
   that comes in a pull request of its own.
 - **The store is over its limit already:** 10.7 GB against 10, about 9.4 GB of
