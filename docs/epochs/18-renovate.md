@@ -14,15 +14,15 @@ As of 2026-12-26. A pull request that finishes a step ticks it here.
 
 | Work           | Where it stands                                                                                                              | What is left                                                           |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| **Runner fix** | **Deploys are stopped** since 2026-12-25 (#1307). The new runner version is approved, in #1308                               | Merge it, then move the runners to the image it builds                 |
+| **Runner fix** | **Deploys are stopped** since 2026-12-25 (#1307). `main` has built the image with the new runner version (#1308)             | Move the runners to it                                                 |
 | **Signing**    | `main` signs what it publishes, and a build, a delivery, a plan and a converge refuse what is unsigned. The cluster does not | The cluster checks our runner image, and then the runners use `latest` |
 | **Cache**      | Agreed and measured. Nothing is built (#490)                                                                                 | Let GitHub's cache action in, then use it                              |
 | **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                           | The last pieces, a clean run, the timer, and Dependabot's removal      |
 
 ### Runner, cache and signing, in this order
 
-- [ ] **1. The new runner version merges** (#1308), and `main` builds and signs
-      the image.
+- [x] **1. The new runner version merges** (#1308), and `main` builds and signs
+      the image. Done 2026-12-26.
 - [ ] **2. Both sets of runners move to that image.** Deploys run again, and
       #1307 closes.
 - [ ] **3. GitHub's cache action is let in** (#490). It needs one bypass of the
@@ -542,7 +542,7 @@ once per run, as a small fix.
 | 2026-12-24 | Node, Renovate itself, Cilium, the cloud controllers, Talos, Kubernetes and Flux (#1286, #1287, #1289, #1290, #1293). A refused update no longer reads as a failed run (#1284) |
 | 2026-12-25 | The check that no version is out of reach merges at zero gaps (#1240). Announced fixes skip the wait (#1296, #1297, #1300)                                                     |
 | 2026-12-25 | The checks find their image by what it is made from (#1303). Downloads fail in several runs. The estate's runners stop (#1307)                                                 |
-| 2026-12-26 | The runners' design and the cache are agreed, the new runner version is approved (#1308), and this record is made                                                              |
+| 2026-12-26 | The runners' design and the cache are agreed, the new runner version merges (#1308), and this record is made                                                                   |
 
 ## Deferred
 
@@ -560,10 +560,13 @@ once per run, as a small fix.
 
 - **Renovate can finish green having done nothing.** It logs a refused push at
   debug level and leaves it out of its report. The job reads the log for it.
-- **A green update can be wrong.** Renovate leaves `go mod tidy` out for a
-  major version of a Go package, so on #1260 the new one was imported by
-  nothing and the old one went back from 1.8.7 to 1.4.13. A guard on that pull
-  request refuses it.
+- **A new major version of a Go package is not tidied (found 2026-12-24).**
+  Renovate leaves `go mod tidy` out for one, whatever is configured, because
+  the imports are still the old version's. The first, #1260, was green: it
+  asked for the new version, imported it nowhere, and put the old one back from
+  1.8.7 to 1.4.13. No earlier update had done that. A guard refuses a `go.mod`
+  that asks for what nothing imports, so such a pull request is red until its
+  imports are moved, on the pull request itself.
 - **A proof must not name the version it starts from.** Four did, and stopped
   finding their place when the version moved, which made the shared pull
   request red with no update to blame.
