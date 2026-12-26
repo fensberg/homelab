@@ -21,7 +21,9 @@ probe_steps := [
 	{"name": "finish", "uses": $"github/scan/finish@{sha}", "if": never},
 ]
 
-workflow(probe) := {"path": ".github/workflows/converge.yml", "contents": {"jobs": {
+started := {"push": {"paths": ["scripts/approved-suppliers.yml"]}}
+
+workflow(probe) := {"path": ".github/workflows/converge.yml", "contents": {"on": started, "jobs": {
 	"converge": {"environment": "estate", "steps": [{"run": "converge"}]},
 	"probe": probe,
 }}}
@@ -39,7 +41,7 @@ test_a_probe_of_every_allowed_action_that_runs_nothing_passes if {
 }
 
 test_an_environment_written_with_its_name_is_read if {
-	named := {"path": ".github/workflows/converge.yml", "contents": {"jobs": {
+	named := {"path": ".github/workflows/converge.yml", "contents": {"on": started, "jobs": {
 		"converge": {"environment": {"name": "estate"}, "steps": [{"run": "converge"}]},
 		"probe": good_probe,
 	}}}
@@ -49,6 +51,17 @@ test_an_environment_written_with_its_name_is_read if {
 test_no_probe_is_refused if {
 	denies(allowed_actions_probe.deny, "no job proves the allowed-actions setting") with input as [suppliers]
 	denies(allowed_actions_probe.deny, "no job proves") with input as [object.union(suppliers, {"contents": {"actions_probe": "converge.yml/other"}}), workflow(good_probe)]
+}
+
+test_a_converge_the_list_does_not_start_is_refused if {
+	elsewhere := json.patch(workflow(good_probe), [{"op": "replace", "path": "/contents/on", "value": {"push": {"paths": ["management/estate/**"]}}}])
+	as_yaml := json.patch(workflow(good_probe), [{"op": "move", "from": "/contents/on", "path": "/contents/true"}])
+	count(allowed_actions_probe.deny) == 0 with input as [suppliers, as_yaml]
+	denies(allowed_actions_probe.deny, "does not start on a push that changes scripts/approved-suppliers.yml") with input as [suppliers, elsewhere]
+}
+
+test_reading_no_workflow_is_refused if {
+	denies(allowed_actions_probe.deny, "found no workflows") with input as [suppliers]
 }
 
 test_an_allowed_action_the_probe_misses_is_refused if {

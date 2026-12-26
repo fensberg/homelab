@@ -34,6 +34,8 @@ setup := {
 	".github/actions/versions",
 	".github/workflows/setup-go",
 	".github/workflows/app-token",
+	".github/workflows/cache-restore",
+	".github/workflows/cache-save",
 	".github/workflows/upload-artifact",
 	".github/workflows/download-artifact",
 	".github/workflows/upload-sarif",

@@ -200,6 +200,8 @@ judges_nothing:
   SIGSTORE_ROOT_VERSION: the list of authorities cosign checks a signature against, which is data and runs nothing
   PNPM_VERSION: installs the Node packages pnpm-lock.yaml names
   tofu-fmt: formats OpenTofu
+  actions/cache/restore: takes back what main kept of the downloads
+  actions/cache/save: keeps what main downloaded
   actions/checkout: fetches the repository
   actions/create-github-app-token: mints a token
   actions/download-artifact: fetches an artifact

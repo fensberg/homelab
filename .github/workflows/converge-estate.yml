@@ -31,6 +31,10 @@ on:
       # What the lawyer is built from (its go.mod's replace): a change there
       # is a change to the lawyer.
       - "scripts/details/**"
+      # Which actions a job may run is made from this list. Until this was
+      # here an action added to it was approved, and still refused, until
+      # something else started a converge (#1266).
+      - "scripts/approved-suppliers.yml"
   schedule:
     # 03:13 UTC, between the night's other work, and off the hour, when
     # GitHub is busiest and starts schedules late.
@@ -191,6 +195,14 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
+      - name: actions/cache/restore
+        if: github.run_attempt == '0'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+
+      - name: actions/cache/save
+        if: github.run_attempt == '0'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+
       - name: actions/checkout
         if: github.run_attempt == '0'
         # zizmor reads this step as if it ran. It never does, so what it finds

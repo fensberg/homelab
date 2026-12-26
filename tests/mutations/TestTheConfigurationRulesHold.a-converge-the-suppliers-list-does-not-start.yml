@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: allowed_actions_probe
+file: .github/workflows/converge-estate.yml
+find: "      - \"scripts/approved-suppliers.yml\"\n"
+replace: "      - \"scripts/tasks/**\"\n"
+mentions: "does not start on a push that changes scripts/approved-suppliers.yml"
+why: >
+  An action added to the suppliers list is allowed only when the estate
+  converges. A list that starts no converge leaves it refused, and every job
+  that uses it with it, until something else starts one (#1266).
