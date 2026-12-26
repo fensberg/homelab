@@ -138,6 +138,10 @@ locals {
     { for k in keys(local.dmz) : k => "untrusted" },
   )
 
+  # The image the estate's own runners start from, and who has to have signed
+  # it: the workflow that builds it, on main (epoch 18).
+  runner_image = jsondecode(file("${path.module}/../../../config/facts/runner-image.json"))
+
   machine_patches = {
     for k, v in local.every_machine : k => concat([
       # The kubelet's settings, in the document Talos v1.14 keeps them in.
@@ -211,6 +215,28 @@ locals {
         apiVersion = "v1alpha1"
         kind       = "KubePrismConfig"
         port       = 7445
+      }),
+      # A runner image main did not sign is not pulled (epoch 18).
+      #
+      # This one image and no other. Talos needs Sigstore's list of trusted
+      # signers to check a signature, and fetches it at every boot, so an
+      # image the site needs to come back up must never be under a rule here:
+      # an outage at Sigstore would keep the site down. An image no rule
+      # matches is pulled unchecked, which is Talos's default, so a rule that
+      # names the wrong image checks nothing and says nothing.
+      # policy/conftest/rules/plan_runner_image_signed holds the name to the
+      # one the runners start from. How deploys go on while Sigstore is down
+      # is in docs/state-and-secret-rotation.md.
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "ImageVerificationConfig"
+        rules = [{
+          image = local.runner_image.image
+          keyless = {
+            issuer  = local.runner_image.issuer
+            subject = local.runner_image.signer
+          }
+        }]
       }),
       # Join the node to the overlay.
       #

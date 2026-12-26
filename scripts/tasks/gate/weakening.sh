@@ -11,7 +11,17 @@
 # origin/main's rule and the tools on PATH, or with RULES_FROM's.
 #
 # Reads BASE and HEAD, the change's two commits.
+#
+# With --warn, as the push hook runs it, it says what it found and passes: a
+# weakening may be meant, and go in past this check by the operator's hand. It
+# is then the branch against main, and it is silent when there is nothing.
 set -euo pipefail
+if [ "${1:-}" = --warn ]; then
+	if ! said="$(BASE=origin/main HEAD=HEAD bash "$0" 2>&1)"; then
+		printf '%s\n\n%s\n' "$said" "scan / weakening will refuse this pull request, unless what is above is mended or it is meant."
+	fi
+	exit 0
+fi
 : "${BASE:?}" "${HEAD:?}"
 here="scripts/tasks/gate/weakening"
 main="${MAIN:-main}"

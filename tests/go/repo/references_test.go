@@ -45,7 +45,7 @@ var (
 )
 
 func TestNoReferenceNamesAGuardThatIsGone(t *testing.T) {
-	heavy(t, "semgrep reads every file for the names of tests and guard files, a few seconds")
+	light(t)
 	files := trackedFiles(t)
 	vendored := vendoredFiles(t, files)
 	exists := map[string]bool{}

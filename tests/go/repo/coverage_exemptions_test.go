@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"flag"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -123,6 +125,65 @@ func coveredModules(t *testing.T) []goProgram {
 		}
 	}
 	return out
+}
+
+// changedOnly has the coverage guard judge only the modules a push changes,
+// which the push hook asks for (go test ... -changed). Without it, as in CI,
+// it judges every one.
+var changedOnly = flag.Bool("changed", false, "judge the coverage of the Go modules changed since main alone")
+
+// slowAtPush is the modules whose tests take minutes, so a push does not wait
+// for them and the pull request judges them.
+var slowAtPush = map[string]string{
+	"engineer": "its tests take about five minutes",
+}
+
+// changedModules is the modules that hold a changed file, less the slow ones,
+// and which of those were left out.
+func changedModules(all []goProgram, changed []string) (judged []goProgram, left []string) {
+	for _, m := range all {
+		if !slices.ContainsFunc(changed, func(rel string) bool { return strings.HasPrefix(rel, m.dir+"/") }) {
+			continue
+		}
+		if why, slow := slowAtPush[m.name]; slow {
+			left = append(left, m.name+": "+why)
+			continue
+		}
+		judged = append(judged, m)
+	}
+	return judged, left
+}
+
+// changedSinceMain is every file this branch changes, from where it left main.
+func changedSinceMain(t *testing.T) []string {
+	t.Helper()
+	out, errs, err := repository(t).Invoke(parsed.Run{}, "git", "diff", "--name-only", "origin/main...HEAD")
+	if err != nil {
+		t.Fatalf("what changed since main could not be read: %v\n%s", err, errs)
+	}
+	return strings.Fields(string(out))
+}
+
+// A push is judged on the modules it changes, and says which it left to CI.
+func TestAPushIsJudgedOnTheModulesItChanges(t *testing.T) {
+	light(t)
+	all := []goProgram{{"clerk", "scripts/clerk"}, {"clerkship", "scripts/clerkship"}, {"engineer", "scripts/engineer"}, {"lawyer", "scripts/lawyer"}}
+	judged, left := changedModules(all, []string{"scripts/clerk/main.go", "scripts/engineer/main.go", "README.md"})
+	if !slices.Equal(judged, []goProgram{{"clerk", "scripts/clerk"}}) {
+		t.Errorf("a push that changes clerk and engineer is judged on %v, and it should be clerk alone", judged)
+	}
+	if len(left) != 1 || !strings.HasPrefix(left[0], "engineer") {
+		t.Errorf("a push that changes engineer left out %v, and it should say engineer is left to CI", left)
+	}
+	named := map[string]bool{}
+	for _, m := range goModules(t) {
+		named[m.name] = true
+	}
+	for name := range slowAtPush {
+		if !named[name] {
+			t.Errorf("%s is left out at push as slow, and no program has that name", name)
+		}
+	}
 }
 
 func uncoveredByFile(t *testing.T, modules []goProgram, somethingDeclared bool) map[string][]string {
@@ -283,6 +344,14 @@ func TestEveryUncoveredFunctionIsDeclared(t *testing.T) {
 	}
 
 	modules := coveredModules(t)
+	if *changedOnly {
+		var left []string
+		modules, left = changedModules(modules, changedSinceMain(t))
+		if len(left) > 0 {
+			t.Logf("left to CI: %s", strings.Join(left, "; "))
+		}
+		t.Logf("%d changed module(s) are judged here", len(modules))
+	}
 	judged := map[string]bool{}
 	for _, m := range modules {
 		judged[m.name] = true

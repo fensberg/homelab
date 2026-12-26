@@ -48,7 +48,8 @@
 # because a cordon left behind means the machine is broken. One whose drain
 # was refused - a disruption budget that held it up past its timeout - is
 # given its work back first: it is not broken, and a cordon on it fails every
-# converge (#980). A volume that will not detach after the drain is the
+# converge (#980). So is one that was drained while Sigstore did not answer,
+# which a machine needs when it starts (epoch 18). A volume that will not detach after the drain is the
 # machine's own storage, and stays cordoned.
 #
 # ITS OWN MACHINE is never drained under it. The job cordons the machine it
@@ -601,6 +602,32 @@
             KUBECONFIG: "{{ kubeconfig }}"
           changed_when: true
 
+        # A machine that starts again asks Sigstore whose signatures count,
+        # and starts no runner until it answers (epoch 18). So it is asked
+        # here, the last thing before the machine is changed: an answer from
+        # before the drain could be a quarter of an hour old. Asked for the
+        # file the machine asks for first. Once: the drain is undone, and the
+        # next run asks again. A machine shut down for good is not asked for.
+        - name: Ask whether Sigstore answers, since the machine will need it
+          ansible.builtin.uri:
+            url: "{{ sigstore_signers }}"
+            ca_path: "{{ sigstore_ca | default(omit) }}"
+            status_code: 200
+          register: sigstore
+          failed_when: false
+          when: action != 'retire'
+
+        - name: Refuse to restart it while Sigstore does not answer
+          ansible.builtin.assert:
+            that: sigstore.status == 200
+            fail_msg: >-
+              Sigstore does not answer at {{ sigstore_signers }}
+              ({{ sigstore.msg | default('no reason given') }}). A machine
+              restarted now could start no runner until it does, so
+              {{ inventory_hostname }} is not restarted.
+            quiet: true
+          when: action != 'retire'
+
         # Up to here a stop is a refusal, with the machine as it was, and it
         # is given its work back. From here a stop is the machine's, and it
         # stays cordoned.
@@ -783,7 +810,7 @@
       # work back; one the roll got past the drain of stays cordoned. Either
       # way it says so on itself, where whoever looks at it next will read it.
       rescue:
-        - name: Give it its work back, since its drain was refused
+        - name: Give it its work back, since nothing on it was changed
           when: not (drained | default(false))
           kubernetes.core.k8s_drain:
             name: "{{ inventory_hostname }}"
@@ -819,16 +846,16 @@
             message: >-
               {{ 'The roll to Talos ' ~ want.talos_version ~ ' stopped here, and left this machine cordoned. Nothing was retried.'
                  if left_cordoned | bool else
-                 'The roll to Talos ' ~ want.talos_version ~ " was refused at this machine's drain, and gave it its work back. Nothing was retried." }}
+                 'The roll to Talos ' ~ want.talos_version ~ " was refused before it changed this machine, and gave it its work back. Nothing was retried." }}
 
         - name: Stop the roll
           ansible.builtin.fail:
             msg: >-
               {{ 'The roll stopped on ' ~ inventory_hostname ~ ', which is left cordoned. What stopped it is said above.'
                  if drained | default(false) else
-                 'The roll was refused at the drain of ' ~ inventory_hostname ~ ', and could not give it its work back, so it is left cordoned: ' ~ (given_back.msg | default('no reason given')) ~ '. What refused it is said above.'
+                 'The roll was refused before it changed ' ~ inventory_hostname ~ ', and could not give it its work back, so it is left cordoned: ' ~ (given_back.msg | default('no reason given')) ~ '. What refused it is said above.'
                  if left_cordoned | bool else
-                 'The roll was refused at the drain of ' ~ inventory_hostname ~ ', and gave it its work back. What refused it is said above.' }}
+                 'The roll was refused before it changed ' ~ inventory_hostname ~ ', and gave it its work back. What refused it is said above.' }}
 
 - name: Prove the site whole once every machine has moved
   hosts: localhost

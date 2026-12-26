@@ -250,7 +250,7 @@ func ownAddresses(t *testing.T) [][2]string {
 // owner/name, as a URL or a registry path has it - or in a place that says
 // why it carries it. Anything else is refused, in every tracked file.
 func TestTheOwnersNameIsOnlyInTheRepositorysAddress(t *testing.T) {
-	heavy(t, "semgrep reads every tracked file for the owner's name, a few seconds")
+	light(t)
 	for _, address := range ownAddresses(t) {
 		owner, name := address[0], address[1]
 		// Every line of every tracked file that carries the name, found by a

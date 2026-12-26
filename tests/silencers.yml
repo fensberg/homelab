@@ -26,7 +26,7 @@
 
 tools:
   checkov:
-    arrives_as: [CHECKOV_VERSION]
+    arrives_as: [CHECKOV_VERSION, misconfiguration]
     marks: ["checkov:skip="]
     config:
       - file: .checkov.yaml
@@ -45,7 +45,7 @@ tools:
         maps: [rules.*]
 
   conftest:
-    arrives_as: [CONFTEST_VERSION]
+    arrives_as: [CONFTEST_VERSION, weakening]
     # A rule is excused for a file by an exception rule in the policy. A
     # selector in lib exempts what it excludes from every rule reading
     # through it, so each exclusion in one is marked `exempts:` on its line
@@ -65,18 +65,27 @@ tools:
         lists: [rules.*.ignore, rules.*.disable]
 
   shellcheck:
-    arrives_as: [SHELLCHECK_VERSION]
+    arrives_as: [SHELLCHECK_VERSION, shellcheck]
     marks: ["shellcheck disable="]
     config:
       - file: .shellcheckrc
         keys: [disable]
 
   go:
-    arrives_as: [GO_VERSION, actions/setup-go, go-fmt, test, rego-lint, census]
+    arrives_as:
+      [
+        GO_VERSION,
+        actions/setup-go,
+        go-fmt,
+        test,
+        rego-lint,
+        census,
+        untested-functions,
+      ]
     marks: ["#nosec", "nolint", "lint:ignore"]
 
   codespell:
-    arrives_as: [CODESPELL_VERSION]
+    arrives_as: [CODESPELL_VERSION, spelling]
     marks: ["codespell:ignore"]
     config:
       - file: .codespellrc

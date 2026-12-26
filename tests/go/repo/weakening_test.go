@@ -130,3 +130,25 @@ func TestAWeakeningComesAlone(t *testing.T) {
 		t.Errorf("a change with no commit in common with main was not refused saying why: %v\n%s", err, out)
 	}
 }
+
+// At push a weakening is told of and never refused, because one may be meant.
+// What the judge said is shown whole, and a change that weakens nothing is
+// told of nothing.
+func TestAPushIsWarnedOfAWeakeningAndGoesOn(t *testing.T) {
+	light(t)
+	const judge = "scripts/tasks/gate/weakening/judge.sh"
+	for name, c := range map[string]struct{ judged, says string }{
+		"a weakening": {"echo 'one guard is gone'; exit 1", "one guard is gone"},
+		"none":        {"echo 'nothing is weakened'", ""},
+	} {
+		tree := repository(t).CopyOf(t, "scripts/tasks/gate/weakening.sh", judge)
+		tree.Write(t, judge, c.judged+"\n")
+		stdout, stderr, err := tree.Invoke(parsed.Run{Env: []string{"GITHUB_ACTIONS="}}, "bash", "scripts/tasks/gate/weakening.sh", "--warn")
+		if err != nil {
+			t.Errorf("%s stopped the push, and it is only to warn: %v\n%s", name, err, stderr)
+		}
+		if said := string(stdout); !strings.Contains(said, c.says) || (c.says == "") != (said == "") {
+			t.Errorf("%s: the push was told %q, and it should be told %q", name, said, c.says)
+		}
+	}
+}

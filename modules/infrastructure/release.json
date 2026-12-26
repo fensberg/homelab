@@ -13,6 +13,7 @@
     "clusters/*/flux-system/gotk-sync.yaml",
     "config/facts/control-plane-listeners.json",
     "config/facts/dns-resolvers.json",
+    "config/facts/runner-image.json",
     "config/facts/runner-namespaces.json",
     "config/facts/storage-names.json",
     "config/facts/untrusted-zone.json",
