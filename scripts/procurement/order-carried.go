@@ -2,12 +2,15 @@
 // and which versions of something else it runs.
 //
 // Talos names the etcd it runs and the oldest and newest Kubernetes it can.
-// kubectl has kustomize inside it. The chart the Gateway API's definitions are
-// rendered from is of one Gateway API. Each says so in its own source, so the
+// kubectl has kustomize inside it. Each says so in its own source, so the
 // order reads it there when the version moves, and nobody copies it by hand.
 //
+// Traefik was built for one version of the Gateway API and moves with its
+// chart, so what moves the chart writes that here (render-image-digests).
+//
 // policy/conftest/rules/carried_versions refuses a pin that differs from what
-// is written here, and a Kubernetes our Talos does not run.
+// is written here, a Kubernetes our Talos does not run, and definitions of the
+// Gateway API older than our Traefik was built for.
 package main
 
 import (
@@ -20,21 +23,17 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"homelab/details/deliveries"
-	"homelab/details/drafter"
 	"homelab/details/envfile"
 )
 
 const (
 	talosSource   = "https://raw.githubusercontent.com/siderolabs/talos/"
 	kubectlSource = "https://raw.githubusercontent.com/kubernetes/kubectl/"
-	gatewayCharts = "https://traefik.github.io/charts"
-	gatewaySays   = "gateway.networking.k8s.io/bundle-version"
 )
 
 // readFunc is the text of the file at an address.
@@ -43,7 +42,7 @@ type readFunc func(url string) (string, error)
 // orderCarried writes what each version that has moved carries, and pins what
 // follows it in versions.env. It comes before the lock, which is made from
 // those pins.
-func orderCarried(root string, read readFunc, render renderFunc) error {
+func orderCarried(root string, read readFunc) error {
 	record, err := carriedIn(root)
 	if err != nil {
 		return err
@@ -55,9 +54,8 @@ func orderCarried(root string, read readFunc, render renderFunc) error {
 	}
 	pins, written := envfile.Parse(string(body)), string(body)
 	carries := map[string]func(string) (deliveries.Carried, error){
-		deliveries.TalosVersion:       func(v string) (deliveries.Carried, error) { return talosCarries(v, read) },
-		deliveries.KubectlVersion:     func(v string) (deliveries.Carried, error) { return kubectlCarries(v, read) },
-		deliveries.GatewayDefinitions: func(v string) (deliveries.Carried, error) { return definitionsCarry(v, render) },
+		deliveries.TalosVersion:   func(v string) (deliveries.Carried, error) { return talosCarries(v, read) },
+		deliveries.KubectlVersion: func(v string) (deliveries.Carried, error) { return kubectlCarries(v, read) },
 	}
 	for key, of := range carries {
 		if record.Versions[key].At == pins[key] {
@@ -78,13 +76,7 @@ func orderCarried(root string, read readFunc, render renderFunc) error {
 		}
 		fmt.Printf("%s: %s=%s carries %v\n", deliveries.CarriedPath, key, pins[key], carried.Carries)
 	}
-	record.Comment = "GENERATED - do not edit. What each version carries, as its publisher says. Written by task order-deliveries"
-	said, err := json.MarshalIndent(record, "", "  ")
-	if err != nil {
-		return err
-	}
-	return errors.Join(os.WriteFile(file, []byte(written), 0o644),
-		os.WriteFile(filepath.Join(root, deliveries.CarriedPath), append(said, '\n'), 0o644))
+	return errors.Join(os.WriteFile(file, []byte(written), 0o644), writeCarried(root, record))
 }
 
 // carriedIn is what was written of each version last, and nothing where
@@ -148,31 +140,59 @@ func kubectlCarries(version string, read readFunc) (deliveries.Carried, error) {
 	return deliveries.Carried{Carries: map[string]string{deliveries.KustomizeVersion: kustomize}}, err
 }
 
-// definitionsCarry is the Gateway API a version of the chart defines, which
-// every definition in it says.
-func definitionsCarry(version string, render renderFunc) (deliveries.Carried, error) {
-	var none deliveries.Carried
-	out, err := render(helmRelease{Name: "gateway-api", Namespace: "kube-system", Chart: "traefik-crds", Version: version,
-		Repository: gatewayCharts, Values: map[string]any{"traefik": false, "gatewayAPI": true}})
+// builtFor is where an image's source says which version of something else it
+// was built for, by its repository. %s is the image's version.
+var builtFor = map[string]struct{ key, source, where string }{
+	"traefik/traefik": {deliveries.GatewayVersion, "https://raw.githubusercontent.com/traefik/traefik/%s/go.mod",
+		`(?m)^\s*sigs\.k8s\.io/gateway-api v([0-9.]+)$`},
+}
+
+// orderNeeds writes what the images of the releases were built for, where one
+// is of another version than was asked about last. Traefik watches kinds of
+// the Gateway API that older definitions do not have, waits for them without
+// end, and answers that it is well while it routes nothing.
+func orderNeeds(root string, releases []helmRelease, read readFunc) error {
+	record, err := carriedIn(root)
 	if err != nil {
-		return none, err
+		return err
 	}
-	docs, err := drafter.Documents([]byte(out))
-	if err != nil {
-		return none, err
-	}
-	var said []string
-	for _, doc := range docs {
-		metadata, _ := doc["metadata"].(map[string]any)
-		annotations, _ := metadata["annotations"].(map[string]any)
-		if v, ok := annotations[gatewaySays].(string); ok && !slices.Contains(said, v) {
-			said = append(said, v)
+	wrote := false
+	for _, r := range releases {
+		images, err := imagesIn(r.Values)
+		if err != nil {
+			return err
+		}
+		for _, image := range images {
+			of, known := builtFor[image.Repository]
+			if !known || record.Images[image.Repository].At == image.Tag {
+				continue
+			}
+			needs, err := saidIn(read, fmt.Sprintf(of.source, image.Tag), of.where)
+			if err != nil {
+				return fmt.Errorf("what %s %s was built for: %w", image.Repository, image.Tag, err)
+			}
+			if record.Images == nil {
+				record.Images = map[string]deliveries.BuiltFor{}
+			}
+			record.Images[image.Repository] = deliveries.BuiltFor{At: image.Tag, Needs: map[string]string{of.key: needs}}
+			wrote = true
+			fmt.Printf("%s: %s %s was built for %s=%s\n", deliveries.CarriedPath, image.Repository, image.Tag, of.key, needs)
 		}
 	}
-	if len(said) != 1 {
-		return none, fmt.Errorf("its definitions say they are of %d versions of the Gateway API, and not of one: %v", len(said), said)
+	if !wrote {
+		return nil
 	}
-	return deliveries.Carried{Carries: map[string]string{deliveries.GatewayVersion: strings.TrimPrefix(said[0], "v")}}, nil
+	return writeCarried(root, record)
+}
+
+// writeCarried writes the record whole.
+func writeCarried(root string, record deliveries.CarriedFile) error {
+	record.Comment = "GENERATED - do not edit. What each version carries, as its publisher says. Written by task order-deliveries, and images by task render-image-digests"
+	said, err := json.MarshalIndent(record, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(root, deliveries.CarriedPath), append(said, '\n'), 0o644)
 }
 
 // saidIn is what a publisher's file says, by the one place it says it.

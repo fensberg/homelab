@@ -824,7 +824,7 @@ layer, unverified and with no network.
      runs in main's image (#877), so anything a pull request changes cannot
      come from it, and rendering a chart needs helm and its values. The
      estate already renders charts on the workstation and commits the
-     result (`render-cni`, `render-gateway-api`); the definitions take that
+     result (`render-cni`); the definitions take that
      path, and a chart bump's diff shows how the definitions it uses moved.
      Each schema names its source, and
      `TestEveryCustomResourceSchemaIsOfTheDefinitionTheEstateInstalls`

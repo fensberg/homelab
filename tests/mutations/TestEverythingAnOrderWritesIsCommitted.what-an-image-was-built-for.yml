@@ -1,0 +1,11 @@
+guard: TestEverythingAnOrderWritesIsCommitted
+file: .github/renovate.json
+find: |-
+  "infrastructure/**/*.yaml",
+            "scripts/carried-versions.json",
+replace: '"infrastructure/**/*.yaml",'
+mentions: "a chart that moves writes scripts/carried-versions.json"
+why: >
+  What moves Traefik's chart reads which Gateway API the new one was built
+  for. Not committed, the pull request keeps what was read of the one before,
+  and is refused with no way to mend itself.

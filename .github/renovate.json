@@ -178,6 +178,7 @@
           "scripts/versions.env",
           "scripts/tasks/validate/crds/*.json",
           ".github/*/Dockerfile",
+          "infrastructure/controllers/gateway-api.yaml",
           "infrastructure/flux-system/gotk-components.yaml",
           "modules/infrastructure/cluster/cloud-controllers/*.yaml",
           "modules/infrastructure/cluster/cni/cilium.yaml",
@@ -200,13 +201,9 @@
       "groupSlug": "python-packages"
     },
     {
-      "description": "What comes with another version is pinned with it by the order, from what its publisher says, and does not move by itself: etcd with Talos, kustomize with kubectl, and the Gateway API with the chart its definitions are from (scripts/carried-versions.json)",
+      "description": "What comes with another version is pinned with it by the order, from what its publisher says, and does not move by itself: etcd with Talos, and kustomize with kubectl (scripts/carried-versions.json)",
       "matchFileNames": ["scripts/versions.env"],
-      "matchDepNames": [
-        "etcd-io/etcd",
-        "kubernetes-sigs/gateway-api",
-        "kubernetes-sigs/kustomize"
-      ],
+      "matchDepNames": ["etcd-io/etcd", "kubernetes-sigs/kustomize"],
       "enabled": false
     },
     {
@@ -226,9 +223,9 @@
       "groupSlug": "kubernetes"
     },
     {
-      "description": "The Gateway API's definitions are rendered from this chart, and made again on its pull request (task render-gateway-api), which a run does not do",
+      "description": "The Gateway API has a pull request of its own, with the definitions Flux applies written in it by the order. Our Traefik says which version it needs at least (scripts/carried-versions.json), and one that needs a newer one than is here is refused until this has moved",
       "matchFileNames": ["scripts/versions.env"],
-      "matchDepNames": ["traefik-crds"],
+      "matchDepNames": ["kubernetes-sigs/gateway-api"],
       "groupName": "Gateway API",
       "groupSlug": "gateway-api"
     },
@@ -331,6 +328,7 @@
         ],
         "fileFilters": [
           "infrastructure/**/*.yaml",
+          "scripts/carried-versions.json",
           "scripts/tasks/validate/crds/*.json"
         ],
         "executionMode": "update"

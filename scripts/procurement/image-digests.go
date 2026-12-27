@@ -14,7 +14,8 @@
 // without a word, so the chart is rendered again with what was written, and
 // refused unless it runs every image by its new digest.
 //
-// The schemas of what the chart defines come with it (chart-schemas.go).
+// The schemas of what the chart defines come with it (chart-schemas.go), and
+// so does what an image of it was built for (order-carried.go).
 package main
 
 import (
@@ -112,7 +113,7 @@ func renderImageDigests(args []string) int {
 		if err != nil {
 			return refuses(fmt.Errorf("%s: %w", rel, err))
 		}
-		if err := drawChartSchemas(root, releases, renderChart, ownScripts); err != nil {
+		if err := errors.Join(drawChartSchemas(root, releases, renderChart, ownScripts), orderNeeds(root, releases, readText)); err != nil {
 			return refuses(fmt.Errorf("%s: %w", rel, err))
 		}
 	}

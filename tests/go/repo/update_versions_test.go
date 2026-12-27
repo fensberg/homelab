@@ -289,7 +289,7 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 	var settings map[string]any
 	repository(t).JSONInto(t, deliveries.UpdatesPath, &settings)
 	writes := append([]string{deliveries.Path, deliveries.TrustFile, deliveries.WorkstationPath, deliveries.CarriedPath, deliveries.FluxRenderPath, versionPins, deliveries.PythonProjectPath, deliveries.PythonLockPath,
-		deliveries.FluxInstallPath, deliveries.NetworkPath},
+		deliveries.FluxInstallPath, deliveries.GatewayPath, deliveries.NetworkPath},
 		tracked(t, func(rel string) bool { return filepath.Base(rel) == "Dockerfile" })...)
 	for values := range deliveries.Controllers {
 		writes = append(writes, values, deliveries.ControllerRender(values))
@@ -306,10 +306,11 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 		after, _ := rule["postUpgradeTasks"].(map[string]any)
 		commands, _ := after["commands"].([]any)
 		files, _ := after["fileFilters"].([]any)
-		// A chart's own command writes the schemas of what the chart defines.
+		// A chart's own command writes the schemas of what the chart defines,
+		// and what an image of it was built for.
 		if slices.ContainsFunc(commands, func(c any) bool { return strings.Contains(c.(string), " "+deliveries.ImageDigestsVerb+" ") }) {
 			charts++
-			for _, file := range schemas {
+			for _, file := range append([]string{deliveries.CarriedPath}, schemas...) {
 				if !slices.ContainsFunc(files, func(glob any) bool { ok, _ := filepath.Match(glob.(string), file); return ok }) {
 					t.Errorf("a chart that moves writes %s, and %s names no file it matches for Renovate to commit, so it stays as it was", file, deliveries.UpdatesPath)
 				}

@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,10 +20,8 @@ import (
 const (
 	aTalos       = "v1.9.7"
 	aKubectl     = "v1.9.3"
-	someCharts   = "1.2.0"
 	talosPins    = deliveries.TalosVersion + "=" + aTalos + "\n" + deliveries.EtcdVersion + "=3.0.0\nKUBERNETES_VERSION=1.9.1\n"
-	otherPins    = deliveries.KubectlVersion + "=" + aKubectl + "\nKUSTOMIZE_VERSION=5.0.0\nTRAEFIK_CRDS_VERSION=" + someCharts + "\nGATEWAY_API_VERSION=1.0.0\n"
-	aDefinition  = "kind: CustomResourceDefinition\nmetadata:\n  annotations:\n    " + gatewaySays + ": v1.5.1\n"
+	otherPins    = deliveries.KubectlVersion + "=" + aKubectl + "\nKUSTOMIZE_VERSION=5.0.0\n"
 	aCompatible  = "var MinimumKubernetesVersion = semver.MustParse(\"1.8.0\")\nvar MaximumKubernetesVersion = semver.MustParse(\"1.10.99\")\n"
 	theConstants = "\tDefaultEtcdVersion = \"v3.7.4\"\n"
 	aGoMod       = "require (\n\tsigs.k8s.io/kustomize/kustomize/v5 v5.8.1\n\tsigs.k8s.io/kustomize/api v0.21.1 // indirect\n)\n"
@@ -47,10 +47,6 @@ func publishes(files map[string]string, asked *[]string) readFunc {
 	}
 }
 
-func rendersTo(body string) renderFunc {
-	return func(helmRelease) (string, error) { return body, nil }
-}
-
 func pinsAt(t *testing.T, versions string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -66,12 +62,11 @@ func pinsAt(t *testing.T, versions string) string {
 func TestWhatAVersionCarriesIsPinnedWithIt(t *testing.T) {
 	root := pinsAt(t, "# why\n"+talosPins+otherPins)
 	var asked []string
-	if err := orderCarried(root, publishes(publishers(), &asked), rendersTo(aDefinition+"---\n"+aDefinition)); err != nil {
+	if err := orderCarried(root, publishes(publishers(), &asked)); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(filepath.Join(root, versionsPath))
-	want := "# why\n" + strings.NewReplacer("ETCD_VERSION=3.0.0", "ETCD_VERSION=3.7.4", "KUSTOMIZE_VERSION=5.0.0", "KUSTOMIZE_VERSION=5.8.1",
-		"GATEWAY_API_VERSION=1.0.0", "GATEWAY_API_VERSION=1.5.1").Replace(talosPins+otherPins)
+	want := "# why\n" + strings.NewReplacer("ETCD_VERSION=3.0.0", "ETCD_VERSION=3.7.4", "KUSTOMIZE_VERSION=5.0.0", "KUSTOMIZE_VERSION=5.8.1").Replace(talosPins+otherPins)
 	if string(body) != want {
 		t.Errorf("pins\n%s\nwant\n%s", body, want)
 	}
@@ -81,7 +76,7 @@ func TestWhatAVersionCarriesIsPinnedWithIt(t *testing.T) {
 		t.Errorf("wrote %+v (%v)", record, err)
 	}
 	asked = nil
-	if err := orderCarried(root, publishes(nil, &asked), rendersTo("")); err != nil || len(asked) != 0 {
+	if err := orderCarried(root, publishes(nil, &asked)); err != nil || len(asked) != 0 {
 		t.Errorf("nothing moved, and it asked for %v (%v)", asked, err)
 	}
 }
@@ -92,7 +87,7 @@ func TestWhatAVersionCarriesIsPinnedWithIt(t *testing.T) {
 func TestWhatFollowsIsWhatTheOrderPins(t *testing.T) {
 	root := pinsAt(t, talosPins+otherPins)
 	var asked []string
-	if err := orderCarried(root, publishes(publishers(), &asked), rendersTo(aDefinition)); err != nil {
+	if err := orderCarried(root, publishes(publishers(), &asked)); err != nil {
 		t.Fatal(err)
 	}
 	record, err := carriedIn(root)
@@ -119,18 +114,16 @@ func TestWhatAPublisherDoesNotSayStopsTheOrder(t *testing.T) {
 	constants := talosSource + aTalos + "/pkg/machinery/constants/constants.go"
 	runs := talosSource + aTalos + "/pkg/machinery/compatibility/talos19/talos19.go"
 	for name, c := range map[string]struct {
-		file, says, versions, renders, want string
+		file, says, versions, want string
 	}{
-		"no etcd":                         {constants, "nothing", talosPins + otherPins, aDefinition, "in 0 places"},
-		"two etcds":                       {constants, theConstants + theConstants, talosPins + otherPins, aDefinition, "in 2 places"},
-		"no oldest Kubernetes":            {runs, strings.Split(aCompatible, "\n")[1], talosPins + otherPins, aDefinition, "MinimumKubernetesVersion"},
-		"no newest Kubernetes":            {runs, strings.Split(aCompatible, "\n")[0], talosPins + otherPins, aDefinition, "MaximumKubernetesVersion"},
-		"no kustomize":                    {kubectlSource + "v0.9.3/go.mod", "", talosPins + otherPins, aDefinition, "kustomize"},
-		"a Talos that is no version":      {"", "", strings.Replace(talosPins, aTalos, "latest", 1) + otherPins, aDefinition, `"latest" is not a version`},
-		"a kubectl of another major":      {"", "", talosPins + strings.Replace(otherPins, aKubectl, "v2.0.0", 1), aDefinition, "is not a version of kubectl"},
-		"definitions that say nothing":    {"", "", talosPins + otherPins, "kind: Other\n", "of 0 versions"},
-		"definitions of two versions":     {"", "", talosPins + otherPins, aDefinition + "---\n" + strings.Replace(aDefinition, "1.5.1", "1.6.0", 1), "of 2 versions"},
-		"a follower that is pinned by no": {"", "", strings.Replace(talosPins, "ETCD_VERSION=3.0.0\n", "", 1) + otherPins, aDefinition, "does not pin ETCD_VERSION"},
+		"no etcd":                         {constants, "nothing", talosPins + otherPins, "in 0 places"},
+		"two etcds":                       {constants, theConstants + theConstants, talosPins + otherPins, "in 2 places"},
+		"no oldest Kubernetes":            {runs, strings.Split(aCompatible, "\n")[1], talosPins + otherPins, "MinimumKubernetesVersion"},
+		"no newest Kubernetes":            {runs, strings.Split(aCompatible, "\n")[0], talosPins + otherPins, "MaximumKubernetesVersion"},
+		"no kustomize":                    {kubectlSource + "v0.9.3/go.mod", "", talosPins + otherPins, "kustomize"},
+		"a Talos that is no version":      {"", "", strings.Replace(talosPins, aTalos, "latest", 1) + otherPins, `"latest" is not a version`},
+		"a kubectl of another major":      {"", "", talosPins + strings.Replace(otherPins, aKubectl, "v2.0.0", 1), "is not a version of kubectl"},
+		"a follower that is pinned by no": {"", "", strings.Replace(talosPins, "ETCD_VERSION=3.0.0\n", "", 1) + otherPins, "does not pin ETCD_VERSION"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := publishers()
@@ -139,7 +132,7 @@ func TestWhatAPublisherDoesNotSayStopsTheOrder(t *testing.T) {
 			}
 			root := pinsAt(t, c.versions)
 			var asked []string
-			err := orderCarried(root, publishes(files, &asked), rendersTo(c.renders))
+			err := orderCarried(root, publishes(files, &asked))
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("want a refusal saying %q, got %v", c.want, err)
 			}
@@ -148,16 +141,12 @@ func TestWhatAPublisherDoesNotSayStopsTheOrder(t *testing.T) {
 			}
 		})
 	}
-	refuses := func(helmRelease) (string, error) { return "", errors.New("no such chart") }
-	if _, err := definitionsCarry(someCharts, refuses); err == nil {
-		t.Error("a chart that did not render was read")
-	}
 	for _, body := range []string{"{", `{"versions": null}`} {
 		root := pinsAt(t, talosPins)
 		if err := os.WriteFile(filepath.Join(root, deliveries.CarriedPath), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := orderCarried(root, publishes(nil, new([]string)), rendersTo("")); err == nil {
+		if err := orderCarried(root, publishes(nil, new([]string))); err == nil {
 			t.Errorf("%s was read as what each version carries", body)
 		}
 	}
@@ -232,5 +221,57 @@ func TestAPublishedFileIsReadAndAnErrorPageIsNot(t *testing.T) {
 	}
 	if got, err := readText(srv.URL + "/moved.go"); err == nil {
 		t.Errorf("a file that is not there read as %q, want an error", got)
+	}
+}
+
+// What an image was built for is asked when its version moves, kept while it
+// does not, and kept by the order, which writes the same file.
+func TestWhatAnImageWasBuiltForIsWrittenWhenItMoves(t *testing.T) {
+	const image = "traefik/traefik"
+	release := func(repository, tag string) []helmRelease {
+		return []helmRelease{{Values: map[string]any{"image": map[string]any{"repository": repository, "tag": tag, "digest": oldDigest}}}}
+	}
+	mod := func(tag string) string { return fmt.Sprintf(builtFor[image].source, tag) }
+	files := publishers()
+	files[mod("v2.0.0")] = "require (\n\tsigs.k8s.io/gateway-api v1.9.0\n\tsigs.k8s.io/gateway-api/conformance v1.2.0\n)\n"
+	root := pinsAt(t, talosPins+otherPins)
+	var asked []string
+	read := publishes(files, &asked)
+	if err := orderNeeds(root, release("another/image", "v2.0.0"), read); err != nil || len(asked) != 0 {
+		t.Errorf("an image that says nothing of the kind was asked about: %v (%v)", asked, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, deliveries.CarriedPath)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("nothing was found, and it was written down (%v)", err)
+	}
+	if err := errors.Join(orderNeeds(root, release(image, "v2.0.0"), read), orderCarried(root, read)); err != nil {
+		t.Fatal(err)
+	}
+	record, err := carriedIn(root)
+	if got := record.Images[image]; err != nil || got.At != "v2.0.0" || got.Needs[deliveries.GatewayVersion] != "1.9.0" {
+		t.Errorf("wrote %+v (%v)", record, err)
+	}
+	asked = nil
+	if err := orderNeeds(root, release(image, "v2.0.0"), read); err != nil || len(asked) != 0 {
+		t.Errorf("nothing moved, and it asked for %v (%v)", asked, err)
+	}
+
+	// What cannot be read stops the update, and leaves what was written.
+	files[mod("v3.0.0")] = "require sigs.k8s.io/gateway-api v1.9.0-rc.1\n"
+	for tag, want := range map[string]string{"v3.0.0": "in 0 places", "v4.0.0": "no such file"} {
+		if err := orderNeeds(root, release(image, tag), read); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: want a refusal saying %q, got %v", tag, want, err)
+		}
+	}
+	if err := orderNeeds(root, release(image, ""), read); err == nil {
+		t.Error("an image with no version was passed")
+	}
+	if again, err := carriedIn(root); err != nil || again.Images[image].At != "v2.0.0" {
+		t.Errorf("it stopped, and wrote %+v (%v)", again, err)
+	}
+	if err := os.WriteFile(filepath.Join(root, deliveries.CarriedPath), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := orderNeeds(root, nil, read); err == nil {
+		t.Error("a record that does not read was written over")
 	}
 }

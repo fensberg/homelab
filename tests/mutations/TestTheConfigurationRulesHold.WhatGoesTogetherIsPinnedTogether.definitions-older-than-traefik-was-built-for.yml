@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: carried_versions
+file: scripts/carried-versions.json
+find: '"GATEWAY_API_VERSION": "'
+replace: '"GATEWAY_API_VERSION": "9'
+mentions: "Move GATEWAY_API_VERSION first"
+why: >
+  Traefik waits without end for a kind the definitions here do not have, and
+  answers that it is well: every address of ours stops, and the rollout
+  reads as a success.

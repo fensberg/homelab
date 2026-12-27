@@ -1,0 +1,9 @@
+guard: TestTheRenderedGatewayAPIDefinitionsMatchTheirPins
+file: infrastructure/controllers/gateway-api.yaml
+find: "/standard-install.yaml --hash="
+replace: "/experimental-install.yaml --hash="
+mentions: "its header does not name the file the lock orders"
+why: >
+  The project publishes a second set of definitions under the same version,
+  with kinds it may still change. Nothing in the version tells them apart, so
+  the file is held to the one address and hash the lock orders.

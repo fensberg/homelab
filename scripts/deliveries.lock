@@ -12,9 +12,6 @@
 # Install from it with scripts/take-delivery.sh, which refuses any file whose
 # hash is not listed here.
 
-# [elsewhere: gateway-api-version GATEWAY_API_VERSION=1.5.1]
-# [end]
-
 # [elsewhere: go-version GO_VERSION=1.26.12]
 # [end]
 
@@ -37,9 +34,6 @@
 # [end]
 
 # [elsewhere: talos-version TALOS_VERSION=v1.14.7]
-# [end]
-
-# [elsewhere: traefik-crds-version TRAEFIK_CRDS_VERSION=1.18.0]
 # [end]
 
 # [fetch: actionlint ACTIONLINT_VERSION=1.7.12]
@@ -320,6 +314,10 @@ zizmor==1.33.1 --hash=sha256:05d49c0ba1ba20531b1abe24d839dac3a6d5600d81944547015
 
 # [schema: cilium CILIUM_VERSION=1.20.1]
 https://raw.githubusercontent.com/cilium/cilium/v1.20.1/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumnetworkpolicies.yaml --hash=sha256:62c6de8f358da125b94468d39187edb1cea157d79503fdc50ccec8a6aaa79a76
+# [end]
+
+# [schema: gateway-api GATEWAY_API_VERSION=1.7.1]
+https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml --hash=sha256:cf9ea2a1d53aec68bacc6cc47985cdd8143b6fb217ef6e6944693555acb67f54
 # [end]
 
 # [schema: kubernetes-json-schema KUBERNETES_VERSION=1.37.1]

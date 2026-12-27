@@ -447,11 +447,11 @@ one, and GitHub refused one of them (503).
     `scripts/carried-versions.json`; Renovate is told of them before each
     run, and `policy/conftest/rules/carried_versions` refuses a pair that
     does not fit, whichever of the two moved.
-  - Three versions are nobody's to choose, and the order pins them with the
-    one they come with: etcd with Talos, kustomize with kubectl, and the
-    Gateway API with the chart its definitions are rendered from. Two had
+  - Two versions are nobody's to choose, and the order pins them with the
+    one they come with: etcd with Talos, and kustomize with kubectl. Both had
     been left behind: etcd was 3.6.10 where Talos 1.14.7 runs 3.7.4, and
-    kustomize 5.7.1 where kubectl 1.36.4 has 5.8.1.
+    kustomize 5.7.1 where kubectl 1.36.4 has 5.8.1. The Gateway API was a
+    third until 2026-12-27 (below).
   - **A site that stands keeps its Kubernetes** until epoch 05's Kubernetes
     stage is built, because a converge sends it to every machine at once.
     The plan refuses it on the pull request that moves the pin, and not only
@@ -482,8 +482,26 @@ one, and GitHub refused one of them (503).
     controller, and none of the labels and network policies.
   - A proof that quoted the version it starts from failed on every move. Those
     of Cilium, the cloud controllers and Flux no longer quote one.
-  - The Gateway API's definitions are still rendered by a person
-    (`task render-gateway-api`).
+- **The Gateway API comes from its own project (2026-12-27, the operator).**
+  Its definitions came through a chart of Traefik's, whose newest version
+  still carries 1.5.1. Traefik 3.8 was built for 1.7.0. It watches a kind
+  that 1.5.1 does not define, waits for it without end, and answers that it
+  is well: by its source, and not tried here, every address would have
+  stopped and the rollout read as a success (#1339).
+  - **The project's own file, by its hash,** the standard channel. The order
+    writes what Flux applies from it, on the pull request that moves it, so
+    no person renders anything.
+  - **Its admission policy is left out.** It refuses older definitions and
+    the experimental ones, which our own pull requests do already.
+  - **Never older than our Traefik was built for.** Traefik names the
+    version in its source. It is read when Traefik's chart moves, into
+    `scripts/carried-versions.json`, and
+    `policy/conftest/rules/carried_versions` refuses older definitions. When
+    this was made, 1.5.1 was already older than the 1.6.2 that Traefik
+    3.7.14 names, and nothing had said so.
+  - **The definitions go first,** in a pull request of their own and live
+    before the Traefik that needs them, so that a fault in one is not taken
+    for a fault in the other.
 - **The workflows' actions and GitHub's runner images (2026-12-24, the
   operator: next and not last).** Renovate's App may change a workflow
   file from here on, on its own branches. The vault's credential goes to
@@ -890,6 +908,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-27 | Seven rules of our own hold what only Checkov held (#1372), and Checkov is taken out, with 61 Python packages only it brought                                                  |
 | 2026-12-27 | Taking Checkov out (#1373) leaves one serious flaw in what the Python tools bring. It is accepted by name, and `uv` goes ahead (#1368)                                         |
 | 2026-12-27 | One rule picks every version (#1299): serious flaws and lines that are over are left out, and a tool with a serious flaw nothing newer mends goes back                         |
+| 2026-12-27 | The Gateway API's definitions come from their own project, because the newest Traefik needs newer ones than its own chart carries (#1339)                                      |
 
 ## Deferred
 

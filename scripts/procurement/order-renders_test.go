@@ -15,6 +15,11 @@ import (
 const (
 	ciliumsDefinition = "kind: CustomResourceDefinition\n"
 	definitionsAt     = "https://example.com/v2/policies.yaml"
+	gatewaysAt        = "https://example.com/v2/install.yaml"
+	aGateway          = "# why\n---\n#\n# one\n#\nkind: CustomResourceDefinition\nmetadata: {name: one}\ntext: |\n  spaced  \n"
+	anotherGateway    = "---\nkind: CustomResourceDefinition\nmetadata: {name: two}\n"
+	aPolicy           = "---\nkind: ValidatingAdmissionPolicy\n---\nkind: ValidatingAdmissionPolicyBinding\n"
+	gateways          = aGateway + aPolicy + anotherGateway
 )
 
 // lockOrdering is a lock with Cilium's definitions in it, at a hash.
@@ -22,9 +27,15 @@ func lockOrdering(sum string) string {
 	return "# [schema: cilium CILIUM_VERSION=2.0.0]\n" + definitionsAt + " --hash=sha256:" + sum + "\n# [end]\n"
 }
 
+// gatewaysOrdered is the section of one with the Gateway API's.
+func gatewaysOrdered(body string) string {
+	return "# [schema: gateway-api GATEWAY_API_VERSION=2.0.0]\n" + gatewaysAt + " --hash=sha256:" + sumOf(body) + "\n# [end]\n"
+}
+
 // Each thing rendered is rendered when its version moved and left alone when
 // it did not, and the schemas that come with it are drawn from what it moved
-// to: Cilium's from the file the new lock orders, Flux's from its new install.
+// to: Cilium's from the file the new lock orders, Flux's from its new install,
+// the Gateway API's from the file written out of the one ordered.
 func TestWhatMovedIsRenderedAndNothingElse(t *testing.T) {
 	root := t.TempDir()
 	write := func(rel, body string) {
@@ -33,7 +44,7 @@ func TestWhatMovedIsRenderedAndNothingElse(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	keys := []string{deliveries.CiliumVersion, deliveries.MachinesChart, deliveries.CertificatesChart, deliveries.FluxVersion}
+	keys := []string{deliveries.CiliumVersion, deliveries.MachinesChart, deliveries.CertificatesChart, deliveries.FluxVersion, deliveries.GatewayVersion}
 	pins := func(moved ...string) string {
 		out := ""
 		for _, key := range keys {
@@ -47,6 +58,7 @@ func TestWhatMovedIsRenderedAndNothingElse(t *testing.T) {
 	}
 	write(versionsPath, pins())
 	write(deliveries.FluxInstallPath, "as it was\n")
+	write(deliveries.GatewayPath, "as it was\n")
 	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"},
 		{"-c", "user.name=an order", "-c", "user.email=renders@example.invalid", "commit", "-qm", "x"}} {
 		if said, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
@@ -60,6 +72,11 @@ func TestWhatMovedIsRenderedAndNothingElse(t *testing.T) {
 		ciliums     = "schemas of delivery cilium CILIUM_VERSION=2.0.0"
 	)
 	fluxs := "schemas of file " + deliveries.FluxInstallPath + " at SHA256 " + sumOf("rendered\n")
+	const written = "---\n#\n# one\n#\nkind: CustomResourceDefinition\nmetadata: {name: one}\ntext: |\n  spaced\n" + anotherGateway
+	applied := gatewayHeader + "# " + gatewaysAt + " --hash=sha256:" + sumOf(gateways) + "\n" + written
+	theirs := "schemas of file " + deliveries.GatewayPath + " at SHA256 " + sumOf(applied)
+	lock := lockOrdering(sumOf(ciliumsDefinition)) + gatewaysOrdered(gateways)
+	files := map[string]string{definitionsAt: ciliumsDefinition, gatewaysAt: gateways}
 	for name, c := range map[string]struct {
 		moved, want []string
 	}{
@@ -69,7 +86,8 @@ func TestWhatMovedIsRenderedAndNothingElse(t *testing.T) {
 		"the other":       {[]string{deliveries.CertificatesChart}, []string{controllers}},
 		"both, and once":  {[]string{deliveries.MachinesChart, deliveries.CertificatesChart}, []string{controllers}},
 		"Flux":            {[]string{deliveries.FluxVersion}, []string{flux, fluxs}},
-		"everything here": {keys, []string{cni, ciliums, controllers, flux, fluxs}},
+		"the Gateway API": {[]string{deliveries.GatewayVersion}, []string{theirs}},
+		"everything here": {keys, []string{cni, ciliums, controllers, theirs, flux, fluxs}},
 	} {
 		write(versionsPath, pins(c.moved...))
 		write(deliveries.FluxInstallPath, "as it was\n")
@@ -91,7 +109,7 @@ func TestWhatMovedIsRenderedAndNothingElse(t *testing.T) {
 			schemas: func(checkout, source, from string) error {
 				in(checkout)
 				ran = append(ran, "schemas of "+source)
-				if from == deliveries.FluxInstallPath {
+				if from == deliveries.FluxInstallPath || from == deliveries.GatewayPath {
 					return nil
 				}
 				if got, _ := os.ReadFile(filepath.Join(from, "policies.yaml")); string(got) != ciliumsDefinition {
@@ -100,7 +118,7 @@ func TestWhatMovedIsRenderedAndNothingElse(t *testing.T) {
 				return nil
 			},
 		}
-		if err := orderRenders(root, lockOrdering(sumOf(ciliumsDefinition)), publishes(map[string]string{definitionsAt: ciliumsDefinition}, &asked), with); err != nil {
+		if err := orderRenders(root, lock, publishes(files, &asked), with); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 		if !slices.Equal(ran, c.want) {
@@ -110,7 +128,7 @@ func TestWhatMovedIsRenderedAndNothingElse(t *testing.T) {
 
 	// A step that fails ends the order, whichever it is.
 	write(versionsPath, pins(keys...))
-	for _, stops := range []string{cni, ciliums, controllers, flux, fluxs} {
+	for _, stops := range []string{cni, ciliums, controllers, theirs, flux, fluxs} {
 		var asked []string
 		stop := func(at string) error {
 			if at == stops {
@@ -118,7 +136,7 @@ func TestWhatMovedIsRenderedAndNothingElse(t *testing.T) {
 			}
 			return nil
 		}
-		err := orderRenders(root, lockOrdering(sumOf(ciliumsDefinition)), publishes(map[string]string{definitionsAt: ciliumsDefinition}, &asked), renderer{
+		err := orderRenders(root, lock, publishes(files, &asked), renderer{
 			cluster: func(_, what string) error {
 				if what == flux {
 					write(deliveries.FluxInstallPath, "rendered\n")
@@ -151,6 +169,38 @@ func TestCiliumsSchemasAreDrawnOnlyFromWhatWasOrdered(t *testing.T) {
 		}})
 		if err == nil || !strings.Contains(err.Error(), says) {
 			t.Errorf("want a refusal saying %q, got %v", says, err)
+		}
+	}
+}
+
+// The Gateway API's definitions are written from the file that was ordered,
+// and from nothing in it that nobody has looked at.
+func TestTheGatewaysDefinitionsAreWrittenOnlyFromWhatWasOrdered(t *testing.T) {
+	two := strings.Replace(gatewaysOrdered(gateways), "# [end]", "https://example.com/v2/more.yaml --hash=sha256:"+sumOf(gateways)+"\n# [end]", 1)
+	for says, c := range map[string]struct{ lock, body string }{
+		"orders no definition of gateway-api": {"", gateways},
+		"when it was ordered":                 {gatewaysOrdered(aGateway), gateways},
+		"orders 2 files":                      {two, gateways},
+		`holds a "Deployment"`:                {gatewaysOrdered(gateways + "---\nkind: Deployment\n"), gateways + "---\nkind: Deployment\n"},
+		"holds no definition":                 {gatewaysOrdered(aPolicy), aPolicy},
+		"reads as 2 documents":                {gatewaysOrdered("kind: A\n--- # next\nkind: B\n"), "kind: A\n--- # next\nkind: B\n"},
+		"is not YAML":                         {gatewaysOrdered("a: [\n"), "a: [\n"},
+	} {
+		root := t.TempDir()
+		file := filepath.Join(root, deliveries.GatewayPath)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte("as it was\n"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]string{gatewaysAt: c.body, "https://example.com/v2/more.yaml": c.body}
+		err := gatewaysDefinitions(root, c.lock, publishes(files, new([]string)), renderer{schemas: func(string, string, string) error {
+			t.Errorf("%s: schemas were drawn", says)
+			return nil
+		}})
+		if err == nil || (says != "is not YAML" && !strings.Contains(err.Error(), says)) {
+			t.Errorf("want a refusal saying %q, got %v", says, err)
+		}
+		if got, _ := os.ReadFile(file); string(got) != "as it was\n" {
+			t.Errorf("%s: it stopped, and wrote\n%s", says, got)
 		}
 	}
 }

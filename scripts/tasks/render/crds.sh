@@ -7,8 +7,8 @@
 #
 # WHY COMMITTED. Validate runs with no network (epoch 16, decision 16), in
 # main's image (#877), so whatever it reads has to be in the checkout. A
-# chart's definitions are rendered the way render-cni and render-gateway-api
-# render theirs - scripts/tasks/render/chart.sh, at the version the
+# chart's definitions are rendered the way render-cni and
+# render-cloud-controllers render theirs - scripts/tasks/render/chart.sh, at the version the
 # HelmRelease pins, with its values - and a bump's diff shows how the
 # definitions this repository uses changed.
 #
@@ -27,7 +27,7 @@
 #
 # The second form draws again only the schemas already here that came from
 # one source, from what is at PATH now, and names SOURCE on each. What
-# Renovate runs asks for it when it moves Cilium, Flux or a chart: main's
+# Renovate runs asks for it when it moves Cilium, Flux, the Gateway API or a chart: main's
 # copy of this, on the checkout of the branch being made, so it runs what is
 # beside this file and nothing of that checkout.
 #

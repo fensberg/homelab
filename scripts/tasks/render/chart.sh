@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # The one way a pinned Helm chart is rendered into a file this repository
-# commits: task render-cni, task render-gateway-api and task render-crds all
-# come through here, and differ only in which chart, which values, and what
+# commits: task render-cni, task render-cloud-controllers and task render-crds
+# all come through here, and differ only in which chart, which values, and what
 # they keep of what it renders.
 #
 #   scripts/tasks/render/chart.sh TASK OUT RELEASE CHART VERSION REPOSITORY [HELM ARGS...] <<NOTE
