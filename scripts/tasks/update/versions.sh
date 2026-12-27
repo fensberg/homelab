@@ -13,9 +13,10 @@
 # than the week we hold every version back is no problem but the wait itself,
 # so it is said, unless the package is one main's lock holds already. After
 # the week the next run makes the lock again; a pull request already open
-# without its lock stays red until it is finished or its rebase box is ticked,
-# since Renovate does not try that part again. A fix for a vulnerability in
-# what the lock holds waits a day and not the week.
+# without its lock is built again by the next run (rebuild.sh). A fix for a
+# vulnerability in what the lock holds waits a day and not the week. Release
+# notes that could not be read are missing from a pull request and hold
+# nothing up, so that is said as well.
 set -euo pipefail
 : "${RENOVATE_TOKEN:?}" "${GITHUB_REPOSITORY:?}"
 
@@ -91,9 +92,28 @@ RENOVATE_PACKAGE_RULES="$(jq -cs add <<<"${aside}${fixes}")"
 export RENOVATE_PACKAGE_RULES
 echo "On top of its settings: ${RENOVATE_PACKAGE_RULES}"
 
+# A pull request left without its lock. What could not be asked fails this run
+# at its end, and holds up nothing meanwhile.
+unbuilt=0
+bash "$(dirname "$0")/rebuild.sh" || unbuilt=1
+
+# What went wrong, in the words of whoever said so. Renovate puts its whole
+# configuration beside some errors, and that hid the cause: 36 of them were
+# 139,000 lines and read as nothing but settings (2026-12-26).
+cause="$(
+	cat <<'JQ'
+def cause: [((.artifactErrors // []) + (.errors // []))[] | objects | .stderr // .message // empty]
+	+ [(.warnings // [])[] | strings] + [.err // empty | .. | objects | .message? | strings]
+	| map(gsub("\\s+"; " ")) | unique | join("; ") | .[0:500];
+def told: "\(.msg)\(if .branch then " (\(.branch))" else "" end)"
+	+ (cause as $why | if $why != "" then ": \($why)" else "" end);
+JQ
+)"
+
 # The token is named and not written, so it is in no command line. Nothing
 # else of this environment is handed in: not the means to ask GitHub for
-# another token above all.
+# another token above all. One line is shown for each thing it says, and all of
+# it is in its log.
 status=0
 docker run --rm \
 	--env RENOVATE_TOKEN \
@@ -107,11 +127,12 @@ docker run --rm \
 	--env RENOVATE_REPORT_TYPE=file \
 	--env RENOVATE_REPORT_PATH=/out/report.json \
 	--env LOG_FILE=/out/log.json \
+	--env LOG_FORMAT=json \
 	--volume "$work/bin:/procurement:ro" \
 	--volume "$work/bin/pnpm:/home/ubuntu/bin/pnpm:ro" \
 	--volume "$PWD:$PWD:ro" \
 	--volume "$work/out:/out" \
-	"$image" || status=$?
+	"$image" | jq --unbuffered -rR "$cause"' . as $line | (fromjson? | objects | "\(.time // "" | .[11:19]) \(told)") // $line' || status="${PIPESTATUS[0]}"
 
 report="$work/out/report.json"
 if [ ! -s "$report" ]; then
@@ -134,7 +155,12 @@ JQ
 )"
 jq -r "$waits"' [.problems[]?, .repositories[]?.problems[]?] | .[] | select(waits)
 	| "::notice title=Waiting out the week::\(.branch): \((.artifactErrors // []) + (.errors // []) | map(.stderr | split("\n")[0]) | join("; "))"' "$report"
-problems="$(jq -r "$waits"' [.problems[]?, .repositories[]?.problems[]?] | .[] | select(waits | not) | "\(.msg) \(del(.msg, .name, .level, .logContext, .hostname, .pid, .time, .v) | tostring | .[0:600])"' "$report")"
+# Renovate's own words for release notes it could not read, in the pinned image
+# (lib/workers/repository/update/pr/changelog/index.ts).
+count='group_by(.) | .[] | "\(.[0])\(if length > 1 then " (\(length) times)" else "" end)"'
+notes='def notes: .msg == "getChangeLogJSON error";'
+jq -r "$cause$notes"' [.problems[]?, .repositories[]?.problems[]? | select(notes) | "::notice title=Release notes missing::\(told)"] | '"$count" "$report"
+problems="$(jq -r "$cause$notes$waits"' [.problems[]?, .repositories[]?.problems[]? | select((waits or notes) | not) | told] | '"$count" "$report")"
 unfound="$(jq -r '.repositories[]?.packageFiles[]?[]? | .packageFile as $file | .deps[]? | .depName as $name | .warnings[]? | "\($file): \($name): \(.message)"' "$report" | sort -u)"
 problems="${problems}${problems:+${unfound:+$'\n'}}${unfound}"
 if [ -n "$problems" ]; then
@@ -177,6 +203,10 @@ if [ -n "$missed" ]; then
 	exit 1
 fi
 [ "$status" -eq 0 ] || exit "$status"
+if [ "$unbuilt" -ne 0 ]; then
+	echo "::error::Not every pull request could be asked whether its lock was written, as said above, so one may be left without."
+	exit 1
+fi
 if [ "$unasked" -ne 0 ]; then
 	echo "::error::Not every place a vulnerability is announced could be asked, as said above, so a fix may be missing."
 	exit 1

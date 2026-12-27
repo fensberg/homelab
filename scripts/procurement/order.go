@@ -44,6 +44,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -167,12 +168,16 @@ func repositoryRoot() (string, error) {
 
 // renderDeliveriesLock reads the declarations and returns the lock's contents.
 func renderDeliveriesLock(root string, resolve resolveFunc, hashes hashFunc, fetch fetchFunc) (string, error) {
-	deliveries, err := declaredDeliveries(root)
+	declared, err := declaredDeliveries(root)
+	if err != nil {
+		return "", err
+	}
+	held, err := lockHeld(root)
 	if err != nil {
 		return "", err
 	}
 	byKind := map[string][]declaredDelivery{}
-	for _, d := range deliveries {
+	for _, d := range declared {
 		if d.Unordered {
 			continue
 		}
@@ -182,11 +187,27 @@ func renderDeliveriesLock(root string, resolve resolveFunc, hashes hashFunc, fet
 	if err != nil {
 		return "", err
 	}
-	fetched, err := fetchSections(append(byKind["fetch"], byKind["schema"]...), fetch)
+	fetched, err := fetchSections(append(byKind["fetch"], byKind["schema"]...), held, fetch)
 	if err != nil {
 		return "", err
 	}
 	return formatDeliveriesLock(append(pypi, fetched...)), nil
+}
+
+// lockHeld is what the lock holds now, and nothing where there is none yet.
+func lockHeld(root string) (map[string]deliveries.Section, error) {
+	body, err := os.ReadFile(filepath.Join(root, lockPath))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	held, err := deliveries.Parse(string(body))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", lockPath, err)
+	}
+	return held, nil
 }
 
 // declaredDeliveries reads every tools: entry that declares a kind, with its

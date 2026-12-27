@@ -40,7 +40,7 @@ elif [[ $update =~ ^[A-Z][A-Z0-9_]*$ ]]; then
 	cat "$work/lock" >"$lock"
 elif [ "$update" = npm ]; then
 	git diff --binary HEAD...FETCH_HEAD -- package.json pnpm-lock.yaml pnpm-workspace.yaml | git apply --index -
-elif [[ $update =~ ^[a-z0-9_-]+(/[a-z0-9_-]+)*$ ]]; then
+elif [[ $update =~ ^[.]?[a-z0-9_-]+(/[a-z0-9_-]+)*$ ]]; then
 	git diff --binary HEAD...FETCH_HEAD -- "$update" | git apply --index -
 else
 	echo "::error::'${update}' is no pin of ${pins}, no directory and not none"

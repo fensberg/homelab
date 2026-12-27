@@ -1,0 +1,9 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'def notes: .msg == "getChangeLogJSON error";'
+replace: "def notes: false;"
+mentions: "release_notes_out_of_reach"
+why: >
+  GitHub not answering for one page of release notes made the run red 36 times
+  over (2026-12-26). A run that is red for nothing is one whose real problem
+  goes unread.

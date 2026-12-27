@@ -1,0 +1,8 @@
+guard: TestAPullRequestWithNoLockIsBuiltAgain
+file: scripts/tasks/update/rebuild.sh
+find: '.context == "renovate/artifacts" and '
+replace: '.context != "" and '
+mentions: "built again"
+why: >
+  A version still in its week has a failed mark too. Built again for that, its
+  pull request starts every check again on each run.

@@ -23,23 +23,36 @@ nothing() {
 	exit 0
 }
 
-number="$(ask "pulls?state=open&head=${GITHUB_REPOSITORY%%/*}:${shared}" | jq -r '.[0].number // empty')"
+ask "pulls?state=open&head=${GITHUB_REPOSITORY%%/*}:${shared}" >"$work/pull"
+number="$(jq -r '.[0].number // empty' "$work/pull")"
 [ -n "$number" ] || nothing "no shared pull request is open"
-ask "pulls/${number}" >"$work/pull"
-[ "$(jq -r .mergeable "$work/pull")" != false ] || nothing "#${number} conflicts with main, so Renovate builds it again"
-head="$(jq -r .head.sha "$work/pull")"
+head="$(jq -r '.[0].head.sha' "$work/pull")"
+git fetch --quiet --no-tags origin "$head"
+# Merged here, because GitHub works it out after main has moved and says
+# nothing until it has: ten trials ran on a pull request in conflict
+# (2026-12-26). It ends with 1 for a conflict, and with more when it failed.
+conflicts=0
+git merge-tree --write-tree HEAD FETCH_HEAD >"$work/merged" || conflicts=$?
+[ "$conflicts" -ne 1 ] || nothing "#${number} conflicts with main, so Renovate builds it again"
+[ "$conflicts" -eq 0 ] || exit "$conflicts"
 ask "actions/workflows/pr-validation.yml/runs?event=pull_request&head_sha=${head}&per_page=1" | jq '.workflow_runs[0] // {}' >"$work/run"
 [ "$(jq -r '.status // "missing"' "$work/run")" = completed ] || nothing "the checks of #${number} have not finished"
 [ "$(jq -r .conclusion "$work/run")" = failure ] || nothing "the checks of #${number} did not fail"
 jobs_of "$(jq -r .id "$work/run")" >"$work/jobs"
 
 # What it moves: a pin in versions.env by its name, and anything else by the
-# directory it is in. The lock moves with the pins, and the Node packages,
-# which are at the top, are one update by the name npm.
-git fetch --quiet --no-tags origin "$head"
+# directory it is in. What the order writes moves with the pins and is no
+# update of its own, and the Node packages, which are at the top, are one
+# update by the name npm.
+mapfile -t ordered < <(jq -r '.packageRules[] | select(any(.postUpgradeTasks.commands[]?; endswith(" order")))
+	| .postUpgradeTasks.fileFilters[] | ":(exclude,glob)\(.)"' .github/renovate.json)
+if [ "${#ordered[@]}" -eq 0 ]; then
+	echo "::error::.github/renovate.json names nothing an order writes, so it was not read as it is written now."
+	exit 1
+fi
 updates="$(
 	git diff --unified=0 HEAD...FETCH_HEAD -- scripts/versions.env | sed -n 's/^+\([A-Z][A-Z0-9_]*\)=.*/\1/p'
-	git diff --name-only HEAD...FETCH_HEAD -- ':!scripts/versions.env' ':!scripts/deliveries.lock' |
+	git diff --name-only HEAD...FETCH_HEAD -- "${ordered[@]}" |
 		sed -E 's#^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$#npm/&#' | xargs -r -n1 dirname
 )"
 # What update:try can be told, by .github/workflows/renovate.yml and by try.sh.

@@ -59,6 +59,9 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// As Renovate writes one: its settings beside what went wrong.
+	const unread = `{"level":40,"msg":"getChangeLogJSON error","branch":"renovate/tools","config":{"mode":"a-setting"},"err":{"message":"external-host-error","err":{"message":"Request failed with status code 504"}}}`
+	const unbuilt = "a pull request that cannot be asked"
 	const noAdvisories = "npm's advisories out of reach"
 	young := func(under string) string {
 		return `{"level":40,"msg":"a lock was not written","branch":"renovate/npm","` + under + `":[` + tooYoung + `]}`
@@ -73,7 +76,12 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	}{
 		"nothing wrong":         {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "0", true, "read 2 dependencies", "[]"},
 		"a problem in the repo": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, quiet, "0", false, "artifactErrors", "[]"},
-		"a package too young":   {`{"problems":[],"repositories":{"o/r":{"problems":[` + young("artifactErrors") + `,` + young("errors") + `],` + read + `}}}`, quiet, "0", true, "::notice title=Waiting out the week::renovate/npm: none old enough: ", "[]"},
+		"release notes out of reach": {`{"problems":[],"repositories":{"o/r":{"problems":[` + unread + `,` + unread + `],` + read + `}}}`,
+			quiet, "0", true, "::notice title=Release notes missing::getChangeLogJSON error (renovate/tools): Request failed with status code 504; external-host-error (2 times)\n", "[]"},
+		"a problem twice": {`{"problems":[],"repositories":{"o/r":{"problems":[` + strings.ReplaceAll(unread+`,`+unread, "getChangeLogJSON error", "a lookup failed") + `],` + read + `}}}`,
+			quiet, "0", false, "a lookup failed (renovate/tools): Request failed with status code 504; external-host-error (2 times)\n", "[]"},
+		unbuilt:               {ran, quiet, "0", false, "so one may be left without", "[]"},
+		"a package too young": {`{"problems":[],"repositories":{"o/r":{"problems":[` + young("artifactErrors") + `,` + young("errors") + `],` + read + `}}}`, quiet, "0", true, "::notice title=Waiting out the week::renovate/npm: none old enough: ", "[]"},
 		"too young and broken": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors","branch":"renovate/npm","artifactErrors":[` + tooYoung + `,{"stderr":"no such registry"}]}],` + read + `}}}`,
 			quiet, "0", false, "no such registry", "[]"},
 		"held back for what main holds": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors","branch":"renovate/npm","artifactErrors":[{"stderr":"Error: ERR_PNPM_NO_MATURE_MATCHING_VERSION\n  ` + held[0] + ` was published at noon"}]}],` + read + `}}}`,
@@ -107,7 +115,7 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 *" locked-fixes "*) case "$*" in *"$HELD"*) printf '%s' "$MENDS"; [ -n "$MENDS" ] ;; *) exit 1 ;; esac ;;
 *" vulnerabilities "*) printf '%s' "${FIXES%%; exit 1}"; [ "${FIXES%%; exit 1}" = "$FIXES" ] ;;
 esac`,
-				"curl": `case "${!#}" in */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; *) echo '[]' ;; esac`,
+				"curl": `case "${!#}" in *pulls*) [ -z "$UNBUILT" ] || [ -z "${RENOVATE_TOKEN:-}" ] || case "$*" in *--config*) exit 22 ;; esac; echo '[]' ;; */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; *) echo '[]' ;; esac`,
 				"docker": `case "$*" in *--dry-run=extract*) printf '%s\n' "$@" >"$GIVEN.reading"; exit 0 ;; esac
 printf '%s\n' "$@" >"$GIVEN"
 printf '%s' "$RENOVATE_PACKAGE_RULES" >"$GIVEN.rules"
@@ -116,12 +124,13 @@ for a in "$@"; do case "$a" in
 *:/home/ubuntu/bin/pnpm:ro) first="${a%%:*}" ;;
 esac; done
 [ -z "$first" ] || PATH="${first%/*}:$PATH" pnpm install --its-own
+printf '%s\n' "$SAYS"
 [ -z "$REPORT" ] || printf '%s' "$REPORT" >"$out/report.json"
 [ -z "$LOG" ] || printf '%s' "$LOG" >"$out/log.json"
 exit "$EXIT"`,
 				"pnpm": `printf '%s\n' "$@" >"$GIVEN.pnpm"`,
 			})
-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "HELD=" + held[0], "COMPILER=" + compiler,
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "HELD=" + held[0], "COMPILER=" + compiler,
 				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
 			said := string(out) + string(errs)
@@ -137,6 +146,9 @@ exit "$EXIT"`,
 					t.Error("Renovate ran, told of no fix because nothing was looked up")
 				}
 				return
+			}
+			if strings.Contains(said, "a-setting") || !strings.Contains(said, "21:43:15 getChangeLogJSON error (renovate/tools): Request failed") {
+				t.Errorf("what Renovate says is not a line each, with the cause and not its settings:\n%s", said)
 			}
 			if err != nil {
 				t.Fatalf("docker was not run: %v\n%s", err, said)

@@ -317,20 +317,20 @@ func parkedSlug(update string) string {
 var annotated = regexp.MustCompile(`(?m)^# renovate: datasource=\S+ depName=(\S+).*\n(?:#.*\n)*([A-Z][A-Z0-9_]*)=`)
 
 // movable is every update Renovate can propose here, with what it calls it: a
-// pin in versions.env, or a directory with a lock of its own: a root's
-// providers, or a Go module's packages. The Node packages have theirs at the
-// top.
-func movable(versions string, locks []string) map[string]string {
+// pin in versions.env, or a directory with a file it moves: a root's
+// providers, a Go module's packages, an action or an image. The Node packages
+// have theirs at the top.
+func movable(versions string, files []string) map[string]string {
 	out := map[string]string{}
 	for _, m := range annotated.FindAllStringSubmatch(versions, -1) {
 		out[m[2]] = m[1]
 	}
-	for _, lock := range locks {
-		if lock == deliveries.NodeLockPath {
+	for _, file := range files {
+		if file == deliveries.NodeLockPath {
 			out[nodePackages] = ""
 			continue
 		}
-		out[filepath.ToSlash(filepath.Dir(lock))] = ""
+		out[filepath.ToSlash(filepath.Dir(file))] = ""
 	}
 	return out
 }
@@ -476,11 +476,11 @@ func setAsideVerb(args []string) int {
 	trials := fs.String("trials", "", "what was tried, as trials listed it")
 	jobs := fs.String("jobs", "", "what GitHub says of the jobs that tried it")
 	parked := fs.String("parked", "", "the branches of the open pull requests of updates set aside, separated by spaces")
-	locks := fs.String("locks", "", "every lock Renovate moves beside the tools' own, separated by spaces")
+	files := fs.String("files", "", "every file Renovate can move beside the tools' pins, separated by spaces")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	out, err := setAside(*trials, *jobs, strings.Fields(*parked), strings.Fields(*locks))
+	out, err := setAside(*trials, *jobs, strings.Fields(*parked), strings.Fields(*files))
 	if err != nil {
 		return refuses("set-aside", err)
 	}
@@ -488,7 +488,7 @@ func setAsideVerb(args []string) int {
 	return 0
 }
 
-func setAside(trialsFile, jobsFile string, parked, locks []string) (string, error) {
+func setAside(trialsFile, jobsFile string, parked, files []string) (string, error) {
 	root, err := repositoryRoot()
 	if err != nil {
 		return "", err
@@ -504,7 +504,7 @@ func setAside(trialsFile, jobsFile string, parked, locks []string) (string, erro
 	}
 	v := judge(tried, run)
 	say(v.Notes)
-	known := movable(string(versions), locks)
+	known := movable(string(versions), files)
 	rules, err := rulesFor(v, parked, known)
 	if err != nil {
 		return "", err
