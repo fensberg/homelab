@@ -1,0 +1,8 @@
+guard: TestAChangeNobodyOrderedIsStoppedFirst
+file: scripts/tasks/gate/ordered.sh
+find: "%0A}\"\n\texit 1\n"
+replace: "%0A}\"\n"
+mentions: "a tool: got"
+why: >
+  Ten pull requests with no lock had every check run on them (2026-12-26).
+  Said by a job that passes, it stops none of them.

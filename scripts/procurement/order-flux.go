@@ -23,7 +23,7 @@ const fluxPublisher = "https://github.com/fluxcd/flux2/releases/download/v"
 var fluxPin = regexp.MustCompile(`(?m)^(\s*- name: (ghcr\.io/fluxcd/\S+)\n\s*digest: )sha256:[0-9a-f]{64}$`)
 
 // orderFlux writes the digest of each controller when Flux has moved since
-// the last commit, and leaves them alone otherwise.
+// the last order, and leaves them alone otherwise.
 func orderFlux(root string, read readFunc, digest digestFunc) error {
 	before, now, err := versionsMoved(root)
 	if err != nil || before[deliveries.FluxVersion] == now[deliveries.FluxVersion] {

@@ -66,7 +66,8 @@ This does not wait for the list above.
         them with no lock. What it showed is mended: see "A bad minute at
         GitHub" below.
   - [ ] The next one builds those ten again and is green.
-- [ ] **9. The timer,** twice a day, and the cluster's watch on whether it ran.
+- [ ] **9. The timer,** twice in the early morning, and the cluster's watch on
+      whether it ran.
 - [ ] **10. Dependabot goes,** once Renovate has run on its own timer. It takes
       checks away, so it comes alone. #1098 closes with it, and this epoch
       closes when both lists are done.
@@ -199,7 +200,9 @@ the operator's approval is the only gate before the estate.
   Rules are not spread over the repository. A version Renovate cannot read by
   itself gets a pattern there that matches the text as it stands, not a comment
   beside the version.
-- **Twice a day (2026-12-23).** The first run brings the shared pull request up
+- **Twice a day (2026-12-23), both in the early morning (2026-12-26).** One
+  run fills the runners for hours, so it is not to meet anybody at work (the
+  operator). The first run brings the shared pull request up
   to date. The second, after its checks have had time to finish, tries what
   failed and sets the culprit aside, so a refused update holds up the rest for
   hours and not a day. Two hours between them is proposed. If the checks are
@@ -283,16 +286,26 @@ one, and GitHub refused one of them (503).
 - **A lock that was not written is tried again by the next run.** Renovate did
   that only when somebody ticked a box. A pull request somebody else has
   committed to since is left as it is.
+- **A pull request with no lock is stopped by its first job** (the operator).
+  Renovate opens one all the same and has no setting against it, and closing it
+  would tell Renovate the version is not wanted. Each of the ten had every
+  check run on it. The check takes 12 milliseconds in a job every lane waited
+  for already.
+- **The lock says at what version every pin was ordered.** Node had moved with
+  the checksums of the version before, and every check passed (#1337): they are
+  in a file that does not say what version they are of. The base images,
+  Sigstore's list and the cloud controllers were open to the same. An order
+  writes the lock last, and the next one makes up for one that failed.
 - **The trials ran for nothing.** The shared pull request was in conflict, and
   GitHub had not worked that out yet, so it is found here now. Two trials broke
   on a directory whose name starts with a dot.
 - **Each problem is one line with its cause.** The log was 142,000 lines, 98%
   of them one page of release notes that GitHub did not serve, 36 times over.
   Release notes that are missing are said and no longer fail the run.
-- **A pull request that mends a flaw says how bad it is** (the operator): a
-  label, `severity:critical` to `severity:low`. One with two critical flaws
-  looked the same as one with a single medium. A flaw nobody has rated, as
-  Go's own list leaves them, is `severity:unknown`.
+- **Only a critical flaw gets a label** (the operator), `severity:critical`.
+  One with two critical flaws looked the same as one with a single medium. A
+  label for every severity was built first and taken out: when everything has
+  a label, nothing stands out. How bad the others are is in the description.
 
 ### Which versions move
 

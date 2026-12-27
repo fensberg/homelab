@@ -19,9 +19,9 @@
   "prHourlyLimit": 0,
   "prConcurrentLimit": 0,
   "vulnerabilityAlerts": {
-    "description": "A fix GitHub tells of has how bad it is as a label, as the others have (scripts/procurement/vulnerabilities.go), so a critical one is told from the rest in the list",
+    "description": "Only a critical fix gets a label, here as in scripts/procurement/vulnerabilities.go: a label on every fix would make none of them stand out",
     "addLabels": [
-      "severity:{{#if (equals vulnerabilitySeverity 'MODERATE')}}medium{{else}}{{lowercase vulnerabilitySeverity}}{{/if}}"
+      "{{#if (equals vulnerabilitySeverity 'CRITICAL')}}severity:critical{{/if}}"
     ]
   },
   "enabledManagers": [

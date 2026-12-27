@@ -6,8 +6,41 @@
 # scripts/approved-suppliers.yml. `security guard-deliveries` refuses a lock that
 # disagrees with either, on every commit and before CI installs anything.
 #
+# An elsewhere: section holds nothing. It says at what version the digests and
+# checksums in other files were ordered.
+#
 # Install from it with scripts/take-delivery.sh, which refuses any file whose
 # hash is not listed here.
+
+# [elsewhere: gateway-api-version GATEWAY_API_VERSION=1.5.1]
+# [end]
+
+# [elsewhere: go-version GO_VERSION=1.26.10]
+# [end]
+
+# [elsewhere: node-version NODE_VERSION=24.19.0]
+# [end]
+
+# [elsewhere: proxmox-cloud-controller-chart-version PROXMOX_CLOUD_CONTROLLER_CHART_VERSION=0.2.32]
+# [end]
+
+# [elsewhere: runner-version RUNNER_VERSION=2.339.1]
+# [end]
+
+# [elsewhere: sigstore-root-version SIGSTORE_ROOT_VERSION=2025.9.22]
+# [end]
+
+# [elsewhere: tailscale-version TAILSCALE_VERSION=1.106.5]
+# [end]
+
+# [elsewhere: talos-cloud-controller-chart-version TALOS_CLOUD_CONTROLLER_CHART_VERSION=0.5.9]
+# [end]
+
+# [elsewhere: talos-version TALOS_VERSION=v1.14.7]
+# [end]
+
+# [elsewhere: traefik-crds-version TRAEFIK_CRDS_VERSION=1.18.0]
+# [end]
 
 # [fetch: actionlint ACTIONLINT_VERSION=1.7.12]
 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz --hash=sha256:8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8

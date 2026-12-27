@@ -122,14 +122,16 @@ func order(args []string) int {
 	if err != nil {
 		return orderRefuses(err.Error())
 	}
-	if err := os.WriteFile(filepath.Join(root, lockPath), []byte(body), 0o644); err != nil {
-		return orderRefuses("writing " + lockPath + ": " + err.Error())
-	}
-	fmt.Printf("wrote %s - security guard-deliveries decides whether it stands\n", lockPath)
 	if err := errors.Join(orderBases(root, registryDigest), orderTrust(root, trustPublisher), orderNode(root, fetchHash),
 		orderControllers(root, renderChart, registryDigest), orderFlux(root, readText, registryDigest)); err != nil {
 		return orderRefuses(err.Error())
 	}
+	// Last, because it says what version everything above was ordered at: an
+	// order that stopped halfway must not read as one that was finished.
+	if err := os.WriteFile(filepath.Join(root, lockPath), []byte(body), 0o644); err != nil {
+		return orderRefuses("writing " + lockPath + ": " + err.Error())
+	}
+	fmt.Printf("wrote %s - security guard-deliveries decides whether it stands\n", lockPath)
 	deliveries, err := declaredDeliveries(root)
 	if err != nil {
 		return orderRefuses(err.Error())
@@ -191,7 +193,19 @@ func renderDeliveriesLock(root string, resolve resolveFunc, hashes hashFunc, fet
 	if err != nil {
 		return "", err
 	}
-	return formatDeliveriesLock(append(pypi, fetched...)), nil
+	pins, err := os.ReadFile(filepath.Join(root, versionsPath))
+	if err != nil {
+		return "", err
+	}
+	delivered := map[string]bool{}
+	for _, d := range declared {
+		delivered[d.VersionKey] = true
+	}
+	sections := append(pypi, fetched...)
+	for _, s := range deliveries.Elsewhere(envfile.Parse(string(pins)), delivered) {
+		sections = append(sections, lockSection{Kind: s.Kind, Name: s.Name, VersionKey: s.VersionKey, Version: s.Version})
+	}
+	return formatDeliveriesLock(sections), nil
 }
 
 // lockHeld is what the lock holds now, and nothing where there is none yet.
@@ -309,6 +323,9 @@ func formatDeliveriesLock(sections []lockSection) string {
 # scripts/versions.env or a pypi:, library: or fetch: field on a tools: entry in
 # scripts/approved-suppliers.yml. ` + "`security guard-deliveries`" + ` refuses a lock that
 # disagrees with either, on every commit and before CI installs anything.
+#
+# An elsewhere: section holds nothing. It says at what version the digests and
+# checksums in other files were ordered.
 #
 # Install from it with scripts/take-delivery.sh, which refuses any file whose
 # hash is not listed here.

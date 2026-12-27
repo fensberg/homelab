@@ -952,8 +952,9 @@ tasks:
       - bash scripts/tasks/gate/sites-to-plan.sh
 
   gate:main-failing:
-    desc: "What main is failing, which every pull request then owes"
+    desc: "What a run owes before its lanes start: a finished order, and what main is failing"
     cmds:
+      - bash scripts/tasks/gate/ordered.sh
       - bash scripts/tasks/gate/main-failing.sh >>"${GITHUB_OUTPUT:-/dev/stdout}"
 
   gate:already-tested:

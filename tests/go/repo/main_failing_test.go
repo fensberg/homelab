@@ -87,8 +87,12 @@ func TestARerunOfAFailureOnMainStillCounts(t *testing.T) {
 // answer.
 func TestNotKnowingWhatMainIsFailingFails(t *testing.T) {
 	light(t)
-	if out, err := mainFailing(t, "pull_request", "", ""); err == nil {
+	out, err := mainFailing(t, "pull_request", "", "")
+	if err == nil {
 		t.Errorf("no answer from GitHub passed: %s", out)
+	}
+	if !strings.Contains(out, "::error title=This should not continue::GitHub did not answer") {
+		t.Errorf("it does not say why: %s", out)
 	}
 }
 

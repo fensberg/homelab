@@ -81,3 +81,31 @@ func TestNodesChecksumsAreWrittenOnlyWhenItMoves(t *testing.T) {
 		t.Errorf("the script can no longer be run: %v %v", info.Mode(), err)
 	}
 }
+
+// An order that failed left the version moved and committed, with the
+// checksums of the one before (#1337). The next one writes them, because the
+// lock and not the last commit says what was ordered.
+func TestNodesChecksumsAreWrittenAfterAnOrderThatFailed(t *testing.T) {
+	root := t.TempDir()
+	script := filepath.Join(root, deliveries.WorkstationPath)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(os.MkdirAll(filepath.Dir(script), 0o755))
+	must(os.WriteFile(script, []byte(nodeScript(oldSum, oldSum)), 0o755))
+	must(os.WriteFile(filepath.Join(root, versionsPath), []byte("NODE_VERSION=24.2.0\n"), 0o644))
+	must(os.WriteFile(filepath.Join(root, lockPath), []byte("# [elsewhere: node-version NODE_VERSION=24.1.0]\n# [end]\n"), 0o644))
+	for _, args := range [][]string{{"init", "-q"}, {"add", "-A"},
+		{"-c", "user.name=an order", "-c", "user.email=node@example.invalid", "commit", "-qm", "moved, and not ordered"}} {
+		if said, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, said)
+		}
+	}
+	must(orderNode(root, func(string) (string, error) { return newSum, nil }))
+	if got, _ := os.ReadFile(script); string(got) != nodeScript(newSum, newSum) {
+		t.Errorf("the script says %q", got)
+	}
+}

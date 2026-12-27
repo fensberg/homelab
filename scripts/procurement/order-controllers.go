@@ -19,7 +19,7 @@ import (
 )
 
 // orderControllers writes the digest of each controller whose chart has moved
-// since the last commit, and leaves the others alone.
+// since the last order, and leaves the others alone.
 func orderControllers(root string, render renderFunc, digest digestFunc) error {
 	before, now, err := versionsMoved(root)
 	if err != nil {
