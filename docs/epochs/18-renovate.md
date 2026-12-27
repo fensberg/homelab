@@ -83,7 +83,7 @@ This does not wait for the list above.
 | What each chart makes is committed and scanned. Chart updates wait for it             | #1262, up next                      |
 | Go back to an older version when nothing newer has the fix                            | #1299                               |
 | Say when a package should be left for another one                                     | Below                               |
-| Clear the Actions cache once a week and fill it again. Proposed, not agreed           | #1304                               |
+| One writer to the Actions cache, checked before it saves. The sweeper clears it       | #1304                               |
 | Trials for a red security pull request. Parked, 2026-12-26                            | Below                               |
 | Newer versions, as commits on a branch the agent has committed to. Parked, 2026-12-26 | Below                               |
 | Each image is pinned once                                                             | #1143                               |
@@ -658,6 +658,16 @@ once per run, as a small fix.
   that comes in a pull request of its own (#1315).
 - **The store is over its limit already:** 10.7 GB against 10, about 9.4 GB of
   it copies nothing will read again (#1304).
+- **One job writes to it (2026-12-27, the operator, #1304).** Every job could,
+  by GitHub's default, and what `main`'s jobs write is what every pull request's
+  checks read. Now each workflow says `cache-mode`, GitHub holds its jobs to it,
+  and `policy/conftest/rules/cache_writers` refuses a second writer.
+  - The nightly integration run was one. It keeps no Go cache now, and compiles
+    its tests each night.
+  - actionlint does not know the key, and is told to let it by until it does
+    (#1352).
+  - Still to come: what is kept is held to its lock before it is saved, and the
+    sweeper clears what nobody reads.
 
 ## History
 

@@ -38,3 +38,13 @@ paths:
     ignore:
       # proved by TestEverySelfRepositoryReferenceNamesAnActionThatIsHere
       - 'specifying action "\$/\.github/(workflows|actions)/[a-z0-9-]+" in invalid format because ref is missing'
+      # `cache-mode` is GitHub's own setting, on a workflow or a job, and
+      # actionlint v1.7.12 does not know the key. Scoped to that key in those
+      # two places. What it holds is checked by our own rule instead,
+      # policy/conftest/rules/cache_writers.
+      #
+      # Removed when: actionlint ships a release that has
+      # https://github.com/rhysd/actionlint/pull/745. Tracked as #1352.
+      #
+      # proved by TestTheConfigurationRulesHold
+      - 'unexpected key "cache-mode" for "(workflow|job)" section'
