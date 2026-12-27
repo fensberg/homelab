@@ -163,35 +163,6 @@ index e9a2529c..a37863e2 100644
  
  concurrency:
    group: security-patrol
-diff --git a/.github/workflows/setup-go/action.yml b/.github/workflows/setup-go/action.yml
-index 06a1d6c8..35d821b9 100644
---- a/.github/workflows/setup-go/action.yml
-+++ b/.github/workflows/setup-go/action.yml
-@@ -8,15 +8,6 @@
- name: "Setup Go"
- description: Install the Go version pinned in scripts/versions.env.
- 
--inputs:
--  cache-dependency-path:
--    description: >-
--      A go.sum to key the module cache on. Empty means no cache, which is right
--      for a module with no dependencies - and on a self-hosted runner a cache
--      persists between jobs, which is a poisoning surface for no benefit.
--    required: false
--    default: ""
--
- runs:
-   using: composite
-   steps:
-@@ -32,5 +23,6 @@ runs:
-       uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-       with:
-         go-version: ${{ env.GO_VERSION }}
--        cache: ${{ inputs.cache-dependency-path != '' }}
--        cache-dependency-path: ${{ inputs.cache-dependency-path }}
-+        # It would keep what it compiled in the cache the checks read, and one
-+        # job alone may (policy/conftest/rules/cache_writers).
-+        cache: false
 diff --git a/.github/workflows/site-sweep.yml b/.github/workflows/site-sweep.yml
 index 83a2e87f..8ad18521 100644
 --- a/.github/workflows/site-sweep.yml
@@ -311,7 +282,7 @@ index 00000000..77ff8718
 +}
 diff --git a/policy/conftest/rules/cache_writers/cache_writers_test.rego b/policy/conftest/rules/cache_writers/cache_writers_test.rego
 new file mode 100644
-index 00000000..6dcfc3d1
+index 00000000..d553e943
 --- /dev/null
 +++ b/policy/conftest/rules/cache_writers/cache_writers_test.rego
 @@ -0,0 +1,47 @@
@@ -341,7 +312,7 @@ index 00000000..6dcfc3d1
 +
 +test_a_workflow_that_lets_every_job_write_is_refused if denies(cache_writers.deny, "checks.yml says write") with input as [keeper, checks({"cache-mode": "write"})]
 +
-+test_a_value_github_does_not_know_is_refused if denies(cache_writers.deny, "checks.yml says raed") with input as [keeper, checks({"cache-mode": "raed"})]
++test_a_value_github_does_not_know_is_refused if denies(cache_writers.deny, "checks.yml says readonly") with input as [keeper, checks({"cache-mode": "readonly"})]
 +
 +test_another_job_that_writes_is_refused if {
 +	denies(cache_writers.deny, "job \"j\" says cache-mode write-only") with input as [keeper, checks({"cache-mode": "read", "jobs": {"j": {"cache-mode": "write-only", "steps": []}}})]
