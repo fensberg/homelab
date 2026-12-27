@@ -1,0 +1,9 @@
+guard: TestTheClustersRendersRunNothingOfTheCheckoutTheyRenderIn
+file: scripts/tasks/render/chart.sh
+find: 'bash "$(dirname "$0")/../../take-delivery.sh" helm'
+replace: "bash scripts/take-delivery.sh helm"
+mentions: something of the branch was run beside the token
+why: >-
+  Renovate renders on the branch it is making, with a token that can
+  write in its hands. A script named from the directory it stands in is the
+  branch's own, and whoever changed it would run beside that token.

@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: cni
 file: modules/infrastructure/cluster/cni/cilium.yaml
-find: "      tolerations:\n        - operator: Exists\n\n      volumes:"
-replace: "      tolerations:\n        - key: node-role.kubernetes.io/control-plane\n          operator: Exists\n\n      volumes:"
+find: "# Source: cilium/templates/cilium-secrets-namespace.yaml\n"
+replace: "apiVersion: apps/v1\nkind: DaemonSet\nmetadata:\n  name: cilium\nspec:\n  template:\n    spec:\n      tolerations:\n        - key: node-role.kubernetes.io/control-plane\n          operator: Exists\n---\n# Source: cilium/templates/cilium-secrets-namespace.yaml\n"
 mentions: "does not tolerate every taint"
 why: >
   Narrowed to a real, plausible toleration rather than deleted, because
@@ -12,3 +12,5 @@ why: >
   nobody thought to name - which, once the untrusted zone exists, is the
   DMZ node. That node would never reach Ready, and it would look like a
   broken machine rather than a missing line in a chart's values.
+  Written as an agent of its own, in no words of the chart's, so that the
+  chart's next version does not leave this proof with nothing to change.

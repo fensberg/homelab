@@ -65,6 +65,34 @@ const (
 	FluxVersion    = "FLUX_VERSION"
 )
 
+// CiliumVersion is the network's version: its chart's, and that of the
+// definitions its operator installs, which are a delivery of the name Cilium.
+const (
+	CiliumVersion = "CILIUM_VERSION"
+	Cilium        = "cilium"
+)
+
+// What is rendered at a version of versions.env and committed. The order
+// makes each again in the pull request that moves its version, and Renovate
+// commits it.
+const (
+	FluxInstallPath = "infrastructure/flux-system/gotk-components.yaml"
+	NetworkPath     = "modules/infrastructure/cluster/cni/cilium.yaml"
+	SchemasPath     = "scripts/tasks/validate/crds"
+)
+
+// What scripts/tasks/render/cluster.sh is asked to render, by name.
+const (
+	RenderNetwork     = "cni"
+	RenderControllers = "cloud-controllers"
+	RenderFlux        = "flux"
+)
+
+// ControllerRender is what the values of a cloud controller render to.
+func ControllerRender(values string) string {
+	return strings.TrimSuffix(values, "-values.yaml") + ".yaml"
+}
+
 // TrustFile is Sigstore's list of the authorities whose signatures count, as
 // kept here: the order writes it and every check of a signature reads it.
 const TrustFile = "scripts/tasks/signature/trusted-root.json"

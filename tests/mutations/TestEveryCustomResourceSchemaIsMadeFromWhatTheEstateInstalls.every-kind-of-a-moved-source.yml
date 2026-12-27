@@ -1,0 +1,9 @@
+guard: TestEveryCustomResourceSchemaIsMadeFromWhatTheEstateInstalls
+file: scripts/tasks/render/crds.sh
+find: ' | select((sub("/"; "-") | ascii_downcase) as $k | $here | index($k))]'
+replace: "]"
+mentions: a schema of a kind no manifest uses was drawn with the one that is
+why: >-
+  Cilium publishes a definition of every kind it has, and one is used here.
+  Drawn again for all of them, its next version would bring schemas nothing
+  is checked against, in a pull request nobody then reads.

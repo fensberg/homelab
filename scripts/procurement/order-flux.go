@@ -2,8 +2,7 @@
 // from.
 //
 // Flux's release says which version of each controller it is made of. What is
-// rendered is made again on the pull request that moves Flux
-// (task render-flux-digests): that takes a program run from its branch.
+// rendered with these is made after them (order-renders.go).
 package main
 
 import (

@@ -152,7 +152,7 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, and the versions that come with it",
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, the versions that come with it, and what Cilium, the cloud controllers and Flux render to, with the schemas of their definitions",
       "matchFileNames": ["scripts/versions.env"],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
@@ -162,8 +162,11 @@
           "scripts/install-dependencies.sh",
           "scripts/tasks/signature/trusted-root.json",
           "scripts/versions.env",
+          "scripts/tasks/validate/crds/*.json",
           ".github/*/Dockerfile",
-          "modules/infrastructure/cluster/cloud-controllers/*-values.yaml",
+          "infrastructure/flux-system/gotk-components.yaml",
+          "modules/infrastructure/cluster/cloud-controllers/*.yaml",
+          "modules/infrastructure/cluster/cni/cilium.yaml",
           "modules/infrastructure/cluster/flux/kustomization.yaml"
         ],
         "executionMode": "branch"
@@ -203,21 +206,21 @@
       "groupSlug": "gateway-api"
     },
     {
-      "description": "Flux has a pull request of its own. Its install is rendered again on it (task render-flux-digests), which a run does not do, and once merged each site's Flux applies it to itself",
+      "description": "Flux has a pull request of its own, with its install rendered in it by the order, and once merged each site's Flux applies it to itself",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": ["fluxcd/flux2"],
       "groupName": "Flux",
       "groupSlug": "flux"
     },
     {
-      "description": "Cilium has a pull request of its own. What is applied from its chart is made again on it (task render-cni), which a run does not do, and it reaches a site with a platform release",
+      "description": "Cilium has a pull request of its own, with what is applied from its chart rendered in it by the order, and it reaches a site with a platform release",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": ["cilium/cilium"],
       "groupName": "Cilium",
       "groupSlug": "cilium"
     },
     {
-      "description": "The cloud controllers have one between them, for the same reason (task render-cloud-controllers). GitHub's registry gives no dates, and GitHub's API has them",
+      "description": "The cloud controllers have one between them, rendered in it the same way. GitHub's registry gives no dates, and GitHub's API has them",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": [
         "ghcr.io/sergelogvinov/charts/proxmox-cloud-controller-manager"
