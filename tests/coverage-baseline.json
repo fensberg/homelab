@@ -87,11 +87,12 @@
     "",
     "go/sweeper lowered 58.6 -> 47.9 when scrub-untrusted went (epoch 16,",
     "decision 16): most of its functions were covered, and what is left is",
-    "clear-queue and clear-branches, measured on their own."
+    "clear-queue and clear-branches, measured on their own.",
+    "Raised to 57.4 when clear-caches came with its tests (#1304)."
   ],
   "baselines": {
     "go/assessor": 94.1,
-    "go/sweeper": 47.9,
+    "go/sweeper": 57.4,
     "go/contractor": 65.8,
     "go/procurement": 79.3,
     "go/security": 67.5,

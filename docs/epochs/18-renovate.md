@@ -92,7 +92,7 @@ This does not wait for the list above.
 | What each chart makes is committed and scanned. Chart updates wait for it             | #1262, up next                      |
 | Go back to an older version when nothing newer has the fix                            | #1299                               |
 | Say when a package should be left for another one                                     | Below                               |
-| One writer to the Actions cache, checked before it saves. The sweeper clears it       | #1304                               |
+| One writer to the Actions cache, checked before it saves. The sweeper clears it. Done | #1304                               |
 | Trials for a red security pull request. Parked, 2026-12-26                            | Below                               |
 | Newer versions, as commits on a branch the agent has committed to. Parked, 2026-12-26 | Below                               |
 | Each image is pinned once                                                             | #1143                               |
@@ -703,8 +703,27 @@ once per run, as a small fix.
     its tests each night.
   - actionlint does not know the key, and is told to let it by until it does
     (#1352).
-  - Still to come: what is kept is held to its lock before it is saved, and the
-    sweeper clears what nobody reads.
+- **What goes in is held to its lock (2026-12-27, the operator, #1304):** "The
+  real guards need to be about what goes IN the cache." It is checked last, as
+  it is about to be saved, because the job compiles and starts test programs
+  after it has downloaded. Anything changed, or that no lock names, fails the run
+  and nothing is saved.
+  - Go does not notice a module changed after it was unpacked. `go mod verify`
+    does, but holds a module only to the hash noted beside it, so that hash is
+    held to `go.sum` as well.
+  - Compiled code and the pinned actions' files still have no lock. The first is
+    made only here. The second is asked for by commit.
+  - On the real downloads it takes 2 seconds: 133 modules, 7 providers and 18
+    schemas.
+- **The sweeper clears it (2026-12-27, the operator, #1304).** Daily, it deletes
+  what nothing has read for two days. Tried without deleting, that was 84 of 95
+  entries and 8.8 GB. It asks nothing about what an entry is for: an empty cache
+  is not a fault, because the checks fetch what they do not find.
+- **It is filled every night,** after the sweep. The run fails if a part the
+  checks use is not there at its end, because a save that failed only warns.
+  - It is the eleventh scheduled workflow the cluster asks GitHub about, which at
+    every 20 minutes is over the half of GitHub's allowance it may use. It asks
+    every 25 now.
 
 ## History
 

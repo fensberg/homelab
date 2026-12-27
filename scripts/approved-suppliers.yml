@@ -759,11 +759,11 @@ egress:
   - job: site-sweep.yml/sweep
     policy: block
     reason: >-
-      The sweeper, cancelling queued runs whose branch no longer exists (#181).
-      GitHub's API to ask and to cancel, and the Go toolchain to build the
-      program. It holds no credential that reaches the estate: the only thing
-      it writes is a run cancellation, through the repository-scoped token
-      GitHub issues the job.
+      The sweeper, cancelling queued runs whose branch no longer exists (#181)
+      and deleting cache entries nothing reads (#1304). GitHub's API to ask, to
+      cancel and to delete, and the Go toolchain to build the program. It holds
+      no credential that reaches the estate: those two are all it writes,
+      through the repository-scoped token GitHub issues the job.
     hosts:
       - api.github.com:443
       - github.com:443

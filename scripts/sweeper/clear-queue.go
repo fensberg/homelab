@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"time"
 
@@ -39,14 +40,7 @@ func clearQueue(args []string) int {
 	)
 	_ = fs.Parse(args)
 
-	if *repo == "" {
-		fatal("no repository given: pass -repo owner/name or set GITHUB_REPOSITORY")
-	}
-	token := envOr("GITHUB_TOKEN", "")
-	if token == "" {
-		fatal("GITHUB_TOKEN is empty; nothing can be asked or cancelled")
-	}
-	return clearWith(&github{repo: *repo, token: token}, *confirm)
+	return clearWith(asked(*repo), *confirm)
 }
 
 // reapWith is the verb itself, with the client handed in so the decisions -
@@ -163,8 +157,13 @@ func (c *github) head(url string) (int, error) {
 // when the run has already finished, which is not a failure worth reporting -
 // the run is no longer queued either way.
 func (c *github) cancel(id int64) error {
-	req, err := http.NewRequest(http.MethodPost,
-		ghapi.URL(c.api, "/repos/%s/actions/runs/%d/cancel", c.repo, id), nil)
+	return c.send(http.MethodPost, ghapi.URL(c.api, "/repos/%s/actions/runs/%d/cancel", c.repo, id),
+		http.StatusAccepted, http.StatusConflict)
+}
+
+// send asks GitHub to change something, and is content with the answers named.
+func (c *github) send(method, url string, fine ...int) error {
+	req, err := http.NewRequest(method, url, nil)
 	if err != nil {
 		return err
 	}
@@ -176,16 +175,14 @@ func (c *github) cancel(id int64) error {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	switch resp.StatusCode {
-	case http.StatusAccepted, http.StatusConflict:
+	if slices.Contains(fine, resp.StatusCode) {
 		return nil
-	default:
-		var answer struct {
-			Message string `json:"message"`
-		}
-		_ = json.Unmarshal(body, &answer)
-		return fmt.Errorf("GitHub answered %d: %s", resp.StatusCode, answer.Message)
 	}
+	var answer struct {
+		Message string `json:"message"`
+	}
+	_ = json.Unmarshal(body, &answer)
+	return fmt.Errorf("GitHub answered %d: %s", resp.StatusCode, answer.Message)
 }
 
 // A small GitHub client, kept here rather than shared with security's patrol.
@@ -199,11 +196,25 @@ func (c *github) cancel(id int64) error {
 type github struct {
 	repo  string
 	token string
-	// api is where GitHub is, empty everywhere but in tests. The statuses are
+	// api is where GitHub is: what the runner says, and github.com where
+	// nothing does. A test says it is a server of its own. The statuses are
 	// most of what can go wrong here - a 404 meaning a branch is gone, a 409
 	// meaning the run finished while we were deciding - and they cannot be
 	// exercised at all while the address is a constant.
 	api string
+}
+
+// asked is GitHub as the job may ask it: the repository named, and the token
+// the job was given.
+func asked(repo string) *github {
+	if repo == "" {
+		fatal("no repository given: pass -repo owner/name or set GITHUB_REPOSITORY")
+	}
+	token := envOr("GITHUB_TOKEN", "")
+	if token == "" {
+		fatal("GITHUB_TOKEN is empty; nothing can be asked or taken away")
+	}
+	return &github{repo: repo, token: token, api: envOr("GITHUB_API_URL", "")}
 }
 
 type workflowRun struct {

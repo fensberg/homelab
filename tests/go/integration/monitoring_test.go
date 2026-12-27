@@ -389,18 +389,18 @@ func TestTheClusterKnowsHowEveryScheduledWorkflowLastEnded(t *testing.T) {
 	_, asked := scrapeFailures(t, tunnel.Endpoint(), job)
 	require.NotZero(t, asked, "Prometheus has no target for the scheduled workflows. Has Flux reconciled the scrape?")
 
-	// Asked about every fifteen minutes, so looked back on for longer than
+	// Asked about every twenty-five minutes, so looked back on for longer than
 	// that: a series asked about that rarely is absent between answers.
 	//
-	// Prometheus spreads a job's first questions across that quarter of an
-	// hour, so for that long after the scrape first reconciles it has not yet
+	// Prometheus spreads a job's first questions across those twenty-five
+	// minutes, so for that long after the scrape first reconciles it has not yet
 	// asked about some of them. That is not an answer either way, and it is
 	// said as what it is and not as a workflow nobody can read.
-	reached := instantQuery(t, tunnel.Endpoint(), fmt.Sprintf(`count(last_over_time(up{job=%q}[40m]))`, job))
+	reached := instantQuery(t, tunnel.Endpoint(), fmt.Sprintf(`count(last_over_time(up{job=%q}[65m]))`, job))
 	if int(reached) < asked {
 		t.Fatalf("Prometheus has asked about %d of the %d scheduled workflows so far, so this cannot say yet whether it "+
-			"knows how each last ended. It asks about each every fifteen minutes and spreads the first round across "+
-			"that long; run this again a quarter of an hour after the scrape reconciled.", int(reached), asked)
+			"knows how each last ended. It asks about each every twenty-five minutes and spreads the first round "+
+			"across that long; run this again half an hour after the scrape reconciled.", int(reached), asked)
 	}
 	// Each workflow by name. One with no latest run is a fault, unless GitHub
 	// says it has never run on its schedule: a schedule merged today has no
@@ -410,11 +410,11 @@ func TestTheClusterKnowsHowEveryScheduledWorkflowLastEnded(t *testing.T) {
 	require.Len(t, addresses, asked, "two of the scheduled workflows are asked about under one name")
 	known := 0
 	for workflow, address := range addresses {
-		if instantQuery(t, tunnel.Endpoint(), fmt.Sprintf(`count(last_over_time(scheduled_workflow_run_number{instance=%q}[40m]))`, workflow)) > 0 {
+		if instantQuery(t, tunnel.Endpoint(), fmt.Sprintf(`count(last_over_time(scheduled_workflow_run_number{instance=%q}[65m]))`, workflow)) > 0 {
 			known++
 			continue
 		}
-		if instantQuery(t, tunnel.Endpoint(), fmt.Sprintf(`min(last_over_time(up{job=%q, instance=%q}[40m]))`, job, workflow)) == 0 {
+		if instantQuery(t, tunnel.Endpoint(), fmt.Sprintf(`min(last_over_time(up{job=%q, instance=%q}[65m]))`, job, workflow)) == 0 {
 			t.Errorf("GitHub refused or did not answer the site's question about %s, so a failure of it would not be said", workflow)
 			continue
 		}

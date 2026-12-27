@@ -15,6 +15,7 @@
 //
 //	clear-branches  local branches whose work has already landed
 //	clear-queue     queued runs whose branch no longer exists
+//	clear-caches    entries of the Actions cache nothing has read for two days
 //
 // WHY IT IS NOT PART OF SECURITY. Security decides what may come in
 // and what may go out; it refuses things. This takes away things nobody
@@ -54,6 +55,7 @@ func verbs() []verb {
 	return []verb{
 		{"clear-branches", "remove local branches whose work has already landed", clearBranches},
 		{"clear-queue", "cancel queued runs that can never produce a result: their branch is gone", clearQueue},
+		{"clear-caches", "delete what nothing has read for two days from the Actions cache", clearCaches},
 	}
 }
 
