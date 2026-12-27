@@ -71,6 +71,17 @@ This does not wait for the list above.
 - [ ] **10. Dependabot goes,** once Renovate has run on its own timer. It takes
       checks away, so it comes alone. #1098 closes with it, and this epoch
       closes when both lists are done.
+- [ ] **11. An update brings the files generated from it,** so that more of them
+      arrive green. It need not wait for step 10. Renovate stops there: it
+      does not judge a new version, change our settings or migrate anything
+      (the operator, 2026-12-27).
+  - [x] Cilium, the cloud controllers and Flux: what each renders to, and the
+        schemas of Cilium's and Flux's definitions (#1348).
+  - [ ] The schemas of a chart's definitions, where a manifest here uses one:
+        CloudNativePG, cert-manager and the Prometheus stack. A pull request
+        of its own once #1348 merges, because it uses the script that adds.
+        A chart's update still waits for somebody to read the chart, until
+        #1262.
 
 ### Afterwards, and not needed to close
 
