@@ -357,9 +357,9 @@ one, and GitHub refused one of them (503).
   them moves.
 - **Go moved here on 2026-12-23,** every package, those taken in through
   another included, with `go mod tidy` run in the same commit. A release
-  that needs a newer Go than a `go.mod` says is not proposed until Go has
-  moved. Four packages have no releases, and Renovate does not look at which
-  Go they need, so they have one pull request between them. Since 2026-12-27
+  that needs a newer Go than ours is not proposed until Go has moved. Four
+  packages have no releases, and Renovate does not look at which Go they
+  need, so they have one pull request between them. Since 2026-12-27
   the step before Renovate looks: a package whose newest commit needs a newer
   Go than we run is left out until Go has moved, and the others go ahead
   (#1254, the operator). It stays at the commit it has, because Renovate can
@@ -526,6 +526,33 @@ one, and GitHub refused one of them (503).
   6 of the roadmap end that). CodeQL's
   action was pinned to a tag Renovate cannot order, and is pinned to a
   release now.
+
+- **Nothing is proposed that needs more than we run (2026-12-27, the
+  operator).** _"I'd want it to give us the full package update of our current
+  and then if and only if we update to 1.27 then it starts feeding us 1.27
+  updates."_ One rule says it for everything, and names no kind of package.
+  Renovate reads what a version needs for each kind whose publisher says so,
+  and before each run it is told which Go and Node are in
+  `scripts/versions.env`. Python is written in `.github/renovate.json`,
+  because it is the oldest one the tools' lock is made for and none we run.
+  - **Two kinds Renovate does not read, and we do.** A chart says which
+    Kubernetes it needs, and Helm refuses to render it for another. Every
+    later chart is rendered already to see what it runs, so each is rendered
+    for our Kubernetes, and one Helm refuses is neither proposed nor taken as
+    a fix. A Go package with no releases is asked of Go's own index.
+  - **What nobody reads is said in each run,** counted by kind: an image, a
+    program from a GitHub release, a provider. Cilium's chart is among them,
+    since it is not rendered here at each later version. Only the checks on
+    their own pull request can tell. So is what was left out, of what is newer
+    than ours. How many versions said what they need is not known: Renovate
+    writes down only those it left out.
+  - **Why the Go is told as `<=1.26.12`.** That is how Renovate itself writes
+    the Go of a `go.mod`, but only to the minor, so a package that needed a
+    newer patch than ours got through. A bare version lets through everything
+    of the same major. Python is written to the patch, because Renovate warns
+    of `3.12` on every Go package, and a warning fails a run.
+  - A fix for a flaw that needs more than we run is not found, and the run
+    fails and names it, so that somebody moves what it waits for.
 
 ### How long a version waits
 
@@ -927,6 +954,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-27 | Taking Checkov out (#1373) leaves one serious flaw in what the Python tools bring. It is accepted by name, and `uv` goes ahead (#1368)                                         |
 | 2026-12-27 | One rule picks every version (#1299): serious flaws and lines that are over are left out, and a tool with a serious flaw nothing newer mends goes back                         |
 | 2026-12-27 | The Gateway API's definitions come from their own project, because the newest Traefik needs newer ones than its own chart carries (#1339)                                      |
+| 2026-12-27 | Nothing is proposed that needs more than we run, whatever kind of thing it is, after one of four Go packages held up the rest (#1254)                                          |
 
 ## Deferred
 

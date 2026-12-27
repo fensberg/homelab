@@ -1,0 +1,8 @@
+guard: TestRenovateReadsEveryVersionWithNothingHeldBack
+file: scripts/tasks/validate/updates.sh
+find: "read.sh.\"\n\texit 1\n"
+replace: "read.sh.\"\n"
+mentions: "which_needs_are_read"
+why: >
+  Which kinds Renovate reads a need of is found in its own code. One that
+  keeps it elsewhere would have every kind said to be unread.

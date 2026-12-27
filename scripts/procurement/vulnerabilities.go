@@ -316,12 +316,17 @@ type finding struct {
 // told is what Renovate is told: which versions to choose from, then the
 // fixes, which come last because the last rule wins.
 type told struct {
+	// Held is what everything is held to, before the rest.
+	Held    *heldTo
 	Choices []choiceRule
 	Fixes   []fixRule
 }
 
 func (t told) MarshalJSON() ([]byte, error) {
 	rules := []any{}
+	if t.Held != nil {
+		rules = append(rules, t.Held)
+	}
 	for _, r := range t.Choices {
 		rules = append(rules, r)
 	}
@@ -541,7 +546,7 @@ func lookInto(c carrier, l *library, group string, built string) (finding, error
 	if len(now.fixed) == 0 {
 		return out, nil
 	}
-	to, ok, err := firstMended(c, func(at string) (int, error) { f, err := flawed(at); return len(f.fixed), err })
+	to, ok, err := firstMended(runsHere(c, flawed), func(at string) (int, error) { f, err := flawed(at); return len(f.fixed), err })
 	if err != nil {
 		return finding{}, err
 	}
@@ -567,7 +572,8 @@ func lookInto(c carrier, l *library, group string, built string) (finding, error
 const howFarBack = 5
 
 // chosen is which later versions of a carrier are left out: each that brings a
-// serious flaw the one we have is free of. One that cannot be read is said by
+// serious flaw the one we have is free of, and each that needs another
+// Kubernetes than ours. One that cannot be read is said by
 // name, and refused by the checks on its own pull request if it breaks there.
 func chosen(c carrier, p pinned, now inside, flawed func(string) (inside, error), notes *[]string) (*choiceRule, error) {
 	v, ok := versionOf(c.At)
@@ -589,6 +595,7 @@ func chosen(c carrier, p pinned, now inside, flawed func(string) (inside, error)
 		}
 	})
 	var not, why []string
+	others := map[string][]string{}
 	free := false
 	older := 0
 	for _, text := range all {
@@ -598,6 +605,13 @@ func chosen(c carrier, p pinned, now inside, flawed func(string) (inside, error)
 			}
 		}
 		has, err := flawed(text)
+		var needs needsOther
+		if errors.As(err, &needs) {
+			if older == 0 {
+				others[needs.Error()] = append(others[needs.Error()], text)
+			}
+			continue
+		}
 		if errors.Is(err, errUnread) {
 			*notes = append(*notes, "Not looked into: "+plain(err.Error()))
 			continue
@@ -620,11 +634,18 @@ func chosen(c carrier, p pinned, now inside, flawed func(string) (inside, error)
 			}
 		}
 	}
+	if len(not) > 0 {
+		slices.Sort(why)
+		*notes = append(*notes, fmt.Sprintf("Left out for %s %s: %s. They run what has %s", c.Name, c.At, strings.Join(not, ", "), strings.Join(slices.Compact(why), ", ")))
+	}
+	for needs, those := range others {
+		not = append(not, those...)
+		*notes = append(*notes, fmt.Sprintf("Left out for %s %s: %s. Each %s", c.Name, c.At, strings.Join(those, ", "), needs))
+	}
 	if len(not) == 0 {
 		return nil, nil
 	}
-	slices.Sort(why)
-	*notes = append(*notes, fmt.Sprintf("Left out for %s %s: %s. They run what has %s", c.Name, c.At, strings.Join(not, ", "), strings.Join(slices.Compact(why), ", ")))
+	slices.SortFunc(not, func(a, b string) int { return of(b).compare(of(a)) })
 	return &choiceRule{Description: "Versions of " + c.Name + " left out", Rule: deliveries.Rule{Files: []string{c.File}, Names: []string{c.Name}},
 		MatchCurrentVersion: exactly("", strings.TrimPrefix(c.At, "v")), AllowedVersions: allBut(c.At, not)}, nil
 }
@@ -745,10 +766,11 @@ func vulnerabilitiesVerb(args []string) int {
 	fs := flag.NewFlagSet("vulnerabilities", flag.ContinueOnError)
 	versions := fs.String("versions", "", "Renovate's report of every version here")
 	built := fs.String("built", "", "where this estate publishes the images it builds")
+	reads := fs.String("reads", "", "the kinds Renovate reads a need of, separated by spaces")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	rules, notes, err := vulnerabilities(*versions, *built, overTheWeb(os.Getenv("GITHUB_TOKEN")), readText, renderChart, chartVersions, time.Now())
+	rules, notes, err := vulnerabilities(*versions, *built, strings.Fields(*reads), overTheWeb(os.Getenv("GITHUB_TOKEN")), readText, renderChart, chartVersions, time.Now())
 	say(notes)
 	if rules == nil {
 		return refuses("vulnerabilities", err)
@@ -757,7 +779,7 @@ func vulnerabilitiesVerb(args []string) int {
 	// that another announced.
 	body, failed := json.Marshal(rules)
 	fmt.Println(string(body))
-	if err := errors.Join(err, failed); err != nil {
+	if err := errors.Join(err, failed, helmRefuses(renderChart)); err != nil {
 		return refuses("vulnerabilities", err)
 	}
 	return 0
@@ -780,7 +802,7 @@ func together(n int, do func(i int)) {
 	done.Wait()
 }
 
-func vulnerabilities(report, built string, ask asking, read readFunc, render renderFunc, lists listsFunc, now time.Time) (*told, []string, error) {
+func vulnerabilities(report, built string, reads []string, ask asking, read readFunc, render renderFunc, lists listsFunc, now time.Time) (*told, []string, error) {
 	root, err := repositoryRoot()
 	if err != nil {
 		return nil, nil, err
@@ -829,7 +851,8 @@ func vulnerabilities(report, built string, ask asking, read readFunc, render ren
 	}
 	names := namesOf(string(versions))
 	l := &library{ask: ask, entries: entries, now: now}
-	ours, known := goWeRun(all)
+	held, holds, unheld := heldToWhatWeRun(string(versions), settings)
+	ours, known := versionOf(envfile.Parse(string(versions))[deliveries.GoVersion])
 
 	type job func() (finding, error)
 	var jobs []job
@@ -856,11 +879,8 @@ func vulnerabilities(report, built string, ask asking, read readFunc, render ren
 		h := habits{group: group, closest: closest, tool: isATool(p, closest, names), limits: runBy(p, names, record.Versions[deliveries.TalosVersion]), byLines: movesByLines(p, names)}
 		jobs = append(jobs, func() (finding, error) {
 			f, err := lookUp(p, l, h, waits)
-			if p.Manager != "gomod" || !aCommit.MatchString(p.Version) {
+			if p.Manager != "gomod" || !aCommit.MatchString(p.Version) || !known {
 				return f, err
-			}
-			if !known {
-				return f, errors.Join(err, errors.New("which Go we run is not in "+versionsPath+", so no Go package is held to it"))
 			}
 			rule, said, unasked := waitsForGo(p, ours, ask)
 			f.waits, f.notes = rule, append(f.notes, said...)
@@ -879,7 +899,10 @@ func vulnerabilities(report, built string, ask asking, read readFunc, render ren
 		group, _ := groupOf(p, groups)
 		found[looked+i], errs[looked+i] = lookInto(c, l, group, built)
 	}
-	rules, notes := &told{}, []string{}
+	rules, notes := &told{Held: held}, []string{holds}
+	if left := unread(all, reads, charts); left != "" {
+		notes = append(notes, left)
+	}
 	for _, f := range found {
 		notes = append(notes, f.notes...)
 		if f.rule != nil {
@@ -899,5 +922,5 @@ func vulnerabilities(report, built string, ask asking, read readFunc, render ren
 	slices.SortFunc(rules.Choices, func(a, b choiceRule) int { return by(a.Rule, b.Rule, a.MatchCurrentVersion, b.MatchCurrentVersion) })
 	slices.Sort(notes)
 	notes = append(slices.Compact(notes), "Looked up "+strconv.Itoa(looked)+" versions and what "+strconv.Itoa(len(carriers))+" charts and installs run: "+strconv.Itoa(len(rules.Fixes))+" have a fix to propose, and of "+strconv.Itoa(len(rules.Choices))+" some versions are left out.")
-	return rules, notes, errors.Join(errs...)
+	return rules, notes, errors.Join(append(errs, unheld)...)
 }

@@ -106,8 +106,12 @@ aside="$(bash "$(dirname "$0")/set-aside.sh")"
 # shellcheck source=scripts/tasks/update/read.sh
 source "$(dirname "$0")/read.sh"
 reads_everything everything
+needs="$(reads_a_need)" || {
+	echo "::error::Which needs Renovate reads was not found in its code. task validate:updates says where to look."
+	exit 1
+}
 fixes="$(go run -C scripts/procurement . vulnerabilities \
-	-versions "$work/everything/report.json" -built "ghcr.io/${GITHUB_REPOSITORY%%/*}/")" || unasked=$?
+	-versions "$work/everything/report.json" -built "ghcr.io/${GITHUB_REPOSITORY%%/*}/" -reads "$needs")" || unasked=$?
 [ -n "$fixes" ] || {
 	echo "::error::No vulnerability was looked up, so no fix would be proposed."
 	exit 1
@@ -211,6 +215,18 @@ if [ -n "$unpushed" ]; then
 	done <<<"$unpushed"
 	exit 1
 fi
+# What Renovate left out because it needs more than we run, of what is newer
+# than ours. It says so in its debug log alone, in the pinned image's own words
+# (lib/modules/datasource/common.ts), which task validate:updates looks for.
+unfit="due to constraintsFiltering=strict: "
+jq -rn --arg unfit "$unfit" --slurpfile report "$report" '
+	def parts: ltrimstr("v") | split(".") | map(tonumber? // 0);
+	[$report[0].repositories[]?.packageFiles[]?[]?.deps[]? | {(.packageName // .depName // ""): (.currentVersion // "0")}] | add as $ours
+	| [inputs | select(.msg | strings | contains($unfit)) | .packageName as $name
+		| [.msg | split($unfit)[1] | split(", ")[] | select(test("^v?[0-9.]+$")) | select(parts > ($ours[$name] // "0" | parts))]
+		| select(length > 0) | "\($name) \(join(", "))"] | unique
+	| if length > 0 then "Left out for needing more than we run: \(join("; "))"
+		else "Of what Renovate reads a need of, nothing newer than ours needs more than we run." end' "$work/out/log.json"
 # A configuration that matches no file finds nothing out of date, and passes.
 read_in="$(jq '[.repositories[]?.packageFiles[]?[]?.deps[]?] | length' "$report")"
 if [ "$read_in" -eq 0 ]; then

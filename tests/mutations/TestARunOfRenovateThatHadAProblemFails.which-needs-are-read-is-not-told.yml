@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: ' -reads "$needs"'
+replace: ' -reads ""'
+mentions: "not told which kinds Renovate reads a need of"
+why: >
+  Without it every kind is said to be one nobody reads, and which updates
+  only their own checks can judge is not known.

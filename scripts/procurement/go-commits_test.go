@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -79,9 +80,6 @@ func goCommits(t *testing.T, ours string) (*told, []string, error) {
 		return `{"depName":"` + name + `","currentValue":"` + version + `","datasource":"` + datasource + `"}`
 	}
 	pins := dep("o/quiet", "1.0.0", deliveries.GitHubReleases)
-	if ours != "" {
-		pins += "," + dep("go", ours, deliveries.GoVersions)
-	}
 	const module = "a/go.mod"
 	report := `{"repositories":{"r":{"packageFiles":{"regex":[{"packageFile":"` + versionsPath + `","deps":[` + pins + `]}],"gomod":[{"packageFile":"` + module + `","deps":[` +
 		strings.Join([]string{
@@ -103,8 +101,15 @@ func goCommits(t *testing.T, ours string) (*told, []string, error) {
 	}
 	t.Chdir(anEstate(t, map[string]string{"report.json": report,
 		suppliers.Path: "advisories:\n  - of: docker.io/a/front\n    project: o/front\n    why: It is built there.\n"}))
+	versions, err := os.ReadFile(versionsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(versionsPath, []byte(strings.Replace(string(versions), deliveries.GoVersion+"=1.26.12", deliveries.GoVersion+"="+ours, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	still := func(helmRelease) (string, error) { return "image: a/front:1.2.0", nil }
-	return vulnerabilities("report.json", "", ask, func(string) (string, error) { return "image: a/front:1.2.0", nil }, still,
+	return vulnerabilities("report.json", "", []string{"go"}, ask, func(string) (string, error) { return "image: a/front:1.2.0", nil }, still,
 		func(string, string) ([]string, error) { return []string{"2.0.0"}, nil }, today)
 }
 
@@ -112,6 +117,12 @@ func TestTheGoCommitsHereAreHeldToTheGoWeRun(t *testing.T) {
 	rules, notes, err := goCommits(t, "1.26.12")
 	if rules == nil || err != nil && strings.Contains(err.Error(), "Go") {
 		t.Fatalf("nothing was told: %v", err)
+	}
+	if rules.Held == nil || rules.Held.To[goNeeded] != "<=1.26.12" {
+		t.Errorf("Renovate is not told which Go we run: %+v", rules.Held)
+	}
+	if said := strings.Join(notes, "\n"); !strings.Contains(said, "Held to what we run: Go 1.26.12") || !strings.Contains(said, "1 of "+deliveries.GitHubReleases) {
+		t.Errorf("nobody is told what is held and what is not:\n%s", said)
 	}
 	var names []string
 	for _, r := range rules.Choices {

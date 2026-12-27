@@ -166,7 +166,13 @@ func carriersIn(root string, render renderFunc, lists listsFunc, read readFunc, 
 	if err != nil {
 		return nil, err
 	}
+	versions, err := os.ReadFile(filepath.Join(root, versionsPath))
+	if err != nil {
+		return nil, err
+	}
+	pins := envfile.Parse(string(versions))
 	of := func(name, file string, r helmRelease) carrier {
+		r.Kubernetes = pins[deliveries.KubernetesVersion]
 		return carrier{Name: name, At: r.Version, File: file, holds: chartHolds(r, render),
 			later: func() ([]string, error) { return lists(r.Repository, r.Chart) }}
 	}
@@ -198,11 +204,6 @@ func carriersIn(root string, render renderFunc, lists listsFunc, read readFunc, 
 	if err != nil {
 		return nil, err
 	}
-	versions, err := os.ReadFile(filepath.Join(root, versionsPath))
-	if err != nil {
-		return nil, err
-	}
-	pins := envfile.Parse(string(versions))
 	for file, key := range deliveries.Controllers {
 		body, err := os.ReadFile(filepath.Join(root, file))
 		if err != nil {

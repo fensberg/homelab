@@ -54,6 +54,7 @@ var Controllers = map[string]string{
 const (
 	WorkstationPath = "scripts/install-dependencies.sh"
 	NodeVersion     = "NODE_VERSION"
+	GoVersion       = "GO_VERSION"
 	NodeSum         = "NODE_SHA256="
 )
 

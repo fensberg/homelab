@@ -304,7 +304,7 @@ func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
 		"a package of the base's":    {from("dockerfile", "Dockerfile", dependency{Name: "curl", Datasource: "deb"}), true},
 		"a tool the order writes":    {from(deliveries.ReadsPython, deliveries.PythonProjectPath, dependency{Name: "semgrep", Version: "==1"}), true},
 		"another Python project's":   {from(deliveries.ReadsPython, "elsewhere/"+deliveries.PythonProjectPath, dependency{Name: "semgrep", Version: "==1"}), false},
-		"which versions to take":     {from(deliveries.ReadsRenovate, deliveries.UpdatesPath, dependency{Name: "python", Version: "3.12"}), true},
+		"which versions to take":     {from(deliveries.ReadsRenovate, deliveries.UpdatesPath, dependency{Name: "python", Version: "3.12.0"}), true},
 		"the image main signs":       {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Version: "latest", Datasource: "docker"}), true},
 		"that image by its digest":   {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Digest: "sha256:" + oneHash, Datasource: "docker"}), false},
 		"both at once":               {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Version: "latest", Digest: "sha256:" + oneHash, Datasource: "docker"}), false},

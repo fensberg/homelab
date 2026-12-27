@@ -27,16 +27,6 @@ var (
 	aCapital = regexp.MustCompile(`[A-Z]`)
 )
 
-// goWeRun is the Go the tools here are built with, of what Renovate read.
-func goWeRun(all []deliveries.Dependency) (version, bool) {
-	for _, d := range all {
-		if d.File == versionsPath && d.Datasource == deliveries.GoVersions {
-			return versionOf(d.Version)
-		}
-	}
-	return version{}, false
-}
-
 // waitsForGo is the rule that leaves out a package's newest commit, and why,
 // where that needs a newer Go than ours. A release of the package is not left
 // out with it: Renovate looks at what that needs.

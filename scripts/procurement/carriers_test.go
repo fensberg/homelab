@@ -114,11 +114,13 @@ func anEstate(t *testing.T, more map[string]string) string {
 		flux.StandInsPath:           "ADDRESSES=a\n",
 		"infrastructure/chart.yaml": "kind: HelmRepository\nmetadata: {name: c, namespace: n}\nspec: {url: https://charts.example.com}\n---\nkind: HelmRelease\nmetadata: {name: thing, namespace: n}\nspec:\n  chart:\n    spec: {chart: thing, version: \"1.0.0\", sourceRef: {name: c}}\n  values: {}\n",
 		"infrastructure/other.yaml": "kind: ConfigMap\n",
-		deliveries.UpdatesPath:      `{"packageRules":[]}`,
+		deliveries.UpdatesPath:      `{"constraints":{"python":"3.12.0"},"packageRules":[]}`,
 		versionsPath: "# renovate: datasource=github-releases depName=" + talosProject + "\n" + deliveries.TalosVersion + "=v1.1.0\n" +
 			"# renovate: datasource=github-releases depName=" + kubernetesProject + "\n" + deliveries.KubernetesVersion + "=v1.30.1\n" +
 			"# renovate: datasource=github-releases depName=etcd-io/etcd\n" + deliveries.EtcdVersion + "=3.0.0\n" +
 			"# renovate: datasource=github-releases depName=o/tool\nTOOL_VERSION=1.0.0\n" +
+			"# renovate: datasource=golang-version depName=go\n" + deliveries.GoVersion + "=1.26.12\n" +
+			"# renovate: datasource=node-version depName=node\n" + deliveries.NodeVersion + "=24.19.0\n" +
 			"# renovate: datasource=github-releases depName=" + fluxProject + "\n" + deliveries.FluxVersion + "=2.0.0\n",
 		deliveries.CarriedPath: `{"versions":{"` + deliveries.TalosVersion + `":{"at":"v1.1.0","runs":{"` + deliveries.KubernetesVersion + `":{"oldest":"1.29","newest":"1.30"}}}}}`,
 	}
