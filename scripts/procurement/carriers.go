@@ -236,18 +236,24 @@ func carriersIn(root string, render renderFunc, lists listsFunc, read readFunc, 
 
 const fluxProject = "fluxcd/flux2"
 
-// releasesOf is the versions a project has released on GitHub, the newest
-// hundred of them.
-func releasesOf(ask asking, project string) ([]string, error) {
+// releases is the newest hundred a project has made on GitHub.
+func releases(ask asking, project string) ([]published, error) {
 	body, _, err := ask(gitHubAPI+"/repos/"+project+"/releases?per_page=100", "")
 	if err != nil {
 		return nil, err
 	}
-	var said []struct {
-		Tag string `json:"tag_name"`
-	}
+	var said []published
 	if err := json.Unmarshal(body, &said); err != nil {
 		return nil, fmt.Errorf("the releases of %s: %w", project, err)
+	}
+	return said, nil
+}
+
+// releasesOf is what each of those is called.
+func releasesOf(ask asking, project string) ([]string, error) {
+	said, err := releases(ask, project)
+	if err != nil {
+		return nil, err
 	}
 	var out []string
 	for _, r := range said {

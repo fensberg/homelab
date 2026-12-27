@@ -90,7 +90,7 @@ This does not wait for the list above.
 | What                                                                                  | Where                               |
 | ------------------------------------------------------------------------------------- | ----------------------------------- |
 | What each chart makes is committed and scanned. Chart updates wait for it             | #1262, up next                      |
-| Pick the version to be on by one rule: supported, a week old, no serious flaw         | #1299                               |
+| Pick the version to be on by one rule: supported, a week old, no serious flaw. Done   | #1299                               |
 | Remove a tool whose project is over, and look hard at one that has gone quiet         | #1367                               |
 | One writer to the Actions cache, checked before it saves. The sweeper clears it. Done | #1304                               |
 | Trials for a red security pull request. Parked, 2026-12-26                            | Below                               |
@@ -562,7 +562,24 @@ does not wait, and neither does a fix for a vulnerability.
   its publisher still supports with no serious flaw, or the least bad one.
   Serious is high or critical, and a lesser flaw is fine to have. Known
   flaws come from the places asked already, and supported lines from
-  endoflife.date, approved for that (#1366). It is built next.
+  endoflife.date, approved for that (#1366). How it works:
+  - The lookup before each run tells Renovate which versions to leave out: each
+    newer one with a serious flaw ours is free of, reported as malicious, or on
+    a line that is over. Renovate then proposes the newest of the rest, and
+    withdraws a pull request for one that was left out since. The run says why.
+  - A chart and Flux are judged by what each newer version of them runs. In the
+    first try on the real pins, eight versions of Traefik's chart were left out
+    for a flaw in the Traefik they run, and Node 25 for being over.
+  - A tool goes back by a pull request, to a version at least a week old and of
+    the same major version. Renovate's `rollbackPrs` does not do it by being
+    told what is allowed, as first read from its source. It goes back only when
+    it does not find the version we have, so it is shown the older one alone.
+  - A flaw is looked up under its other names before it counts as unrated.
+    One still unrated is said by name and decides nothing (#1375).
+  - What it does not see: which line a chart is on, a product endoflife.date
+    does not have (Talos, Helm, Trivy, rclone, semgrep), and an older version
+    of what is listed neither on GitHub nor on PyPI. That one is named only as
+    a flaw with no fix.
 
 ### The Python packages the tools bring
 
@@ -864,6 +881,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-27 | The first `uv.lock` shows GitHub the flaws in what Checkov brings. It is to be replaced, and `uv` waits for that (#1368)                                                       |
 | 2026-12-27 | Seven rules of our own hold what only Checkov held (#1372), and Checkov is taken out, with 61 Python packages only it brought                                                  |
 | 2026-12-27 | Taking Checkov out (#1373) leaves one serious flaw in what the Python tools bring. It is accepted by name, and `uv` goes ahead (#1368)                                         |
+| 2026-12-27 | One rule picks every version (#1299): serious flaws and lines that are over are left out, and a tool with a serious flaw nothing newer mends goes back                         |
 
 ## Deferred
 

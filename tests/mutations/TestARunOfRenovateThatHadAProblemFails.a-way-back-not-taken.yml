@@ -1,0 +1,9 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: ".isVulnerabilityAlert or .force.rollbackPrs"
+replace: ".isVulnerabilityAlert"
+mentions: "a_way_back_it_does_not_take"
+why: >
+  Renovate goes back only when it does not find the version we have. Where it
+  finds it after all it says nothing, and a tool with a serious flaw nothing
+  newer mends stays in every green run (#1299).

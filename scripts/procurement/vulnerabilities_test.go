@@ -195,6 +195,9 @@ func aLibrary() *library {
 			page("o/front"):    advisory("GHSA-front", "< 1.2.0", "1.2.0"),
 			page(talosProject): "[]", page(kubernetesProject): "[]", page("etcd-io/etcd"): "[]", page(fluxProject): "[]",
 			osvPage: "{}",
+			gitHubAPI + "/repos/o/open/releases?per_page=100":              "[]",
+			gitHubAPI + "/repos/" + fluxProject + "/releases?per_page=100": "[]",
+			productsPage: `{"result":[{"identifier":"pkg:github/o/none","product":{"name":"none"}}]}`,
 		}),
 		entries: []suppliers.Announced{{Of: "docker.io/a/front", Project: "o/front"}, {Of: "docker.io/a/quiet", Project: "o/quiet"}, {Of: "docker.io/a/down", Project: "o/down"}},
 	}
@@ -208,7 +211,7 @@ func TestAVersionIsLookedUp(t *testing.T) {
 		fails      string
 	}{
 		"with a fix":        {pinned{Name: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "1\\.2\\.0", "", ""},
-		"with a flawed fix": {pinned{Name: "o/twice", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "1\\.3\\.1", "", ""},
+		"with a flawed fix": {pinned{Name: "o/twice", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "1\\.3\\.1", "Rated by nobody, so no version is left out for it. After o/twice 1.0.0: GHSA-of-the-fix", ""},
 		"with nothing":      {pinned{Name: "o/tool", Version: "1.2.0", Datasource: deliveries.GitHubReleases}, "", "", ""},
 		"with no fix":       {pinned{Name: "o/open", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "::warning title=A vulnerability with no fix announced::o/open 1.0.0: GHSA-open", ""},
 		"in unread words":   {pinned{Name: "o/unsaid", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "::notice title=Announced, and not clear about this version::", ""},
@@ -217,7 +220,7 @@ func TestAVersionIsLookedUp(t *testing.T) {
 		"nowhere":           {pinned{Name: "a/b", Version: "1.0.0", Datasource: "docker"}, "", "", "Replace it"},
 		"a place down":      {pinned{Name: "o/down", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "", "404"},
 	} {
-		got, err := lookUp(c.p, aLibrary(), "tool", sameMajor, never)
+		got, err := lookUp(c.p, aLibrary(), habits{group: "tool", closest: sameMajor}, never)
 		if (err == nil) != (c.fails == "") || err != nil && !strings.Contains(err.Error(), c.fails) {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -230,7 +233,7 @@ func TestAVersionIsLookedUp(t *testing.T) {
 		}
 	}
 	broken := func(pinned, []version) ([]string, error) { return nil, errors.New("unsaid") }
-	if _, err := lookUp(pinned{Name: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, aLibrary(), "tool", sameMajor, broken); err == nil {
+	if _, err := lookUp(pinned{Name: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, aLibrary(), habits{group: "tool", closest: sameMajor}, broken); err == nil {
 		t.Error("what a fix waits for cannot be told, and that is no error")
 	}
 }
@@ -298,12 +301,12 @@ func TestAPlaceThatIsDownHoldsUpNoOtherFix(t *testing.T) {
 	lists := func(string, string) ([]string, error) { return []string{"2.0.0"}, nil }
 	read := func(string) (string, error) { return "image: a/front:1.2.0", nil }
 	t.Chdir(anEstate(t, map[string]string{suppliers.Path: list}))
-	rules, notes, err := vulnerabilities(report("o/tool", "o/tool", "o/down", "o/open"), "", aLibrary().ask, read, render, lists)
+	rules, notes, err := vulnerabilities(report("o/tool", "o/tool", "o/down", "o/open"), "", aLibrary().ask, read, render, lists, today)
 	if err == nil || !strings.Contains(err.Error(), "o/down") {
 		t.Errorf("a place that is down: %v", err)
 	}
 	var names []string
-	for _, r := range rules {
+	for _, r := range rules.Fixes {
 		names = append(names, r.Names[0]+" "+r.Force.Slug)
 	}
 	if got := strings.Join(names, ", "); got != "o/tool security-tool, thing security-thing" {
@@ -312,10 +315,10 @@ func TestAPlaceThatIsDownHoldsUpNoOtherFix(t *testing.T) {
 	if said := strings.Join(notes, "\n"); !strings.Contains(said, "GHSA-open") || !strings.Contains(said, "Looked up 3 versions") {
 		t.Errorf("says %s", said)
 	}
-	if rules, _, err := vulnerabilities(report("o/quiet"), "", aLibrary().ask, read, func(helmRelease) (string, error) { return "image: a/front:1.2.0", nil }, lists); err != nil || rules == nil || len(rules) != 0 {
+	if rules, _, err := vulnerabilities(report("o/quiet"), "", aLibrary().ask, read, func(helmRelease) (string, error) { return "image: a/front:1.2.0", nil }, lists, today); err != nil || rules == nil || len(rules.Fixes) != 0 {
 		t.Errorf("nothing to fix: %v, %v", rules, err)
 	}
-	if rules, _, err := vulnerabilities(report("homelab/ours"), "", aLibrary().ask, read, render, lists); err == nil || rules != nil {
+	if rules, _, err := vulnerabilities(report("homelab/ours"), "", aLibrary().ask, read, render, lists, today); err == nil || rules != nil {
 		t.Errorf("nothing was looked up: %v, %v", rules, err)
 	}
 	if got := vulnerabilitiesVerb([]string{"-versions", "nothing-here.json"}); got == 0 {
