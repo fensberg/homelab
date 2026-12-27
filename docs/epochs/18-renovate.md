@@ -684,6 +684,15 @@ once per run, as a small fix.
   size of the change decide.
 - **Left out: the Node packages.** Saving them needs one more host allowed, and
   that comes in a pull request of its own (#1315).
+- **The schemas are kept too (2026-12-27, #1351).** They were left out and
+  nobody noticed: `validate / infrastructure` fetched 18 files on every run,
+  and one that answered 503 three times put #1349 out of the merge queue. An
+  older copy can hold a schema the lock has dropped, so only a file with a hash
+  in the lock is taken from it.
+- **What the cache holds, measured 2026-12-27.** Four current parts, 566 MB,
+  each under the key `main`'s files give. The providers are within 0.2% of what
+  their publishers serve, and the Go modules within 0.7% of a fresh download. In
+  the last two runs the checks asked for a part 68 times, and each was there.
 - **The store is over its limit already:** 10.7 GB against 10, about 9.4 GB of
   it copies nothing will read again (#1304).
 - **One job writes to it (2026-12-27, the operator, #1304).** Every job could,
