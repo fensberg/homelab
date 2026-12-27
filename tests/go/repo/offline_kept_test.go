@@ -2,6 +2,7 @@ package repo
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,4 +123,126 @@ basename "$1" > "$out"
 			}
 		})
 	}
+}
+
+// What main's one writer keeps is held to its lock as it is about to be saved
+// (#1304): every check after it reads what is there, and Go does not notice a
+// module changed after it was unpacked. Each kind is held by content and by
+// name, so a file no lock names is not kept either.
+func TestWhatIsKeptIsWhatTheLocksName(t *testing.T) {
+	light(t)
+	const (
+		sum      = "h1:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+		noted    = "go/cache/download/github.com/!some!one/thing/@v/v1.2.3.ziphash"
+		provider = "providers/registry.example.com/owner/one/terraform-provider-one_1.2.3_linux_amd64.zip"
+		schema   = "schemas/kinds/v1/one.json"
+		verified = "all modules verified"
+		local    = "homelab/details v0.0.0: missing ziphash: open hash: no such file or directory"
+	)
+	as := map[string]string{
+		"go/cache/download/github.com/!some!one/thing/@v/v1.2.3.zip": "a module",
+		noted:    sum,
+		provider: "a provider",
+		"providers/registry.example.com/owner/one/index.json": "{}",
+		"providers/registry.example.com/owner/one/1.2.3.json": "{}",
+		schema: "a schema",
+	}
+	for name, c := range map[string]struct {
+		changed map[string]string
+		verify  string
+		want    string
+	}{
+		"as the locks name it":               {nil, verified, ""},
+		"beside modules of our own":          {nil, local, ""},
+		"a module changed once it was there": {nil, local + `\ngithub.com/SomeOne/thing v1.2.3: dir has been modified`, "does not vouch for the modules"},
+		"a module nothing was said of":       {nil, "", "does not vouch for the modules"},
+		"a module with another hash":         {map[string]string{noted: "h1:another"}, verified, "the Go modules are not what the locks name"},
+		"a module no lock names": {map[string]string{
+			"go/cache/download/github.com/other/@v/v1.0.0.zip":     "x",
+			"go/cache/download/github.com/other/@v/v1.0.0.ziphash": sum,
+		}, verified, "the Go modules are not what the locks name"},
+		"a provider changed":       {map[string]string{provider: "another"}, verified, "the providers are not what the locks name"},
+		"a provider no lock names": {map[string]string{"providers/registry.example.com/owner/two/two.zip": "a provider"}, verified, "the providers are not what the locks name"},
+		"a schema changed":         {map[string]string{schema: "another"}, verified, "the schemas are not what the locks name"},
+		"a schema no lock names":   {map[string]string{"schemas/kinds/v1/gone.json": "a schema"}, verified, "the schemas are not what the locks name"},
+		"no schema at all":         {map[string]string{schema: ""}, verified, "None was found"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			offline := t.TempDir()
+			files := maps.Clone(as)
+			maps.Copy(files, c.changed)
+			for at, body := range files {
+				at = filepath.Join(offline, at)
+				if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if body == "" {
+					continue
+				}
+				if err := os.WriteFile(at, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			root := repository(t).CopyOf(t, "scripts/retry.sh")
+			root.Write(t, "a/go.sum", "github.com/SomeOne/thing v1.2.3 "+sum+"\n")
+			root.Write(t, "b/.terraform.lock.hcl", "provider \"registry.example.com/owner/one\" {\n  version     = \"1.2.3\"\n  hashes = [\n    \"zh:"+
+				sha256Hex([]byte("a provider"))+"\",\n  ]\n}\n")
+			root.Write(t, "scripts/deliveries.lock", "# [schema: kinds KINDS_VERSION=1]\nhttps://raw.githubusercontent.com/owner/kinds/v1/one.json --hash=sha256:"+
+				sha256Hex([]byte("a schema"))+"\n# [end]\n")
+			root.Commit(t, "three locks")
+			path := fakeTools(t, map[string]string{"docker": offlineDocker, "go": "printf '%b' '" + c.verify + "'\nexit 1\n"})
+			out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "GIT_CONFIG_GLOBAL=/dev/null",
+				"IMAGE=image", "OFFLINE=" + offline}}, "bash", "-c", "export GITHUB_WORKSPACE=\"$PWD\"\n"+holdStep(t))
+			if c.want == "" {
+				if err != nil {
+					t.Fatalf("what the locks name was not kept: %v\n%s%s", err, out, errs)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(string(out), "::error::nothing is kept: ") || !strings.Contains(string(out), c.want) {
+				t.Errorf("it was to be refused, saying %q: %v\n%s%s", c.want, err, out, errs)
+			}
+		})
+	}
+}
+
+// holdStep is the step that holds what is kept, and where it stands: before
+// anything is saved, with nothing after it but the saving and the asking
+// whether each part is there.
+func holdStep(t *testing.T) string {
+	t.Helper()
+	var action struct {
+		Runs struct {
+			Steps []struct {
+				ID   string            `yaml:"id"`
+				If   string            `yaml:"if"`
+				Run  string            `yaml:"run"`
+				Uses string            `yaml:"uses"`
+				With map[string]string `yaml:"with"`
+			} `yaml:"steps"`
+		} `yaml:"runs"`
+	}
+	repository(t).YAMLInto(t, workflowPath("offline/action.yml"), &action)
+	held, script := false, ""
+	saved, confirmed := map[string]bool{}, map[string]bool{}
+	for _, s := range action.Runs.Steps {
+		part := s.With["path"] + " " + s.With["key"]
+		switch {
+		case s.ID == "held":
+			held, script = s.If == "${{ inputs.keep == 'true' }}", s.Run
+		case strings.HasSuffix(s.Uses, "/cache-save"):
+			if !held {
+				t.Errorf("%s is saved before it is held to its lock", part)
+			}
+			saved[part] = true
+		case held && s.With["required"] == "true":
+			confirmed[part] = true
+		case held && s.Run != "":
+			t.Errorf("a program runs between the hold and the saving, and could change what is saved: %s", s.Run)
+		}
+	}
+	if len(saved) == 0 || !maps.Equal(saved, confirmed) {
+		t.Errorf("saved %v and confirmed %v, which are to be the same parts: a save that failed only warns", saved, confirmed)
+	}
+	return script
 }

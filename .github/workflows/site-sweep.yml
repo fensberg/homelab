@@ -15,9 +15,9 @@ name: "Site Sweep"
 # patrol still reports a queue that is not moving; taking the dead ones away is
 # this.
 #
-# It holds no credential that reaches the estate. Cancelling a workflow run is
-# the only thing it writes, and `actions: write` is the narrowest permission
-# GitHub offers for it.
+# It holds no credential that reaches the estate. Cancelling a workflow run and
+# deleting a cache entry are the only things it writes, and `actions: write` is
+# the narrowest permission GitHub offers for either.
 
 on:
   schedule:
@@ -45,9 +45,10 @@ jobs:
     name: "Site Sweep"
     runs-on: ubuntu-24.04
     permissions:
-      # read to ask what is queued; write to cancel a run whose branch is
-      # gone. Here rather than on the workflow, so a job added beside it does
-      # not inherit it.
+      # read to ask what is queued and what is in the cache; write to cancel
+      # a run whose branch is gone, and to delete an entry nothing reads
+      # (#1304). Here rather than on the workflow, so a job added beside it
+      # does not inherit it.
       actions: write
       contents: read
     # Bounded so a stuck job cannot bill a metered vendor for six hours, which
@@ -64,10 +65,10 @@ jobs:
       - name: Setup Go
         uses: $/.github/workflows/setup-go
 
-      - name: Sweep away queued runs that can never produce a result
+      - name: Sweep away dead queued runs and unread cache entries
         env:
           # Read-only on contents, write on actions, and scoped to this
           # repository by GitHub. It reaches nothing in the estate.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: task clean:queue
+        run: task clean:github

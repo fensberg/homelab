@@ -1,0 +1,8 @@
+guard: TestWhatIsKeptIsWhatTheLocksName
+file: .github/workflows/offline/action.yml
+find: "        key: ${{ steps.schemas.outputs.key }}\n        lookup-only: \"true\"\n        required: \"true\"\n"
+replace: "        key: ${{ steps.schemas.outputs.key }}\n        lookup-only: \"true\"\n        required: \"false\"\n"
+mentions: "which are to be the same parts"
+why: >
+  A save that failed only warns. A part nobody confirms is there can be
+  missing every night while the run stays green.
