@@ -1,0 +1,9 @@
+guard: TestATrialHoldsOneUpdateAlone
+file: scripts/tasks/update/take.sh
+find: 'cat "$work/packages" >"$packages"'
+replace: "true"
+mentions: "B_VERSION: scripts/python/uv.lock is"
+why: >-
+  A Python tool's version without its packages in uv's lock is refused by the
+  guard on the two, so each such update would be set aside for no fault of its
+  own.

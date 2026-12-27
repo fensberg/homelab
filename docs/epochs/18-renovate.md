@@ -90,8 +90,8 @@ This does not wait for the list above.
 | What                                                                                  | Where                               |
 | ------------------------------------------------------------------------------------- | ----------------------------------- |
 | What each chart makes is committed and scanned. Chart updates wait for it             | #1262, up next                      |
-| Go back to an older version when nothing newer has the fix                            | #1299                               |
-| Say when a package should be left for another one                                     | Below                               |
+| Pick the version to be on by one rule: supported, a week old, with no known flaw      | #1299                               |
+| Remove a tool whose project is over, and look hard at one that has gone quiet         | #1367                               |
 | One writer to the Actions cache, checked before it saves. The sweeper clears it. Done | #1304                               |
 | Trials for a red security pull request. Parked, 2026-12-26                            | Below                               |
 | Newer versions, as commits on a branch the agent has committed to. Parked, 2026-12-26 | Below                               |
@@ -297,7 +297,6 @@ one, and GitHub refused one of them (503).
 
 - **An order downloads only what moved.** A file whose version and address are
   the lock's keeps its line. What is installed is held to the hash either way.
-  What comes from PyPI is still worked out again each time.
 - **A lock that was not written is tried again by the next run.** Renovate did
   that only when somebody ticked a box. A pull request somebody else has
   committed to since is left as it is.
@@ -550,13 +549,65 @@ does not wait, and neither does a fix for a vulnerability.
   - Each release line is judged by its own fix. One out for an older line
     says nothing of a later one, whose own may still be coming.
   - What is left: a project taken over could announce a fix that is its
-    poison, which the review and the checks still stand before; and a
-    package only a lock names is not looked up by this.
+    poison, which the review and the checks still stand before.
 - **Going back to an older version (2026-12-25, #1299).** When nothing newer
   has the fix, a tool goes back to the newest older version with no known
   vulnerability, judged by release line, and the bad one stays blocked until a
   fix is announced. For a platform part, a provider or a chart the run only
   says so. Kept out of this epoch: standing Renovate up does not need it.
+- **One rule picks the version (2026-12-27, #1299).** Going back became part of
+  it. The operator: _"We are not experts in every tool ever so we must rely on
+  something else to tell us which version we should actually be currently on or
+  which version to move to."_ Of the versions a week old, the newest on a line
+  its publisher still supports with no known flaw, or the least bad one. Known
+  flaws come from the places asked already, and supported lines from
+  endoflife.date, approved for that (#1366). It is built next.
+
+### The Python packages the tools bring
+
+**Chose (2026-12-27):** `uv` chooses and locks them, in
+`scripts/python/uv.lock`. They move in a pull request of their own, which
+Renovate makes, and stay where they are when a tool moves.
+**Because:** `scripts/deliveries.lock` names 161 Python packages, and every
+order took the newest of each. An update of OPA brought five packages nobody
+had asked for, one of them an hour old. Pull requests built either side of a
+release were in conflict: 18 pairs of the first nine (#1034).
+**Rejected:** our own resolver taught to hold them, which was built and closed
+(#1364): Python would have been the one kind of package that did not come
+through Renovate. And `pip-compile`, compared by running both: it locks for
+one Python at a time, and can let no single package past the week, so a fix
+would wait or everything would skip it.
+
+- **The nine versions stay in `scripts/versions.env`,** like every other
+  tool's. The order writes them into a project file for `uv`, has it lock, and
+  writes the Python part of `scripts/deliveries.lock` from that. So what
+  installs the tools did not change, and `uv` runs only where an order does.
+- **`uv` holds every package to the week by itself.** What `main` holds that is
+  younger is let past, to the day it came out, or `uv` would move it back. The
+  tools are let past: which version to take is chosen in `versions.env`.
+- **A flaw announced in one is said by name in every run,** with the version
+  that mends it. A fix waits a day and not the week, and comes in the packages'
+  pull request once the tools can do with it. Six are flawed on 2026-12-27:
+  `mcp`, `virtualenv`, `asteval` and `wcmatch` have a fix the tools do not
+  accept, and `orjson` and `ecdsa` have none. One of `orjson`'s is critical.
+  No check refuses them: Trivy reads `uv.lock`, takes them for development
+  packages and leaves them out.
+- **One of those gets no pull request of its own.** `uv` refuses a fix a tool
+  does not accept, so it would have no lock in every run. GitHub does raise an
+  alert for it from now on, because it reads `uv.lock`. Until Dependabot goes
+  (step 10), its security updates may open one too.
+- **Nothing is built to be locked.** A package with no wheel would run its own
+  code to say what it needs, beside Renovate's token.
+- **Tried** with Renovate's own commands: with `certifi` put back a version, an
+  update of Semgrep left it there and changed Semgrep's lines alone, and the
+  packages' update moved it and nothing else.
+- **What changed in the lock:** no version. `uv` lists only the files our
+  machines can install. It also left out `tomli` and `typing-extensions`
+  where only an older Python than ours needs them.
+- `uv` belongs to OpenAI, which was said when it was approved (#1365). It
+  reads PyPI and holds no credential.
+- **The old resolver went in the same change.** Its tests are replaced by more
+  of the new one's, so nothing is checked less.
 
 ### When to leave a package, and when to take a major version
 
@@ -565,6 +616,11 @@ package when a reason to leave it first appears: no release for a year, an
 archived repository, its author marked it deprecated, a vulnerability with no
 fix, or nothing uses it any more. It is replaced, dropped, or kept with the
 reason written, and it fails no check. Not built.
+
+**Changed (2026-12-27, the operator, #1367):** a tool whose project is over
+gets a pull request that removes it, and one that has only gone quiet is
+looked at hard. An old release does not tell the two apart:
+`pre-commit-hooks` had none for 16 months, and was worked on that week.
 
 **When a new major version is taken (2026-12-25).** We expect to move, and
 early is easier, while less depends on it. How early is weighed by what breaks
@@ -743,6 +799,7 @@ once per run, as a small fix.
 | 2026-12-26 | The runners' design and the cache are agreed, the new runner version merges (#1308), deploys run again (#1311), and this record is made                                        |
 | 2026-12-26 | The whole flow is reviewed before more is built. The shared security pull request goes, and two pieces are parked. The clean run is next                                       |
 | 2026-12-26 | The first try at a clean run is red: ten pull requests have no lock after a bad minute at GitHub. What it showed is mended, and security fixes say how bad they are            |
+| 2026-12-27 | `uv` takes over the Python packages the tools bring (#1034), after our own resolver for it was built and closed (#1364). One rule is to pick every version (#1299)             |
 
 ## Deferred
 

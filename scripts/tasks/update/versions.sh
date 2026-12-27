@@ -21,7 +21,7 @@ set -euo pipefail
 : "${RENOVATE_TOKEN:?}" "${GITHUB_REPOSITORY:?}"
 
 # From the project's own registry (scripts/approved-suppliers.yml). The full
-# image, because ordering the tools' lock asks pip.
+# image, because ordering the tools' lock starts a Python.
 image="ghcr.io/renovatebot/renovate:45.49.3-full@sha256:6d3c511ed507bafd236e2386c4ebe26a0cdd3e0b116dfe0f2b5b66532621e298"
 
 work="$(mktemp -d)"
@@ -70,6 +70,28 @@ PNPM
 	echo
 } >"$work/bin/pnpm"
 chmod 0755 "$work/bin/pnpm"
+
+# The same for uv, which locks what the Python tools bring (#1034). It takes a
+# day and no version, so each package main holds that is under a week old is
+# let past to the day it came out, and one that mends a flaw to its own. The
+# uv is ours, by its hash: which one the image holds is not ours to say.
+bash scripts/take-delivery.sh uv
+cp "$HOME/.local/bin/uv" "$work/bin/uv"
+past="$(go run -C scripts/procurement . python-let-past)" || unasked=1
+[ -n "$past" ] || {
+	echo "::error::scripts/python/uv.lock was not read, so uv would move back what it holds."
+	exit 1
+}
+{
+	cat <<'UV'
+#!/bin/bash
+[ "${1:-}" = lock ] || exec /procurement/uv "$@"
+exec /procurement/uv "$@" \
+UV
+	jq -j '.[] | " --exclude-newer-package " + @sh' <<<"$past"
+	echo
+} >"$work/bin/uv-told"
+chmod 0755 "$work/bin/uv" "$work/bin/uv-told"
 
 # Handed in as rules and never as RENOVATE_FORCE: a list of rules there takes
 # the place of every rule in .github/renovate.json, and what those hold back
@@ -130,6 +152,7 @@ docker run --rm \
 	--env LOG_FORMAT=json \
 	--volume "$work/bin:/procurement:ro" \
 	--volume "$work/bin/pnpm:/home/ubuntu/bin/pnpm:ro" \
+	--volume "$work/bin/uv-told:/home/ubuntu/bin/uv:ro" \
 	--volume "$PWD:$PWD:ro" \
 	--volume "$work/out:/out" \
 	"$image" | jq --unbuffered -rR "$cause"' . as $line | (fromjson? | objects | "\(.time // "" | .[11:19]) \(told)") // $line' || status="${PIPESTATUS[0]}"

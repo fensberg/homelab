@@ -1,0 +1,38 @@
+# GENERATED - do not edit. Written by task order-deliveries from the versions in
+# scripts/versions.env. uv keeps the lock beside it, of these tools and every
+# package they bring, and scripts/deliveries.lock is written from that.
+
+[project]
+name = "delivered-python-tools"
+version = "0"
+requires-python = ">=3.12"
+
+[dependency-groups]
+ansible = ["ansible==14.7.0"]
+ansible-core = ["ansible-core==2.21.7"]
+checkov = ["checkov==3.4.15"]
+codespell = ["codespell==2.4.3"]
+kubernetes = ["kubernetes==37.0.3"]
+pre-commit = ["pre-commit==4.7.0"]
+pre-commit-hooks = ["pre-commit-hooks==6.0.0"]
+semgrep = ["semgrep==1.189.0"]
+zizmor = ["zizmor==1.33.1"]
+
+[tool.uv]
+package = false
+default-groups = []
+no-build = true
+environments = ["python_full_version < '3.14' and sys_platform == 'linux' and platform_machine == 'x86_64'"]
+exclude-newer = "7 days"
+
+# Which version of a tool to take is decided in versions.env.
+[tool.uv.exclude-newer-package]
+ansible = false
+ansible-core = false
+checkov = false
+codespell = false
+kubernetes = false
+pre-commit = false
+pre-commit-hooks = false
+semgrep = false
+zizmor = false

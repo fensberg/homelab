@@ -80,7 +80,6 @@ debt:
   - 'json:"status"'
   - 'json:"token"'
   - 'json:"value"'
-  - 'json:"version"'
   - 'json:"volid"'
   - "kube-prometheus-stack"
   - "no tools: entry in "

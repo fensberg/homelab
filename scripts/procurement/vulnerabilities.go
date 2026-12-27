@@ -53,13 +53,14 @@ func (p pinned) at() string {
 }
 
 // lookedInto is whether a version is looked up by itself. What a chart ships
-// is, by the chart. Which Go or Node a package needs is no version that runs.
+// is, by the chart, and a Python tool by its pin in versions.env. Which Go or
+// Node a package needs is no version that runs.
 func (p pinned) lookedInto() bool {
 	if _, ok := versionOf(p.at()); !ok {
 		return false
 	}
 	switch p.Manager {
-	case "flux", deliveries.ReadsRenovate:
+	case "flux", deliveries.ReadsRenovate, deliveries.ReadsPython:
 		return false
 	case "gomod", "npm":
 		return p.Datasource != deliveries.GoVersions && p.Datasource != deliveries.NodeVersions

@@ -103,6 +103,11 @@ func noVersion(d dependency, everything reading, signed string, text func(string
 		// Debian keeps the current version alone. The base it is installed on
 		// is held by its digest (policy/conftest/rules/image_bases).
 		return true
+	case d.Manager == deliveries.ReadsPython && d.File == deliveries.PythonProjectPath:
+		// A tool the order writes there from its pin, which is listed too, and
+		// which Pythons it is locked for. What the tools bring is moved by
+		// making uv's lock again (locksPythonAgain).
+		return true
 	case d.Manager == deliveries.ReadsRenovate:
 		// Which versions Renovate may choose from, and nothing that runs.
 		return true
@@ -413,6 +418,32 @@ func holdsNothing(rule map[string]any, everything reading) bool {
 	return matched > 0
 }
 
+// movesWithUVsLock is whether what a rule switches off is the Python tools and
+// what they bring, one version at a time: a tool moves with its pin in
+// versions.env, and the rest when uv makes its lock again.
+func movesWithUVsLock(rule map[string]any, again bool) bool {
+	by := 0
+	for key := range rule {
+		if strings.HasPrefix(key, "match") {
+			by++
+		}
+	}
+	return again && by == 2 && reflect.DeepEqual(rule["matchManagers"], []any{deliveries.ReadsPython}) && rule["matchDepTypes"] != nil
+}
+
+// locksPythonAgain is whether the settings have uv make its lock again, and
+// the lock the tools are installed from written in the same pull request.
+func locksPythonAgain(settings any, rules []rule) bool {
+	all, _ := settings.(map[string]any)
+	reader, _ := all[deliveries.ReadsPython].(map[string]any)
+	again, _ := reader["lockFileMaintenance"].(map[string]any)
+	return again["enabled"] == true && slices.ContainsFunc(rules, func(r rule) bool {
+		return !r.narrower && slices.Contains(r.Files, deliveries.PythonProjectPath) && slices.ContainsFunc(r.After.Commands, func(c string) bool {
+			return strings.HasSuffix(c, " "+deliveries.OrderVerb)
+		})
+	})
+}
+
 // movesWithAnother is whether what a rule switches off is versions the order
 // pins itself, each when the version it comes with moves. That one has to be
 // moved and ordered: held still too, it would leave both behind.
@@ -534,8 +565,13 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, signed string) (
 	if err != nil {
 		return nil, 0, err
 	}
-	if len(moved) > len(everything) {
-		return nil, 0, fmt.Errorf("Renovate read %d versions with nothing held back and %d as it is set, so the first reading missed some", len(everything), len(moved))
+	// What only uv's lock names is read where a rule asks for it, and nowhere
+	// else (movesWithUVsLock).
+	asSet := slices.DeleteFunc(slices.Clone(moved), func(d dependency) bool {
+		return d.Manager == deliveries.ReadsPython && d.Kind == filepath.Base(deliveries.PythonLockPath)
+	})
+	if len(asSet) > len(everything) {
+		return nil, 0, fmt.Errorf("Renovate read %d versions with nothing held back and %d as it is set, so the first reading missed some", len(everything), len(asSet))
 	}
 	lines, err := os.ReadFile(fingerprintsFile)
 	if err != nil {
@@ -562,15 +598,21 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, signed string) (
 		return string(body)
 	}
 	ordered := orderedWith(rules, moved, text(versionsPath))
+	again := locksPythonAgain(settings, rules)
 	harmless := func(rule map[string]any) bool {
 		return holdsNothing(rule, everything) || movesWithAnother(rule, ordered, text(versionsPath)) ||
-			movesWithItsChart(rule, rules, moved, signed, text)
+			movesWithItsChart(rule, rules, moved, signed, text) || movesWithUVsLock(rule, again)
 	}
 	entries, err := suppliers.Announcements([]byte(text(suppliers.Path)))
 	if err != nil {
 		return nil, 0, err
 	}
-	gaps := append(switchedOff(settings, harmless), immovable(everything, moved, rules, found, signed, text)...)
+	var gaps []string
+	if !again && slices.ContainsFunc(everything, func(d dependency) bool { return d.Manager == deliveries.ReadsPython }) {
+		gaps = append(gaps, ".github/renovate.json: what the Python tools bring does not move: uv is not told to make "+deliveries.PythonLockPath+" again, with the order after it")
+	}
+	gaps = append(gaps, switchedOff(settings, harmless)...)
+	gaps = append(gaps, immovable(everything, moved, rules, found, signed, text)...)
 	return append(gaps, nowhere(everything, entries, signed, text)...), len(everything), nil
 }
 

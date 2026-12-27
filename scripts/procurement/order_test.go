@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -158,79 +159,25 @@ func TestNamesAreNormalisedPerPEP503(t *testing.T) {
 	}
 }
 
-func set(pkgs ...resolvedPackage) map[string]resolvedPackage {
-	out := map[string]resolvedPackage{}
-	for _, p := range pkgs {
-		out[normalizeName(p.Name)] = p
-	}
-	return out
-}
-
-func TestAClosureFollowsRequirementsAndOnlyRequestedExtras(t *testing.T) {
-	s := set(
-		resolvedPackage{"tool", "1", []string{"Lib[fast] >=1", "unused-extra; extra == 'docs'", "absent ; sys_platform == 'win32'"}},
-		resolvedPackage{"lib", "2", []string{"speedup; extra == \"fast\"", "base"}},
-		resolvedPackage{"speedup", "3", nil},
-		resolvedPackage{"base", "4", nil},
-		resolvedPackage{"unused-extra", "5", nil},
-		resolvedPackage{"other-tool", "6", nil},
-	)
-	got, err := closureOf("tool", s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Join(got, ",") != "base,lib,speedup,tool" {
-		t.Fatalf("closure = %v", got)
-	}
-	if _, err := closureOf("missing", s); err == nil {
-		t.Fatal("a tool pip did not resolve must be refused, not given an empty closure")
-	}
-}
-
-func TestResolutionsThatDisagreeAreListed(t *testing.T) {
-	a := set(resolvedPackage{"x", "1", nil}, resolvedPackage{"y", "1", nil})
-	b := set(resolvedPackage{"x", "2", nil}, resolvedPackage{"z", "1", nil})
-	got := strings.Join(differences(a, b), "|")
-	for _, want := range []string{"x 1 against 2", "y 1 only on the first", "z 1 only on the second"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("differences missing %q: %s", want, got)
+// resolver answers for uv: a line for each tool and each package it brings.
+// It notes what it was asked for, all at once.
+func resolver(asked *[]string, brings map[string][]string) sectionsFunc {
+	return func(tools []declaredDelivery) (out []lockSection, err error) {
+		var all []string
+		for _, d := range tools {
+			all = append(all, d.Name+"=="+d.Version)
+			s := lockSection{Kind: d.Kind, Name: d.Name, VersionKey: d.VersionKey, Version: d.Version}
+			for _, line := range append([]string{d.Name + "==" + d.Version}, brings[d.Name]...) {
+				s.Lines = append(s.Lines, line+" --hash=sha256:h")
+			}
+			out = append(out, s)
 		}
-	}
-	if len(differences(a, a)) != 0 {
-		t.Error("identical resolutions must not differ")
-	}
-}
-
-func TestPipsReportIsReadIntoNormalisedPackages(t *testing.T) {
-	got, err := parsePipReport([]byte(`{"install":[{"metadata":{"name":"PyYAML","version":"6.0.3","requires_dist":["a"]}}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p := got["pyyaml"]; p.Version != "6.0.3" || len(p.Requires) != 1 {
-		t.Fatalf("got %+v", got)
-	}
-	if _, err := parsePipReport([]byte(`{"install":[]}`)); err == nil {
-		t.Fatal("a report that installs nothing must be refused, or the lock is empty and reads as locked")
-	}
-	if _, err := parsePipReport([]byte(`not json`)); err == nil {
-		t.Fatal("an unreadable report must be refused")
+		*asked = append(*asked, strings.Join(all, " "))
+		return out, nil
 	}
 }
 
-func TestEveryFileDigestPyPIServesIsKept(t *testing.T) {
-	got, err := parsePypiRelease([]byte(`{"urls":[{"digests":{"sha256":"bb"}},{"digests":{"sha256":"aa"}},{"digests":{"sha256":"aa"}},{"digests":{}}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Join(got, ",") != "aa,bb" {
-		t.Fatalf("got %v", got)
-	}
-	if _, err := parsePypiRelease([]byte(`{`)); err == nil {
-		t.Fatal("an unreadable release must be refused")
-	}
-}
-
-// The whole path, with pip and PyPI replaced.
+// The whole path, with uv and every download replaced.
 func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 	root := t.TempDir()
 	must := func(err error) {
@@ -243,31 +190,21 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 	must(os.WriteFile(filepath.Join(root, suppliersPath), []byte(suppliersFixture), 0o644))
 	must(os.WriteFile(filepath.Join(root, versionsPath), []byte(fixtureVersions+"\nENGINE_VERSION=7\n"), 0o644))
 
-	resolved := set(
-		resolvedPackage{"checkov", "3.3.17", []string{"PyYAML>=6"}},
-		resolvedPackage{"pre-commit", "4.6.2", []string{"pyyaml", "cfgv"}},
-		resolvedPackage{"PyYAML", "6.0.3", nil},
-		resolvedPackage{"cfgv", "3.4.0", nil},
-	)
 	var asked []string
-	resolve := func(py string, reqs []string) (map[string]resolvedPackage, error) {
-		asked = append(asked, py+":"+strings.Join(reqs, " "))
-		return resolved, nil
-	}
-	hashes := func(name, version string) ([]string, error) { return []string{"h-" + normalizeName(name)}, nil }
+	resolve := resolver(&asked, map[string][]string{"checkov": {"cfgv==3.4.0"}, "pre-commit": {"cfgv==3.4.0"}})
 	var fetched []string
 	fetch := func(u string) (string, error) { fetched = append(fetched, u); return "f-hash", nil }
 
-	got, err := renderDeliveriesLock(root, resolve, hashes, fetch)
+	got, err := renderDeliveriesLock(root, resolve, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(asked) != len(lockedPythons) || !strings.Contains(asked[0], "checkov==3.3.17 pre-commit==4.6.2") {
+	if !slices.Equal(asked, []string{"checkov==3.3.17 pre-commit==4.6.2"}) {
 		t.Fatalf("resolution was asked %v", asked)
 	}
 	for _, want := range []string{
-		"# [pypi: checkov CHECKOV_VERSION=3.3.17]\ncheckov==3.3.17 --hash=sha256:h-checkov\npyyaml==6.0.3 --hash=sha256:h-pyyaml\n# [end]\n",
-		"# [pypi: pre-commit PRE_COMMIT_VERSION=4.6.2]\ncfgv==3.4.0 --hash=sha256:h-cfgv\npre-commit==4.6.2 --hash=sha256:h-pre-commit\npyyaml==6.0.3 --hash=sha256:h-pyyaml\n# [end]\n",
+		"# [pypi: checkov CHECKOV_VERSION=3.3.17]\ncheckov==3.3.17 --hash=sha256:h\ncfgv==3.4.0 --hash=sha256:h\n# [end]\n",
+		"# [pypi: pre-commit PRE_COMMIT_VERSION=4.6.2]\npre-commit==4.6.2 --hash=sha256:h\ncfgv==3.4.0 --hash=sha256:h\n# [end]\n",
 		"# [fetch: hadolint HADOLINT_VERSION=2.15.1]\nhttps://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64 --hash=sha256:f-hash\n# [end]\n",
 		"# [schema: schema-catalog SCHEMAS_VERSION=abc]\nhttps://example.com/abc/a/one.json --hash=sha256:f-hash\nhttps://example.com/abc/b/two.json --hash=sha256:f-hash\n# [end]\n",
 		"GENERATED - do not edit",
@@ -291,7 +228,7 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 		held("github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64", hash)+"# [end]\n"+
 		"# [schema: schema-catalog SCHEMAS_VERSION=abc]\n"+held(one, hash)+held(two, "cut-short")+"# [end]\n"), 0o644))
 	fetched = nil
-	again, err := renderDeliveriesLock(root, resolve, hashes, fetch)
+	again, err := renderDeliveriesLock(root, resolve, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,49 +236,21 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 		t.Errorf("downloaded %v, want hadolint, which moved, and the one file with no whole hash:\n%s", fetched, again)
 	}
 	must(os.WriteFile(filepath.Join(root, lockPath), []byte("# [fetch: a A_VERSION=1]\n"), 0o644))
-	if _, err := renderDeliveriesLock(root, resolve, hashes, fetch); err == nil {
+	if _, err := renderDeliveriesLock(root, resolve, fetch); err == nil {
 		t.Error("a lock that cannot be read was taken as holding nothing")
 	}
 	must(os.Remove(filepath.Join(root, lockPath)))
 
 	// Every way the inputs can make a lock untrustworthy is a refusal.
-	calls := 0
-	disagree := func(py string, reqs []string) (map[string]resolvedPackage, error) {
-		calls++
-		if calls == 2 {
-			return set(resolvedPackage{"checkov", "3.3.17", nil}), nil
-		}
-		return resolved, nil
+	broken := func([]declaredDelivery) ([]lockSection, error) { return nil, errors.New("uv broke") }
+	if _, err := renderDeliveriesLock(root, broken, fetch); err == nil || !strings.Contains(err.Error(), "uv broke") {
+		t.Errorf("a failed resolution must be refused, got %v", err)
 	}
-	if _, err := renderDeliveriesLock(root, disagree, hashes, fetch); err == nil || !strings.Contains(err.Error(), "resolve differently") {
-		t.Errorf("interpreters that disagree must be refused, got %v", err)
-	}
-	stray := func(string, []string) (map[string]resolvedPackage, error) {
-		s := set(resolvedPackage{"orphan", "1", nil})
-		for k, v := range resolved {
-			s[k] = v
-		}
-		return s, nil
-	}
-	if _, err := renderDeliveriesLock(root, stray, hashes, fetch); err == nil || !strings.Contains(err.Error(), "no tool's dependency closure reaches") {
-		t.Errorf("a resolved package no closure reaches must be refused, got %v", err)
-	}
-	if _, err := renderDeliveriesLock(root, func(string, []string) (map[string]resolvedPackage, error) {
-		return nil, errors.New("pip broke")
-	}, hashes, fetch); err == nil {
-		t.Error("a failed resolution must be refused")
-	}
-	if _, err := renderDeliveriesLock(root, resolve, func(string, string) ([]string, error) { return nil, nil }, fetch); err == nil {
-		t.Error("a release with no files must be refused, or its line has no hash and pip refuses it at install time")
-	}
-	if _, err := renderDeliveriesLock(root, resolve, func(string, string) ([]string, error) { return nil, errors.New("offline") }, fetch); err == nil {
-		t.Error("a failed hash lookup must be refused")
-	}
-	if _, err := renderDeliveriesLock(root, resolve, hashes, func(string) (string, error) { return "", errors.New("gone") }); err == nil {
+	if _, err := renderDeliveriesLock(root, resolve, func(string) (string, error) { return "", errors.New("gone") }); err == nil {
 		t.Error("a failed fetch must be refused")
 	}
 	must(os.WriteFile(filepath.Join(root, suppliersPath), []byte("tools:\n  - source: a/b\n    version: X\n"), 0o644))
-	if _, err := renderDeliveriesLock(root, resolve, hashes, fetch); err == nil || !strings.Contains(err.Error(), "nothing to order") {
+	if _, err := renderDeliveriesLock(root, resolve, fetch); err == nil || !strings.Contains(err.Error(), "nothing to order") {
 		t.Errorf("no declared delivery must be refused, got %v", err)
 	}
 }
@@ -362,28 +271,6 @@ func TestABinaryNamedUnlikeItsRepositoryIsDeliveredByThatName(t *testing.T) {
 	}
 }
 
-// pip is offered every glibc the locked machines can run, so a tool whose
-// wheels need a newer one than manylinux2014 is resolved rather than held at
-// its last old build - and none newer than the machines have.
-func TestTheLockOffersEveryPlatformTheMachinesRun(t *testing.T) {
-	got := lockedPlatforms()
-	has := map[string]bool{}
-	for _, p := range got {
-		has[p] = true
-	}
-	for _, want := range []string{"manylinux_2_39_x86_64", "manylinux_2_35_x86_64", "manylinux_2_28_x86_64", "manylinux_2_17_x86_64", "manylinux2014_x86_64", "linux_x86_64"} {
-		if !has[want] {
-			t.Errorf("pip is not offered %s: %v", want, got)
-		}
-	}
-	if has["manylinux_2_40_x86_64"] || has["manylinux_2_16_x86_64"] {
-		t.Errorf("pip is offered a platform outside the machines' glibc: %v", got)
-	}
-	if got[0] != "manylinux_2_39_x86_64" {
-		t.Errorf("the newest platform is offered first, and is %s", got[0])
-	}
-}
-
 // A library is resolved in the one resolution with the tools that import it,
 // and its section keeps its own kind, which is what tells take-delivery.sh to
 // give it nothing on PATH.
@@ -401,25 +288,17 @@ func TestALibraryIsResolvedWithTheToolsThatImportIt(t *testing.T) {
 		}
 	}
 	var asked []string
-	resolve := func(py string, reqs []string) (map[string]resolvedPackage, error) {
-		asked = append(asked, strings.Join(reqs, " "))
-		return set(
-			resolvedPackage{"ansible-core", "2.21.3", []string{"PyYAML"}},
-			resolvedPackage{"kubernetes", "4.2.0", []string{"PyYAML"}},
-			resolvedPackage{"PyYAML", "6.0.3", nil},
-		), nil
-	}
-	hashes := func(name, _ string) ([]string, error) { return []string{"h-" + normalizeName(name)}, nil }
+	resolve := resolver(&asked, map[string][]string{"kubernetes": {"cfgv==3.4.0"}})
 	fetch := func(string) (string, error) { return "f-hash", nil }
-	got, err := renderDeliveriesLock(root, resolve, hashes, fetch)
+	got, err := renderDeliveriesLock(root, resolve, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(asked) != len(lockedPythons) || !strings.Contains(asked[0], "kubernetes==4.2.0") || !strings.Contains(asked[0], "ansible-core==2.21.3") {
+	if len(asked) != 1 || !strings.Contains(asked[0], "kubernetes==4.2.0") || !strings.Contains(asked[0], "ansible-core==2.21.3") {
 		t.Errorf("the library was not resolved in one resolution with the tool: %v", asked)
 	}
 	for _, want := range []string{
-		"# [library: kubernetes LIB_VERSION=4.2.0]\nkubernetes==4.2.0 --hash=sha256:h-kubernetes\npyyaml==6.0.3 --hash=sha256:h-pyyaml\n# [end]\n",
+		"# [library: kubernetes LIB_VERSION=4.2.0]\nkubernetes==4.2.0 --hash=sha256:h\ncfgv==3.4.0 --hash=sha256:h\n# [end]\n",
 		"# [pypi: ansible-core ANSIBLE_CORE_VERSION=2.21.3]\n",
 	} {
 		if !strings.Contains(got, want) {
@@ -441,17 +320,12 @@ func TestAToolApprovedAndNotOrderedGetsNoSection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	resolve := func(string, []string) (map[string]resolvedPackage, error) {
-		return set(
-			resolvedPackage{"checkov", "3.3.17", nil},
-			resolvedPackage{"pre-commit", "4.6.2", nil},
-		), nil
-	}
-	hashes := func(name, _ string) ([]string, error) { return []string{"h-" + name}, nil }
+	var asked []string
+	resolve := resolver(&asked, nil)
 	var fetched []string
 	fetch := func(u string) (string, error) { fetched = append(fetched, u); return "f-hash", nil }
 
-	got, err := renderDeliveriesLock(root, resolve, hashes, fetch)
+	got, err := renderDeliveriesLock(root, resolve, fetch)
 	if err != nil {
 		t.Fatalf("a tool approved and not yet ordered refused the order: %v", err)
 	}

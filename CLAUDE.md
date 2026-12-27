@@ -276,6 +276,8 @@ belongs in an epoch record.
   their own ecosystem are pinned by version in `scripts/versions.env` and by
   hash in `scripts/deliveries.lock` - a Python tool's whole dependency closure,
   a fetched file itself - and installed only by `scripts/take-delivery.sh`.
+  `uv` chooses what the Python tools bring, in `scripts/python/uv.lock`, and
+  the lock's Python part is written from that.
   `task order-deliveries` writes the lock (procurement); `security
 guard-deliveries` refuses one that disagrees (#416). A `tools:` entry
   whose version `versions.env` does not set yet is approved and not ordered:

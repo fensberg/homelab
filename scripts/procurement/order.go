@@ -31,8 +31,8 @@
 //
 // A KIND IS A RESOLVER. Each section of the lock names its kind -
 // `# [pypi: checkov CHECKOV_VERSION=3.3.17]` - and a kind turns a declared
-// version into pinned, hashed lines. PyPI is order-pypi.go; a file fetched from
-// a URL is order-fetch.go. A third is a new resolver, not a new mechanism.
+// version into pinned, hashed lines. PyPI is order-python.go; a file fetched
+// from a URL is order-fetch.go. A third is a new resolver, not a new mechanism.
 //
 // A library (`library: kubernetes`) shares PyPI's resolver and differs only
 // in how it is installed: a package with no command, which a tool in the
@@ -47,8 +47,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"homelab/details/deliveries"
 	"homelab/details/envfile"
@@ -118,7 +120,8 @@ func order(args []string) int {
 	if err := orderCarried(root, readText, renderChart); err != nil {
 		return orderRefuses(err.Error())
 	}
-	body, err := renderDeliveriesLock(root, pipResolve, pypiHashes, fetchHash)
+	python := &pythonOrder{root: root, uv: runUV, now: time.Now()}
+	body, err := renderDeliveriesLock(root, python.sections, fetchHash)
 	if err != nil {
 		return orderRefuses(err.Error())
 	}
@@ -127,6 +130,9 @@ func order(args []string) int {
 		return orderRefuses(err.Error())
 	}
 	if err := orderRenders(root, body, readText, ownScripts); err != nil {
+		return orderRefuses(err.Error())
+	}
+	if err := python.write(); err != nil {
 		return orderRefuses(err.Error())
 	}
 	// Last, because it says what version everything above was ordered at: an
@@ -172,7 +178,7 @@ func repositoryRoot() (string, error) {
 }
 
 // renderDeliveriesLock reads the declarations and returns the lock's contents.
-func renderDeliveriesLock(root string, resolve resolveFunc, hashes hashFunc, fetch fetchFunc) (string, error) {
+func renderDeliveriesLock(root string, python sectionsFunc, fetch fetchFunc) (string, error) {
 	declared, err := declaredDeliveries(root)
 	if err != nil {
 		return "", err
@@ -188,7 +194,7 @@ func renderDeliveriesLock(root string, resolve resolveFunc, hashes hashFunc, fet
 		}
 		byKind[d.Kind] = append(byKind[d.Kind], d)
 	}
-	pypi, err := pypiSections(append(byKind["library"], byKind["pypi"]...), resolve, hashes)
+	pypi, err := python(append(byKind["library"], byKind["pypi"]...))
 	if err != nil {
 		return "", err
 	}
@@ -347,4 +353,11 @@ func formatDeliveriesLock(sections []lockSection) string {
 		b.WriteString("# [end]\n")
 	}
 	return b.String()
+}
+
+var nonAlnum = regexp.MustCompile(`[-_.]+`)
+
+// normalizeName is PEP 503's name normalisation.
+func normalizeName(name string) string {
+	return strings.ToLower(nonAlnum.ReplaceAllString(name, "-"))
 }

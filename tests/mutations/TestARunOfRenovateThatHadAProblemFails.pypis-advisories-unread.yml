@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'python-let-past)" || unasked=1'
+replace: 'python-let-past)" || true'
+mentions: "PyPI's_advisories_out_of_reach"
+why: >
+  Advisories that cannot be read look the same as none, so a flaw in what a
+  Python tool brings is not said, and the run is green.

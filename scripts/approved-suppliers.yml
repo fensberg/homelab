@@ -1697,10 +1697,10 @@ egress:
 # A tool says how it is delivered with one field, and that field is what puts it
 # in scripts/deliveries.lock (#416):
 #
-#   pypi: <package>   a Python package. `task order-deliveries` resolves every
-#                     such tool together at the version versions.env pins, and
-#                     locks each one's whole dependency closure with the SHA256
-#                     of every file.
+#   pypi: <package>   a Python package. `task order-deliveries` has uv
+#                     resolve every such tool together at the version
+#                     versions.env pins, and locks each one's whole dependency
+#                     closure with the SHA256 of every file.
 #   fetch: <url>      a file taken from an address - a release binary, an
 #                     archive, an installer script - with {version} where the
 #                     publisher puts it. Ordering downloads it and locks its
@@ -2060,9 +2060,8 @@ tools:
     fetch: https://github.com/astral-sh/uv/releases/download/{version}/uv-x86_64-unknown-linux-gnu.tar.gz
     reason: >-
       Works out and locks the versions of the Python tools and of all they
-      bring, in place of our own resolver around pip
-      (scripts/procurement/order-pypi.go), and Renovate updates that lock by
-      itself (#1034). A new party here: Astral, which belongs to OpenAI. It
+      bring, in place of our own resolver around pip, and Renovate updates
+      that lock by itself (#1034). A new party here: Astral, which belongs to OpenAI. It
       reads PyPI, which the estate already takes these packages from, and
       holds no credential. Its archive also has uvx, which runs a package
       nobody locked, and which is not installed.
