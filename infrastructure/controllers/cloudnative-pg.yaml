@@ -23,7 +23,7 @@ spec:
   chart:
     spec:
       chart: cloudnative-pg
-      version: "0.23.0"
+      version: "0.30.0"
       sourceRef:
         kind: HelmRepository
         name: cloudnative-pg
@@ -82,7 +82,7 @@ spec:
     # would not move the data. docs/epochs/02-abstraction.md records why the
     # database is to this estate what etcd is to the cluster.
     #
-    # Verified against the pinned chart's own values.yaml (0.23.0), where
+    # Verified against the pinned chart's own values.yaml (0.30.0), where
     # `resources`, `affinity` and `priorityClassName` are top-level keys read
     # by templates/deployment.yaml. A Helm value at a path the chart does not
     # read is silently ignored, so these paths are checked rather than assumed
@@ -96,7 +96,7 @@ spec:
 
     # Declare the floor rather than inherit it (#272).
     #
-    # This chart is the well-behaved one: 0.23.0 already ships
+    # This chart is the well-behaved one: 0.30.0 still ships
     # `runAsNonRoot: true`, `allowPrivilegeEscalation: false`,
     # `readOnlyRootFilesystem: true`, uid/gid 10001, RuntimeDefault seccomp
     # and `drop: [ALL]` as its defaults. #272 described these as "partial",
