@@ -368,6 +368,8 @@ type habits struct {
 	tool    bool
 	// limits is what else a version of it is held to.
 	limits []bar
+	// byLines is whether it goes one release line at a time.
+	byLines bool
 }
 
 // lookUp is one version by itself.
@@ -398,11 +400,22 @@ func lookUp(p pinned, l *library, h habits, waits func(p pinned, to []version) (
 	out := finding{notes: slices.Concat(unmended(what, none, unsure), ending(what, v, lines, l.now), unratedIn(p, v, flaws))}
 
 	listed := sync.OnceValues(func() ([]published, error) { return releasesAt(l.ask, place) })
-	over := ended(v, lines)
+	over, serious := ended(v, lines), seriousOf(flaws)
 	bars := slices.Clone(over)
-	for _, f := range seriousOf(flaws) {
+	for _, f := range serious {
 		if has, sure := f.known(v); !has && sure {
 			bars = append(bars, barOf(f))
+		}
+	}
+	elsewhere := func(version) bool { return false }
+	if h.byLines {
+		all, err := releases(l.ask, name)
+		if err != nil {
+			return finding{}, fmt.Errorf("%s: %w", p.Name, err)
+		}
+		ours := slices.ContainsFunc(lines, func(l line) bool { return l.Over && l.holds(v) })
+		if line := lineToTake(v, all, slices.Concat(bars, h.limits), serious, ours); line != nil {
+			bars, elsewhere = append(bars, *line), line.holds
 		}
 	}
 	if out.choice, err = choiceOf(p, bars, listed); err != nil {
@@ -425,10 +438,9 @@ func lookUp(p pinned, l *library, h habits, waits func(p pinned, to []version) (
 	var to []version
 	if len(fixed) > 0 {
 		to = slices.DeleteFunc(cures(v, flaws, h.closest), func(at version) bool {
-			return slices.ContainsFunc(flaws, func(f flaw) bool { in, _ := f.known(at); return in && f.malicious() })
+			return elsewhere(at) || slices.ContainsFunc(flaws, func(f flaw) bool { in, _ := f.known(at); return in && f.malicious() })
 		})
 	}
-	serious := seriousOf(flaws)
 	if len(seriousOf(in)) > 0 && !slices.ContainsFunc(to, func(at version) bool { return clean(at, serious) }) {
 		all, err := listed()
 		if err != nil && !errors.Is(err, errNoList) {
@@ -838,7 +850,7 @@ func vulnerabilities(report, built string, ask asking, read readFunc, render ren
 			p.File = ".github/**"
 		}
 		group, closest := groupOf(p, groups)
-		h := habits{group: group, closest: closest, tool: isATool(p, closest, names), limits: runBy(p, names, record.Versions[deliveries.TalosVersion])}
+		h := habits{group: group, closest: closest, tool: isATool(p, closest, names), limits: runBy(p, names, record.Versions[deliveries.TalosVersion]), byLines: movesByLines(p, names)}
 		jobs = append(jobs, func() (finding, error) { return lookUp(p, l, h, waits) })
 	}
 	if len(jobs) == 0 {
