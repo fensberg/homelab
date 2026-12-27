@@ -1,0 +1,8 @@
+guard: TestAChangeNobodyOrderedIsStoppedFirst
+file: scripts/tasks/gate/ordered.sh
+find: '<(git show "HEAD:${pins}") <(git show "HEAD:${lock}")'
+replace: '"${pins}" "${lock}"'
+mentions: "a tool: got"
+why: >
+  A gate runs with main's scripts in the checkout, and main's pins and lock
+  agree. Read from there, every change is found ordered.

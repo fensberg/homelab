@@ -91,9 +91,9 @@ type fixForce struct {
 	GroupName           string   `json:"groupName"`
 	Schedule            []string `json:"schedule"`
 	CommitMessageSuffix string   `json:"commitMessageSuffix"`
-	// Labels has how bad the worst of them is, so a critical one is told from
-	// the rest in the list of pull requests.
-	Labels []string `json:"addLabels"`
+	// Labels is for a critical flaw and nothing less: a label on every pull
+	// request would make none of them stand out.
+	Labels []string `json:"addLabels,omitempty"`
 }
 
 // exactly is a pattern for a version however it is written: with a v or
@@ -111,6 +111,10 @@ func exactly(now string, to ...string) string {
 
 func ruleFor(p pinned, to []string, flaws []flaw, group string, waits []string) fixRule {
 	on := true
+	var labels []string
+	if worst(flaws) == "critical" {
+		labels = []string{"severity:critical"}
+	}
 	return fixRule{
 		Description:         fmt.Sprintf("%s %s has %d vulnerabilities announced in it", p.Name, p.at(), len(flaws)),
 		Rule:                deliveries.Rule{Files: []string{p.File}, Names: []string{p.Name}},
@@ -121,7 +125,7 @@ func ruleFor(p pinned, to []string, flaws []flaw, group string, waits []string) 
 		Force: fixForce{
 			Rule: deliveries.Rule{On: &on, Slug: "security-" + group}, AllowedVersions: exactly(p.at(), to...), Strategy: "highest",
 			GroupName: group + " security", Schedule: []string{"at any time"}, CommitMessageSuffix: "[SECURITY]",
-			Labels: []string{"severity:" + worst(flaws)},
+			Labels: labels,
 		},
 	}
 }

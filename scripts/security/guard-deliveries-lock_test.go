@@ -141,6 +141,27 @@ func TestEveryWayALockDriftsIsRefused(t *testing.T) {
 	}
 }
 
+// A pin with no delivery of its own has what goes with it in other files, and
+// nothing there says of what version. So the lock does, and one that moved
+// with nothing ordered is refused (#1337).
+func TestAPinOrderedElsewhereIsHeldToTheVersionItWasOrderedAt(t *testing.T) {
+	const pins = lockVersions + "ENGINE_VERSION=2\n"
+	section := func(at string) string { return "# [elsewhere: engine-version ENGINE_VERSION=" + at + "]\n# [end]\n" }
+	for lock, want := range map[string]string{
+		goodLock + section("2"): "",
+		goodLock + section("1"): `ENGINE_VERSION is pinned at 2 and was last ordered at "1"`,
+		goodLock:                `ENGINE_VERSION is pinned at 2 and was last ordered at ""`,
+	} {
+		findings, err := checkDeliveriesLock(writeLockFixture(t, lockSuppliers, pins, lock))
+		if err != nil || !strings.Contains(strings.Join(findings, "\n"), want) || (want == "") != (len(findings) == 0) {
+			t.Errorf("found %q (%v), want %q", findings, err, want)
+		}
+	}
+	if findings, err := checkDeliveriesLock(writeLockFixture(t, lockSuppliers, lockVersions, goodLock+section("2"))); err != nil || len(findings) != 1 {
+		t.Errorf("a section for a pin that is gone: found %q (%v)", findings, err)
+	}
+}
+
 func TestADeclarationThatCannotBeReadIsAnErrorNotAPass(t *testing.T) {
 	for name, tc := range map[string]struct{ suppliers, versions string }{
 		"no delivery declared":          {"tools:\n  - source: a/b\n    version: X\n", "X=1\n"},

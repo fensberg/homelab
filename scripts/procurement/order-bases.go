@@ -6,8 +6,8 @@
 // name. So the digest moves in the same order as the version.
 //
 // A VERSION THAT DID NOT CHANGE KEEPS ITS DIGEST, for the reason
-// image-digests.go gives. Which one did is asked of git: what the last commit
-// says against what the file says now.
+// image-digests.go gives. Which one did is asked of the lock: what it was
+// ordered at against what the file says now.
 package main
 
 import (
@@ -24,7 +24,7 @@ import (
 var baseImage = regexp.MustCompile(`(?m)^(FROM (\S+):\$\{([A-Z0-9_]+)\}([^\s@]*)@)(sha256:[0-9a-f]{64})`)
 
 // orderBases writes the digest of every image whose version has changed since
-// the last commit, in each Dockerfile git tracks.
+// the last order, in each Dockerfile git tracks.
 func orderBases(root string, digest digestFunc) error {
 	before, now, err := versionsMoved(root)
 	if err != nil {

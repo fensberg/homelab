@@ -241,7 +241,7 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 	}
 	must(os.MkdirAll(filepath.Join(root, "scripts"), 0o755))
 	must(os.WriteFile(filepath.Join(root, suppliersPath), []byte(suppliersFixture), 0o644))
-	must(os.WriteFile(filepath.Join(root, versionsPath), []byte(fixtureVersions), 0o644))
+	must(os.WriteFile(filepath.Join(root, versionsPath), []byte(fixtureVersions+"\nENGINE_VERSION=7\n"), 0o644))
 
 	resolved := set(
 		resolvedPackage{"checkov", "3.3.17", []string{"PyYAML>=6"}},
@@ -271,6 +271,7 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 		"# [fetch: hadolint HADOLINT_VERSION=2.15.1]\nhttps://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64 --hash=sha256:f-hash\n# [end]\n",
 		"# [schema: schema-catalog SCHEMAS_VERSION=abc]\nhttps://example.com/abc/a/one.json --hash=sha256:f-hash\nhttps://example.com/abc/b/two.json --hash=sha256:f-hash\n# [end]\n",
 		"GENERATED - do not edit",
+		"# [elsewhere: engine-version ENGINE_VERSION=7]\n# [end]\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("lock is missing:\n%s\n\ngot:\n%s", want, got)

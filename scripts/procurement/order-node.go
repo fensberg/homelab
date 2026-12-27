@@ -22,7 +22,7 @@ const nodePublisher = "https://nodejs.org/dist"
 var nodeFile = regexp.MustCompile(`(NODE_ARCH=(\S+) ` + deliveries.NodeSum + `)([0-9a-f]{64})\b`)
 
 // orderNode writes the checksums when Node's version has changed since the
-// last commit, and leaves them alone otherwise.
+// last order, and leaves them alone otherwise.
 func orderNode(root string, fetch fetchFunc) error {
 	before, now, err := versionsMoved(root)
 	if err != nil || before[deliveries.NodeVersion] == now[deliveries.NodeVersion] {

@@ -1,6 +1,7 @@
 package deliveries
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -32,5 +33,18 @@ func TestParseRefusesAMalformedLock(t *testing.T) {
 		if _, err := Parse(body); err == nil {
 			t.Errorf("want a refusal for:\n%s", body)
 		}
+	}
+}
+
+// A pin no delivery names has a section of its own under the key Parse gives
+// it, so the lock can be held to it. One that a delivery names has none.
+func TestAPinNoDeliveryNamesHasASectionOfItsOwn(t *testing.T) {
+	got := Elsewhere(map[string]string{"SOME_BASE_VERSION": "4.5.6", "A_TOOL_VERSION": "1"}, map[string]bool{"A_TOOL_VERSION": true})
+	want, err := Parse("# [elsewhere: some-base-version SOME_BASE_VERSION=4.5.6]\n# [end]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }

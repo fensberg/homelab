@@ -31,7 +31,7 @@ const (
 )
 
 // orderTrust writes the file when its version has changed since the last
-// commit, and leaves it alone otherwise.
+// order, and leaves it alone otherwise.
 func orderTrust(root, publisher string) error {
 	before, now, err := versionsMoved(root)
 	if err != nil || before[trustKey] == now[trustKey] {
@@ -94,7 +94,10 @@ func trustOf(publisher, version string) ([]byte, error) {
 	return []byte(body), nil
 }
 
-// versionsMoved is versions.env as the last commit has it and as it is now.
+// versionsMoved is each version as it was last ordered and as it is now. The
+// lock says what was ordered, so an order that failed is made up for by the
+// next one, committed or not. For a pin the lock does not name yet it is what
+// the last commit says.
 func versionsMoved(root string) (before, now map[string]string, err error) {
 	committed, err := exec.Command("git", "-C", root, "show", "HEAD:"+versionsPath).Output()
 	if err != nil {
@@ -104,5 +107,13 @@ func versionsMoved(root string) (before, now map[string]string, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return envfile.Parse(string(committed)), envfile.Parse(string(written)), nil
+	before = envfile.Parse(string(committed))
+	held, err := lockHeld(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, s := range held {
+		before[s.VersionKey] = s.Version
+	}
+	return before, envfile.Parse(string(written)), nil
 }
