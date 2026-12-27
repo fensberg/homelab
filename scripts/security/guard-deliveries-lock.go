@@ -255,6 +255,11 @@ func checkDeliveriesLock(root string) ([]string, error) {
 		}
 	}
 	findings = append(findings, disagreements(sections)...)
+	apartFromUV, err := notUVs(root, deliveries, sections)
+	if err != nil {
+		return nil, err
+	}
+	findings = append(findings, apartFromUV...)
 	pins, err := os.ReadFile(filepath.Join(root, versionsPath))
 	if err != nil {
 		return nil, err
@@ -320,6 +325,50 @@ func orderedAsAnother(sections map[string]thelock.Section, d lockedDelivery) boo
 		}
 	}
 	return false
+}
+
+// notUVs is what the Python sections and the files uv reads do not agree on.
+// uv chooses what the tools bring, so a line that is not from its lock is one
+// nothing chose, and the next order would take it out again.
+func notUVs(root string, declared []lockedDelivery, sections map[string]thelock.Section) ([]string, error) {
+	var tools []lockedDelivery
+	for _, d := range declared {
+		if _, ordered := sections[d.Kind+":"+d.Name]; ordered && (d.Kind == "pypi" || d.Kind == "library") {
+			tools = append(tools, d)
+		}
+	}
+	if len(tools) == 0 {
+		return nil, nil
+	}
+	project, missing := os.ReadFile(filepath.Join(root, thelock.PythonProjectPath))
+	lock, err := os.ReadFile(filepath.Join(root, thelock.PythonLockPath))
+	if err := errors.Join(missing, err); err != nil {
+		return []string{"what uv chose the Python packages by cannot be read: " + err.Error()}, nil
+	}
+	held, err := thelock.PythonPackages(string(lock))
+	if err != nil {
+		return []string{thelock.PythonLockPath + " cannot be read: " + err.Error()}, nil
+	}
+	var findings []string
+	for _, d := range tools {
+		if !strings.Contains(string(project), "\n"+thelock.PythonTool(d.Name, d.Version)+"\n") {
+			findings = append(findings, fmt.Sprintf("%s is pinned at %s, and %s does not ask uv for that", d.Name, d.Version, thelock.PythonProjectPath))
+		}
+		for _, l := range sections[d.Kind+":"+d.Name].Lines {
+			pinned, hashes, _ := strings.Cut(l, " ")
+			name, version, _ := strings.Cut(pinned, "==")
+			var listed []string
+			for hash := range strings.FieldsSeq(hashes) {
+				listed = append(listed, strings.TrimPrefix(hash, "--hash=sha256:"))
+			}
+			p := held[name]
+			known := slices.Compact(slices.Sorted(slices.Values(p.Hashes)))
+			if p.Version != version || !slices.Equal(slices.Sorted(slices.Values(listed)), known) {
+				findings = append(findings, fmt.Sprintf("%s brings %s, and %s has %s at %q or with other files", d.Name, pinned, thelock.PythonLockPath, name, p.Version))
+			}
+		}
+	}
+	return findings, nil
 }
 
 // disagreements is every package two Python sections lock differently.

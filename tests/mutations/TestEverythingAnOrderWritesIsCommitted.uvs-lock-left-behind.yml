@@ -1,0 +1,9 @@
+guard: TestEverythingAnOrderWritesIsCommitted
+file: .github/renovate.json
+find: '"scripts/python/uv.lock",'
+replace: '"scripts/python/uv.lok",'
+mentions: "an order writes scripts/python/uv.lock"
+why: >
+  Renovate commits only what a rule names. Left out, a tool's pull request has
+  its new version and uv's lock of the one before, which the guard on the two
+  refuses.

@@ -1,0 +1,14 @@
+# Why a serious flaw in something we have cannot reach us
+# (.github/dependency-review.yml). Each rule here is such a reason, and goes
+# with the entry it is for.
+rules:
+  - id: nothing-runs-semgreps-mcp-server
+    # Read as text, in every kind of file, because a command can be written in
+    # a script, a workflow's step or a task. A whole-line comment is prose.
+    languages: [generic]
+    severity: ERROR
+    message: >-
+      runs semgrep's MCP server. The mcp package it uses has a serious flaw
+      that is accepted only because nothing here runs that server (#1371). Do
+      without it, or wait for a semgrep that brings a mended mcp.
+    pattern-regex: (?m)^(?![ \t]*(?:#|//|\*|<!--|--)).*?\bsemgrep\s+mcp\b

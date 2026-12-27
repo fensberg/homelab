@@ -1,0 +1,10 @@
+guard: TestTheCodeRulesHold
+rule: nothing-runs-semgreps-mcp-server
+file: taskfile.yml
+find: "      - git ls-files '*Dockerfile' '*/Dockerfile' | xargs -r hadolint\n"
+replace: "      - git ls-files '*Dockerfile' '*/Dockerfile' | xargs -r hadolint\n      - semgrep\tmcp\n"
+mentions: "runs semgrep's MCP server"
+why: >
+  A serious flaw in the mcp package is accepted because nothing runs the one
+  program that uses it. Run that program and the flaw reaches us, with the
+  review told to say nothing of it.

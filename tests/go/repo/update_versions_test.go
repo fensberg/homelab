@@ -1,7 +1,10 @@
 package repo
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -27,6 +30,10 @@ import (
 // it runs is told those do not wait, nor what mends a flaw in one, and no
 // other. Its token is in no command line, where any
 // process on the machine could read it.
+//
+// uv is told the same by day, for the packages the Python tools bring, and is
+// the one the lock delivers. With its lock unread, nothing is told and nothing
+// runs: uv would move back what main holds.
 //
 // It is told of every fix for a vulnerability, from a reading of the checkout
 // with no network. A fix it then does not propose fails the run, and so does
@@ -64,6 +71,9 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	const unread = `{"level":40,"msg":"getChangeLogJSON error","branch":"renovate/tools","config":{"mode":"a-setting"},"err":{"message":"external-host-error","err":{"message":"Request failed with status code 504"}}}`
 	const unbuilt = "a pull request that cannot be asked"
 	const noAdvisories = "npm's advisories out of reach"
+	const noPythonAdvisories = "PyPI's advisories out of reach"
+	const noPythonLock = "uv's lock unread"
+	uvs := fmt.Sprintf("%x  -\n", sha256.Sum256([]byte(strings.Join(repository(t).DeliveriesLock(t)["fetch:uv"].Lines, "\n")+"\n")))
 	young := func(under string) string {
 		return `{"level":40,"msg":"a lock was not written","branch":"renovate/npm","` + under + `":[` + tooYoung + `]}`
 	}
@@ -100,6 +110,8 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		"a fix it does not propose":    {ran, quiet, "0", false, "Renovate proposed no fix for b: b has a hole", fix("b")},
 		"a place that cannot be asked": {ran, quiet, "0", false, "Not every place", fix("a") + "; exit 1"},
 		noAdvisories:                   {ran, quiet, "0", false, "Not every place", "[]"},
+		noPythonAdvisories:             {ran, quiet, "0", false, "Not every place", "[]"},
+		noPythonLock:                   {ran, quiet, "0", false, "uv would move back what it holds", "[]"},
 		"no vulnerability looked up":   {ran, quiet, "0", false, "No vulnerability was looked up", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -109,9 +121,24 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 			if name == noAdvisories {
 				mends, mended = "", nil
 			}
+			past := `["held=2026-12-22T15:22:02Z"]`
+			switch name {
+			case noPythonAdvisories:
+				past += "; exit 1"
+			case noPythonLock:
+				past = "; exit 1"
+			}
+			// uv is here already, as the lock orders it.
+			home := filepath.Join(scratch, "home", ".local")
+			for file, body := range map[string]string{"share/deliveries/taken/uv": uvs, "bin/uv": "#!/bin/sh\necho \"$@\" >>\"$GIVEN.uv\"\n"} {
+				if err := errors.Join(os.MkdirAll(filepath.Dir(filepath.Join(home, file)), 0o755), os.WriteFile(filepath.Join(home, file), []byte(body), 0o755)); err != nil {
+					t.Fatal(err)
+				}
+			}
 			path := fakeTools(t, map[string]string{
 				"go": `case "$*" in
-*" draw "*) exec "$COMPILER" "$@" ;;
+*" draw "*) HOME="$REAL_HOME" exec "$COMPILER" "$@" ;;
+*" python-let-past"*) printf '%s' "${PAST%%; exit 1}"; [ "${PAST%%; exit 1}" = "$PAST" ] ;;
 *set-aside*) echo '[{"force":{"groupSlug":"parked-a"}}]' ;;
 *" locked-fixes "*) case "$*" in *"$HELD"*) printf '%s' "$MENDS"; [ -n "$MENDS" ] ;; *) exit 1 ;; esac ;;
 *" vulnerabilities "*) printf '%s' "${FIXES%%; exit 1}"; [ "${FIXES%%; exit 1}" = "$FIXES" ] ;;
@@ -123,7 +150,10 @@ printf '%s' "$RENOVATE_PACKAGE_RULES" >"$GIVEN.rules"
 for a in "$@"; do case "$a" in
 *:/out) out="${a%:/out}" ;;
 *:/home/ubuntu/bin/pnpm:ro) first="${a%%:*}" ;;
+*:/home/ubuntu/bin/uv:ro) told="${a%%:*}" ;;
+*:/procurement:ro) mounted="${a%%:*}" ;;
 esac; done
+[ -z "$told" ] || { sed "s#/procurement/#$mounted/#" "$told" >"$GIVEN.told"; bash "$GIVEN.told" lock --upgrade; bash "$GIVEN.told" --version; }
 [ -z "$first" ] || PATH="${first%/*}:$PATH" pnpm install --its-own
 printf '%s\n' "$SAYS"
 [ -z "$REPORT" ] || printf '%s' "$REPORT" >"$out/report.json"
@@ -131,7 +161,7 @@ printf '%s\n' "$SAYS"
 exit "$EXIT"`,
 				"pnpm": `printf '%s\n' "$@" >"$GIVEN.pnpm"`,
 			})
-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "HELD=" + held[0], "COMPILER=" + compiler,
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "PAST=" + past, "REAL_HOME=" + os.Getenv("HOME"), "HOME=" + filepath.Dir(home), "HELD=" + held[0], "COMPILER=" + compiler,
 				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
 			said := string(out) + string(errs)
@@ -142,9 +172,9 @@ exit "$EXIT"`,
 				t.Errorf("does not say %q:\n%s", c.says, said)
 			}
 			args, err := os.ReadFile(given)
-			if c.fixes == "" {
+			if c.fixes == "" || name == noPythonLock {
 				if err == nil {
-					t.Error("Renovate ran, told of no fix because nothing was looked up")
+					t.Error("Renovate ran, told of nothing because nothing was looked up")
 				}
 				return
 			}
@@ -170,6 +200,10 @@ exit "$EXIT"`,
 			}
 			if got := strings.Fields(string(told)); !slices.Equal(got, want) {
 				t.Errorf("the pnpm Renovate runs is not told what main holds and what mends it, and that alone, after what Renovate gives it: it was given %d words, want %d:\n%.300s", len(got), len(want), told)
+			}
+			locks, _ := os.ReadFile(given + ".uv")
+			if got, want := string(locks), "lock --upgrade --exclude-newer-package held=2026-12-22T15:22:02Z\n--version\n"; got != want {
+				t.Errorf("the uv Renovate runs is given\n%s\nwant what main holds that is young, when it locks and only then:\n%s", got, want)
 			}
 			rules, _ := os.ReadFile(given + ".rules")
 			if !strings.Contains(string(args), "RENOVATE_PACKAGE_RULES\n") || !strings.Contains(string(rules), "parked-a") {
@@ -247,7 +281,7 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 	light(t)
 	var settings map[string]any
 	repository(t).JSONInto(t, deliveries.UpdatesPath, &settings)
-	writes := append([]string{deliveries.Path, deliveries.TrustFile, deliveries.WorkstationPath, deliveries.CarriedPath, deliveries.FluxRenderPath, versionPins,
+	writes := append([]string{deliveries.Path, deliveries.TrustFile, deliveries.WorkstationPath, deliveries.CarriedPath, deliveries.FluxRenderPath, versionPins, deliveries.PythonProjectPath, deliveries.PythonLockPath,
 		deliveries.FluxInstallPath, deliveries.NetworkPath},
 		tracked(t, func(rel string) bool { return filepath.Base(rel) == "Dockerfile" })...)
 	for values := range deliveries.Controllers {

@@ -1,10 +1,14 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	thelock "homelab/details/deliveries"
 )
 
 const lockSuppliers = `egress:
@@ -59,13 +63,83 @@ https://example.com/abc/b/two.json --hash=sha256:` + hashB + `
 # [end]
 `
 
+// uvsOf is the two files of uv's a lock's Python sections would be written
+// from.
+func uvsOf(lock string) (project, packages string) {
+	project = "[dependency-groups]\n"
+	sections, _ := thelock.Parse(lock)
+	seen := map[string]bool{}
+	for _, key := range slices.Sorted(maps.Keys(sections)) {
+		s := sections[key]
+		if s.Kind != "pypi" && s.Kind != "library" {
+			continue
+		}
+		project += thelock.PythonTool(s.Name, s.Version) + "\n"
+		for _, l := range s.Lines {
+			pinned, hashes, _ := strings.Cut(l, " ")
+			name, version, _ := strings.Cut(pinned, "==")
+			if !seen[name] {
+				seen[name] = true
+				packages += uvPackage(name, version, strings.TrimPrefix(hashes, "--hash=sha256:"))
+			}
+		}
+	}
+	return project, "version = 1\n" + packages
+}
+
+// uvPackage is one package as uv writes it in its lock.
+func uvPackage(name, version, hash string) string {
+	return "\n[[package]]\nname = \"" + name + "\"\nversion = \"" + version + "\"\nsource = { registry = \"https://pypi.org/simple\" }\nwheels = [\n" +
+		"    { url = \"https://files.pythonhosted.org/a.whl\", hash = \"sha256:" + hash + "\", size = 1, upload-time = \"2026-01-01T00:00:00Z\" },\n]\n"
+}
+
+// uv chooses what the Python tools bring, so what is installed is what its
+// lock holds, and what it was asked for is what versions.env pins.
+func TestThePythonPackagesAreTheOnesUVChose(t *testing.T) {
+	for name, c := range map[string]struct{ file, find, to, want string }{
+		"as uv has them":                 {thelock.PythonLockPath, "", "", ""},
+		"a tool asked for at another":    {thelock.PythonProjectPath, "checkov==3.3.17", "checkov==3.3.16", "checkov is pinned at 3.3.17, and scripts/python/pyproject.toml does not ask uv for that"},
+		"a package uv moved":             {thelock.PythonLockPath, `version = "6.0.3"`, `version = "6.0.4"`, `checkov brings pyyaml==6.0.3, and scripts/python/uv.lock has pyyaml at "6.0.4"`},
+		"a package with another file":    {thelock.PythonLockPath, hashB, hashD, `scripts/python/uv.lock has pyyaml at "6.0.3" or with other files`},
+		"a package uv does not hold":     {thelock.PythonLockPath, `name = "pyyaml"`, `name = "yaml"`, `scripts/python/uv.lock has pyyaml at ""`},
+		"a lock that cannot be read":     {thelock.PythonLockPath, "[[package]]", "[[parcel]]", "scripts/python/uv.lock cannot be read: it holds no package"},
+		"no lock of uv's":                {thelock.PythonLockPath, "all", "", "uv.lock: no such file"},
+		"nothing that says what it asks": {thelock.PythonProjectPath, "all", "", "pyproject.toml: no such file"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := writeLockFixture(t, lockSuppliers, lockVersions, goodLock)
+			file := filepath.Join(root, c.file)
+			body, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.find == "all" {
+				err = os.Remove(file)
+			} else {
+				err = os.WriteFile(file, []byte(strings.ReplaceAll(string(body), c.find, c.to)), 0o644)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			findings, err := checkDeliveriesLock(root)
+			if err != nil || !strings.Contains(strings.Join(findings, "\n"), c.want) || (c.want == "") != (len(findings) == 0) {
+				t.Errorf("found %q (%v), want %q", findings, err, c.want)
+			}
+		})
+	}
+}
+
 func writeLockFixture(t *testing.T, suppliers, versions, lock string) string {
 	t.Helper()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "scripts"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for p, body := range map[string]string{suppliersPath: suppliers, versionsPath: versions, lockPath: lock} {
+	project, packages := uvsOf(lock)
+	if err := os.MkdirAll(filepath.Join(root, filepath.Dir(thelock.PythonLockPath)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for p, body := range map[string]string{suppliersPath: suppliers, versionsPath: versions, lockPath: lock, thelock.PythonProjectPath: project, thelock.PythonLockPath: packages} {
 		if body == "" {
 			continue
 		}

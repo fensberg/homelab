@@ -1,0 +1,15 @@
+# What GitHub's dependency review refuses in a pull request
+# (.github/workflows/dependency-review.yml).
+#
+# The bar is the repository's: a flaw rated high or critical is refused, and a
+# lesser one is not (docs/epochs/18-renovate.md).
+fail-on-severity: high
+
+# A serious flaw accepted by name. Each says which package and version it is
+# in, the issue that takes it out again, and why it cannot reach us.
+allow-ghsas:
+  # mcp 1.29.0, #1371. semgrep needs exactly this version, and only its own
+  # MCP server uses it, which nothing here runs.
+  # proved by TestAnAcceptedFlawIsOneWeStillHave and TestTheCodeRulesHold
+  # (policy/semgrep/accepted-flaws.yml)
+  - GHSA-qx49-fqc8-xw99

@@ -269,6 +269,8 @@ func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
 		"a version said elsewhere":   {from(deliveries.ReadsActions, "a.yml", dependency{Name: "go", Version: "${{ env.GO_VERSION }}"}), true},
 		"our own release":            {from("terraform", "a.tf", dependency{Name: "${var.a}/x", Datasource: "terraform-module"}), true},
 		"a package of the base's":    {from("dockerfile", "Dockerfile", dependency{Name: "curl", Datasource: "deb"}), true},
+		"a tool the order writes":    {from(deliveries.ReadsPython, deliveries.PythonProjectPath, dependency{Name: "semgrep", Version: "==1"}), true},
+		"another Python project's":   {from(deliveries.ReadsPython, "elsewhere/"+deliveries.PythonProjectPath, dependency{Name: "semgrep", Version: "==1"}), false},
 		"which versions to take":     {from(deliveries.ReadsRenovate, deliveries.UpdatesPath, dependency{Name: "python", Version: "3.12"}), true},
 		"the image main signs":       {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Version: "latest", Datasource: "docker"}), true},
 		"that image by its digest":   {from("flux", "a.yaml", dependency{Name: "r/ours/runner", Digest: "sha256:" + oneHash, Datasource: "docker"}), false},
@@ -281,6 +283,38 @@ func TestOnlyWhatNamesAVersionIsHeldToOne(t *testing.T) {
 	} {
 		if got := noVersion(c.d, reading{replaced}, "r/ours/runner:latest", func(string) string { return drawn }); got != c.none {
 			t.Errorf("%s: names no version is %v, want %v", name, got, c.none)
+		}
+	}
+}
+
+// What the Python tools bring may be switched off one by one for as long as uv
+// is told to make its lock again, and the order runs after it.
+func TestThePythonPackagesMoveWhenUVLocksThemAgain(t *testing.T) {
+	const off = `{"matchManagers":["pep621"],"matchDepTypes":["uv.lock"],"enabled":false}`
+	const orders = `{"matchFileNames":["scripts/python/pyproject.toml"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`
+	const again = `"pep621":{"lockFileMaintenance":{"enabled":true}},`
+	for name, c := range map[string]struct {
+		rule, settings, rules string
+		moves, passes         bool
+	}{
+		"locked again, and ordered":  {off, again, off + "," + orders, true, true},
+		"never locked again":         {off, "", off + "," + orders, false, false},
+		"locked again, not ordered":  {off, again, off, false, false},
+		"ordered for another file":   {off, again, off + `,{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`, false, false},
+		"every update, the lock too": {`{"matchManagers":["pep621"],"enabled":false}`, again, orders, true, false},
+		"only some of its updates":   {`{"matchManagers":["pep621"],"matchDepTypes":["uv.lock"],"matchUpdateTypes":["major"],"enabled":false}`, again, orders, true, false},
+		"another reader's":           {`{"matchManagers":["npm"],"matchDepTypes":["uv.lock"],"enabled":false}`, again, orders, true, false},
+	} {
+		body := []byte("{" + c.settings + `"packageRules":[` + c.rules + "]}")
+		var settings any
+		var rule map[string]any
+		rules, err := rulesIn(body)
+		if err := errors.Join(err, json.Unmarshal(body, &settings), json.Unmarshal([]byte(c.rule), &rule)); err != nil {
+			t.Fatal(err)
+		}
+		moves := locksPythonAgain(settings, rules)
+		if passes := movesWithUVsLock(rule, moves); moves != c.moves || passes != c.passes {
+			t.Errorf("%s: moves is %v and may be switched off is %v, want %v and %v", name, moves, passes, c.moves, c.passes)
 		}
 	}
 }

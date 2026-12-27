@@ -31,6 +31,7 @@
     "gomod",
     "kubernetes",
     "npm",
+    "pep621",
     "terraform"
   ],
   "includePaths": [
@@ -45,6 +46,7 @@
     "**/go.mod",
     "package.json",
     "pnpm-workspace.yaml",
+    "scripts/python/pyproject.toml",
     "scripts/tasks/build/**",
     "scripts/tasks/update/versions.sh",
     "tests/go/integration/**"
@@ -66,6 +68,13 @@
       "The week's wait is handed to pnpm as well, which Renovate does not do unless told to. pnpm's own wait is a day (pnpm-workspace.yaml), and it alone would hold for what only the lock names. What main's lock holds already does not wait again: scripts/tasks/update/versions.sh tells pnpm."
     ],
     "minimumReleaseAgePackageManagerSync": true,
+    "lockFileMaintenance": {
+      "enabled": true,
+      "schedule": ["at any time"]
+    }
+  },
+  "pep621": {
+    "description": "What the Python tools bring moves by having uv make its lock again, looked at in every run. uv holds each package to the week by itself (scripts/python/pyproject.toml), but for what main's lock holds already and what mends a flaw, which scripts/tasks/update/versions.sh tells it",
     "lockFileMaintenance": {
       "enabled": true,
       "schedule": ["at any time"]
@@ -146,20 +155,25 @@
   },
   "packageRules": [
     {
-      "description": "The tools' lock is made for Python 3.12 and 3.13 alike (scripts/procurement/order-pypi.go), so a release that needs a newer one than 3.12 cannot be ordered, and is not proposed",
+      "description": "The tools' lock is made for Python 3.12 and 3.13 alike (scripts/procurement/order-python.go), so a release that needs a newer one than 3.12 cannot be ordered, and is not proposed",
       "matchDatasources": ["pypi"],
       "constraints": { "python": "3.12" },
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, the versions that come with it, and what Cilium, the cloud controllers and Flux render to, with the schemas of their definitions",
-      "matchFileNames": ["scripts/versions.env"],
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, the versions that come with it, and what Cilium, the cloud controllers and Flux render to, with the schemas of their definitions. What the Python tools bring is written into it the same way when uv has made its own lock again",
+      "matchFileNames": [
+        "scripts/versions.env",
+        "scripts/python/pyproject.toml"
+      ],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
         "fileFilters": [
           "scripts/carried-versions.json",
           "scripts/deliveries.lock",
           "scripts/install-dependencies.sh",
+          "scripts/python/pyproject.toml",
+          "scripts/python/uv.lock",
           "scripts/tasks/signature/trusted-root.json",
           "scripts/versions.env",
           "scripts/tasks/validate/crds/*.json",
@@ -171,6 +185,19 @@
         ],
         "executionMode": "branch"
       }
+    },
+    {
+      "description": "A Python tool moves with its pin in versions.env, and not from what the order writes for uv. What the tools bring moves all together, below: a flaw in one of those has no pull request of its own, because a tool that cannot do with the fix would leave it without a lock in every run. Each such flaw is said by name instead",
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["dependency-groups", "requires-python", "uv.lock"],
+      "enabled": false,
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "The packages the Python tools bring have a pull request of their own, with the lock they are installed from written in it by the order, above (#1034)",
+      "matchManagers": ["pep621"],
+      "groupName": "Python packages",
+      "groupSlug": "python-packages"
     },
     {
       "description": "What comes with another version is pinned with it by the order, from what its publisher says, and does not move by itself: etcd with Talos, kustomize with kubectl, and the Gateway API with the chart its definitions are from (scripts/carried-versions.json)",

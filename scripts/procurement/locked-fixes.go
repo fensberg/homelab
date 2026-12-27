@@ -58,9 +58,36 @@ func lockedFixesTo(args []string, ask asking, out io.Writer) int {
 	return 0
 }
 
+// registry is where a lock's packages come from: what GitHub's advisories call
+// it, what it is called here, and when it had a version.
+type registry struct {
+	ecosystem string
+	name      string
+	reads     func(text string) (version, bool)
+	reached   func(name, at string, ask asking) (time.Time, error)
+}
+
+var npm = registry{"npm", "npm", versionOf, reachedNPM}
+
 // lockedFixes is the version that mends each flaw announced in a package the
-// lock holds, as name@version.
+// npm lock holds, as name@version.
 func lockedFixes(held []string, ask asking, now time.Time) (fixes, notes []string, err error) {
+	mends, notes, err := npm.fixes(held, ask, now)
+	fixes = []string{}
+	for _, m := range mends {
+		fixes = append(fixes, m.name+"@"+m.to)
+	}
+	return fixes, notes, err
+}
+
+// mending is a version that mends a flaw in one a lock holds.
+type mending struct {
+	name, to, page string
+	since          time.Time
+}
+
+// fixes is every fix a day old of what a lock holds, each version once.
+func (r registry) fixes(held []string, ask asking, now time.Time) (fixes []mending, notes []string, err error) {
 	if len(held) == 0 {
 		return nil, nil, errors.New("the lock holds no package, so nothing was looked up")
 	}
@@ -70,19 +97,18 @@ func lockedFixes(held []string, ask asking, now time.Time) (fixes, notes []strin
 		at := strings.LastIndex(one, "@")
 		v, ok := version{}, false
 		if at > 0 {
-			v, ok = versionOf(one[at+1:])
+			v, ok = r.reads(one[at+1:])
 		}
 		if !ok {
 			return nil, nil, fmt.Errorf("%q is not a package and its version", one)
 		}
 		versions[one[:at]] = append(versions[one[:at]], v)
 	}
-	fixes = []string{}
 	for some := range slices.Chunk(held, aRequest) {
-		for page := gitHubAPI + "/advisories?ecosystem=npm&per_page=100&affects=" + url.QueryEscape(strings.Join(some, ",")); page != ""; {
+		for page := gitHubAPI + "/advisories?ecosystem=" + r.ecosystem + "&per_page=100&affects=" + url.QueryEscape(strings.Join(some, ",")); page != ""; {
 			body, next, err := ask(page, "")
 			if err != nil {
-				return nil, nil, fmt.Errorf("the advisories of npm's packages: %w", err)
+				return nil, nil, fmt.Errorf("the advisories of %s's packages: %w", r.name, err)
 			}
 			var said []struct {
 				Page string `json:"html_url"`
@@ -95,7 +121,7 @@ func lockedFixes(held []string, ask asking, now time.Time) (fixes, notes []strin
 				} `json:"vulnerabilities"`
 			}
 			if err := json.Unmarshal(body, &said); err != nil {
-				return nil, nil, fmt.Errorf("the advisories of npm's packages: %w", err)
+				return nil, nil, fmt.Errorf("the advisories of %s's packages: %w", r.name, err)
 			}
 			for _, a := range said {
 				for _, in := range a.In {
@@ -109,7 +135,7 @@ func lockedFixes(held []string, ask asking, now time.Time) (fixes, notes []strin
 						case in.Fix == "":
 							notes = append(notes, fmt.Sprintf("::warning title=A vulnerability with no fix announced::%s: %s", what, a.Page))
 						default:
-							fixes = append(fixes, in.Package.Name+"@"+in.Fix)
+							fixes = append(fixes, mending{name: in.Package.Name, to: in.Fix, page: a.Page})
 						}
 					}
 				}
@@ -117,22 +143,21 @@ func lockedFixes(held []string, ask asking, now time.Time) (fixes, notes []strin
 			page = next
 		}
 	}
-	slices.Sort(fixes)
-	old := []string{}
-	for _, fix := range slices.Compact(fixes) {
-		at := strings.LastIndex(fix, "@")
-		since, err := reachedNPM(fix[:at], fix[at+1:], ask)
-		if err != nil {
+	slices.SortFunc(fixes, func(a, b mending) int { return strings.Compare(a.name+"@"+a.to, b.name+"@"+b.to) })
+	fixes = slices.CompactFunc(fixes, func(a, b mending) bool { return a.name == b.name && a.to == b.to })
+	var old []mending
+	for _, fix := range fixes {
+		if fix.since, err = r.reached(fix.name, fix.to, ask); err != nil {
 			return nil, nil, err
 		}
-		if now.Sub(since) < firstDay {
-			notes = append(notes, fmt.Sprintf("::notice title=Waiting out its first day::%s mends a vulnerability and reached npm at %s", fix, since.Format(time.RFC3339)))
+		if now.Sub(fix.since) < firstDay {
+			notes = append(notes, fmt.Sprintf("::notice title=Waiting out its first day::%s@%s mends a vulnerability and reached %s at %s", fix.name, fix.to, r.name, fix.since.Format(time.RFC3339)))
 			continue
 		}
 		old = append(old, fix)
 	}
 	slices.Sort(notes)
-	return old, append(slices.Compact(notes), fmt.Sprintf("Looked up the %d packages of the npm lock: %d fixes do not wait the week.", len(held), len(old))), nil
+	return old, append(slices.Compact(notes), fmt.Sprintf("Looked up the %d packages of the %s lock: %d fixes do not wait the week.", len(held), r.name, len(old))), nil
 }
 
 // reachedNPM is when npm's registry had a version.

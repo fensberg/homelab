@@ -78,6 +78,7 @@ func verbs() []verb {
 		{"trials", "list each update to try alone against a check the shared pull request failed", trialsVerb},
 		{"vulnerabilities", "write Renovate's rules that propose the fix of every announced vulnerability", vulnerabilitiesVerb},
 		{"locked-fixes", "list the fixes of what the npm lock holds, for pnpm to take without the week", lockedFixesVerb},
+		{"python-let-past", "list the Python packages uv may take before they are a week old", pythonLetPastVerb},
 		{"set-aside", "write Renovate's rules that part a refused update from the rest", setAsideVerb},
 		{"expedite-upstreams", "list every application that declares an upstream to be kept on", expediteUpstreams},
 		{"expedite-check", "ask whether a supplier has published anything worth collecting", expediteCheck},

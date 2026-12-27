@@ -19,6 +19,10 @@ const (
 	pinsAfter    = "# renovate: a\nA_VERSION=2\nB_VERSION=2\n"
 	lockBefore   = "# head\n\n# [fetch: a A_VERSION=1]\nurl-a1\n# [end]\n\n# [fetch: a-keygen A_VERSION=1]\nurl-k1\n# [end]\n\n# [pypi: b B_VERSION=1]\nb==1\n# [end]\n"
 	lockAfter    = "# head\n\n# [fetch: a A_VERSION=2]\nurl-a2\n# [end]\n\n# [fetch: a-keygen A_VERSION=2]\nurl-k2\n# [end]\n\n# [pypi: b B_VERSION=2]\nb==2\nnew==1\n# [end]\n"
+	uvBefore     = "version = 1\n\n[options]\nspan = 1\n\n[[package]]\nname = \"b\"\nversion = \"1\"\n\n[[package]]\nname = \"beside\"\nversion = \"1\"\n"
+	uvAfter      = "version = 1\n\n[options]\nspan = 1\n\n[[package]]\nname = \"b\"\nversion = \"2\"\n\n[[package]]\nname = \"beside\"\nversion = \"2\"\n\n[[package]]\nname = \"new\"\nversion = \"1\"\n"
+	askedBefore  = "[dependency-groups]\nb = [\"b==1\"]\nbeside = [\"beside==1\"]\n"
+	askedAfter   = "[dependency-groups]\nb = [\"b==2\"]\nbeside = [\"beside==2\"]\n"
 )
 
 // sharedPullRequest is a checkout of main with the shared pull request beside
@@ -35,19 +39,21 @@ func sharedPullRequest(t *testing.T, scripts ...string) (*parsed.Tree, func(args
 		}
 		return strings.TrimSpace(string(out))
 	}
-	write := func(pins, lock, provider, action, node string) {
+	write := func(pins, lock, asked, uv, provider, action, node string) {
 		root.Write(t, "scripts/versions.env", pins)
 		root.Write(t, "scripts/deliveries.lock", lock)
+		root.Write(t, deliveries.PythonProjectPath, asked)
+		root.Write(t, deliveries.PythonLockPath, uv)
 		root.Write(t, "management/a-root/.terraform.lock.hcl", provider)
 		root.Write(t, anAction+"/action.yml", action)
 		root.Write(t, orderedImage, "FROM scratch\n"+pins)
 		root.Write(t, deliveries.NodePath, node)
 		root.Write(t, deliveries.NodeLockPath, node)
 	}
-	write(pinsBefore, lockBefore, "version 1\n", "action 1\n", "node 1\n")
+	write(pinsBefore, lockBefore, askedBefore, uvBefore, "version 1\n", "action 1\n", "node 1\n")
 	root.Commit(t, "main")
 	base := git("rev-parse", "HEAD")
-	write(pinsAfter, lockAfter, "version 2\n", "action 2\n", "node 2\n")
+	write(pinsAfter, lockAfter, askedAfter, uvAfter, "version 2\n", "action 2\n", "node 2\n")
 	root.Commit(t, "the shared pull request")
 	git("update-ref", "refs/heads/renovate/all-minor-patch", git("rev-parse", "HEAD"))
 	git("checkout", "--quiet", "--detach", base)
@@ -56,7 +62,8 @@ func sharedPullRequest(t *testing.T, scripts ...string) (*parsed.Tree, func(args
 }
 
 // A trial holds one update and nothing else the shared pull request moves: a
-// pin with every section ordered at it, a directory, or the Node packages with
+// pin with every section ordered at it, and for a Python tool its line and its
+// packages in uv's two files; a directory, or the Node packages with
 // their lock. It is one commit on
 // main, so a check that compares a change with its base finds only that.
 func TestATrialHoldsOneUpdateAlone(t *testing.T) {
@@ -77,7 +84,12 @@ func TestATrialHoldsOneUpdateAlone(t *testing.T) {
 			t.Errorf("%s: %v\n%s%s", c.update, err, out, errs)
 			continue
 		}
-		for file, want := range map[string]string{"scripts/versions.env": c.pins, "scripts/deliveries.lock": c.lock, "management/a-root/.terraform.lock.hcl": c.provider, anAction + "/action.yml": c.action, deliveries.NodePath: c.node, deliveries.NodeLockPath: c.node} {
+		asked, uv := askedBefore, uvBefore
+		if c.update == "B_VERSION" {
+			asked = strings.Replace(askedBefore, `"b==1"`, `"b==2"`, 1)
+			uv = strings.Replace(uvAfter, "name = \"beside\"\nversion = \"2\"", "name = \"beside\"\nversion = \"1\"", 1)
+		}
+		for file, want := range map[string]string{deliveries.PythonProjectPath: asked, deliveries.PythonLockPath: uv, "scripts/versions.env": c.pins, "scripts/deliveries.lock": c.lock, "management/a-root/.terraform.lock.hcl": c.provider, anAction + "/action.yml": c.action, deliveries.NodePath: c.node, deliveries.NodeLockPath: c.node} {
 			if got := root.OwnText(t, file); got != want {
 				t.Errorf("%s: %s is\n%s\nwant\n%s", c.update, file, got, want)
 			}

@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: '" --exclude-newer-package " + @sh'
+replace: '""'
+mentions: "want what main holds that is young"
+why: >
+  uv moves back a package main took days ago, because it is under a week old,
+  and every Python tool's update takes older versions of what others use.

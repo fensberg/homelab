@@ -1,0 +1,8 @@
+guard: TestAnAcceptedFlawIsOneWeStillHave
+file: .github/dependency-review.yml
+find: "# mcp 1.29.0, #1371."
+replace: "# mcp 1.28.0, #1371."
+mentions: "It was accepted for that version alone"
+why: >
+  The flaw was looked at for one version. When the lock moves to another the
+  entry goes on excusing it, and nobody has looked at that one.
