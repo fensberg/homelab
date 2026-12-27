@@ -33,7 +33,7 @@ flowchart LR
     subgraph R["Pull request: minutes"]
         R1["every guard, full suite"]
         R2["mutation ledger: each guard proved to fail"]
-        R3["scanners: Semgrep, Checkov, Trivy, CodeQL, ..."]
+        R3["scanners: Semgrep, Trivy, CodeQL, ..."]
         R4["merge queue reruns on top of main"]
     end
     R --> M["main: Flux applies it"]
@@ -95,7 +95,7 @@ example file that proves it.
   encrypted with age
 - **Guards:** Conftest/OPA, Semgrep, Go tests, Terratest, OpenTofu tests,
   Vitest
-- **Scanners:** gitleaks, TruffleHog, Checkov, Trivy, CodeQL, zizmor,
+- **Scanners:** gitleaks, TruffleHog, Trivy, CodeQL, zizmor,
   hadolint, ShellCheck, actionlint, codespell, Dependency Review, Scorecard
 - **CI:** GitHub Actions on self-hosted runners, with a merge queue and
   per-job egress allowlists
@@ -110,7 +110,7 @@ task lint                           # formatting, shellcheck, go vet, codespell
 task validate:infrastructure        # tofu validate, kustomize builds, kubeconform
 task test                           # every hermetic tier: Go, OpenTofu, JS/TS, guards
 task test:policy                    # the guard suite in tests/go, without -short
-task scan                           # checkov, hadolint, zizmor, semgrep, trivy, trufflehog
+task scan                           # hadolint, zizmor, semgrep, trivy, trufflehog
 task push                           # publish the branch as GitHub-signed commits
 ```
 

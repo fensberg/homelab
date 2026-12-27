@@ -90,17 +90,6 @@ func excludedPaths(t *testing.T) []excludedPath {
 		out = append(out, excludedPath{where, pattern, covers})
 	}
 
-	// Checkov: skip-path, each a regular expression searched for in a path.
-	var checkov struct {
-		SkipPath []yaml.Node `yaml:"skip-path"`
-	}
-	if err := tree.YAMLNode(t, ".checkov.yaml").Decode(&checkov); err != nil {
-		t.Fatalf(".checkov.yaml is not the shape this reads: %v", err)
-	}
-	for _, n := range checkov.SkipPath {
-		add(".checkov.yaml", n.Line, n.Value, regexPath(n.Value))
-	}
-
 	// markdownlint: ignores, each a glob.
 	var markdownlint struct {
 		Ignores []yaml.Node `yaml:"ignores"`

@@ -72,10 +72,7 @@ spec:
     # granted, and a runner group restricted to this repository is what stops
     # the App's reach widening when a second repository joins the estate.
     githubConfigUrl: ${RUNNER_GITHUB_CONFIG_URL}
-    # Substituted rather than written literally, unlike everything else here.
-    # Two reasons, and the second is the one that decided it: checkov's
-    # CKV_SECRET_6 reads `githubConfigSecret: <hyphenated-identifier>` as a
-    # base64 high-entropy string and cannot be talked out of it inline; and
+    # Substituted rather than written literally, unlike everything else here:
     # substituting from the same local that names the secret OpenTofu creates
     # means the two cannot disagree, which is strictly better than a test
     # asserting they agree.

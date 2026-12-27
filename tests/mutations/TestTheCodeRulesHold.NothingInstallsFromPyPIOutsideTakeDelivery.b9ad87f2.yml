@@ -3,10 +3,10 @@ guard: TestTheCodeRulesHold
 rule: nothing-installs-from-pypi-outside-take-delivery
 file: scripts/install-dependencies.sh
 find: '"$scripts/take-delivery.sh" "${belt[@]}"'
-replace: 'python3 -m pip install --user --break-system-packages "checkov==${CHECKOV_VERSION}"'
+replace: 'python3 -m pip install --user --break-system-packages "semgrep==${SEMGREP_VERSION}"'
 mentions: "installs from a Python package index outside scripts/take-delivery.sh"
 why: >
   A second installer beside take-delivery.sh pins the tool and lets every
-  dependency it pulls in resolve fresh on each install - over a hundred
-  packages for checkov alone - while the lock sits there looking like the
+  dependency it pulls in resolve fresh on each install - over sixty
+  packages for semgrep alone - while the lock sits there looking like the
   thing that decides what arrives (#416).

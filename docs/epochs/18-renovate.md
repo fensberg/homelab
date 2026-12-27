@@ -764,6 +764,10 @@ knows 170 checks fewer and would stay there.
   naming an account of its own, as Flux's do.
 - **What a chart makes is not judged yet,** as before. That waits for #1262,
   where Trivy and these rules read it.
+- **Taken out the same day, once the rules were on `main`.** Its lane, its hook
+  before a push, its configuration and 97 lines of the lock went with it. No
+  guard and no proof did: the proof that an exclusion written too wide is
+  caught now breaks gitleaks' list, which is read the same way.
 
 **The bar for a known flaw (2026-12-27, the operator):** high or critical, for
 the whole repository. One that is accepted is named in code, and has an issue
@@ -788,6 +792,7 @@ to take it out again.
 | 2026-12-26 | The whole flow is reviewed before more is built. The shared security pull request goes, and two pieces are parked. The clean run is next                                       |
 | 2026-12-26 | The first try at a clean run is red: ten pull requests have no lock after a bad minute at GitHub. What it showed is mended, and security fixes say how bad they are            |
 | 2026-12-27 | The first `uv.lock` shows GitHub the flaws in what Checkov brings. It is to be replaced, and `uv` waits for that (#1368)                                                       |
+| 2026-12-27 | Seven rules of our own hold what only Checkov held (#1372), and Checkov is taken out, with 61 Python packages only it brought                                                  |
 
 ## Deferred
 

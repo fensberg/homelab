@@ -119,8 +119,8 @@ on:
     - cron: "0 * * * *"
   # A dispatch by hand runs the whole chain now, ignoring both the doorbell and
   # the hour: for when Valve has just published and everybody is locked out.
-  # Deliberately no inputs - Checkov's CKV_GHA_7 refuses any, because an input
-  # lets whoever dispatches steer what is built, and the event says enough.
+  # Deliberately no inputs: an input lets whoever dispatches steer what is
+  # built, and the event says enough.
   workflow_dispatch:
 
 permissions:

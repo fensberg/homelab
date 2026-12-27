@@ -130,12 +130,8 @@ output "state_conn_str" {
   description = "Connection string for the OpenTofu pg backend."
   sensitive   = true
   # A format string, not a credential: the only secret in it is
-  # local.site_database.password, read from 1Password at run time. The skip
-  # has to sit on the line directly above the match - checkov's secrets
-  # scanner looks one line back, not at the enclosing block, which is why the
-  # first attempt at this was ignored.
+  # local.site_database.password, read from 1Password at run time.
   value = format(
-    # checkov:skip=CKV_SECRET_4:a format, proved by TestTheCodeRulesHold (policy/semgrep/credentials.yml)
     "postgres://%s:%s@%s:%d/%s?sslmode=require",
     local.state_db_owner,
     urlencode(local.site_database.password),

@@ -20,8 +20,8 @@ rules:
     message: >-
       installs from a Python package index outside scripts/take-delivery.sh. A
       version pin written anywhere else fixes the tool and lets every
-      dependency it pulls in resolve fresh on each install - over a hundred
-      packages for checkov alone. Declare the tool with pypi: on its tools:
+      dependency it pulls in resolve fresh on each install - over sixty
+      packages for semgrep alone. Declare the tool with pypi: on its tools:
       entry in scripts/approved-suppliers.yml, pin its version in
       scripts/versions.env, run task order-deliveries, and install it with
       scripts/take-delivery.sh <name>.
