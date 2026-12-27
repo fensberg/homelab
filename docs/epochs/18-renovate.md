@@ -310,6 +310,14 @@ one, and GitHub refused one of them (503).
   in a file that does not say what version they are of. The base images,
   Sigstore's list and the cloud controllers were open to the same. An order
   writes the lock last, and the next one makes up for one that failed.
+- **Pull requests go in whichever comes first (2026-12-27, the operator).**
+  Node's was in conflict the moment Go's was merged (#1337): the two images
+  were on lines that touch, which git reads as one change. It was the only such
+  place. There is a line between them now, and `security guard-updates` refuses
+  another. Two kinds are left that can still be in each other's way: npm's
+  packages with the refresh of their lock, and Go's packages with those that
+  have no releases. Each pair writes one lock, worked out for all of its
+  packages at once, and two of those put together are one nobody worked out.
 - **The trials ran for nothing.** The shared pull request was in conflict, and
   GitHub had not worked that out yet, so it is found here now. Two trials broke
   on a directory whose name starts with a dot.

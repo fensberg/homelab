@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"homelab/details/deliveries"
@@ -529,6 +530,53 @@ func nowhere(everything reading, entries []suppliers.Announced, signed string, t
 	return slices.Compact(gaps)
 }
 
+// touching lists each two fingerprints of different things on lines that
+// touch. Each thing moves in a pull request of its own, git reads lines that
+// touch as one change, and so whichever is merged second is in conflict and
+// has to be made again (#1337, by the Go update merged before it).
+//
+// A list of Go packages is left out: the lines are where Go's own tool puts
+// them.
+func touching(everything reading, found []fingerprint, text func(string) string) []string {
+	of := map[string]map[int]string{}
+	holds := func(file, line string, number int, hash string) {
+		before, _, _ := strings.Cut(line, hash)
+		words := strings.Fields(before)
+		if len(words) == 0 {
+			return
+		}
+		if of[file] == nil {
+			of[file] = map[int]string{}
+		}
+		of[file][number] = words[len(words)-1]
+	}
+	for _, f := range found {
+		if number, err := strconv.Atoi(f.line); err == nil {
+			holds(f.file, f.text, number, f.hash)
+		}
+	}
+	for _, d := range everything {
+		if d.Digest == "" || d.Manager == "gomod" {
+			continue
+		}
+		for i, line := range strings.Split(text(d.File), "\n") {
+			if strings.Contains(line, bare(d.Digest)) {
+				holds(d.File, line, i+1, bare(d.Digest))
+			}
+		}
+	}
+	var gaps []string
+	for file, lines := range of {
+		for number, one := range lines {
+			if next, ok := lines[number+1]; ok && next != one {
+				gaps = append(gaps, fmt.Sprintf("%s:%d: %s and %s, on the next line, move in pull requests of their own, and the second to merge would be in conflict. Put a line between them", file, number, one, next))
+			}
+		}
+	}
+	slices.Sort(gaps)
+	return gaps
+}
+
 func guardUpdates(args []string) int {
 	fs := flag.NewFlagSet("guard-updates", flag.ContinueOnError)
 	everything := fs.String("everything", "", "Renovate's report with nothing held back")
@@ -542,14 +590,14 @@ func guardUpdates(args []string) int {
 		return refusesUpdates(err)
 	}
 	if len(gaps) == 0 {
-		fmt.Printf("Renovate moves every version here, each is locked to a fingerprint where its format has one, and its vulnerabilities are announced somewhere (%d read).\n", read)
+		fmt.Printf("Renovate moves every version here, each is locked to a fingerprint where its format has one, its vulnerabilities are announced somewhere, and no two are on lines that touch (%d read).\n", read)
 		return 0
 	}
 	for _, gap := range gaps {
 		fmt.Println(gap)
 	}
-	return refusesUpdates(fmt.Errorf("%d gaps, listed above. Each is a version that falls behind, or has a vulnerability, with nothing said. "+
-		"Have Renovate move it, in .github/renovate.json, and its fingerprint with it (#1098)", len(gaps)))
+	return refusesUpdates(fmt.Errorf("%d gaps, listed above. Each is a version that falls behind, or has a vulnerability, with nothing said, or whose update another's would put in conflict. "+
+		"Where a line does not say what to do, have Renovate move it, in .github/renovate.json, and its fingerprint with it (#1098)", len(gaps)))
 }
 
 func findImmovable(everythingFile, movedFile, fingerprintsFile, signed string) ([]string, int, error) {
@@ -613,6 +661,7 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, signed string) (
 	}
 	gaps = append(gaps, switchedOff(settings, harmless)...)
 	gaps = append(gaps, immovable(everything, moved, rules, found, signed, text)...)
+	gaps = append(gaps, touching(everything, found, text)...)
 	return append(gaps, nowhere(everything, entries, signed, text)...), len(everything), nil
 }
 
