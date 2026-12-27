@@ -86,20 +86,20 @@ https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x8
 https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz --hash=sha256:6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656
 # [end]
 
-# [fetch: kube-apiserver KUBERNETES_VERSION=1.37.1]
-https://dl.k8s.io/release/v1.37.1/bin/linux/amd64/kube-apiserver --hash=sha256:de9b1b43c10143f448408b3aaf15f44fd5248b97a56301417a1fe2f1fc47a691
+# [fetch: kube-apiserver KUBERNETES_VERSION=1.37.4]
+https://dl.k8s.io/release/v1.37.4/bin/linux/amd64/kube-apiserver --hash=sha256:e577946745b75dde78963ea034a0bc5928226af7be96523cc6ce1e0bac134715
 # [end]
 
-# [fetch: kube-scheduler KUBERNETES_VERSION=1.37.1]
-https://dl.k8s.io/release/v1.37.1/bin/linux/amd64/kube-scheduler --hash=sha256:8d10dfc64de70b1670cc1ce52701eb6a219c0905a95bdde608edc5432f9eca43
+# [fetch: kube-scheduler KUBERNETES_VERSION=1.37.4]
+https://dl.k8s.io/release/v1.37.4/bin/linux/amd64/kube-scheduler --hash=sha256:16d7e088a0ddf345e9552251d637a2d0b40006a5ad20b37991779adcbaff6fb6
 # [end]
 
 # [fetch: kubeconform KUBECONFORM_VERSION=0.8.0]
 https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz --hash=sha256:9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
 # [end]
 
-# [fetch: kubectl KUBECTL_VERSION=v1.36.4]
-https://dl.k8s.io/release/v1.36.4/bin/linux/amd64/kubectl --hash=sha256:8b8f088da2dab964f853b38464033b1be15ede2839eca751482357c45abdd05a
+# [fetch: kubectl KUBECTL_VERSION=v1.36.8]
+https://dl.k8s.io/release/v1.36.8/bin/linux/amd64/kubectl --hash=sha256:ce77dd448bc306a1dee7b5913fa805b2dd1d6039340b8032b17be1b1c0c79f4d
 # [end]
 
 # [fetch: kustomize KUSTOMIZE_VERSION=5.8.1]
@@ -322,22 +322,22 @@ zizmor==1.33.1 --hash=sha256:05d49c0ba1ba20531b1abe24d839dac3a6d5600d81944547015
 https://raw.githubusercontent.com/cilium/cilium/v1.20.1/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumnetworkpolicies.yaml --hash=sha256:62c6de8f358da125b94468d39187edb1cea157d79503fdc50ccec8a6aaa79a76
 # [end]
 
-# [schema: kubernetes-json-schema KUBERNETES_VERSION=1.37.1]
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/clusterrole-rbac-v1.json --hash=sha256:3fd79fbc322d89090be016a046630b6a399941547e7fbf7501645ee379e4fccb
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/clusterrolebinding-rbac-v1.json --hash=sha256:3f83a2198fe9c178bf742849df9a3fb719fe2f3bb8ef425fee855931dad554cf
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/configmap-v1.json --hash=sha256:fed751af12c2873a7db2b4cd1294c2959497fda8520f1fc8e5d21adf967ad72e
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/deployment-apps-v1.json --hash=sha256:0b64451c0b8c36ea06dfebf952718810ae24a07779fb0ed2a6b03f1cc8735a54
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/mutatingadmissionpolicy-admissionregistration-v1.json --hash=sha256:7ec61f343b201fc4591b5fa99713f5b5f8b7bfa21558737e986dd7321a97c247
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/mutatingadmissionpolicybinding-admissionregistration-v1.json --hash=sha256:992f1d2e30981bf62ba8fde272848eebddf7d6f3bdd57b4a1eb7ffce4d1b14f8
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/namespace-v1.json --hash=sha256:324fae677b98d1a6d54340db0c334d053e8ffbafceb3f73326e41de2610d5843
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/networkpolicy-networking-v1.json --hash=sha256:f6324cc464f62228b0418f438d167208e4f86c7e3677ba30f608e79a8b26ba79
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/poddisruptionbudget-policy-v1.json --hash=sha256:0f7e20f2683a2c5a1b890a14f8837d41c70dd0237eb44ba1f4204ae9c2138f4d
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/priorityclass-scheduling-v1.json --hash=sha256:614e8878ac82099cccc0c55e90f487c09ced6057954cb1c5189f6cccc5799451
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/resourcequota-v1.json --hash=sha256:9546ed313e622ea84a0ab1ec7ef7e683f05acfbfe97beb746f0b5be6407691df
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/role-rbac-v1.json --hash=sha256:09e6af32ea82c8ed3ca322261d67de0a776ec79da15635a599e43e63afbec4af
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/rolebinding-rbac-v1.json --hash=sha256:005bd663d1ffdf7434209ea0808f9101a537f3d1bbba86c7dc97e062927b7fcf
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/service-v1.json --hash=sha256:8bf019854daed511e7c174896a898173fa65d88ec5937c687a37303d4cc9351b
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/serviceaccount-v1.json --hash=sha256:8193d6c3561475c6d3d5c44e1faedb1df53905373d904bc17015694326d659cf
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/validatingadmissionpolicy-admissionregistration-v1.json --hash=sha256:6f694e5637b097f781139af4fc466afa63b992d3dc55d28808028c99746be35e
-https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.1-standalone-strict/validatingadmissionpolicybinding-admissionregistration-v1.json --hash=sha256:829b6a2fabcad663ba303c13e493a9b8c18a5737b0ca91c45dc0cf49a24c3927
+# [schema: kubernetes-json-schema KUBERNETES_VERSION=1.37.4]
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/clusterrole-rbac-v1.json --hash=sha256:3fd79fbc322d89090be016a046630b6a399941547e7fbf7501645ee379e4fccb
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/clusterrolebinding-rbac-v1.json --hash=sha256:3f83a2198fe9c178bf742849df9a3fb719fe2f3bb8ef425fee855931dad554cf
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/configmap-v1.json --hash=sha256:fed751af12c2873a7db2b4cd1294c2959497fda8520f1fc8e5d21adf967ad72e
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/deployment-apps-v1.json --hash=sha256:0b64451c0b8c36ea06dfebf952718810ae24a07779fb0ed2a6b03f1cc8735a54
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/mutatingadmissionpolicy-admissionregistration-v1.json --hash=sha256:7ec61f343b201fc4591b5fa99713f5b5f8b7bfa21558737e986dd7321a97c247
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/mutatingadmissionpolicybinding-admissionregistration-v1.json --hash=sha256:992f1d2e30981bf62ba8fde272848eebddf7d6f3bdd57b4a1eb7ffce4d1b14f8
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/namespace-v1.json --hash=sha256:324fae677b98d1a6d54340db0c334d053e8ffbafceb3f73326e41de2610d5843
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/networkpolicy-networking-v1.json --hash=sha256:f6324cc464f62228b0418f438d167208e4f86c7e3677ba30f608e79a8b26ba79
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/poddisruptionbudget-policy-v1.json --hash=sha256:0f7e20f2683a2c5a1b890a14f8837d41c70dd0237eb44ba1f4204ae9c2138f4d
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/priorityclass-scheduling-v1.json --hash=sha256:614e8878ac82099cccc0c55e90f487c09ced6057954cb1c5189f6cccc5799451
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/resourcequota-v1.json --hash=sha256:9546ed313e622ea84a0ab1ec7ef7e683f05acfbfe97beb746f0b5be6407691df
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/role-rbac-v1.json --hash=sha256:09e6af32ea82c8ed3ca322261d67de0a776ec79da15635a599e43e63afbec4af
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/rolebinding-rbac-v1.json --hash=sha256:005bd663d1ffdf7434209ea0808f9101a537f3d1bbba86c7dc97e062927b7fcf
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/service-v1.json --hash=sha256:8bf019854daed511e7c174896a898173fa65d88ec5937c687a37303d4cc9351b
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/serviceaccount-v1.json --hash=sha256:8193d6c3561475c6d3d5c44e1faedb1df53905373d904bc17015694326d659cf
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/validatingadmissionpolicy-admissionregistration-v1.json --hash=sha256:6f694e5637b097f781139af4fc466afa63b992d3dc55d28808028c99746be35e
+https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v1.37.4-standalone-strict/validatingadmissionpolicybinding-admissionregistration-v1.json --hash=sha256:829b6a2fabcad663ba303c13e493a9b8c18a5737b0ca91c45dc0cf49a24c3927
 # [end]
