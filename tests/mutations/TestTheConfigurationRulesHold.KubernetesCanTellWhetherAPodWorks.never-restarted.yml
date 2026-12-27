@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: pod_probes
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "          livenessProbe:\n"
+replace: "          startupProbe:\n"
+mentions: "container exporter has no livenessProbe"
+why: >
+  A pod that hangs still runs, so nothing restarts it, and what it did stops
+  being done.

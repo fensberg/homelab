@@ -1,0 +1,8 @@
+guard: TestTheConfigurationRulesHold
+rule: pod_probes
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "          readinessProbe:\n"
+replace: "          startupProbe:\n"
+mentions: "container exporter has no readinessProbe"
+why: >
+  A new version is sent requests as it starts, and fails them.

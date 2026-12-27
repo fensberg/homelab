@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cluster_rights
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\n"
+replace: "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: planted\nrules:\n  - apiGroups: [\"certificates.k8s.io\"]\n    resources: [certificatesigningrequests/approval]\n    verbs: [update]\n---\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\n"
+mentions: "whoever has ClusterRole planted may approve certificates for any name"
+why: >
+  A certificate the cluster signs is a name it believes, and whoever
+  approves one chooses the name.

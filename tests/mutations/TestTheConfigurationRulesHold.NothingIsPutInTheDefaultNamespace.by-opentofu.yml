@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: default_namespace
+file: modules/infrastructure/platform/certificates.tf
+find: "    namespace = kubernetes_namespace.certificates.metadata[0].name\n"
+replace: "    namespace = \"default\"\n"
+mentions: "kubernetes_secret.dns_token is put in the default namespace"
+why: >
+  What OpenTofu makes is in no file Flux applies, so only its plan says
+  which namespace it is in.

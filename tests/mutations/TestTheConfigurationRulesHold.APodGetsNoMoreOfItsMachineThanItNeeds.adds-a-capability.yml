@@ -1,0 +1,8 @@
+guard: TestTheConfigurationRulesHold
+rule: restricted_pods
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "              drop: [ALL]\n"
+replace: "              drop: [ALL]\n              add: [NET_ADMIN]\n"
+mentions: "container exporter is given the capability NET_ADMIN"
+why: >
+  One line gives back what the line above took away.

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: default_namespace
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "kind: NetworkPolicy\nmetadata:\n  name: scheduled-workflows\n  namespace: monitoring\n"
+replace: "kind: NetworkPolicy\nmetadata:\n  name: scheduled-workflows\n  namespace: default\n"
+mentions: "NetworkPolicy scheduled-workflows is put in the default namespace"
+why: >
+  No policy, role or limit here is drawn around the default namespace, so
+  what is in it is held to none.

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: restricted_pods
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "          type: RuntimeDefault\n"
+replace: "          type: Unconfined\n"
+mentions: "container exporter may make any system call"
+why: >
+  Most ways out of a container go through a system call no ordinary program
+  makes.

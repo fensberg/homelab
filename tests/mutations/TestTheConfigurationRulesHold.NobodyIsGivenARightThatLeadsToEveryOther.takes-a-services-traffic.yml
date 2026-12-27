@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cluster_rights
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\n"
+replace: "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: planted\nrules:\n  - apiGroups: [\"\"]\n    resources: [services/status]\n    verbs: [patch]\n---\napiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\n"
+mentions: "whoever has ClusterRole planted may have a Service's traffic sent to them"
+why: >
+  An address written into a Service's status is taken as its own, so traffic
+  for that address goes to whoever wrote it.
