@@ -15,8 +15,14 @@ name: "Renovate"
 # token can neither approve nor pass them.
 
 on:
-  # By hand only, until a run has been read. The daily timer follows it, with
-  # the cluster's watch on whether it ran.
+  # 01:00 and 05:00 UTC. Its pull requests fill the runners for hours, so it
+  # runs while nobody is at work, and clear of the mutation tests at 02:00, the
+  # converge at 03:13 and the integration tests at 04:00. The second looks into
+  # what the first one's checks refused, so it leaves them time to finish. The
+  # cluster says when a run failed and when none came
+  # (infrastructure/configs/scheduled-workflows.yaml).
+  schedule:
+    - cron: "0 1,5 * * *"
   workflow_dispatch:
 
 permissions:

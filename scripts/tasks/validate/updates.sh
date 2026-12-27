@@ -36,6 +36,14 @@ chmod 0755 "$work"
 source scripts/tasks/update/read.sh
 echo "Pulling Renovate, ${image%%@*}"
 docker pull --quiet "$image" >/dev/null
+# Renovate says that GitHub refused a commit in its debug log alone, so a run
+# looks for those words. In other words it would be missed, and the run green.
+refusal="$(sed -n 's/^refusal="\(.*\)"$/\1/p' scripts/tasks/update/versions.sh)"
+if [ -z "$refusal" ] || ! docker run --rm --network none --entrypoint grep "$image" \
+	-rqF --include=*.js -- "$refusal" /usr/local/renovate/dist/modules/platform/github; then
+	echo "::error title=A refused commit would be missed::This Renovate does not say \"${refusal}\" when GitHub refuses its commit. Find what it says now in lib/modules/platform/github/index.ts (pushFiles), and put that in scripts/tasks/update/versions.sh as refusal."
+	exit 1
+fi
 reads_everything everything &
 first=$!
 reads moved

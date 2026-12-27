@@ -28,13 +28,14 @@ func TestRenovateReadsEveryVersionWithNothingHeldBack(t *testing.T) {
 		"both readings":                   {"nothing", true},
 		"the one with nothing held back":  {"RENOVATE_FORCE", false},
 		"the one as its settings have it": {"as-set", false},
+		"the words for a refused commit":  {"words", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			scratch := t.TempDir()
 			path := fakeTools(t, map[string]string{
 				"docker": `[ "$1" = run ] || exit 0
 kind=as-set
-case "$*" in *RENOVATE_FORCE=*) kind=RENOVATE_FORCE ;; esac
+case "$*" in *RENOVATE_FORCE=*) kind=RENOVATE_FORCE ;; *"--entrypoint grep"*) kind=words ;; esac
 printf '%s\n' "$@" >"$GIVEN/$kind"
 for a in "$@"; do case "$a" in *:/out) echo '{}' >"${a%:/out}/report.json" ;; esac; done
 [ "$kind" != "$FAILS" ]`,
@@ -69,6 +70,9 @@ done`,
 				if regexp.MustCompile(`(?m)^--env\n[A-Z_]+$`).MatchString(args) {
 					t.Errorf("the reading %s is handed a variable of the job's:\n%s", kind, args)
 				}
+			}
+			if words := handed("words"); !strings.Contains(words, "--network\nnone\n") || !regexp.MustCompile(`(?m)^--\n\S.+\n/`).MatchString(words) {
+				t.Errorf("the image is not asked, with no network, for the words a run looks for:\n%s", words)
 			}
 			for _, held := range []string{`"enabledManagers":[]`, `"includePaths":[]`, `"ignorePaths":[]`, `"packageRules":[]`} {
 				if !strings.Contains(handed("RENOVATE_FORCE"), held) {

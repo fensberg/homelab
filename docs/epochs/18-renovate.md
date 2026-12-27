@@ -10,14 +10,14 @@
 
 ## Roadmap
 
-As of 2026-12-26. A pull request that finishes a step ticks it here.
+As of 2026-12-27. A pull request that finishes a step ticks it here.
 
-| Work           | Where it stands                                                                                                                                            | What is left                                     |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                                                            | Nothing                                          |
-| **Signing**    | Done 2026-12-26. `main` signs what it publishes, everything here refuses what is unsigned, and so does every machine for the runners' image (#1314, #1316) | Nothing                                          |
-| **Cache**      | Done 2026-12-26. `main` fills it and the checks use it (#1312, #1313)                                                                                      | Nothing                                          |
-| **Renovate**   | It can move every version here. It runs only when somebody starts it, and its last three ended red                                                         | A clean run, the timer, and Dependabot's removal |
+| Work           | Where it stands                                                                                                                                            | What is left         |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| **Runner fix** | Done 2026-12-26. Both sets of runners run the new version, and deploys run again (#1308, #1311)                                                            | Nothing              |
+| **Signing**    | Done 2026-12-26. `main` signs what it publishes, everything here refuses what is unsigned, and so does every machine for the runners' image (#1314, #1316) | Nothing              |
+| **Cache**      | Done 2026-12-26. `main` fills it and the checks use it (#1312, #1313)                                                                                      | Nothing              |
+| **Renovate**   | It can move every version here. It has run clean, and runs at 01:00 and 05:00 UTC (2026-12-27)                                                             | Dependabot's removal |
 
 ### Runner, cache and signing, in this order
 
@@ -58,16 +58,20 @@ This does not wait for the list above.
         checks refuse holds up no other (2026-12-26).
   - [x] `.github/workflows/offline/image.yml` goes. Nothing reads it since
         #1303. It went with step 6.
-- [ ] **8. A clean run,** started by hand. There has been none since
-      2026-12-23. What made the last one red is mended (#1284), and what was
-      built after it has not run yet: Talos and Kubernetes (#1290), Flux
-      (#1293) and the fixes for vulnerabilities (#1297, #1300).
+- [x] **8. A clean run,** started by hand. Done 2026-12-27. There had been
+      none since 2026-12-23. What made the last one red was mended first
+      (#1284), and what was built after it ran for the first time: Talos and
+      Kubernetes (#1290), Flux (#1293) and the fixes for vulnerabilities
+      (#1297, #1300).
   - [x] The first try, 2026-12-26, was red. Its pull requests opened, ten of
         them with no lock. What it showed is mended: see "A bad minute at
         GitHub" below.
-  - [ ] The next one builds those ten again and is green.
-- [ ] **9. The timer,** twice in the early morning, and the cluster's watch on
-      whether it ran.
+  - [x] The next one built those ten again and was green (2026-12-27). Every
+        lock is of its own version, Go's fix has its pull request, and the one
+        label is on the one critical fix.
+- [x] **9. The timer,** at 01:00 and 05:00 UTC, and the cluster's watch on
+      whether it ran. Built 2026-12-27. The watch reaches a site with the
+      platform release it moves to next.
 - [ ] **10. Dependabot goes,** once Renovate has run on its own timer. It takes
       checks away, so it comes alone. #1098 closes with it, and this epoch
       closes when both lists are done.
@@ -205,11 +209,13 @@ the operator's approval is the only gate before the estate.
   operator). The first run brings the shared pull request up
   to date. The second, after its checks have had time to finish, tries what
   failed and sets the culprit aside, so a refused update holds up the rest for
-  hours and not a day. Two hours between them is proposed. If the checks are
-  still running, it is left to the next day.
-- **It starts by hand.** `renovate.yml` runs when somebody starts it, until
-  a run has been read. The daily timer comes after, with the cluster's
-  watch on it.
+  hours and not a day. They start at 01:00 and 05:00 UTC (2026-12-27, the
+  operator): clear of the mutation tests at 02:00, the converge at 03:13 and
+  the integration tests at 04:00. If the checks are still running at five, it
+  is left to the next day.
+- **It can still be started by hand.** The cluster watches the timer's runs
+  as it does every other schedule's: one that failed, and none in thirty
+  hours, are each an alert.
 - **Its branches are its own (2026-12-23).** It brings a pull request up to
   date by replacing the commit, and the rule against rewriting a branch
   refused that, silently. So its branches have a rule of their own, as
@@ -687,7 +693,8 @@ once per run, as a small fix.
 ## Gotchas
 
 - **Renovate can finish green having done nothing.** It logs a refused push at
-  debug level and leaves it out of its report. The job reads the log for it.
+  debug level and leaves it out of its report. The job looks in the log for
+  its words, and `validate / updates` refuses a Renovate that has others.
 - **A new major version of a Go package is not tidied (found 2026-12-24).**
   Renovate leaves `go mod tidy` out for one, whatever is configured, because
   the imports are still the old version's. The first, #1260, was green: it
