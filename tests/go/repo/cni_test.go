@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 )
 
@@ -22,7 +23,7 @@ import (
 // plan (policy/conftest/rules/plan_builtin_cni_off/plan_builtin_cni_off.rego, plan_kubeprism.rego). What
 // is left here is the render.
 
-const cniVersion = "CILIUM_VERSION"
+const cniVersion = deliveries.CiliumVersion
 
 // The rendered CNI manifest, found by the agent it declares, and the values it
 // was rendered from, which sit beside it.

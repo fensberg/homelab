@@ -23,31 +23,48 @@
 #             file here carries - Cilium's, from scripts/deliveries.lock:
 #             "delivery <name> <KEY>=<version>"
 #
+#   scripts/tasks/render/crds.sh --again SOURCE PATH [CHECKOUT]
+#
+# The second form draws again only the schemas already here that came from
+# one file or delivery, from what is at PATH now, and names SOURCE on each.
+# The order Renovate runs asks for it when it moves Cilium or Flux: main's
+# copy of this, on the checkout of the branch being made, so it runs what is
+# beside this file and nothing of that checkout.
+#
 # ONLY THE KINDS A MANIFEST USES. A chart carries every definition its
 # publisher has; a schema nobody validates against is diff nobody reads. A
 # kind a manifest starts using is refused by validate until this is run.
 set -euo pipefail
 
 out=scripts/tasks/validate/crds
-bash scripts/take-delivery.sh helm openapi2jsonschema cilium >/dev/null
+beside="$(cd "$(dirname "$0")/../.." && pwd)"
+again=""
+if [ "${1:-}" = --again ]; then
+	if [ "$#" -ne 3 ] && [ "$#" -ne 4 ]; then
+		echo "usage: $0 [--again SOURCE PATH [CHECKOUT]]" >&2
+		exit 2
+	fi
+	cd "${4:-.}"
+	again="$2" path="$(realpath "$3")"
+	# pre-commit brings the Python the converter runs with.
+	bash "$beside/take-delivery.sh" pre-commit openapi2jsonschema >/dev/null
+else
+	bash "$beside/take-delivery.sh" helm openapi2jsonschema cilium >/dev/null
+fi
 export PATH="${HOME}/.local/bin:${PATH}"
 cilium="${HOME}/.local/share/deliveries/schemas/cilium"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-draw() { go run -C scripts/drafter . draw -root "$PWD" "$@"; }
+drafter="$beside/drafter"
+[ -f "$drafter/go.mod" ] || {
+	echo "$drafter holds no program, and every YAML here is read with it" >&2
+	exit 1
+}
+draw() { go run -C "$drafter" . draw -root "$PWD" "$@"; }
 # drawn PATH: one file or directory anywhere, drawn from where it is.
-drawn() { go run -C scripts/drafter . draw -root "$(dirname "$1")" "$(basename "$1")"; }
-
-# What Flux applies, as validate checks it.
-bash scripts/tasks/validate/manifests.sh "$work/manifests"
-drawn "$work/manifests" >"$work/built.json"
-
-# Every kind a manifest uses, as group/Kind.
-jq -c '[.[] | arrays | .[] | objects | select(.apiVersion and .kind)
-	| ((.apiVersion | split("/")) as $v | (if ($v | length) == 2 then $v[0] else "" end)) + "/" + .kind]
-	| unique' "$work/built.json" >"$work/used.json"
+drawn() { go run -C "$drafter" . draw -root "$(dirname "$1")" "$(basename "$1")"; }
 
 # keep FILE: the definitions in a drawn file whose kinds a manifest uses,
 # one JSON document each, as the converter reads YAML.
@@ -77,6 +94,38 @@ source_of() {
 			"$schema" >"$work/schemas/$(basename "$schema")"
 	done
 }
+
+if [ -n "$again" ]; then
+	# Its kind and its name, which stay as they are when it moves.
+	read -r kind name _ <<<"$again"
+	mapfile -t stale < <(grep -lF "from $kind $name " "$out"/*.json)
+	if [ "${#stale[@]}" -eq 0 ]; then
+		echo "no schema in $out is from $kind $name, so there is none to draw again" >&2
+		exit 1
+	fi
+	drawn "$path" >"$work/again.json"
+	# A schema's file is its group, kind and version, in lower case.
+	jq -c --args '[$ARGS.positional[] | sub("^.*/"; "") | sub("-[^-]*$"; "")] as $here
+		| [.[] | arrays | .[] | objects | select(.kind == "CustomResourceDefinition")
+			| (.spec.group + "/" + .spec.names.kind) | select((sub("/"; "-") | ascii_downcase) as $k | $here | index($k))]
+		| unique' "${stale[@]}" <"$work/again.json" >"$work/used.json"
+	keep "$work/again.json" | source_of "$again"
+	# A version it stopped defining goes, as it does in the first form, and
+	# validate then refuses the manifest that is written in it.
+	rm -f "${stale[@]}"
+	cp "$work"/schemas/*.json "$out/"
+	echo "drew again $(find "$work/schemas" -name '*.json' | wc -l) schemas from $again"
+	exit 0
+fi
+
+# What Flux applies, as validate checks it.
+bash scripts/tasks/validate/manifests.sh "$work/manifests"
+drawn "$work/manifests" >"$work/built.json"
+
+# Every kind a manifest uses, as group/Kind.
+jq -c '[.[] | arrays | .[] | objects | select(.apiVersion and .kind)
+	| ((.apiVersion | split("/")) as $v | (if ($v | length) == 2 then $v[0] else "" end)) + "/" + .kind]
+	| unique' "$work/built.json" >"$work/used.json"
 
 # Charts: each HelmRelease, rendered as it is installed. Its chart is one it
 # names in a Helm repository, or a source it takes whole, whose address ends

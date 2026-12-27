@@ -14,7 +14,7 @@
 # The second form takes the chart itself, unpacked into DIR, for a task that
 # reads what a chart carries before rendering it.
 #
-# It takes helm from scripts/deliveries.lock first, so every machine renders
+# It takes helm from the scripts/deliveries.lock beside it first, so every machine renders
 # with the one helm the lock orders - already here is a no-op - and writes
 # OUT whole or not at all. The header names the chart, its version and where
 # it is from, which is what tests/go/repo holds each rendered file to; the
@@ -36,7 +36,7 @@ else
 	shift 6
 fi
 
-bash scripts/take-delivery.sh helm >/dev/null
+bash "$(dirname "$0")/../../take-delivery.sh" helm >/dev/null
 export PATH="${HOME}/.local/bin:${PATH}"
 
 # A chart in an OCI registry is named by its address; one in a Helm

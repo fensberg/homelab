@@ -409,8 +409,7 @@ one, and GitHub refused one of them (503).
   release, and the plan refuses one that alters a machine before it. The
   controllers' charts are dated by GitHub's API like the others, and the
   order writes the digest of the image each ships into the values it is
-  rendered with. What is rendered is made again on the pull request, which
-  fails until it is (`task render-cni`, `task render-cloud-controllers`).
+  rendered with. What is rendered is in the pull request too (below).
   Talos and Kubernetes came next (below), because Talos says which
   Kubernetes it can run and nothing refused one it cannot: 1.38 was released on
   2026-12-16, and Talos 1.14 runs none newer than 1.37.
@@ -439,10 +438,30 @@ one, and GitHub refused one of them (503).
     held (`policy/conftest/rules/plan_keeps_a_sites_kubernetes`).
 - **Flux moves, in a pull request of its own (2026-12-24, the operator).**
   The order writes the digest of each controller from the install that
-  version's release publishes, and the install is rendered again on the pull
-  request, which fails until it is (`task render-flux-digests`). Unlike
-  Cilium it does not wait for a platform release: each site's Flux reads
-  `main`, and applies a new Flux to itself once it is merged.
+  version's release publishes, and the install is rendered in the pull
+  request (below). Unlike Cilium it does not wait for a platform release:
+  each site's Flux reads `main`, and applies a new Flux to itself once it is
+  merged.
+- **Those three arrive rendered (2026-12-27, the operator).** What a version
+  renders to was left to a person at first, and so every pull request of
+  Cilium's or Flux's arrived red (#1328, #1340). The order now renders it, and
+  draws the schemas of Cilium's and Flux's definitions again.
+  - **Nothing of the branch is run,** which is why it had been left out: the
+    order runs beside a token that can write. The scripts and helm are
+    `main`'s, and the branch gives them versions and values, as text.
+  - **Flux is put together without its new program.** Its release publishes
+    the parts the program is made with, and
+    `scripts/tasks/render/cluster.sh` puts them together as it does. A
+    pull request's checks hold no token, and they compare the result with what
+    the new program itself makes
+    (`TestFluxsInstallIsWhatItsRenderMakes`). Tried at 2.9.4 and at 2.10.2:
+    the same 31 objects.
+  - **Not `install.yaml`,** which the release publishes whole: it has every
+    controller, and none of the labels and network policies.
+  - A proof that quoted the version it starts from failed on every move. Those
+    of Cilium, the cloud controllers and Flux no longer quote one.
+  - The Gateway API's definitions are still rendered by a person
+    (`task render-gateway-api`).
 - **The workflows' actions and GitHub's runner images (2026-12-24, the
   operator: next and not last).** Renovate's App may change a workflow
   file from here on, on its own branches. The vault's credential goes to

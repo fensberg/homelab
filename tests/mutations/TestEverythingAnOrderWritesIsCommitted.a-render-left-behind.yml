@@ -1,0 +1,9 @@
+guard: TestEverythingAnOrderWritesIsCommitted
+file: .github/renovate.json
+find: '"modules/infrastructure/cluster/cni/cilium.yaml",'
+replace: '"modules/infrastructure/cluster/cni/cilium.yml",'
+mentions: "an order writes modules/infrastructure/cluster/cni/cilium.yaml"
+why: >
+  The order renders Cilium at its new version, and Renovate commits only what
+  a rule names. Left out, the pull request has the version and the manifest of
+  the one before, which is how it arrived red (#1328).

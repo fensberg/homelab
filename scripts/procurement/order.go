@@ -126,6 +126,9 @@ func order(args []string) int {
 		orderControllers(root, renderChart, registryDigest), orderFlux(root, readText, registryDigest)); err != nil {
 		return orderRefuses(err.Error())
 	}
+	if err := orderRenders(root, body, readText, ownScripts); err != nil {
+		return orderRefuses(err.Error())
+	}
 	// Last, because it says what version everything above was ordered at: an
 	// order that stopped halfway must not read as one that was finished.
 	if err := os.WriteFile(filepath.Join(root, lockPath), []byte(body), 0o644); err != nil {
