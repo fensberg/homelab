@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
     "What Renovate proposes, and how. What it runs with is scripts/tasks/update/versions.sh; the design is docs/epochs/18-renovate.md.",
-    "One pull request holds every routine update: a run adds to it while it is open, and a new one starts once it is merged. A major version is never in it, and gets a pull request of its own. So does every chart, and an update our checks refused, which a run finds by itself and parts from the rest: scripts/tasks/update/set-aside.sh.",
+    "One pull request holds every routine update: a run adds to it while it is open, and a new one starts once it is merged. A major version is never in it, and gets a pull request of its own. So does every chart, what the Python tools bring, and an update our checks refused, which a run finds by itself and parts from the rest: scripts/tasks/update/set-aside.sh.",
     "Nothing newer than a week is proposed, and a version whose date cannot be read is not proposed at all. A security fix does not wait: Renovate drops the hold and the group for a version that mends one of GitHub's alerts, and before each run it is told of every other fix announced for a version here (scripts/procurement/vulnerabilities.go).",
     "One kind of dependency at a time moves here from .github/dependabot.yml. What includePaths and enabledManagers do not name is still Dependabot's, or a person's.",
     "No dashboard, which is an issue that never closes: a run that had a problem fails. GitHub writes the commits, so they are signed as every commit here is."
@@ -45,6 +45,7 @@
     "**/go.mod",
     "package.json",
     "pnpm-workspace.yaml",
+    "scripts/deliveries.lock",
     "scripts/tasks/build/**",
     "scripts/tasks/update/versions.sh",
     "tests/go/integration/**"
@@ -79,6 +80,15 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\n(?:#[^\\n]*\\n)*[A-Z_]+=(?<currentValue>\\S+)"
       ]
+    },
+    {
+      "description": "A package the Python tools bring, in the lock the order writes. Before each run Renovate is told which of them can move, and to what: the newest version every tool can do with (scripts/procurement/order-python.go)",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/deliveries\\.lock$/"],
+      "matchStrings": [
+        "\\n(?<depName>[a-z0-9-]+)==(?<currentValue>\\S+) --hash="
+      ],
+      "datasourceTemplate": "pypi"
     },
     {
       "description": "An image a script or a test names, its version and its digest together",
@@ -152,8 +162,8 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, the versions that come with it, and what Cilium, the cloud controllers and Flux render to, with the schemas of their definitions",
-      "matchFileNames": ["scripts/versions.env"],
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, the versions that come with it, and what Cilium, the cloud controllers and Flux render to, with the schemas of their definitions. A Python package moved in that lock gets its hashes the same way",
+      "matchFileNames": ["scripts/deliveries.lock", "scripts/versions.env"],
       "postUpgradeTasks": {
         "commands": ["/procurement/procurement order"],
         "fileFilters": [
@@ -171,6 +181,13 @@
         ],
         "executionMode": "branch"
       }
+    },
+    {
+      "description": "What the Python tools bring has a pull request of its own, all of it together because it is resolved together. A tool's own update leaves it where it is, unless the tool needs a newer one (#1034)",
+      "matchFileNames": ["scripts/deliveries.lock"],
+      "separateMajorMinor": false,
+      "groupName": "Python packages",
+      "groupSlug": "python"
     },
     {
       "description": "What comes with another version is pinned with it by the order, from what its publisher says, and does not move by itself: etcd with Talos, kustomize with kubectl, and the Gateway API with the chart its definitions are from (scripts/carried-versions.json)",

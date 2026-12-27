@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: '<<<"${aside}${python}${fixes}"'
+replace: '<<<"${aside}${fixes}"'
+mentions: "is not told which Python packages can move"
+why: >
+  Renovate would propose the newest of all 160 packages the lock names. Most
+  fit no tool, so the lock could not be written.

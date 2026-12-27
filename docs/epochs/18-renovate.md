@@ -297,7 +297,6 @@ one, and GitHub refused one of them (503).
 
 - **An order downloads only what moved.** A file whose version and address are
   the lock's keeps its line. What is installed is held to the hash either way.
-  What comes from PyPI is still worked out again each time.
 - **A lock that was not written is tried again by the next run.** Renovate did
   that only when somebody ticked a box. A pull request somebody else has
   committed to since is left as it is.
@@ -372,6 +371,31 @@ one, and GitHub refused one of them (503).
   - **As flags, through a program of the same name found first.** Renovate
     gives pnpm flags of its own, and pnpm then reads no setting that says the
     same.
+- **What the Python tools bring moves by itself (2026-12-27, the operator).**
+  The tools' lock names 161 Python packages, and every order took the newest of
+  each. So an update of OPA brought five packages nobody had asked for, one of
+  them an hour old, and pull requests built either side of a release were in
+  conflict: 18 pairs of the first nine (#1034).
+  - **An order leaves them where they are.** A tool that moved brings a newer
+    one only if it cannot do with what is held, and one that is new here is a
+    week old. Not when the tool is younger than that itself: then a person
+    chose it, or it mends a vulnerability, and what it needs may have come out
+    with it.
+  - **They have one pull request between them,** as the operator asked, and not
+    a part in the shared one. Before each run the tools are resolved together,
+    and Renovate is told the newest version of each package that every tool can
+    do with (`procurement python-packages`). It proposes that and no other,
+    because most have a newer version that some tool refuses.
+  - **A flaw announced in one of them is said by name in every run,** with the
+    version that mends it. A fix waits a day and not the week, in the same pull
+    request, once the tools can do with it. The first look found six: two have
+    no fix yet, and the tools hold back the other four.
+  - **Tried** with two packages put back a version: both were proposed again,
+    and the order gave each its own hashes. With nothing put back, it wrote
+    the lock as it was.
+  - What is left: a tool's line can sit beside a package's in the lock, so an
+    update of Semgrep may still be in conflict with this one. Renovate then
+    builds the later of the two again.
 - **Every provider moved here on 2026-12-23.** Proxmox's and Talos's write
   the machines, and the plan refuses one that alters a machine until the
   site's release moves with it. A run cannot try an update against the plan,
@@ -550,8 +574,7 @@ does not wait, and neither does a fix for a vulnerability.
   - Each release line is judged by its own fix. One out for an older line
     says nothing of a later one, whose own may still be coming.
   - What is left: a project taken over could announce a fix that is its
-    poison, which the review and the checks still stand before; and a
-    package only a lock names is not looked up by this.
+    poison, which the review and the checks still stand before.
 - **Going back to an older version (2026-12-25, #1299).** When nothing newer
   has the fix, a tool goes back to the newest older version with no known
   vulnerability, judged by release line, and the bad one stays blocked until a
@@ -743,6 +766,7 @@ once per run, as a small fix.
 | 2026-12-26 | The runners' design and the cache are agreed, the new runner version merges (#1308), deploys run again (#1311), and this record is made                                        |
 | 2026-12-26 | The whole flow is reviewed before more is built. The shared security pull request goes, and two pieces are parked. The clean run is next                                       |
 | 2026-12-26 | The first try at a clean run is red: ten pull requests have no lock after a bad minute at GitHub. What it showed is mended, and security fixes say how bad they are            |
+| 2026-12-27 | The Python packages the tools bring stop coming along with other updates, and get a pull request of their own (#1034)                                                          |
 
 ## Deferred
 

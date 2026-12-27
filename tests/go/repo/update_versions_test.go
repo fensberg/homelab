@@ -64,6 +64,7 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	const unread = `{"level":40,"msg":"getChangeLogJSON error","branch":"renovate/tools","config":{"mode":"a-setting"},"err":{"message":"external-host-error","err":{"message":"Request failed with status code 504"}}}`
 	const unbuilt = "a pull request that cannot be asked"
 	const noAdvisories = "npm's advisories out of reach"
+	const unresolved = "Python packages that cannot be worked out"
 	young := func(under string) string {
 		return `{"level":40,"msg":"a lock was not written","branch":"renovate/npm","` + under + `":[` + tooYoung + `]}`
 	}
@@ -100,6 +101,7 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		"a fix it does not propose":    {ran, quiet, "0", false, "Renovate proposed no fix for b: b has a hole", fix("b")},
 		"a place that cannot be asked": {ran, quiet, "0", false, "Not every place", fix("a") + "; exit 1"},
 		noAdvisories:                   {ran, quiet, "0", false, "Not every place", "[]"},
+		unresolved:                     {ran, quiet, "0", false, "Which Python packages can move was not worked out", "[]"},
 		"no vulnerability looked up":   {ran, quiet, "0", false, "No vulnerability was looked up", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -109,11 +111,16 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 			if name == noAdvisories {
 				mends, mended = "", nil
 			}
+			packages := `[{"groupSlug":"python-told"}]`
+			if name == unresolved {
+				packages = ""
+			}
 			path := fakeTools(t, map[string]string{
 				"go": `case "$*" in
 *" draw "*) exec "$COMPILER" "$@" ;;
 *set-aside*) echo '[{"force":{"groupSlug":"parked-a"}}]' ;;
 *" locked-fixes "*) case "$*" in *"$HELD"*) printf '%s' "$MENDS"; [ -n "$MENDS" ] ;; *) exit 1 ;; esac ;;
+*" python-packages") printf '%s' "$PACKAGES"; [ -n "$PACKAGES" ] ;;
 *" vulnerabilities "*) printf '%s' "${FIXES%%; exit 1}"; [ "${FIXES%%; exit 1}" = "$FIXES" ] ;;
 esac`,
 				"curl": `case "${!#}" in *pulls*) [ -z "$UNBUILT" ] || [ -z "${RENOVATE_TOKEN:-}" ] || case "$*" in *--config*) exit 22 ;; esac; echo '[]' ;; */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; *) echo '[]' ;; esac`,
@@ -131,7 +138,7 @@ printf '%s\n' "$SAYS"
 exit "$EXIT"`,
 				"pnpm": `printf '%s\n' "$@" >"$GIVEN.pnpm"`,
 			})
-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "HELD=" + held[0], "COMPILER=" + compiler,
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "PACKAGES=" + packages, "HELD=" + held[0], "COMPILER=" + compiler,
 				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
 			said := string(out) + string(errs)
@@ -177,6 +184,19 @@ exit "$EXIT"`,
 			}
 			if c.fixes != "[]" && strings.Index(string(rules), "has a hole") < strings.Index(string(rules), "parked-a") {
 				t.Errorf("a fix is not told of last, where it wins: %q", rules)
+			}
+			// The lock names every package, so with nothing said of them
+			// Renovate proposes the newest of each, which fit no tool.
+			var python []deliveries.Rule
+			if err := json.Unmarshal(rules, &python); err != nil {
+				t.Fatalf("Renovate is handed rules it cannot read: %v\n%s", err, rules)
+			}
+			if name == unresolved {
+				if len(python) < 2 || python[1].On == nil || *python[1].On || !slices.Equal(python[1].Files, []string{deliveries.Path}) {
+					t.Errorf("no Python package was worked out, and Renovate is not told to leave them alone: %s", rules)
+				}
+			} else if len(python) < 2 || python[1].Slug != "python-told" {
+				t.Errorf("Renovate is not told which Python packages can move, before any fix: %s", rules)
 			}
 			reading, _ := os.ReadFile(given + ".reading")
 			if !strings.Contains(string(reading), "--network\nnone\n") || strings.Contains(string(reading), "TOKEN") {

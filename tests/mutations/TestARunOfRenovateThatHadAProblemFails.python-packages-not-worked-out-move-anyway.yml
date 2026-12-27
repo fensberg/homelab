@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: '[ "$unresolved" -eq 0 ] || python='
+replace: '[ "$unresolved" -eq 0 ] || unread='
+mentions: "is not told to leave them alone"
+why: >
+  With PyPI out of reach nothing says what the tools can do with, and Renovate
+  would move every package to its newest.

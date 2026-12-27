@@ -1,7 +1,7 @@
 guard: TestARunOfRenovateThatHadAProblemFails
 file: scripts/tasks/update/versions.sh
-find: '<<<"${aside}${fixes}"'
-replace: '<<<"${fixes}${aside}"'
+find: '<<<"${aside}${python}${fixes}"'
+replace: '<<<"${fixes}${aside}${python}"'
 mentions: "a fix is not told of last"
 why: >
   The last rule wins. An update set aside earlier would then keep the fix of

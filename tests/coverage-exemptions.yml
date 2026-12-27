@@ -222,7 +222,7 @@ files:
     uncovered: 3
     covered_by: nothing
   - path: procurement/order-pypi.go
-    uncovered: 2
+    uncovered: 1
     covered_by: nothing
   - path: procurement/order.go
     uncovered: 2

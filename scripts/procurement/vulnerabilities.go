@@ -273,6 +273,16 @@ func unmended(what string, none, unsure []flaw) []string {
 	return out
 }
 
+// broughtFlawed is what is said of a flaw in a package a Python tool brings.
+func broughtFlawed(p pinned, flaws []flaw, to []string) string {
+	var names []string
+	for _, f := range flaws {
+		names = append(names, plain(f.Names[0])+" ("+f.Page+")")
+	}
+	return fmt.Sprintf("::warning title=A vulnerability in what a Python tool brings::%s %s: %s. Mended in %s, which the Python packages' pull request takes once every tool can do with it",
+		p.Name, p.at(), strings.Join(names, ", "), strings.Join(to, " or "))
+}
+
 func withoutFix(v version, flaws []flaw) (fixed, none []flaw) {
 	for _, f := range flaws {
 		if _, ok := f.fixFrom(v, 0); ok {
@@ -304,13 +314,20 @@ func lookUp(p pinned, l *library, group string, closest int, waits func(p pinned
 	// Of every flaw announced, and not only those in v: the version that mends
 	// them may have one of its own.
 	to := cures(v, flaws, closest)
-	say, err := waits(p, to)
-	if err != nil {
-		return finding{}, err
-	}
 	var texts []string
 	for _, t := range to {
 		texts = append(texts, t.String())
+	}
+	if p.File == lockPath {
+		// What a Python tool brings moves when every tool can do with it, which
+		// python-packages works out: a rule here would open a pull request whose
+		// order cannot be written.
+		out.notes = append(out.notes, broughtFlawed(p, fixed, texts))
+		return out, nil
+	}
+	say, err := waits(p, to)
+	if err != nil {
+		return finding{}, err
 	}
 	rule := ruleFor(p, texts, fixed, group, say)
 	out.rule = &rule
@@ -532,13 +549,18 @@ func vulnerabilities(report, built string, ask asking, read readFunc, render ren
 	for _, c := range carriers {
 		charts[c.Name] = c.Name != fluxProject
 	}
+	// A Python tool is in the lock too, at the version versions.env has.
+	tools := map[string]bool{}
+	for _, d := range all {
+		tools[d.Name] = tools[d.Name] || d.File == versionsPath && d.Datasource == "pypi"
+	}
 	for _, d := range all {
 		p := pinned(d)
 		key := p.File + " " + p.Name + " " + p.at()
 		if p.alertedOn() || p.Manager == deliveries.ReadsActions {
 			key = p.Name + " " + p.at()
 		}
-		if !p.lookedInto() || charts[p.Name] || seen[key] || built != "" && strings.HasPrefix(p.Name, built) || strings.HasPrefix(p.Name, "homelab/") {
+		if !p.lookedInto() || charts[p.Name] || p.File == lockPath && tools[p.Name] || seen[key] || built != "" && strings.HasPrefix(p.Name, built) || strings.HasPrefix(p.Name, "homelab/") {
 			continue
 		}
 		seen[key] = true

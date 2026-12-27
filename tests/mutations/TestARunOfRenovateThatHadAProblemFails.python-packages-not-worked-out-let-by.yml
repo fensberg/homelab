@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'python-packages)" || unresolved=1'
+replace: 'python-packages)" || python="[]"'
+mentions: "Python_packages_that_cannot_be_worked_out"
+why: >
+  Not worked out looks the same as nothing to move, so the packages stop
+  moving and every run is green.

@@ -118,7 +118,7 @@ func order(args []string) int {
 	if err := orderCarried(root, readText, renderChart); err != nil {
 		return orderRefuses(err.Error())
 	}
-	body, err := renderDeliveriesLock(root, pipResolve, pypiHashes, fetchHash)
+	body, err := renderDeliveriesLock(root, index{pipResolve, pypiReleases()}, fetchHash)
 	if err != nil {
 		return orderRefuses(err.Error())
 	}
@@ -172,7 +172,7 @@ func repositoryRoot() (string, error) {
 }
 
 // renderDeliveriesLock reads the declarations and returns the lock's contents.
-func renderDeliveriesLock(root string, resolve resolveFunc, hashes hashFunc, fetch fetchFunc) (string, error) {
+func renderDeliveriesLock(root string, python index, fetch fetchFunc) (string, error) {
 	declared, err := declaredDeliveries(root)
 	if err != nil {
 		return "", err
@@ -188,7 +188,7 @@ func renderDeliveriesLock(root string, resolve resolveFunc, hashes hashFunc, fet
 		}
 		byKind[d.Kind] = append(byKind[d.Kind], d)
 	}
-	pypi, err := pypiSections(append(byKind["library"], byKind["pypi"]...), resolve, hashes)
+	pypi, err := pypiSections(append(byKind["library"], byKind["pypi"]...), held, python)
 	if err != nil {
 		return "", err
 	}

@@ -13,6 +13,18 @@
 // disagree. Which interpreter moves is a decision for a person, not something
 // to paper over with environment markers.
 //
+// WHAT THE LOCK NAMES STAYS. Every order used to take the newest release of
+// whatever the tools need, so an update of OPA brought five Python packages
+// nobody had asked for, one of them an hour old, and two pull requests built
+// either side of a release were in conflict (#1034). Now a package moves for
+// one of two reasons: a tool that moved cannot do with what is held, or
+// Renovate moved it in the pull request the Python packages have between them
+// (order-python.go).
+//
+// AND WHAT IS NEW IS A WEEK OLD, as every update here is. Not for a tool that
+// is younger itself: a bot proposes none, so that one was chosen, or mends a
+// vulnerability, and what it needs may have come out with it.
+//
 // NO NEW SUPPLIER. pip resolves for a foreign interpreter without installing
 // (`--dry-run --report`), and PyPI's JSON API publishes the SHA256 of every file
 // it serves. Both were already in use.
@@ -23,14 +35,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
+
+	"homelab/details/deliveries"
 )
 
 // lockedPythons are the interpreters the PyPI sections must hold for.
@@ -66,37 +83,196 @@ type resolvedPackage struct {
 	Requires []string
 }
 
-// resolveFunc resolves the given requirements for one interpreter version.
-type resolveFunc func(python string, requirements []string) (map[string]resolvedPackage, error)
+// resolveFunc resolves the given requirements for one interpreter version, with
+// every package kept to the constraints. Where nothing satisfies them all, the
+// error is errNoFit.
+type resolveFunc func(python string, requirements, constraints []string) (map[string]resolvedPackage, error)
 
-// hashFunc returns the SHA256 of every file PyPI serves for one release.
-type hashFunc func(name, version string) ([]string, error)
+// errNoFit is that no set of versions satisfies what was asked. A place that
+// could not be reached is another error: it is no reason to move anything.
+var errNoFit = errors.New("no versions satisfy every tool")
 
-// pypiSections resolves every PyPI tool together and returns each one's section.
-func pypiSections(tools []declaredDelivery, resolve resolveFunc, hashes hashFunc) ([]lockSection, error) {
-	if len(tools) == 0 {
-		return nil, nil
-	}
-	var requirements []string
-	for _, t := range tools {
-		requirements = append(requirements, t.Spec+"=="+t.Version)
-	}
+// published is what PyPI serves for one version of a package: the SHA256 of every
+// file, and when the last of them was put there.
+type published struct {
+	Hashes []string
+	At     time.Time
+}
 
-	var set map[string]resolvedPackage
-	for i, py := range lockedPythons {
-		got, err := resolve(py, requirements)
-		if err != nil {
-			return nil, fmt.Errorf("resolving for Python %s: %w", py, err)
-		}
-		if i == 0 {
-			set = got
+// releaseFunc looks one up.
+type releaseFunc func(name, version string) (published, error)
+
+// aWeek is how old a version is before it is taken, as .github/renovate.json
+// has it for everything else.
+const aWeek = 7 * 24 * time.Hour
+
+// index is where Python packages come from.
+type index struct {
+	resolve resolveFunc
+	release releaseFunc
+}
+
+// heldPackage is a package as the lock has it.
+type heldPackage struct {
+	Version string
+	Hashes  []string
+}
+
+var heldLine = regexp.MustCompile(`^([a-z0-9-]+)==(\S+)((?: --hash=sha256:[0-9a-zA-Z-]+)+)$`)
+
+// heldPackages is every Python package the lock names. The tools are resolved
+// together, so one at two versions is a lock nobody ordered.
+func heldPackages(lock map[string]deliveries.Section) (map[string]heldPackage, error) {
+	held := map[string]heldPackage{}
+	for _, s := range lock {
+		if s.Kind != "pypi" && s.Kind != "library" {
 			continue
 		}
-		if diff := differences(set, got); len(diff) > 0 {
+		for _, line := range s.Lines {
+			m := heldLine.FindStringSubmatch(line)
+			if m == nil {
+				return nil, fmt.Errorf("%s: %q is not a package, its version and its hashes", lockPath, line)
+			}
+			if was, ok := held[m[1]]; ok && was.Version != m[2] {
+				return nil, fmt.Errorf("%s holds %s at %s and at %s", lockPath, m[1], was.Version, m[2])
+			}
+			held[m[1]] = heldPackage{m[2], strings.Split(strings.TrimPrefix(m[3], " --hash=sha256:"), " --hash=sha256:")}
+		}
+	}
+	return held, nil
+}
+
+// requirementsOf is what pip is asked for: each tool at its version.
+func requirementsOf(tools []declaredDelivery) []string {
+	var out []string
+	for _, t := range tools {
+		out = append(out, t.Spec+"=="+t.Version)
+	}
+	return out
+}
+
+// forEveryPython resolves for each interpreter the lock serves, and refuses
+// when they disagree.
+func (x index) forEveryPython(requirements, constraints []string) (map[string]resolvedPackage, error) {
+	sets, errs := make([]map[string]resolvedPackage, len(lockedPythons)), make([]error, len(lockedPythons))
+	// At the same time: each is ten seconds of pip.
+	var done sync.WaitGroup
+	for i, py := range lockedPythons {
+		done.Go(func() {
+			if sets[i], errs[i] = x.resolve(py, requirements, constraints); errs[i] != nil {
+				errs[i] = fmt.Errorf("resolving for Python %s: %w", py, errs[i])
+			}
+		})
+	}
+	done.Wait()
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	for i, py := range lockedPythons {
+		if diff := differences(sets[0], sets[i]); len(diff) > 0 {
 			return nil, fmt.Errorf("Python %s and %s resolve differently:\n  %s\n\n"+
 				"one lock cannot serve both. Decide which interpreter moves, change lockedPythons, and regenerate",
 				lockedPythons[0], py, strings.Join(diff, "\n  "))
 		}
+	}
+	return sets[0], nil
+}
+
+// aged resolves the tools with no package that is new here and too young. What
+// is held already, or is a tool itself, is not asked its age.
+func (x index) aged(tools []declaredDelivery, held map[string]heldPackage, constraints []string, tooYoung func(name, version string) (bool, error)) (map[string]resolvedPackage, error) {
+	var left []string
+	for {
+		set, err := x.forEveryPython(requirementsOf(tools), slices.Concat(constraints, left))
+		if err != nil {
+			if len(left) > 0 {
+				err = fmt.Errorf("%w\nThese are too young to be taken: %s", err, strings.Join(left, ", "))
+			}
+			return nil, err
+		}
+		found := len(left)
+		for _, name := range slices.Sorted(maps.Keys(set)) {
+			version := set[name].Version
+			if held[name].Version == version || slices.ContainsFunc(tools, func(t declaredDelivery) bool { return normalizeName(t.Spec) == name }) {
+				continue
+			}
+			young, err := tooYoung(name, version)
+			if err != nil {
+				return nil, err
+			}
+			if young {
+				left = append(left, name+"<"+version)
+			}
+		}
+		if len(left) == found {
+			return set, nil
+		}
+	}
+}
+
+// settled is every package the tools need. With no tool moved it is what the
+// lock names and nothing else. With one moved, that still holds if the tool
+// can do with it. If not, what the tool brought before is let go, and only
+// then the rest.
+func (x index) settled(tools []declaredDelivery, lock map[string]deliveries.Section, now time.Time) (map[string]resolvedPackage, map[string]heldPackage, error) {
+	held, err := heldPackages(lock)
+	if err != nil {
+		return nil, nil, err
+	}
+	moved, brought, chosen := map[string]bool{}, map[string]bool{}, false
+	for _, t := range tools {
+		was := lock[t.Kind+":"+t.Name]
+		if was.Version == t.Version {
+			continue
+		}
+		moved[normalizeName(t.Spec)] = true
+		for _, line := range was.Lines {
+			name, _, _ := strings.Cut(line, "==")
+			brought[name] = true
+		}
+		its, err := x.release(t.Spec, t.Version)
+		if err != nil {
+			return nil, nil, fmt.Errorf("looking up %s %s: %w", t.Spec, t.Version, err)
+		}
+		chosen = chosen || now.Sub(its.At) < aWeek
+	}
+	tooYoung := func(name, version string) (bool, error) {
+		if chosen {
+			return false, nil
+		}
+		its, err := x.release(name, version)
+		if err != nil {
+			return false, fmt.Errorf("looking up %s %s: %w", name, version, err)
+		}
+		return now.Sub(its.At) < aWeek, nil
+	}
+	keeping := func(let ...map[string]bool) []string {
+		var out []string
+		for _, name := range slices.Sorted(maps.Keys(held)) {
+			if !slices.ContainsFunc(let, func(names map[string]bool) bool { return names[name] }) {
+				out = append(out, name+"=="+held[name].Version)
+			}
+		}
+		return out
+	}
+	set, err := x.aged(tools, held, keeping(moved), tooYoung)
+	if len(moved) == 0 || !errors.Is(err, errNoFit) {
+		return set, held, err
+	}
+	if set, err = x.aged(tools, held, keeping(moved, brought), tooYoung); errors.Is(err, errNoFit) {
+		set, err = x.aged(tools, held, nil, tooYoung)
+	}
+	return set, held, err
+}
+
+// pypiSections resolves every PyPI tool together and returns each one's section.
+func pypiSections(tools []declaredDelivery, lock map[string]deliveries.Section, x index) ([]lockSection, error) {
+	if len(tools) == 0 {
+		return nil, nil
+	}
+	set, held, err := x.settled(tools, lock, time.Now())
+	if err != nil {
+		return nil, err
 	}
 
 	closures := map[string][]string{}
@@ -127,14 +303,21 @@ func pypiSections(tools []declaredDelivery, resolve resolveFunc, hashes hashFunc
 
 	hashed := map[string][]string{}
 	for n, p := range set {
-		h, err := hashes(p.Name, p.Version)
+		its, err := x.release(p.Name, p.Version)
 		if err != nil {
 			return nil, fmt.Errorf("hashing %s %s: %w", p.Name, p.Version, err)
 		}
-		if len(h) == 0 {
+		if len(its.Hashes) == 0 {
 			return nil, fmt.Errorf("PyPI lists no files for %s %s, so it cannot be locked", p.Name, p.Version)
 		}
-		hashed[n] = h
+		hashed[n] = its.Hashes
+		// A file added to a release after it was locked is not taken with it. A
+		// line Renovate moved still has the hashes of the version before, which
+		// this one does not serve.
+		was := held[n]
+		if was.Version == p.Version && !slices.ContainsFunc(was.Hashes, func(h string) bool { return !slices.Contains(its.Hashes, h) }) {
+			hashed[n] = was.Hashes
+		}
 	}
 
 	var sections []lockSection
@@ -239,15 +422,18 @@ func differences(a, b map[string]resolvedPackage) []string {
 }
 
 // pipResolve asks pip what it would install for one interpreter, installing nothing.
-func pipResolve(python string, requirements []string) (map[string]resolvedPackage, error) {
+func pipResolve(python string, requirements, constraints []string) (map[string]resolvedPackage, error) {
 	dir, err := os.MkdirTemp("", "order-pypi-")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	report := filepath.Join(dir, "report.json")
+	report, kept := filepath.Join(dir, "report.json"), filepath.Join(dir, "constraints.txt")
+	if err := os.WriteFile(kept, []byte(strings.Join(constraints, "\n")+"\n"), 0o600); err != nil {
+		return nil, err
+	}
 	args := []string{"-m", "pip", "install", "--dry-run", "--ignore-installed", "--quiet",
-		"--report", report, "--target", filepath.Join(dir, "target"),
+		"--report", report, "--constraint", kept, "--target", filepath.Join(dir, "target"),
 		"--python-version", python, "--implementation", "cp", "--abi", "cp" + strings.ReplaceAll(python, ".", ""),
 		"--only-binary=:all:"}
 	for _, platform := range lockedPlatforms() {
@@ -256,13 +442,22 @@ func pipResolve(python string, requirements []string) (map[string]resolvedPackag
 	args = append(args, requirements...)
 	cmd := exec.Command("python3", args...)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("pip: %v\n%s", err, out)
+		return nil, pipRefused(err, string(out))
 	}
 	body, err := os.ReadFile(report)
 	if err != nil {
 		return nil, err
 	}
 	return parsePipReport(body)
+}
+
+// pipRefused is what pip said, told apart by the words it ends with when the
+// versions asked for exclude each other.
+func pipRefused(err error, said string) error {
+	if strings.Contains(said, "ResolutionImpossible") {
+		return fmt.Errorf("%w: pip: %v\n%s", errNoFit, err, said)
+	}
+	return fmt.Errorf("pip: %v\n%s", err, said)
 }
 
 // parsePipReport reads pip's --report output.
@@ -291,44 +486,64 @@ func parsePipReport(body []byte) (map[string]resolvedPackage, error) {
 	return out, nil
 }
 
-// pypiHashes reads the SHA256 of every file PyPI serves for one release.
-func pypiHashes(name, version string) ([]string, error) {
-	client := &http.Client{Timeout: 30 * time.Second}
-	resp, err := client.Get("https://pypi.org/pypi/" + name + "/" + version + "/json")
-	if err != nil {
-		return nil, err
+// pypiReleases asks PyPI for each release, once.
+func pypiReleases() releaseFunc {
+	client, known := &http.Client{Timeout: 30 * time.Second}, map[string]published{}
+	return func(name, version string) (published, error) {
+		key := normalizeName(name) + "==" + version
+		if its, ok := known[key]; ok {
+			return its, nil
+		}
+		resp, err := client.Get("https://pypi.org/pypi/" + name + "/" + version + "/json")
+		if err != nil {
+			return published{}, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return published{}, fmt.Errorf("PyPI answered %s", resp.Status)
+		}
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return published{}, err
+		}
+		its, err := parsePypiRelease(body)
+		if err != nil {
+			return published{}, err
+		}
+		known[key] = its
+		return its, nil
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("PyPI answered %s", resp.Status)
-	}
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	return parsePypiRelease(body)
 }
 
-// parsePypiRelease reads the file digests from PyPI's release JSON.
-func parsePypiRelease(body []byte) ([]string, error) {
+// parsePypiRelease reads the file digests from PyPI's release JSON, and when the
+// last file came. A file put there with no date says nothing of its age, so the
+// release is refused.
+func parsePypiRelease(body []byte) (published, error) {
 	var r struct {
 		URLs []struct {
+			At      time.Time `json:"upload_time_iso_8601"`
 			Digests struct {
 				SHA256 string `json:"sha256"`
 			} `json:"digests"`
 		} `json:"urls"`
 	}
 	if err := json.Unmarshal(body, &r); err != nil {
-		return nil, fmt.Errorf("reading PyPI's release: %w", err)
+		return published{}, fmt.Errorf("reading PyPI's release: %w", err)
 	}
 	seen := map[string]bool{}
-	var out []string
+	var its published
 	for _, u := range r.URLs {
+		if u.At.IsZero() {
+			return published{}, errors.New("PyPI does not say when a file of it was put there")
+		}
+		if u.At.After(its.At) {
+			its.At = u.At
+		}
 		if h := u.Digests.SHA256; h != "" && !seen[h] {
 			seen[h] = true
-			out = append(out, h)
+			its.Hashes = append(its.Hashes, h)
 		}
 	}
-	sort.Strings(out)
-	return out, nil
+	sort.Strings(its.Hashes)
+	return its, nil
 }

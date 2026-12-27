@@ -76,6 +76,14 @@ chmod 0755 "$work/bin/pnpm"
 # is proposed (tried on 2026-12-23).
 aside="$(bash "$(dirname "$0")/set-aside.sh")"
 
+# Which of the packages the Python tools bring can move, worked out for all the
+# tools together (#1034). Not worked out, none does: Renovate would propose the
+# newest of each, and the lock could not be written. That fails this run at its
+# end, and holds up nothing meanwhile.
+unresolved=0
+python="$(go run -C scripts/procurement . python-packages)" || unresolved=1
+[ "$unresolved" -eq 0 ] || python='[{"matchFileNames":["scripts/deliveries.lock"],"enabled":false}]'
+
 # The fix of every vulnerability announced in a version here, which does not
 # wait out the week. A place that could not be asked fails this run at its
 # end, and holds up nothing meanwhile. After the rest, so that these win.
@@ -88,7 +96,7 @@ fixes="$(go run -C scripts/procurement . vulnerabilities \
 	echo "::error::No vulnerability was looked up, so no fix would be proposed."
 	exit 1
 }
-RENOVATE_PACKAGE_RULES="$(jq -cs add <<<"${aside}${fixes}")"
+RENOVATE_PACKAGE_RULES="$(jq -cs add <<<"${aside}${python}${fixes}")"
 export RENOVATE_PACKAGE_RULES
 echo "On top of its settings: ${RENOVATE_PACKAGE_RULES}"
 
@@ -207,6 +215,10 @@ fi
 [ "$status" -eq 0 ] || exit "$status"
 if [ "$unbuilt" -ne 0 ]; then
 	echo "::error::Not every pull request could be asked whether its lock was written, as said above, so one may be left without."
+	exit 1
+fi
+if [ "$unresolved" -ne 0 ]; then
+	echo "::error::Which Python packages can move was not worked out, as said above, so none was proposed."
 	exit 1
 fi
 if [ "$unasked" -ne 0 ]; then

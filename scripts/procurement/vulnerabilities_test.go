@@ -184,18 +184,24 @@ func aLibrary() *library {
 	page := func(project string) string {
 		return gitHubAPI + "/repos/" + project + "/security-advisories?state=published&per_page=100"
 	}
+	others := says(map[string]string{
+		page("o/tool"): advisory("GHSA-tool", "< 1.2.0", "1.2.0"),
+		page("o/twice"): `[{"ghsa_id":"GHSA-first","vulnerabilities":[{"vulnerable_version_range":"< 1.2.1","patched_versions":"1.2.1"}]},` +
+			`{"ghsa_id":"GHSA-of-the-fix","vulnerabilities":[{"vulnerable_version_range":">= 1.2.1, < 1.3.1","patched_versions":"1.3.1"}]}]`,
+		page("o/quiet"):    "[]",
+		page("o/open"):     advisory("GHSA-open", ">= 0", ""),
+		page("o/unsaid"):   advisory("GHSA-unsaid", "some", ""),
+		page("o/front"):    advisory("GHSA-front", "< 1.2.0", "1.2.0"),
+		page(talosProject): "[]", page(kubernetesProject): "[]", page("etcd-io/etcd"): "[]", page(fluxProject): "[]",
+		osvPage: "{}",
+	})
 	return &library{
-		ask: says(map[string]string{
-			page("o/tool"): advisory("GHSA-tool", "< 1.2.0", "1.2.0"),
-			page("o/twice"): `[{"ghsa_id":"GHSA-first","vulnerabilities":[{"vulnerable_version_range":"< 1.2.1","patched_versions":"1.2.1"}]},` +
-				`{"ghsa_id":"GHSA-of-the-fix","vulnerabilities":[{"vulnerable_version_range":">= 1.2.1, < 1.3.1","patched_versions":"1.3.1"}]}]`,
-			page("o/quiet"):    "[]",
-			page("o/open"):     advisory("GHSA-open", ">= 0", ""),
-			page("o/unsaid"):   advisory("GHSA-unsaid", "some", ""),
-			page("o/front"):    advisory("GHSA-front", "< 1.2.0", "1.2.0"),
-			page(talosProject): "[]", page(kubernetesProject): "[]", page("etcd-io/etcd"): "[]", page(fluxProject): "[]",
-			osvPage: "{}",
-		}),
+		ask: func(url, asked string) ([]byte, string, error) {
+			if url == osvPage && strings.Contains(asked, `"brought"`) {
+				return []byte(`{"vulns":[{"id":"GHSA-brought","affected":[{"package":{"name":"brought"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.2.0"}]}]}]}]}`), "", nil
+			}
+			return others(url, asked)
+		},
 		entries: []suppliers.Announced{{Of: "docker.io/a/front", Project: "o/front"}, {Of: "docker.io/a/quiet", Project: "o/quiet"}, {Of: "docker.io/a/down", Project: "o/down"}},
 	}
 }
@@ -214,6 +220,7 @@ func TestAVersionIsLookedUp(t *testing.T) {
 		"in unread words":   {pinned{Name: "o/unsaid", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "::notice title=Announced, and not clear about this version::", ""},
 		"by another name":   {pinned{Name: "tool", Package: "o/tool", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "1\\.2\\.0", "", ""},
 		"one GitHub tells":  {pinned{Name: "github.com/o/tool", Version: "v1.0.0", Datasource: "go", Manager: "gomod"}, "", "", ""},
+		"brought by a tool": {pinned{Name: "brought", Version: "1.0.0", Datasource: "pypi", File: lockPath}, "", "brings::brought 1.0.0: GHSA-brought", ""},
 		"nowhere":           {pinned{Name: "a/b", Version: "1.0.0", Datasource: "docker"}, "", "", "Replace it"},
 		"a place down":      {pinned{Name: "o/down", Version: "1.0.0", Datasource: deliveries.GitHubReleases}, "", "", "404"},
 	} {
@@ -314,6 +321,15 @@ func TestAPlaceThatIsDownHoldsUpNoOtherFix(t *testing.T) {
 	}
 	if rules, _, err := vulnerabilities(report("o/quiet"), "", aLibrary().ask, read, func(helmRelease) (string, error) { return "image: a/front:1.2.0", nil }, lists); err != nil || rules == nil || len(rules) != 0 {
 		t.Errorf("nothing to fix: %v, %v", rules, err)
+	}
+	// A Python tool is in the lock as well, and is looked up once, by its pin.
+	both := filepath.Join(t.TempDir(), "report.json")
+	tool, bring := `{"depName":"brought","currentValue":"1.0.0","datasource":"pypi"}`, `{"depName":"shared","currentValue":"1.0.0","datasource":"pypi"}`
+	if err := os.WriteFile(both, []byte(`{"repositories":{"r":{"packageFiles":{"regex":[{"packageFile":"`+versionsPath+`","deps":[`+tool+`]},{"packageFile":"`+lockPath+`","deps":[`+tool+`,`+bring+`,`+bring+`]}]}}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if rules, notes, err := vulnerabilities(both, "", aLibrary().ask, read, func(helmRelease) (string, error) { return "image: a/front:1.2.0", nil }, lists); err != nil || len(rules) != 1 || rules[0].Names[0] != "brought" || !strings.Contains(strings.Join(notes, "\n"), "Looked up 2 versions") {
+		t.Errorf("a tool in both files: %v, %v, %v", rules, notes, err)
 	}
 	if rules, _, err := vulnerabilities(report("homelab/ours"), "", aLibrary().ask, read, render, lists); err == nil || rules != nil {
 		t.Errorf("nothing was looked up: %v, %v", rules, err)

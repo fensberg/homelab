@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"homelab/details/deliveries"
 	"homelab/details/envfile"
@@ -218,15 +220,25 @@ func TestPipsReportIsReadIntoNormalisedPackages(t *testing.T) {
 }
 
 func TestEveryFileDigestPyPIServesIsKept(t *testing.T) {
-	got, err := parsePypiRelease([]byte(`{"urls":[{"digests":{"sha256":"bb"}},{"digests":{"sha256":"aa"}},{"digests":{"sha256":"aa"}},{"digests":{}}]}`))
+	got, err := parsePypiRelease([]byte(`{"urls":[
+		{"upload_time_iso_8601":"2026-12-02T10:00:00.5Z","digests":{"sha256":"bb"}},
+		{"upload_time_iso_8601":"2026-12-09T10:00:00Z","digests":{"sha256":"aa"}},
+		{"upload_time_iso_8601":"2026-12-01T10:00:00Z","digests":{"sha256":"aa"}},
+		{"upload_time_iso_8601":"2026-12-01T10:00:00Z","digests":{}}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(got, ",") != "aa,bb" {
-		t.Fatalf("got %v", got)
+	if strings.Join(got.Hashes, ",") != "aa,bb" {
+		t.Fatalf("got %v", got.Hashes)
+	}
+	if want := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC); !got.At.Equal(want) {
+		t.Errorf("the release is as old as its last file, %s, and reads %s", want, got.At)
 	}
 	if _, err := parsePypiRelease([]byte(`{`)); err == nil {
 		t.Fatal("an unreadable release must be refused")
+	}
+	if _, err := parsePypiRelease([]byte(`{"urls":[{"digests":{"sha256":"aa"}}]}`)); err == nil {
+		t.Fatal("a file with no date must be refused, or a new one passes for an old one")
 	}
 }
 
@@ -250,15 +262,20 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 		resolvedPackage{"cfgv", "3.4.0", nil},
 	)
 	var asked []string
-	resolve := func(py string, reqs []string) (map[string]resolvedPackage, error) {
+	var asking sync.Mutex
+	resolve := func(py string, reqs, _ []string) (map[string]resolvedPackage, error) {
+		asking.Lock()
+		defer asking.Unlock()
 		asked = append(asked, py+":"+strings.Join(reqs, " "))
 		return resolved, nil
 	}
-	hashes := func(name, version string) ([]string, error) { return []string{"h-" + normalizeName(name)}, nil }
+	hashes := func(name, version string) (published, error) {
+		return published{Hashes: []string{"h-" + normalizeName(name)}}, nil
+	}
 	var fetched []string
 	fetch := func(u string) (string, error) { fetched = append(fetched, u); return "f-hash", nil }
 
-	got, err := renderDeliveriesLock(root, resolve, hashes, fetch)
+	got, err := renderDeliveriesLock(root, index{resolve, hashes}, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +308,7 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 		held("github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64", hash)+"# [end]\n"+
 		"# [schema: schema-catalog SCHEMAS_VERSION=abc]\n"+held(one, hash)+held(two, "cut-short")+"# [end]\n"), 0o644))
 	fetched = nil
-	again, err := renderDeliveriesLock(root, resolve, hashes, fetch)
+	again, err := renderDeliveriesLock(root, index{resolve, hashes}, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,49 +316,47 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 		t.Errorf("downloaded %v, want hadolint, which moved, and the one file with no whole hash:\n%s", fetched, again)
 	}
 	must(os.WriteFile(filepath.Join(root, lockPath), []byte("# [fetch: a A_VERSION=1]\n"), 0o644))
-	if _, err := renderDeliveriesLock(root, resolve, hashes, fetch); err == nil {
+	if _, err := renderDeliveriesLock(root, index{resolve, hashes}, fetch); err == nil {
 		t.Error("a lock that cannot be read was taken as holding nothing")
 	}
 	must(os.Remove(filepath.Join(root, lockPath)))
 
 	// Every way the inputs can make a lock untrustworthy is a refusal.
-	calls := 0
-	disagree := func(py string, reqs []string) (map[string]resolvedPackage, error) {
-		calls++
-		if calls == 2 {
+	disagree := func(py string, reqs, _ []string) (map[string]resolvedPackage, error) {
+		if py == lockedPythons[1] {
 			return set(resolvedPackage{"checkov", "3.3.17", nil}), nil
 		}
 		return resolved, nil
 	}
-	if _, err := renderDeliveriesLock(root, disagree, hashes, fetch); err == nil || !strings.Contains(err.Error(), "resolve differently") {
+	if _, err := renderDeliveriesLock(root, index{disagree, hashes}, fetch); err == nil || !strings.Contains(err.Error(), "resolve differently") {
 		t.Errorf("interpreters that disagree must be refused, got %v", err)
 	}
-	stray := func(string, []string) (map[string]resolvedPackage, error) {
+	stray := func(string, []string, []string) (map[string]resolvedPackage, error) {
 		s := set(resolvedPackage{"orphan", "1", nil})
 		for k, v := range resolved {
 			s[k] = v
 		}
 		return s, nil
 	}
-	if _, err := renderDeliveriesLock(root, stray, hashes, fetch); err == nil || !strings.Contains(err.Error(), "no tool's dependency closure reaches") {
+	if _, err := renderDeliveriesLock(root, index{stray, hashes}, fetch); err == nil || !strings.Contains(err.Error(), "no tool's dependency closure reaches") {
 		t.Errorf("a resolved package no closure reaches must be refused, got %v", err)
 	}
-	if _, err := renderDeliveriesLock(root, func(string, []string) (map[string]resolvedPackage, error) {
+	if _, err := renderDeliveriesLock(root, index{func(string, []string, []string) (map[string]resolvedPackage, error) {
 		return nil, errors.New("pip broke")
-	}, hashes, fetch); err == nil {
+	}, hashes}, fetch); err == nil {
 		t.Error("a failed resolution must be refused")
 	}
-	if _, err := renderDeliveriesLock(root, resolve, func(string, string) ([]string, error) { return nil, nil }, fetch); err == nil {
+	if _, err := renderDeliveriesLock(root, index{resolve, func(string, string) (published, error) { return published{}, nil }}, fetch); err == nil {
 		t.Error("a release with no files must be refused, or its line has no hash and pip refuses it at install time")
 	}
-	if _, err := renderDeliveriesLock(root, resolve, func(string, string) ([]string, error) { return nil, errors.New("offline") }, fetch); err == nil {
+	if _, err := renderDeliveriesLock(root, index{resolve, func(string, string) (published, error) { return published{}, errors.New("offline") }}, fetch); err == nil {
 		t.Error("a failed hash lookup must be refused")
 	}
-	if _, err := renderDeliveriesLock(root, resolve, hashes, func(string) (string, error) { return "", errors.New("gone") }); err == nil {
+	if _, err := renderDeliveriesLock(root, index{resolve, hashes}, func(string) (string, error) { return "", errors.New("gone") }); err == nil {
 		t.Error("a failed fetch must be refused")
 	}
 	must(os.WriteFile(filepath.Join(root, suppliersPath), []byte("tools:\n  - source: a/b\n    version: X\n"), 0o644))
-	if _, err := renderDeliveriesLock(root, resolve, hashes, fetch); err == nil || !strings.Contains(err.Error(), "nothing to order") {
+	if _, err := renderDeliveriesLock(root, index{resolve, hashes}, fetch); err == nil || !strings.Contains(err.Error(), "nothing to order") {
 		t.Errorf("no declared delivery must be refused, got %v", err)
 	}
 }
@@ -401,7 +416,10 @@ func TestALibraryIsResolvedWithTheToolsThatImportIt(t *testing.T) {
 		}
 	}
 	var asked []string
-	resolve := func(py string, reqs []string) (map[string]resolvedPackage, error) {
+	var asking sync.Mutex
+	resolve := func(py string, reqs, _ []string) (map[string]resolvedPackage, error) {
+		asking.Lock()
+		defer asking.Unlock()
 		asked = append(asked, strings.Join(reqs, " "))
 		return set(
 			resolvedPackage{"ansible-core", "2.21.3", []string{"PyYAML"}},
@@ -409,9 +427,11 @@ func TestALibraryIsResolvedWithTheToolsThatImportIt(t *testing.T) {
 			resolvedPackage{"PyYAML", "6.0.3", nil},
 		), nil
 	}
-	hashes := func(name, _ string) ([]string, error) { return []string{"h-" + normalizeName(name)}, nil }
+	hashes := func(name, _ string) (published, error) {
+		return published{Hashes: []string{"h-" + normalizeName(name)}}, nil
+	}
 	fetch := func(string) (string, error) { return "f-hash", nil }
-	got, err := renderDeliveriesLock(root, resolve, hashes, fetch)
+	got, err := renderDeliveriesLock(root, index{resolve, hashes}, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -441,17 +461,17 @@ func TestAToolApprovedAndNotOrderedGetsNoSection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	resolve := func(string, []string) (map[string]resolvedPackage, error) {
+	resolve := func(string, []string, []string) (map[string]resolvedPackage, error) {
 		return set(
 			resolvedPackage{"checkov", "3.3.17", nil},
 			resolvedPackage{"pre-commit", "4.6.2", nil},
 		), nil
 	}
-	hashes := func(name, _ string) ([]string, error) { return []string{"h-" + name}, nil }
+	hashes := func(name, _ string) (published, error) { return published{Hashes: []string{"h-" + name}}, nil }
 	var fetched []string
 	fetch := func(u string) (string, error) { fetched = append(fetched, u); return "f-hash", nil }
 
-	got, err := renderDeliveriesLock(root, resolve, hashes, fetch)
+	got, err := renderDeliveriesLock(root, index{resolve, hashes}, fetch)
 	if err != nil {
 		t.Fatalf("a tool approved and not yet ordered refused the order: %v", err)
 	}
