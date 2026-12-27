@@ -32,10 +32,12 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -253,6 +255,22 @@ func checkDeliveriesLock(root string) ([]string, error) {
 		}
 	}
 	findings = append(findings, disagreements(sections)...)
+	pins, err := os.ReadFile(filepath.Join(root, versionsPath))
+	if err != nil {
+		return nil, err
+	}
+	delivered := map[string]bool{}
+	for _, d := range deliveries {
+		delivered[d.VersionKey] = true
+	}
+	apart := thelock.Elsewhere(envfile.Parse(string(pins)), delivered)
+	for _, key := range slices.Sorted(maps.Keys(apart)) {
+		want := apart[key]
+		declared[key] = true
+		if at := sections[key].Version; at != want.Version {
+			findings = append(findings, fmt.Sprintf("%s is pinned at %s and was last ordered at %q, so the digests and checksums that go with it are of another version", want.VersionKey, want.Version, at))
+		}
+	}
 	var stale []string
 	for key := range sections {
 		if !declared[key] {

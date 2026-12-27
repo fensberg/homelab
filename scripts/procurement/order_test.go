@@ -241,7 +241,7 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 	}
 	must(os.MkdirAll(filepath.Join(root, "scripts"), 0o755))
 	must(os.WriteFile(filepath.Join(root, suppliersPath), []byte(suppliersFixture), 0o644))
-	must(os.WriteFile(filepath.Join(root, versionsPath), []byte(fixtureVersions), 0o644))
+	must(os.WriteFile(filepath.Join(root, versionsPath), []byte(fixtureVersions+"\nENGINE_VERSION=7\n"), 0o644))
 
 	resolved := set(
 		resolvedPackage{"checkov", "3.3.17", []string{"PyYAML>=6"}},
@@ -271,6 +271,7 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 		"# [fetch: hadolint HADOLINT_VERSION=2.15.1]\nhttps://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64 --hash=sha256:f-hash\n# [end]\n",
 		"# [schema: schema-catalog SCHEMAS_VERSION=abc]\nhttps://example.com/abc/a/one.json --hash=sha256:f-hash\nhttps://example.com/abc/b/two.json --hash=sha256:f-hash\n# [end]\n",
 		"GENERATED - do not edit",
+		"# [elsewhere: engine-version ENGINE_VERSION=7]\n# [end]\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("lock is missing:\n%s\n\ngot:\n%s", want, got)
@@ -280,6 +281,28 @@ func TestTheLockIsRenderedFromTheDeclarations(t *testing.T) {
 	if len(fetched) != 3 {
 		t.Fatalf("want one fetch for hadolint and one per schema, got %v", fetched)
 	}
+
+	// Ordered again, a file whose version and address are the lock's is kept as
+	// it is there and not downloaded. One whose version moved is downloaded.
+	held := func(file, hash string) string { return "https://" + file + " --hash=sha256:" + hash + "\n" }
+	const one, two = "example.com/abc/a/one.json", "example.com/abc/b/two.json"
+	hash := strings.Repeat("a", 64)
+	must(os.WriteFile(filepath.Join(root, lockPath), []byte("# [fetch: hadolint HADOLINT_VERSION=2.0.0]\n"+
+		held("github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64", hash)+"# [end]\n"+
+		"# [schema: schema-catalog SCHEMAS_VERSION=abc]\n"+held(one, hash)+held(two, "cut-short")+"# [end]\n"), 0o644))
+	fetched = nil
+	again, err := renderDeliveriesLock(root, resolve, hashes, fetch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(again, held(one, hash)+held(two, "f-hash")) || len(fetched) != 2 || !strings.Contains(fetched[0], "hadolint") {
+		t.Errorf("downloaded %v, want hadolint, which moved, and the one file with no whole hash:\n%s", fetched, again)
+	}
+	must(os.WriteFile(filepath.Join(root, lockPath), []byte("# [fetch: a A_VERSION=1]\n"), 0o644))
+	if _, err := renderDeliveriesLock(root, resolve, hashes, fetch); err == nil {
+		t.Error("a lock that cannot be read was taken as holding nothing")
+	}
+	must(os.Remove(filepath.Join(root, lockPath)))
 
 	// Every way the inputs can make a lock untrustworthy is a refusal.
 	calls := 0

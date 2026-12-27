@@ -18,6 +18,12 @@
   "internalChecksFilter": "strict",
   "prHourlyLimit": 0,
   "prConcurrentLimit": 0,
+  "vulnerabilityAlerts": {
+    "description": "Only a critical fix gets a label, here as in scripts/procurement/vulnerabilities.go: a label on every fix would make none of them stand out",
+    "addLabels": [
+      "{{#if (equals vulnerabilitySeverity 'CRITICAL')}}severity:critical{{/if}}"
+    ]
+  },
   "enabledManagers": [
     "custom.regex",
     "flux",

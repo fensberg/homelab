@@ -425,7 +425,7 @@ checks pass. `minimumReleaseAge` is its built-in form, reported as
 `renovate/stability-days`, but it counts time and not results.
 
 **The gate is the one required check, `tests passed`,** so no second check was
-added. `check what main is failing` reads main's newest finished run, and a lane
+added. `Should this continue?` reads main's newest finished run, and a lane
 failing there is owed by every pull request and the queue. Not being able to read
 it fails the gate.
 

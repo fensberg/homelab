@@ -26,7 +26,10 @@ api() {
 	curl --proto '=https' -fsS \
 		-H "Authorization: Bearer ${GITHUB_TOKEN}" \
 		-H 'Accept: application/vnd.github+json' \
-		"https://api.github.com/repos/${REPO}/actions/$1"
+		"https://api.github.com/repos/${REPO}/actions/$1" || {
+			echo "::error title=This should not continue::GitHub did not answer when asked whether main is failing. A failing main must not be missed, so the other checks were not started." >&2
+			return 1
+		}
 }
 
 if [ "${EVENT}" = "push" ]; then

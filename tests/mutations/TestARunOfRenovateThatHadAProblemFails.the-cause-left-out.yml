@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "if $why != \"\" then \": \\($why)\" else \"\" end"
+replace: '""'
+mentions: "with the cause and not its settings"
+why: >
+  A problem with no cause says that something broke and not what, and sends
+  whoever reads it to the whole log.

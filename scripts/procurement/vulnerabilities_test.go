@@ -83,7 +83,7 @@ func TestAFixIsToldAsRenovateTellsItsOwn(t *testing.T) {
 	if !strings.Contains(string(body), `"minimumReleaseAge":null`) {
 		t.Errorf("the week is not lifted: %s", body)
 	}
-	if f := rule.Force; f.Slug != "security-tool" || f.GroupName != "tool security" || f.On == nil || !*f.On || !rule.Alert || rule.Severity != "HIGH" ||
+	if f := rule.Force; f.Slug != "security-tool" || f.GroupName != "tool security" || f.On == nil || !*f.On || !rule.Alert || rule.Severity != "HIGH" || strings.Contains(string(body), "addLabels") ||
 		fmt.Sprint(rule.Files, rule.Names) != "["+versionsPath+"] [o/tool]" {
 		t.Errorf("%s", body)
 	}
@@ -91,6 +91,17 @@ func TestAFixIsToldAsRenovateTellsItsOwn(t *testing.T) {
 	if !strings.HasPrefix(notes, "It waits.") || strings.Index(notes, "CVE-2") > strings.Index(notes, "CVE-1") ||
 		!strings.Contains(notes, "medium: Wrong. Announced by") || !strings.Contains(notes, " on 2026-12-02.") {
 		t.Errorf("%s", notes)
+	}
+}
+
+// Only a critical flaw is worth a label, whatever else the update mends.
+func TestOnlyACriticalFixIsLabelled(t *testing.T) {
+	p := pinned{Name: "o/tool", Version: "v1.0.0", File: versionsPath}
+	for severity, want := range map[string]string{"CRITICAL": "[severity:critical]", "HIGH": "[]", "MODERATE": "[]", "": "[]"} {
+		rule := ruleFor(p, []string{"1.2.0"}, []flaw{aFlaw(t, "CVE-1", "1.2.0", "LOW"), aFlaw(t, "CVE-2", "1.1.0", severity)}, "tool", nil)
+		if got := fmt.Sprint(rule.Force.Labels); got != want {
+			t.Errorf("%q is labelled %s, want %s", severity, got, want)
+		}
 	}
 }
 

@@ -1,0 +1,8 @@
+guard: TestATrialHoldsOneUpdateAlone
+file: scripts/tasks/update/take.sh
+find: "^[.]?[a-z0-9_-]+("
+replace: "^[a-z0-9_-]+("
+mentions: ".github/workflows/an-action:"
+why: >
+  The actions are under .github. Refused as a name, their trial broke, and a
+  broken trial says nothing of its update (2026-12-26).

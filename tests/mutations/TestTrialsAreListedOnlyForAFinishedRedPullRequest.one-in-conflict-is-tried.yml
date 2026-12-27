@@ -1,0 +1,8 @@
+guard: TestTrialsAreListedOnlyForAFinishedRedPullRequest
+file: scripts/tasks/update/trials.sh
+find: '[ "$conflicts" -ne 1 ] || nothing'
+replace: '[ "$conflicts" -ne 1 ] || conflicts=0; true ||'
+mentions: "in_conflict"
+why: >
+  Ten trials ran on a pull request Renovate was about to build again, and what
+  they found was of a change that no longer existed (2026-12-26).

@@ -125,6 +125,26 @@ type Section struct {
 	Lines      []string
 }
 
+// elsewhere is the kind of a section that holds no line: what was ordered at
+// its version is written in another file.
+const elsewhere = "elsewhere"
+
+// Elsewhere is a section for every pin no delivery's own section names, by
+// the keys Parse gives them. What an order writes for such a pin is a digest
+// or a checksum in a file of its own, which does not say what version it is
+// of: Node moved with the checksums of the one before, and every check passed
+// (#1337). So the lock says at what version each was last ordered.
+func Elsewhere(pins map[string]string, delivered map[string]bool) map[string]Section {
+	out := map[string]Section{}
+	for key, version := range pins {
+		if !delivered[key] {
+			name := strings.ToLower(strings.ReplaceAll(key, "_", "-"))
+			out[elsewhere+":"+name] = Section{Kind: elsewhere, Name: name, VersionKey: key, Version: version}
+		}
+	}
+	return out
+}
+
 var header = regexp.MustCompile(`^# \[([a-z]+): (\S+) ([A-Z0-9_]+)=(\S+)\]$`)
 
 // Parse reads the lock's sections, keyed "kind:name". A section opened

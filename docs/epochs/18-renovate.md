@@ -62,7 +62,12 @@ This does not wait for the list above.
       2026-12-23. What made the last one red is mended (#1284), and what was
       built after it has not run yet: Talos and Kubernetes (#1290), Flux
       (#1293) and the fixes for vulnerabilities (#1297, #1300).
-- [ ] **9. The timer,** twice a day, and the cluster's watch on whether it ran.
+  - [x] The first try, 2026-12-26, was red. Its pull requests opened, ten of
+        them with no lock. What it showed is mended: see "A bad minute at
+        GitHub" below.
+  - [ ] The next one builds those ten again and is green.
+- [ ] **9. The timer,** twice in the early morning, and the cluster's watch on
+      whether it ran.
 - [ ] **10. Dependabot goes,** once Renovate has run on its own timer. It takes
       checks away, so it comes alone. #1098 closes with it, and this epoch
       closes when both lists are done.
@@ -195,7 +200,9 @@ the operator's approval is the only gate before the estate.
   Rules are not spread over the repository. A version Renovate cannot read by
   itself gets a pattern there that matches the text as it stands, not a comment
   beside the version.
-- **Twice a day (2026-12-23).** The first run brings the shared pull request up
+- **Twice a day (2026-12-23), both in the early morning (2026-12-26).** One
+  run fills the runners for hours, so it is not to meet anybody at work (the
+  operator). The first run brings the shared pull request up
   to date. The second, after its checks have had time to finish, tries what
   failed and sets the culprit aside, so a refused update holds up the rest for
   hours and not a day. Two hours between them is proposed. If the checks are
@@ -266,6 +273,39 @@ is a sign of this being built, not of normal running.
   - **What stopped OpenTofu 1.13 is mended (2026-12-24).** The rule on
     scripted steps takes from the plan which steps there are, and
     from the `.tf` files what runs each.
+
+### A bad minute at GitHub
+
+The run of 2026-12-26 moved or opened 23 pull requests. Ten had no lock,
+because the order that writes it downloaded some fifty files again for each
+one, and GitHub refused one of them (503).
+
+- **An order downloads only what moved.** A file whose version and address are
+  the lock's keeps its line. What is installed is held to the hash either way.
+  What comes from PyPI is still worked out again each time.
+- **A lock that was not written is tried again by the next run.** Renovate did
+  that only when somebody ticked a box. A pull request somebody else has
+  committed to since is left as it is.
+- **A pull request with no lock is stopped by its first job** (the operator).
+  Renovate opens one all the same and has no setting against it, and closing it
+  would tell Renovate the version is not wanted. Each of the ten had every
+  check run on it. The check takes 12 milliseconds in a job every lane waited
+  for already.
+- **The lock says at what version every pin was ordered.** Node had moved with
+  the checksums of the version before, and every check passed (#1337): they are
+  in a file that does not say what version they are of. The base images,
+  Sigstore's list and the cloud controllers were open to the same. An order
+  writes the lock last, and the next one makes up for one that failed.
+- **The trials ran for nothing.** The shared pull request was in conflict, and
+  GitHub had not worked that out yet, so it is found here now. Two trials broke
+  on a directory whose name starts with a dot.
+- **Each problem is one line with its cause.** The log was 142,000 lines, 98%
+  of them one page of release notes that GitHub did not serve, 36 times over.
+  Release notes that are missing are said and no longer fail the run.
+- **Only a critical flaw gets a label** (the operator), `severity:critical`.
+  One with two critical flaws looked the same as one with a single medium. A
+  label for every severity was built first and taken out: when everything has
+  a label, nothing stands out. How bad the others are is in the description.
 
 ### Which versions move
 
@@ -630,6 +670,7 @@ once per run, as a small fix.
 | 2026-12-25 | The checks find their image by what it is made from (#1303). Downloads fail in several runs. The estate's runners stop (#1307)                                                 |
 | 2026-12-26 | The runners' design and the cache are agreed, the new runner version merges (#1308), deploys run again (#1311), and this record is made                                        |
 | 2026-12-26 | The whole flow is reviewed before more is built. The shared security pull request goes, and two pieces are parked. The clean run is next                                       |
+| 2026-12-26 | The first try at a clean run is red: ten pull requests have no lock after a bad minute at GitHub. What it showed is mended, and security fixes say how bad they are            |
 
 ## Deferred
 
