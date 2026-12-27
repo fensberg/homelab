@@ -54,11 +54,11 @@ is_signing(step) if {
 
 only_signs(job) if {
 	job.permissions["id-token"] == "write"
-	some signing in job.steps
-	is_signing(signing)
 	every step in job.steps {
 		signs_or_collects(step)
 	}
+	some signing in job.steps
+	is_signing(signing)
 }
 
 signs_or_collects(step) if is_signing(step)
