@@ -180,7 +180,7 @@ var workloadPods = []workloadPod{
 	{
 		What:         "the CloudNativePG operator",
 		Release:      "cloudnative-pg",
-		ChartVersion: "0.23.0",
+		ChartVersion: "0.30.0",
 		// charts/cloudnative-pg/values.yaml, consumed by templates/deployment.yaml.
 		// Note the container key is `containerSecurityContext` here and plain
 		// `securityContext` on the chart above - the same property, two names,
