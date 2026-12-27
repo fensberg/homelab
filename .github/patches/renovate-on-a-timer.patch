@@ -1,0 +1,88 @@
+diff --git a/.github/workflows/renovate.yml b/.github/workflows/renovate.yml
+index 2716fcac..5e72f1e3 100644
+--- a/.github/workflows/renovate.yml
++++ b/.github/workflows/renovate.yml
+@@ -15,8 +15,14 @@ name: "Renovate"
+ # token can neither approve nor pass them.
+ 
+ on:
+-  # By hand only, until a run has been read. The daily timer follows it, with
+-  # the cluster's watch on whether it ran.
++  # 01:00 and 05:00 UTC. Its pull requests fill the runners for hours, so it
++  # runs while nobody is at work, and clear of the mutation tests at 02:00, the
++  # converge at 03:13 and the integration tests at 04:00. The second looks into
++  # what the first one's checks refused, so it leaves them time to finish. The
++  # cluster says when a run failed and when none came
++  # (infrastructure/configs/scheduled-workflows.yaml).
++  schedule:
++    - cron: "0 1,5 * * *"
+   workflow_dispatch:
+ 
+ permissions:
+diff --git a/infrastructure/configs/scheduled-workflows.yaml b/infrastructure/configs/scheduled-workflows.yaml
+index 9d16e37c..c77dac9f 100644
+--- a/infrastructure/configs/scheduled-workflows.yaml
++++ b/infrastructure/configs/scheduled-workflows.yaml
+@@ -16,7 +16,7 @@
+ #
+ # WHAT IT COSTS. GitHub allows a caller with no token sixty requests an hour,
+ # counted by the address they come from, which is the site's. Each workflow
+-# is asked about every twenty minutes: nine workflows are 27 an hour.
++# is asked about every twenty minutes: ten workflows are 30 an hour.
+ #
+ # WHAT IT CANNOT SAY. That a schedule has stopped running at all - the latest
+ # run stays the last good one - and anything at all while the site is down.
+@@ -222,6 +222,7 @@ spec:
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/expedite.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/integration-tests.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/mutation-tests.yml/runs?event=schedule&status=completed&per_page=1
++        - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/renovate.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/scorecard.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/security-patrol.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/site-sweep.yml/runs?event=schedule&status=completed&per_page=1
+@@ -324,7 +325,7 @@ spec:
+               the schedule but does the work it is behind on.
+         - alert: ScheduledWorkflowHasNotRunWhenDue
+           expr: >-
+-            changes(scheduled_workflow:latest_run_number{instance=~"converge-estate.yml|integration-tests.yml|mutation-tests.yml|site-sweep.yml"}[30h:15m]) == 0
++            changes(scheduled_workflow:latest_run_number{instance=~"converge-estate.yml|integration-tests.yml|mutation-tests.yml|renovate.yml|site-sweep.yml"}[30h:15m]) == 0
+             and on (instance)
+             count_over_time(scheduled_workflow:latest_run_number[30h:15m]) >= 100
+           labels:
+@@ -378,5 +379,5 @@ spec:
+               GitHub has not answered for {{ $labels.instance }}'s latest
+               scheduled run for two hours, so a failure of it would not be
+               said. A caller with no token is allowed sixty requests an hour
+-              from one address, and this asks 27; something else at the site
++              from one address, and this asks 30; something else at the site
+               may be using the rest.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-workflow-given-two-deadlines.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-workflow-given-two-deadlines.yml
+index a2a4dfbb..49845158 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-workflow-given-two-deadlines.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-workflow-given-two-deadlines.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: scheduled_deadlines
+ file: infrastructure/configs/scheduled-workflows.yaml
+-find: 'instance=~"converge-estate.yml|integration-tests.yml|mutation-tests.yml|site-sweep.yml"'
+-replace: 'instance=~"converge-estate.yml|integration-tests.yml|mutation-tests.yml|site-sweep.yml|security-patrol.yml"'
++find: '|site-sweep.yml"}'
++replace: '|site-sweep.yml|security-patrol.yml"}'
+ mentions: "security-patrol.yml is given 2 deadlines in"
+ why: >
+   A workflow named in two alerts is held to the looser one in practice,
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml
+index 32af302c..5652d8dd 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: scheduled_deadlines
+ file: infrastructure/configs/scheduled-workflows.yaml
+-find: 'instance=~"converge-estate.yml|integration-tests.yml|mutation-tests.yml|site-sweep.yml"'
+-replace: 'instance=~"converge-estate.yml|integration-tests.yml|mutation-tests.yml|site-sweep.yml|security-patrol.yml"'
++find: '|site-sweep.yml"}'
++replace: '|site-sweep.yml|security-patrol.yml"}'
+ mentions: "either never late or always late"
+ why: >
+   Putting a workflow under the longer deadline is what quiets an alert that
