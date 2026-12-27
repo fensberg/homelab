@@ -1,0 +1,9 @@
+guard: TestRenovateReadsEveryVersionWithNothingHeldBack
+file: scripts/tasks/validate/updates.sh
+find: "as refusal.\"\n\texit 1\n"
+replace: "as refusal.\"\n"
+mentions: "the_words_for_a_refused_commit"
+why: >
+  Renovate says that GitHub refused a commit in its debug log alone. With the
+  words changed by an update and nobody told, every refused commit is in the
+  log of a green run, as three were on 2026-12-23.
