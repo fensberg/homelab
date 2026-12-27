@@ -264,9 +264,10 @@ runs:
     #
     # Only main's copies are read here, or this branch's own, which nothing
     # makes: GitHub hands a run no other branch's. A provider is held to its
-    # lock when it is installed, a module to go.sum by the go command, and an
-    # action's file is named by its commit. Compiled code is held to nothing,
-    # which is why only main may keep it.
+    # lock when it is installed, a module to go.sum by the go command, a
+    # schema to its hash as it is taken, and an action's file is named by its
+    # commit. Compiled code is held to nothing, which is why only main may keep
+    # it.
     #
     # An older copy, or none, or a cache that does not answer, costs time and
     # changes no answer: what is missing is fetched as it always was.
@@ -299,6 +300,16 @@ runs:
         path: ${{ runner.temp }}/offline/providers
         key: offline-providers-${{ hashFiles('**/.terraform.lock.hcl') }}
         restore-keys: offline-providers-
+        lookup-only: ${{ inputs.keep }}
+
+    - name: Take what main kept of the schemas
+      id: schemas
+      if: ${{ contains(format(' {0} ', inputs.tools), ' kubeconform ') }}
+      uses: $/.github/workflows/cache-restore
+      with:
+        path: ${{ runner.temp }}/offline/schemas
+        key: offline-schemas-${{ hashFiles('scripts/deliveries.lock') }}
+        restore-keys: offline-schemas-
         lookup-only: ${{ inputs.keep }}
 
     - name: Take what main kept of the pinned actions' files
@@ -440,7 +451,12 @@ runs:
         # filed as scripts/take-delivery.sh files it: under the delivery's
         # name and the last directory of its address. Read here, on the
         # runner, from the lock as data; no script of the pull request's runs.
+        # What main kept is set aside first, and only a file the lock orders
+        # is taken from it: one the lock dropped would pass a kind that has no
+        # schema now.
         if takes kubeconform; then
+          mkdir -p "$OFFLINE/schemas"
+          mv "$OFFLINE/schemas" "$OFFLINE/schemas-kept"
           awk '/^# \[schema: / { name = $3; next } /^# \[end\]/ { name = ""; next } name != "" { print name, $1, $2 }' \
             scripts/deliveries.lock | while read -r name url hash; do
             dir="${url%/*}"
@@ -453,6 +469,11 @@ runs:
               fi
             done
             mkdir -p "$OFFLINE/schemas/$name/$dir"
+            kept="$OFFLINE/schemas-kept/$name/$dir/$file"
+            if echo "${hash#--hash=sha256:}  $kept" | sha256sum -c --status - 2>/dev/null; then
+              mv "$kept" "$OFFLINE/schemas/$name/$dir/$file"
+              continue
+            fi
             ordered "$url" "$hash" "$OFFLINE/schemas/$name/$dir/$file"
           done
           echo "schemas: $(find "$OFFLINE/schemas" -type f | wc -l)"
@@ -657,6 +678,13 @@ runs:
       with:
         path: ${{ runner.temp }}/offline/providers
         key: ${{ steps.providers.outputs.key }}
+
+    - name: Keep the schemas
+      if: ${{ inputs.keep == 'true' && steps.schemas.outputs.hit != 'true' }}
+      uses: $/.github/workflows/cache-save
+      with:
+        path: ${{ runner.temp }}/offline/schemas
+        key: ${{ steps.schemas.outputs.key }}
 
     - name: Keep the pinned actions' files
       if: ${{ inputs.keep == 'true' && steps.actions.outputs.hit != 'true' }}

@@ -35,6 +35,7 @@ on:
 
 permissions:
   contents: read
+cache-mode: read
 
 # A plan reads and changes nothing, so a newer push, or the pull request
 # closing, replaces it rather than queueing behind it. Keyed by the pull

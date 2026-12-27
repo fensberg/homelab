@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+cache-mode: read
 
 # One night at a time: two would race to open the same issue.
 concurrency:

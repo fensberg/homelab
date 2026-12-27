@@ -40,6 +40,7 @@ on:
 
 permissions:
   contents: read
+cache-mode: none
 
 # One at a time. There is one hypervisor and one cluster; two runs would
 # contend on the same state lock and the same rendered config on disk.
@@ -123,8 +124,6 @@ jobs:
 
       - name: Setup Go
         uses: $/.github/workflows/setup-go
-        with:
-          cache-dependency-path: tests/go/go.sum
 
       # Render, the tiers asked for, the as-built record, and sterilize on
       # every exit: the task's script. On the timer, the integration tier.

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cache_writers
+file: .github/workflows/converge-estate.yml
+find: "cache-mode: none\n"
+replace: "# cache-mode: none\n"
+mentions: "says nothing of its cache-mode"
+why: >
+  GitHub lets a job that says nothing write to the cache main's checks and
+  every pull request's read, and compiled code there is held to nothing (#1304).

@@ -1,0 +1,9 @@
+guard: TestASchemaMainKeptIsNotAskedForAgain
+file: .github/workflows/offline/action.yml
+find: 'kept="$OFFLINE/schemas-kept/$name/$dir/$file"'
+replace: 'kept="$OFFLINE/none/$name/$dir/$file"'
+mentions: "the publisher was asked for"
+why: >
+  Every schema was downloaded by every run, one after another, and one that
+  answered 503 three times put a change out of the merge queue that had nothing
+  to do with it (#1351).

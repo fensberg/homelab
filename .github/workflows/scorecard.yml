@@ -15,6 +15,7 @@ on:
   workflow_dispatch:
 
 permissions: read-all
+cache-mode: none
 
 # GitHub's default shell for `run:` is `bash -e {0}`, which has no
 # pipefail: in `a | b` only b's exit status counts, so a failing command

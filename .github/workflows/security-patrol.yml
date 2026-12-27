@@ -59,6 +59,7 @@ on:
 permissions:
   actions: read
   contents: read
+cache-mode: none
 
 concurrency:
   group: security-patrol

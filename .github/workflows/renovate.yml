@@ -27,6 +27,7 @@ on:
 
 permissions:
   contents: read
+cache-mode: read
 
 concurrency:
   group: renovate
