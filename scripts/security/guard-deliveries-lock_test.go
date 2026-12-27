@@ -281,7 +281,13 @@ func TestAToolApprovedAndNotOrderedIsSaidAndNotRefused(t *testing.T) {
 // talosctl and rclone were. Its approval comes alone like any other, so it is
 // said and not refused; and it is said with the one thing left to do (#1321).
 func TestAToolPinnedBeforeItIsApprovedIsSaidAndNotRefused(t *testing.T) {
-	root := writeLockFixture(t, approvedNotOrdered, lockVersions+"NEWTOOL_VERSION=1.0.0\n", goodLock)
+	pinned := lockVersions + "NEWTOOL_VERSION=1.0.0\n"
+	if findings, err := checkDeliveriesLock(writeLockFixture(t, approvedNotOrdered, pinned, goodLock)); err != nil || len(findings) != 1 ||
+		!strings.Contains(findings[0], `NEWTOOL_VERSION is pinned at 1.0.0 and was last ordered at ""`) {
+		t.Fatalf("a pin the lock says nothing of was not refused: %v %v", err, findings)
+	}
+	// As it stands before the approval: pinned, and ordered elsewhere.
+	root := writeLockFixture(t, approvedNotOrdered, pinned, goodLock+"# [elsewhere: newtool-version NEWTOOL_VERSION=1.0.0]\n# [end]\n")
 	findings, err := checkDeliveriesLock(root)
 	if err != nil || len(findings) != 0 {
 		t.Fatalf("a tool approved, pinned and not yet ordered was refused: %v %v", err, findings)

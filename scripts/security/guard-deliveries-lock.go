@@ -264,9 +264,13 @@ func checkDeliveriesLock(root string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Approved is not delivered: until it is ordered, a pin's version stands
+	// where it stood before the approval.
 	delivered := map[string]bool{}
 	for _, d := range deliveries {
-		delivered[d.VersionKey] = true
+		if _, ordered := sections[d.Kind+":"+d.Name]; ordered {
+			delivered[d.VersionKey] = true
+		}
 	}
 	apart := thelock.Elsewhere(envfile.Parse(string(pins)), delivered)
 	for _, key := range slices.Sorted(maps.Keys(apart)) {
