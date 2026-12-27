@@ -4,13 +4,13 @@ set -euo pipefail
 # ok: nothing-installs-from-pypi-outside-take-delivery
 # this used to be pipx install pre-commit, before the lock
 # ruleid: nothing-installs-from-pypi-outside-take-delivery
-python3 -m pip install --user "checkov==${CHECKOV_VERSION}"
+python3 -m pip install --user "semgrep==${SEMGREP_VERSION}"
 # ruleid: nothing-installs-from-pypi-outside-take-delivery
 uv tool install zizmor
 # ok: nothing-installs-from-pypi-outside-take-delivery
 echo "pip installed nothing"
 # ok: nothing-installs-from-pypi-outside-take-delivery
-scripts/take-delivery.sh checkov
+scripts/take-delivery.sh semgrep
 
 # ruleid: nothing-installs-a-collection-outside-take-delivery
 ansible-galaxy collection install -r requirements.yml

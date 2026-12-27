@@ -10,6 +10,5 @@ why: >
   An image is built here that nothing in this repository runs: a tool
   somebody meant to deploy, or what is left of a workload that was taken
   out by its manifests and not by its Dockerfile. Wherever it does run,
-  the HEALTHCHECK checkov is told not to ask for may be the only health
-  check there is - and the excuse for not asking rests on everything
-  built here running under Kubernetes.
+  a HEALTHCHECK may be the only health check there is, and nothing asks
+  for one, because everything built here runs under Kubernetes.

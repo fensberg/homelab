@@ -2,10 +2,10 @@
 # Installs tools from scripts/deliveries.lock, refusing any file whose SHA256
 # the lock does not list.
 #
-#     scripts/take-delivery.sh checkov                      # installs checkov
+#     scripts/take-delivery.sh semgrep                      # installs semgrep
 #     scripts/take-delivery.sh pre-commit pre-commit-hooks  # installs both
 #     scripts/take-delivery.sh hadolint                     # installs hadolint
-#     scripts/take-delivery.sh --print checkov              # prints its lock lines, installs nothing
+#     scripts/take-delivery.sh --print semgrep              # prints its lock lines, installs nothing
 #
 # This is the only place in the repository that runs `pip install` or installs
 # a tool the lock covers, and policy/semgrep/deliveries.yml refuses any
@@ -187,7 +187,7 @@ if [ -n "$pypi" ]; then
 	# are the tool's business, and linking them would put a hundred commands
 	# on PATH that nobody asked for. Read from the files the package itself
 	# installed into bin/, because a command is not always an entry point -
-	# checkov ships a plain script and zizmor a compiled binary.
+	# zizmor ships a compiled binary.
 	# A library has none, and says so by its kind.
 	for name in "${took[@]}"; do
 		case "$(header "$name")" in "# [pypi: "*) ;; *) continue ;; esac

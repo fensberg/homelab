@@ -195,7 +195,7 @@ var families = []struct {
 	{"Dependency review", regexp.MustCompile(`(?i)dependency`)},
 	{"Validate (OpenTofu, manifests, Go build)", regexp.MustCompile(`(?i)validate`)},
 	{"Shell lint", regexp.MustCompile(`(?i)shell`)},
-	{"Policy scan (Checkov)", regexp.MustCompile(`(?i)checkov|scan / policy|scan / misconfiguration`)},
+	{"Policy scan (Checkov, retired)", regexp.MustCompile(`(?i)checkov|scan / policy|scan / misconfiguration`)},
 	{"Workflow scan (zizmor)", regexp.MustCompile(`(?i)zizmor|scan / workflows`)},
 	{"Dockerfile scan (hadolint)", regexp.MustCompile(`(?i)hadolint|scan / containers`)},
 	{"Go vet", regexp.MustCompile(`(?i)vet`)},
