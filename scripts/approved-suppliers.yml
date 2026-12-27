@@ -630,6 +630,16 @@ endpoints:
       - rekor.sigstore.dev:443
       - tuf-repo-cdn.sigstore.dev:443
 
+  - group: supported-release-lines
+    reason: >-
+      Which release lines of a product its publisher still supports, and until
+      when (#1299). A community keeps the list, under the MIT licence, and the
+      estate sends it a product's name and no credential. Its word decides
+      which line a version is proposed from, and never brings a file: what is
+      installed still comes from its own publisher, held to its hash.
+    hosts:
+      - endoflife.date:443
+
   - group: vulnerability-lists
     reason: >-
       The lists Kubernetes and Tailscale keep of their own vulnerabilities,
@@ -1603,7 +1613,7 @@ egress:
     policy: block
     reason: >-
       Renovate (#1098). Its image from ghcr; each publisher's list of versions,
-      and of vulnerabilities;
+      and of vulnerabilities; which release lines are still supported;
       and, to order the tools' lock again, the files the new versions are.
       Nothing on GitHub's runners holds it to these (#795): what bounds it is
       a token that can propose and not merge.
@@ -1614,6 +1624,7 @@ egress:
       - charts.jetstack.io:443
       - cloudnative-pg.github.io:443
       - dl.k8s.io:443
+      - endoflife.date:443
       - files.pythonhosted.org:443
       - get.helm.sh:443
       - ghcr.io:443
