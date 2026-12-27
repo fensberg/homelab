@@ -16,7 +16,7 @@
 #
 # WHAT IT COSTS. GitHub allows a caller with no token sixty requests an hour,
 # counted by the address they come from, which is the site's. Each workflow
-# is asked about every twenty minutes: ten workflows are 30 an hour.
+# is asked about every twenty-five minutes: eleven workflows are 26 an hour.
 #
 # WHAT IT CANNOT SAY. That a schedule has stopped running at all - the latest
 # run stays the last good one - and anything at all while the site is down.
@@ -210,7 +210,7 @@ spec:
   jobName: scheduled-workflows
   metricsPath: /probe
   # Sixty requests an hour is the allowance; see the top of this file.
-  scrapeInterval: 20m
+  scrapeInterval: 25m
   scrapeTimeout: 30s
   params:
     module: [latest-scheduled-run]
@@ -226,6 +226,7 @@ spec:
         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/scorecard.yml/runs?event=schedule&status=completed&per_page=1
         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/security-patrol.yml/runs?event=schedule&status=completed&per_page=1
         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/site-sweep.yml/runs?event=schedule&status=completed&per_page=1
+        - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/warm-caches.yml/runs?event=schedule&status=completed&per_page=1
   relabelings:
     # The address asked about is handed to the exporter as what to fetch,
     # and the exporter is what is scraped. The series keep the workflow's
@@ -248,8 +249,8 @@ spec:
     - name: scheduled-workflows
       rules:
         # A workflow is failing while its newest completed scheduled run is
-        # one that failed. Asked every twenty minutes and looked back on
-        # over fifty, because a series asked about that rarely is absent
+        # one that failed. Asked every twenty-five minutes and looked back
+        # on over sixty-five, because a series asked about that rarely is absent
         # between answers. The comparison is what clears it: once a newer
         # run has succeeded, the failed one is no longer the newest.
         #
@@ -258,10 +259,10 @@ spec:
         - alert: ScheduledWorkflowIsFailing
           expr: >-
             max by (workflow) (
-              last_over_time(scheduled_workflow_run_number{conclusion=~"failure|timed_out|startup_failure"}[50m])
+              last_over_time(scheduled_workflow_run_number{conclusion=~"failure|timed_out|startup_failure"}[65m])
             )
             >= on (workflow)
-            max by (workflow) (last_over_time(scheduled_workflow_run_number[50m]))
+            max by (workflow) (last_over_time(scheduled_workflow_run_number[65m]))
           labels:
             severity: warning
           annotations:
@@ -302,7 +303,7 @@ spec:
         # tests/go/repo holds every scheduled workflow to being named in the
         # one of these that matches how often it is asked for.
         - record: scheduled_workflow:latest_run_number
-          expr: max by (instance) (last_over_time(scheduled_workflow_run_number[50m]))
+          expr: max by (instance) (last_over_time(scheduled_workflow_run_number[65m]))
         - alert: ScheduledWorkflowHasNotRunWhenDue
           expr: >-
             changes(scheduled_workflow:latest_run_number{instance=~"deploy-infrastructure.yml|expedite.yml|security-patrol.yml"}[12h:15m]) == 0
@@ -325,7 +326,7 @@ spec:
               the schedule but does the work it is behind on.
         - alert: ScheduledWorkflowHasNotRunWhenDue
           expr: >-
-            changes(scheduled_workflow:latest_run_number{instance=~"converge-estate.yml|integration-tests.yml|mutation-tests.yml|renovate.yml|site-sweep.yml"}[30h:15m]) == 0
+            changes(scheduled_workflow:latest_run_number{instance=~"converge-estate.yml|integration-tests.yml|mutation-tests.yml|renovate.yml|site-sweep.yml|warm-caches.yml"}[30h:15m]) == 0
             and on (instance)
             count_over_time(scheduled_workflow:latest_run_number[30h:15m]) >= 100
           labels:
@@ -366,7 +367,7 @@ spec:
         # The other way this goes quiet: GitHub refusing the question, most
         # likely because the site's address has used its hourly allowance.
         - alert: ScheduledWorkflowsCannotBeRead
-          expr: last_over_time(up{job="scheduled-workflows"}[50m]) == 0
+          expr: last_over_time(up{job="scheduled-workflows"}[65m]) == 0
           for: 2h
           labels:
             severity: warning
@@ -379,5 +380,5 @@ spec:
               GitHub has not answered for {{ $labels.instance }}'s latest
               scheduled run for two hours, so a failure of it would not be
               said. A caller with no token is allowed sixty requests an hour
-              from one address, and this asks 30; something else at the site
+              from one address, and this asks 26; something else at the site
               may be using the rest.

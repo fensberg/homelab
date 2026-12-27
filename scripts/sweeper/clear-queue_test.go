@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -164,5 +165,25 @@ func TestClearWith_CancelsOnlyDeadRunsAndOnlyWhenConfirmed(t *testing.T) {
 	if len(cancelled) != 1 || !strings.Contains(cancelled[0], "/runs/1/") {
 		t.Errorf("cancelled = %v; only run 1 is dead - 2 is on a live branch and 3 is waiting "+
 			"for a person, which is the system working rather than refuse", cancelled)
+	}
+}
+
+// The verb as the task runs it, told by the job where to ask.
+func TestClearQueue_AsksWhereTheJobSays(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path+" "+r.URL.Query().Get("status"))
+		_, _ = w.Write([]byte(`{"workflow_runs":[]}`))
+	}))
+	defer srv.Close()
+	t.Setenv("GITHUB_API_URL", srv.URL)
+	t.Setenv("GITHUB_REPOSITORY", "owner/repo")
+	t.Setenv("GITHUB_TOKEN", "t")
+	if code := clearQueue([]string{"-confirm"}); code != 0 {
+		t.Errorf("exit %d, want 0", code)
+	}
+	const runs = "/repos/owner/repo" + ghapi.WorkflowRuns
+	if want := []string{runs + " queued", runs + " pending"}; !slices.Equal(asked, want) {
+		t.Errorf("asked for %v, want %v", asked, want)
 	}
 }

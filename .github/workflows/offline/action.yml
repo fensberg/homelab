@@ -664,6 +664,77 @@ runs:
           "${handed[@]}" \
           "$IMAGE" bash -euo pipefail -c "$COMMAND"
 
+    # What is kept is what every check after this reads, so it is held to its
+    # lock once more, as it is about to be saved and after everything this run
+    # started (#1304). Go does not notice a module changed after it was
+    # unpacked, and go mod verify holds one only to the hash noted beside it,
+    # so that hash is held to go.sum first. What no lock names is refused too.
+    #
+    # Two parts have no lock to be held to. A pinned action's file is asked for
+    # by its commit. Compiled code is made here and nowhere else, from the
+    # modules held here.
+    - name: Hold what is kept to its lock
+      id: held
+      if: ${{ inputs.keep == 'true' }}
+      shell: bash
+      env:
+        IMAGE: ${{ steps.image.outputs.ref }}
+        OFFLINE: ${{ runner.temp }}/offline
+      run: |
+        set -euo pipefail
+        # held KIND NAMED FOUND: each line found, a file and its hash, is one
+        # the locks name, and there is at least one.
+        held() {
+          strangers="$(grep -vxFf "$OFFLINE/$2" "$OFFLINE/$3" || true)"
+          if [ -n "$strangers" ] || [ ! -s "$OFFLINE/$3" ]; then
+            echo "::error::nothing is kept: the $1 are not what the locks name. $(head -n 3 <<< "${strangers:-None was found.}" | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "$1: $(wc -l < "$OFFLINE/$3") held to their locks"
+        }
+
+        git ls-files -z -- '*go.sum' | xargs -0 cat | sort -u > "$OFFLINE/modules-named"
+        # Upper case is written !lower in the module cache.
+        (cd "$OFFLINE/go/cache/download" && find . -name '*.zip' | while read -r zip; do
+          version="$(basename "$zip" .zip)"
+          module="${zip%/@v/*}"
+          echo "$(sed -E 's/!([a-z])/\u\1/g' <<< "${module#./} $version") $(cat "${zip}hash" || true)"
+        done) > "$OFFLINE/modules-found"
+        held "Go modules" modules-named modules-found
+        MODULES="$(git ls-files -- '*go.sum' | xargs -n1 dirname | tr '\n' ' ')"
+        docker run --rm --network none \
+          -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" -w "$GITHUB_WORKSPACE" \
+          -e GOMODCACHE="$OFFLINE/go" -e GOTOOLCHAIN=local -e GOPROXY=off -e GOFLAGS=-mod=readonly -e MODULES="$MODULES" \
+          "$IMAGE" bash -euo pipefail -c '
+            # It fails on the modules of this repository, which are read from
+            # beside each other and never downloaded, so what it says decides
+            # and not how it ends.
+            for module in $MODULES; do
+              said="$(go -C "$module" mod verify 2>&1 || true)"
+              if [ -z "$said" ] || grep -vxE "all modules verified|homelab/[a-z/]+ v0\.0\.0[-0-9]*: missing ziphash: .*" <<< "$said"; then
+                echo "::error::nothing is kept: go mod verify does not vouch for the modules of $module"
+                exit 1
+              fi
+            done'
+
+        # A provider by its archive, against the hashes of archives (zh) its
+        # lock lists. Beside them is the index tofu writes for a mirror served
+        # over a network, which one on disk is not read by.
+        git ls-files -z -- '*.terraform.lock.hcl' | xargs -0 awk '
+          /^provider "/ { src = $2; gsub(/"/, "", src); k = split(src, part, "/"); name = part[k] }
+          /^  version *=/ { v = $3; gsub(/"/, "", v) }
+          match($0, /zh:[0-9a-f]+/) { printf "%s/terraform-provider-%s_%s_linux_amd64.zip %s\n", src, name, v, substr($0, RSTART + 3, RLENGTH - 3) }
+        ' > "$OFFLINE/providers-named"
+        files() { (cd "$1" && find . ! -type d ! \( -name index.json -o -name '[0-9]*.json' \) -exec sha256sum {} + | sed -E 's/^([0-9a-f]{64}) [ *]\.\/(.*)$/\2 \1/'); }
+        files "$OFFLINE/providers" > "$OFFLINE/providers-found"
+        held providers providers-named providers-found
+
+        awk '/^# \[schema: / { name = $3; next } /^# \[end\]/ { name = ""; next }
+          name != "" { k = split($1, part, "/"); sub(/^--hash=sha256:/, "", $2); print name "/" part[k - 1] "/" part[k], $2 }
+        ' scripts/deliveries.lock > "$OFFLINE/schemas-named"
+        files "$OFFLINE/schemas" > "$OFFLINE/schemas-found"
+        held schemas schemas-named schemas-found
+
     # After the check, so what a check cannot run with is not kept.
     - name: Keep the Go modules
       if: ${{ inputs.keep == 'true' && steps.modules.outputs.hit != 'true' }}
@@ -699,3 +770,51 @@ runs:
       with:
         path: ${{ runner.temp }}/offline/cache/go-build
         key: ${{ steps.compiled.outputs.key }}
+
+    # A save that failed only warns, and the checks would go back to asking
+    # other people's servers with nobody told (#1304). Asking also counts as
+    # reading, so the sweeper leaves what is asked for here.
+    - name: Confirm the Go modules are there
+      if: ${{ inputs.keep == 'true' }}
+      uses: $/.github/workflows/cache-restore
+      with:
+        path: ${{ runner.temp }}/offline/go
+        key: ${{ steps.modules.outputs.key }}
+        lookup-only: "true"
+        required: "true"
+
+    - name: Confirm the providers are there
+      if: ${{ inputs.keep == 'true' }}
+      uses: $/.github/workflows/cache-restore
+      with:
+        path: ${{ runner.temp }}/offline/providers
+        key: ${{ steps.providers.outputs.key }}
+        lookup-only: "true"
+        required: "true"
+
+    - name: Confirm the schemas are there
+      if: ${{ inputs.keep == 'true' }}
+      uses: $/.github/workflows/cache-restore
+      with:
+        path: ${{ runner.temp }}/offline/schemas
+        key: ${{ steps.schemas.outputs.key }}
+        lookup-only: "true"
+        required: "true"
+
+    - name: Confirm the pinned actions' files are there
+      if: ${{ inputs.keep == 'true' }}
+      uses: $/.github/workflows/cache-restore
+      with:
+        path: ${{ runner.temp }}/offline/actions
+        key: ${{ steps.actions.outputs.key }}
+        lookup-only: "true"
+        required: "true"
+
+    - name: Confirm the compiled dependencies are there
+      if: ${{ inputs.keep == 'true' }}
+      uses: $/.github/workflows/cache-restore
+      with:
+        path: ${{ runner.temp }}/offline/cache/go-build
+        key: ${{ steps.compiled.outputs.key }}
+        lookup-only: "true"
+        required: "true"

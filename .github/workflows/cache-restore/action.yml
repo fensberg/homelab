@@ -22,6 +22,10 @@ inputs:
     description: Ask whether it is there, and download nothing.
     required: false
     default: "false"
+  required:
+    description: Fail when it is not there.
+    required: false
+    default: "false"
 
 outputs:
   hit:
@@ -42,3 +46,4 @@ runs:
         key: ${{ inputs.key }}
         restore-keys: ${{ inputs.restore-keys }}
         lookup-only: ${{ inputs.lookup-only }}
+        fail-on-cache-miss: ${{ inputs.required }}

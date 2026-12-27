@@ -210,11 +210,10 @@ files:
   - path: sweeper/clear-branches.go
     uncovered: 6
     covered_by: nothing
-  # clear-queue: the verb, its judgement and its HTTP are covered against a
-  # stub server - which is what making the API address injectable bought. What
-  # is left is the flag parsing, the endpoint builder and the GET helper.
+  # clear-queue is covered whole against a stub server. What is left is the
+  # function that ends the program.
   - path: sweeper/clear-queue.go
-    uncovered: 3
+    uncovered: 1
     covered_by: nothing
   - path: sweeper/main.go
     uncovered: 3

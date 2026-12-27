@@ -1,0 +1,8 @@
+guard: TestWhatIsKeptIsWhatTheLocksName
+file: .github/workflows/offline/action.yml
+find: 'if [ -z "$said" ] || grep'
+replace: 'if [ -z "$said" ] && grep'
+mentions: "does not vouch for the modules"
+why: >
+  Go builds a module that was changed after it was unpacked and says
+  nothing. Only go mod verify notices, and what it says has to stop the run.

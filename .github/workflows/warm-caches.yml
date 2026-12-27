@@ -15,6 +15,12 @@ name: Warm Caches
 # in what the next build links. GitHub hands a pull request its own copies and
 # main's, and never its copies to main.
 #
+# Every night as well, after the sweeper has taken away what nothing reads
+# (site-sweep.yml): a part that has gone missing is back by the morning with no
+# merge needed, and the run fails when a part the checks use is not there at
+# its end (#1304). An empty cache is not a fault, because a check fetches what
+# it does not find. One that stays empty is.
+#
 # No test's result is kept: the compile runs no test, and is told not to
 # remember that it ran none. An answer kept from another run gave a false pass
 # once (epoch 16, decision 3).
@@ -29,6 +35,11 @@ on:
       - ".github/**/*.yml"
       - "scripts/versions.env"
       - "scripts/deliveries.lock"
+  schedule:
+    # After the sweep. GitHub starts either up to a few hours late, and in the
+    # other order nothing is lost: what this asked after counts as read, and
+    # the sweep leaves it.
+    - cron: "11 8 * * *"
   workflow_dispatch:
 permissions:
   contents: read

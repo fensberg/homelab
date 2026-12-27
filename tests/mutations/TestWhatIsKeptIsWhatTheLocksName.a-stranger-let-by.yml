@@ -1,0 +1,8 @@
+guard: TestWhatIsKeptIsWhatTheLocksName
+file: .github/workflows/offline/action.yml
+find: 'if [ -n "$strangers" ] || [ ! -s "$OFFLINE/$3" ]; then'
+replace: 'if [ ! -s "$OFFLINE/$3" ]; then'
+mentions: "it was to be refused, saying"
+why: >
+  A file no lock names, or one changed on the way, is kept with a green run,
+  and every check after it reads that file as the one that was ordered.

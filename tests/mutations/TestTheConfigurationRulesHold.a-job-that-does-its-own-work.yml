@@ -1,7 +1,7 @@
 guard: TestTheConfigurationRulesHold
 rule: one_task_per_job
 file: .github/workflows/site-sweep.yml
-find: "        run: task clean:queue"
+find: "        run: task clean:github"
 replace: "        run: go run -C scripts/sweeper . queue"
 mentions: 'runs "go run -C scripts/sweeper . queue" in "'
 why: >

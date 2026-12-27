@@ -1,0 +1,8 @@
+guard: TestWhatIsKeptIsWhatTheLocksName
+file: .github/workflows/offline/action.yml
+find: 'if [ -n "$strangers" ] || [ ! -s "$OFFLINE/$3" ]; then'
+replace: 'if [ -n "$strangers" ]; then'
+mentions: "None was found"
+why: >
+  A tree that moved leaves the step looking at an empty one, where no file
+  is a stranger, so it would pass for ever having held nothing.
