@@ -36,9 +36,10 @@ import (
 // runs: uv would move back what main holds.
 //
 // It is told of every fix for a vulnerability, from a reading of the checkout
-// with no network. A fix it then does not propose fails the run, and so does
-// a place that could not be asked, though not before Renovate has run on what
-// the others said.
+// with no network, of a tool that goes back to an older version, and of the
+// versions left out. A fix or a way back it then does not propose fails the
+// run. So does a place that could not be asked, though not before Renovate has
+// run on what the others said.
 //
 // The program it lets Renovate run reads YAML by running scripts/drafter from
 // the source it was built beside, so that has to be in the image where it is
@@ -51,7 +52,10 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	const read = `"packageFiles":{"flux":[{"deps":[{"depName":"a"},{"depName":"b"}]}]}`
 	const ran = `{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{"flux":[{"deps":[{"depName":"a","updates":[{"newVersion":"1.3.0"},{"newVersion":"v1.2.0"}]},{"depName":"b"}]}]}}}}`
 	fix := func(name string) string {
-		return `[{"description":"` + name + ` has a hole","matchDepNames":["` + name + `"],"force":{"allowedVersions":"/^v?(?:1\\.2\\.0)$/"}}]`
+		return `[{"description":"` + name + ` has a hole","matchDepNames":["` + name + `"],"isVulnerabilityAlert":true,"force":{"allowedVersions":"/^v?(?:1\\.2\\.0)$/"}}]`
+	}
+	back := func(name string) string {
+		return `[{"description":"` + name + ` has a hole","matchDepNames":["` + name + `"],"force":{"rollbackPrs":true,"extractVersion":"^v?(?<version>1\\.2\\.0)$"}}]`
 	}
 	const quiet = `{"level":20,"branchName":"renovate/tools","msg":"1 file(s) to commit"}`
 	const tooYoung = `{"fileName":"pnpm-lock.yaml","stderr":"none old enough: ` + "`a@2`" + `\n\nError: ERR_PNPM_NO_MATURE_MATCHING_VERSION\n"}`
@@ -107,7 +111,10 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 			quiet + "\n" + `{"level":20,"branchName":"renovate/tools","err":{"message":"a rule says no"},"msg":"Platform-native commit: unknown error"}`, "0", false, "renovate/tools: a rule says no", "[]"},
 		"a run with no debug log":      {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, "", "0", false, "wrote no debug log", "[]"},
 		"a fix it proposes":            {ran, quiet, "0", true, "read 2 dependencies", fix("a")},
-		"a fix it does not propose":    {ran, quiet, "0", false, "Renovate proposed no fix for b: b has a hole", fix("b")},
+		"a fix it does not propose":    {ran, quiet, "0", false, "Renovate did not propose what it was told to for b: b has a hole", fix("b")},
+		"a way back it proposes":       {ran, quiet, "0", true, "read 2 dependencies", back("a")},
+		"a way back it does not take":  {ran, quiet, "0", false, "Renovate did not propose what it was told to for b: b has a hole", back("b")},
+		"a version that is left out":   {ran, quiet, "0", true, "read 2 dependencies", `[{"description":"b has a hole","matchDepNames":["b"],"allowedVersions":"<2.0.0"}]`},
 		"a place that cannot be asked": {ran, quiet, "0", false, "Not every place", fix("a") + "; exit 1"},
 		noAdvisories:                   {ran, quiet, "0", false, "Not every place", "[]"},
 		noPythonAdvisories:             {ran, quiet, "0", false, "Not every place", "[]"},

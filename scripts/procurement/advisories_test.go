@@ -20,7 +20,7 @@ func says(answers map[string]string) asking {
 				return []byte(said), next, nil
 			}
 		}
-		return nil, "", fmt.Errorf("%s answered 404 Not Found", address)
+		return nil, "", fmt.Errorf("%s: %w", address, errAbsent)
 	}
 }
 

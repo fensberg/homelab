@@ -99,8 +99,10 @@ chmod 0755 "$work/bin/uv" "$work/bin/uv-told"
 aside="$(bash "$(dirname "$0")/set-aside.sh")"
 
 # The fix of every vulnerability announced in a version here, which does not
-# wait out the week. A place that could not be asked fails this run at its
-# end, and holds up nothing meanwhile. After the rest, so that these win.
+# wait out the week. Before those, which versions are left out and which tool
+# goes back to an older one (#1299). A place that could not be asked fails this
+# run at its end, and holds up nothing meanwhile. After the rest, so that these
+# win.
 # shellcheck source=scripts/tasks/update/read.sh
 source "$(dirname "$0")/read.sh"
 reads_everything everything
@@ -215,15 +217,16 @@ if [ "$read_in" -eq 0 ]; then
 	echo "::error::Renovate read no dependency at all, so it can propose nothing. Look at .github/renovate.json."
 	exit 1
 fi
-# A fix it was told of and did not propose is one nobody hears of. The version
-# is matched as Renovate itself was told to.
+# A fix it was told of and did not propose is one nobody hears of, and so is a
+# way back. The version is matched as Renovate itself was told to.
 missed="$(jq -r --argjson fixes "$fixes" '[.repositories[]?.packageFiles[]?[]?.deps[]?] as $read | $fixes[]
-	| .matchDepNames[0] as $name | (.force.allowedVersions | ltrimstr("/") | rtrimstr("/")) as $to
+	| select(.isVulnerabilityAlert or .force.rollbackPrs)
+	| .matchDepNames[0] as $name | (.force | .allowedVersions // .extractVersion | ltrimstr("/") | rtrimstr("/")) as $to
 	| select(any($read[] | select(.depName == $name) | .updates[]?; (.newVersion // .newValue // "") | test($to)) | not)
-	| "\($name): \(.description), and the fix is not among what it found: \($to)"' "$report")"
+	| "\($name): \(.description), and that is not among what it found: \($to)"' "$report")"
 if [ -n "$missed" ]; then
 	while IFS= read -r one; do
-		echo "::error::Renovate proposed no fix for ${one}"
+		echo "::error::Renovate did not propose what it was told to for ${one}"
 	done <<<"$missed"
 	exit 1
 fi

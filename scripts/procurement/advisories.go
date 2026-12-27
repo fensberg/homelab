@@ -35,6 +35,9 @@ const (
 // gives what was answered, and the address of the next page.
 type asking func(address, body string) (answer []byte, next string, err error)
 
+// errAbsent is that an address has nothing.
+var errAbsent = errors.New("the server answered 404 Not Found")
+
 var nextPage = regexp.MustCompile(`<([^>]+)>; rel="next"`)
 
 // asker asks over the web, with a token for GitHub's API and nobody else.
@@ -67,6 +70,9 @@ func asker(client *http.Client, api, token string) asking {
 			}
 		}
 		defer answer.Body.Close()
+		if answer.StatusCode == http.StatusNotFound {
+			return nil, "", fmt.Errorf("%s: %w", address, errAbsent)
+		}
 		if answer.StatusCode != http.StatusOK {
 			return nil, "", fmt.Errorf("%s answered %s", address, answer.Status)
 		}
@@ -117,7 +123,8 @@ func announced(ask asking, place suppliers.Place) ([]flaw, error) {
 // once is each flaw by itself, where two sources tell of the same one. The
 // first that says which versions it is in and which mend it is kept: a
 // publisher's own words come before what was made of them. One that names no
-// version that mends it takes those the other names.
+// version that mends it takes those the other names, and one that is not rated
+// the other's rating.
 func once(all []flaw) []flaw {
 	var out []flaw
 	for _, f := range all {
@@ -129,11 +136,17 @@ func once(all []flaw) []flaw {
 			out = append(out, f)
 		case f.Unread == "" && (out[at].Unread != "" || len(out[at].Fixed) == 0 && len(f.Fixed) > 0):
 			f.Names = append(f.Names, out[at].Names...)
+			if f.rank() == 0 {
+				f.Severity = out[at].Severity
+			}
 			out[at] = f
 		default:
 			out[at].Names = append(out[at].Names, f.Names...)
 			if len(out[at].Fixed) == 0 {
 				out[at].Fixed = f.Fixed
+			}
+			if out[at].rank() == 0 {
+				out[at].Severity = f.Severity
 			}
 		}
 	}
@@ -257,6 +270,23 @@ func osvHas(ask asking, ecosystem, name string) ([]flaw, error) {
 		token = said.Next
 	}
 	return out, nil
+}
+
+// ratedAs is how serious a flaw is under another of its names. OSV has many
+// under two, and rates one of them.
+func ratedAs(ask asking, name string) (string, error) {
+	body, _, err := ask(osvAPI+"/vulns/"+name, "")
+	if errors.Is(err, errAbsent) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("%s in OSV: %w", name, err)
+	}
+	var said record
+	if err := json.Unmarshal(body, &said); err != nil {
+		return "", fmt.Errorf("%s in OSV: %w", name, err)
+	}
+	return strings.ToLower(said.Database.Severity), nil
 }
 
 // of is a record as it bears on one package or repository.
