@@ -32,7 +32,9 @@ import (
 type choiceRule struct {
 	Description string `json:"description"`
 	deliveries.Rule
-	MatchCurrentVersion string `json:"matchCurrentVersion"`
+	MatchCurrentVersion string `json:"matchCurrentVersion,omitempty"`
+	// Updates is which kinds of update it is of, where it is not of every one.
+	Updates []string `json:"matchUpdateTypes,omitempty"`
 	// AllowedVersions is not in force, so that a fix wins over it: one of
 	// ours, and one Renovate makes of an alert of GitHub's.
 	AllowedVersions string     `json:"allowedVersions,omitempty"`

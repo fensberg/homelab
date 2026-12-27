@@ -308,7 +308,9 @@ func bearing(v version, flaws []flaw) (in, unsure []flaw) {
 type finding struct {
 	rule   *fixRule
 	choice *choiceRule
-	notes  []string
+	// waits leaves a Go package's newest commit out until Go has moved.
+	waits *choiceRule
+	notes []string
 }
 
 // told is what Renovate is told: which versions to choose from, then the
@@ -827,6 +829,7 @@ func vulnerabilities(report, built string, ask asking, read readFunc, render ren
 	}
 	names := namesOf(string(versions))
 	l := &library{ask: ask, entries: entries, now: now}
+	ours, known := goWeRun(all)
 
 	type job func() (finding, error)
 	var jobs []job
@@ -851,7 +854,18 @@ func vulnerabilities(report, built string, ask asking, read readFunc, render ren
 		}
 		group, closest := groupOf(p, groups)
 		h := habits{group: group, closest: closest, tool: isATool(p, closest, names), limits: runBy(p, names, record.Versions[deliveries.TalosVersion]), byLines: movesByLines(p, names)}
-		jobs = append(jobs, func() (finding, error) { return lookUp(p, l, h, waits) })
+		jobs = append(jobs, func() (finding, error) {
+			f, err := lookUp(p, l, h, waits)
+			if p.Manager != "gomod" || !aCommit.MatchString(p.Version) {
+				return f, err
+			}
+			if !known {
+				return f, errors.Join(err, errors.New("which Go we run is not in "+versionsPath+", so no Go package is held to it"))
+			}
+			rule, said, unasked := waitsForGo(p, ours, ask)
+			f.waits, f.notes = rule, append(f.notes, said...)
+			return f, errors.Join(err, unasked)
+		})
 	}
 	if len(jobs) == 0 {
 		return nil, nil, errors.New("no version was looked up")
@@ -873,6 +887,9 @@ func vulnerabilities(report, built string, ask asking, read readFunc, render ren
 		}
 		if f.choice != nil {
 			rules.Choices = append(rules.Choices, *f.choice)
+		}
+		if f.waits != nil {
+			rules.Choices = append(rules.Choices, *f.waits)
 		}
 	}
 	by := func(a, b deliveries.Rule, atA, atB string) int {

@@ -109,6 +109,13 @@ tool does it. A tool that moves is in use when its pull request has merged,
 with no second one behind it, and a stranger's server having a bad minute does
 not stop the work.
 
+**Where this leads (2026-12-27, the operator):** to be so sure of a pull
+request of Renovate's that approving and merging it by itself, after some time,
+can be considered as a rule. Nothing of that is decided or built. Two things
+follow for the work here. A green one has to be the one best choice, since
+nobody would look. And a red one is mended at its cause, for every update of its
+kind, and never only made green.
+
 ## Why
 
 Talos 1.14.0 came out on 2026-09-16. Nothing had proposed it three months
@@ -352,7 +359,11 @@ one, and GitHub refused one of them (503).
   another included, with `go mod tidy` run in the same commit. A release
   that needs a newer Go than a `go.mod` says is not proposed until Go has
   moved. Four packages have no releases, and Renovate does not look at which
-  Go they need, so they have one pull request between them. When one breaks
+  Go they need, so they have one pull request between them. Since 2026-12-27
+  the step before Renovate looks: a package whose newest commit needs a newer
+  Go than we run is left out until Go has moved, and the others go ahead
+  (#1254, the operator). It stays at the commit it has, because Renovate can
+  propose the newest one and no other. When one breaks
   a check, its whole module is set aside, since what moves is one `go.sum`.
   Dependabot's entries for it left after it, with the rule that held them:
   a retirement comes alone.

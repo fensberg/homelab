@@ -368,7 +368,7 @@
       "constraintsFiltering": "strict"
     },
     {
-      "description": "A Go package with no releases is known by its commit, and which Go that needs is not looked at: k8s.io/kube-openapi raised Go itself, and would have held up every other package (2026-12-23). So these have one pull request between them",
+      "description": "A Go package with no releases is known by its commit, and which Go that needs Renovate does not look at: k8s.io/kube-openapi raised Go itself, and would have held up every other package (2026-12-23). So these have one pull request between them, and one that needs a newer Go than ours is left out by scripts/procurement/go-commits.go",
       "matchManagers": ["gomod"],
       "matchUpdateTypes": ["digest"],
       "groupName": "Go packages with no releases",
