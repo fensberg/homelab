@@ -10,7 +10,10 @@ infrastructure/flux-system/gotk-components.yaml linguist-vendored
 modules/infrastructure/cluster/cni/cilium.yaml linguist-vendored
 modules/infrastructure/cluster/cloud-controllers/machines.yaml linguist-vendored
 modules/infrastructure/cluster/cloud-controllers/certificates.yaml linguist-vendored
-infrastructure/controllers/gateway-api.yaml linguist-vendored
+# Both: its publisher's words, and `task order-deliveries` writes the file, less
+# what is left out of it. Folded in a pull request, because a guard holds it to
+# the release the lock names (the operator, 2026-12-27).
+infrastructure/controllers/gateway-api.yaml linguist-vendored linguist-generated
 
 # Our own output, written by a program from something else in this
 # repository: folded away in a pull request, because the review is of its
