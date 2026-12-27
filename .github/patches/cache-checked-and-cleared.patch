@@ -1,0 +1,621 @@
+diff --git a/.github/workflows/cache-restore/action.yml b/.github/workflows/cache-restore/action.yml
+index 8c5d44ea..5d701be1 100644
+--- a/.github/workflows/cache-restore/action.yml
++++ b/.github/workflows/cache-restore/action.yml
+@@ -22,6 +22,10 @@ inputs:
+     description: Ask whether it is there, and download nothing.
+     required: false
+     default: "false"
++  required:
++    description: Fail when it is not there.
++    required: false
++    default: "false"
+ 
+ outputs:
+   hit:
+@@ -42,3 +46,4 @@ runs:
+         key: ${{ inputs.key }}
+         restore-keys: ${{ inputs.restore-keys }}
+         lookup-only: ${{ inputs.lookup-only }}
++        fail-on-cache-miss: ${{ inputs.required }}
+diff --git a/.github/workflows/offline/action.yml b/.github/workflows/offline/action.yml
+index 6d60bdd5..acef07c8 100644
+--- a/.github/workflows/offline/action.yml
++++ b/.github/workflows/offline/action.yml
+@@ -664,6 +664,77 @@ runs:
+           "${handed[@]}" \
+           "$IMAGE" bash -euo pipefail -c "$COMMAND"
+ 
++    # What is kept is what every check after this reads, so it is held to its
++    # lock once more, as it is about to be saved and after everything this run
++    # started (#1304). Go does not notice a module changed after it was
++    # unpacked, and go mod verify holds one only to the hash noted beside it,
++    # so that hash is held to go.sum first. What no lock names is refused too.
++    #
++    # Two parts have no lock to be held to. A pinned action's file is asked for
++    # by its commit. Compiled code is made here and nowhere else, from the
++    # modules held here.
++    - name: Hold what is kept to its lock
++      id: held
++      if: ${{ inputs.keep == 'true' }}
++      shell: bash
++      env:
++        IMAGE: ${{ steps.image.outputs.ref }}
++        OFFLINE: ${{ runner.temp }}/offline
++      run: |
++        set -euo pipefail
++        # held KIND NAMED FOUND: each line found, a file and its hash, is one
++        # the locks name, and there is at least one.
++        held() {
++          strangers="$(grep -vxFf "$OFFLINE/$2" "$OFFLINE/$3" || true)"
++          if [ -n "$strangers" ] || [ ! -s "$OFFLINE/$3" ]; then
++            echo "::error::nothing is kept: the $1 are not what the locks name. $(head -n 3 <<< "${strangers:-None was found.}" | tr '\n' ' ')"
++            exit 1
++          fi
++          echo "$1: $(wc -l < "$OFFLINE/$3") held to their locks"
++        }
++
++        git ls-files -z -- '*go.sum' | xargs -0 cat | sort -u > "$OFFLINE/modules-named"
++        # Upper case is written !lower in the module cache.
++        (cd "$OFFLINE/go/cache/download" && find . -name '*.zip' | while read -r zip; do
++          version="$(basename "$zip" .zip)"
++          module="${zip%/@v/*}"
++          echo "$(sed -E 's/!([a-z])/\u\1/g' <<< "${module#./} $version") $(cat "${zip}hash" || true)"
++        done) > "$OFFLINE/modules-found"
++        held "Go modules" modules-named modules-found
++        MODULES="$(git ls-files -- '*go.sum' | xargs -n1 dirname | tr '\n' ' ')"
++        docker run --rm --network none \
++          -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$OFFLINE:$OFFLINE" -w "$GITHUB_WORKSPACE" \
++          -e GOMODCACHE="$OFFLINE/go" -e GOTOOLCHAIN=local -e GOPROXY=off -e GOFLAGS=-mod=readonly -e MODULES="$MODULES" \
++          "$IMAGE" bash -euo pipefail -c '
++            # It fails on the modules of this repository, which are read from
++            # beside each other and never downloaded, so what it says decides
++            # and not how it ends.
++            for module in $MODULES; do
++              said="$(go -C "$module" mod verify 2>&1 || true)"
++              if [ -z "$said" ] || grep -vxE "all modules verified|homelab/[a-z/]+ v0\.0\.0[-0-9]*: missing ziphash: .*" <<< "$said"; then
++                echo "::error::nothing is kept: go mod verify does not vouch for the modules of $module"
++                exit 1
++              fi
++            done'
++
++        # A provider by its archive, against the hashes of archives (zh) its
++        # lock lists. Beside them is the index tofu writes for a mirror served
++        # over a network, which one on disk is not read by.
++        git ls-files -z -- '*.terraform.lock.hcl' | xargs -0 awk '
++          /^provider "/ { src = $2; gsub(/"/, "", src); k = split(src, part, "/"); name = part[k] }
++          /^  version *=/ { v = $3; gsub(/"/, "", v) }
++          match($0, /zh:[0-9a-f]+/) { printf "%s/terraform-provider-%s_%s_linux_amd64.zip %s\n", src, name, v, substr($0, RSTART + 3, RLENGTH - 3) }
++        ' > "$OFFLINE/providers-named"
++        files() { (cd "$1" && find . ! -type d ! \( -name index.json -o -name '[0-9]*.json' \) -exec sha256sum {} + | sed -E 's/^([0-9a-f]{64}) [ *]\.\/(.*)$/\2 \1/'); }
++        files "$OFFLINE/providers" > "$OFFLINE/providers-found"
++        held providers providers-named providers-found
++
++        awk '/^# \[schema: / { name = $3; next } /^# \[end\]/ { name = ""; next }
++          name != "" { k = split($1, part, "/"); sub(/^--hash=sha256:/, "", $2); print name "/" part[k - 1] "/" part[k], $2 }
++        ' scripts/deliveries.lock > "$OFFLINE/schemas-named"
++        files "$OFFLINE/schemas" > "$OFFLINE/schemas-found"
++        held schemas schemas-named schemas-found
++
+     # After the check, so what a check cannot run with is not kept.
+     - name: Keep the Go modules
+       if: ${{ inputs.keep == 'true' && steps.modules.outputs.hit != 'true' }}
+@@ -699,3 +770,51 @@ runs:
+       with:
+         path: ${{ runner.temp }}/offline/cache/go-build
+         key: ${{ steps.compiled.outputs.key }}
++
++    # A save that failed only warns, and the checks would go back to asking
++    # other people's servers with nobody told (#1304). Asking also counts as
++    # reading, so the sweeper leaves what is asked for here.
++    - name: Confirm the Go modules are there
++      if: ${{ inputs.keep == 'true' }}
++      uses: $/.github/workflows/cache-restore
++      with:
++        path: ${{ runner.temp }}/offline/go
++        key: ${{ steps.modules.outputs.key }}
++        lookup-only: "true"
++        required: "true"
++
++    - name: Confirm the providers are there
++      if: ${{ inputs.keep == 'true' }}
++      uses: $/.github/workflows/cache-restore
++      with:
++        path: ${{ runner.temp }}/offline/providers
++        key: ${{ steps.providers.outputs.key }}
++        lookup-only: "true"
++        required: "true"
++
++    - name: Confirm the schemas are there
++      if: ${{ inputs.keep == 'true' }}
++      uses: $/.github/workflows/cache-restore
++      with:
++        path: ${{ runner.temp }}/offline/schemas
++        key: ${{ steps.schemas.outputs.key }}
++        lookup-only: "true"
++        required: "true"
++
++    - name: Confirm the pinned actions' files are there
++      if: ${{ inputs.keep == 'true' }}
++      uses: $/.github/workflows/cache-restore
++      with:
++        path: ${{ runner.temp }}/offline/actions
++        key: ${{ steps.actions.outputs.key }}
++        lookup-only: "true"
++        required: "true"
++
++    - name: Confirm the compiled dependencies are there
++      if: ${{ inputs.keep == 'true' }}
++      uses: $/.github/workflows/cache-restore
++      with:
++        path: ${{ runner.temp }}/offline/cache/go-build
++        key: ${{ steps.compiled.outputs.key }}
++        lookup-only: "true"
++        required: "true"
+diff --git a/.github/workflows/site-sweep.yml b/.github/workflows/site-sweep.yml
+index 8ad18521..f0ef860a 100644
+--- a/.github/workflows/site-sweep.yml
++++ b/.github/workflows/site-sweep.yml
+@@ -15,9 +15,9 @@ name: "Site Sweep"
+ # patrol still reports a queue that is not moving; taking the dead ones away is
+ # this.
+ #
+-# It holds no credential that reaches the estate. Cancelling a workflow run is
+-# the only thing it writes, and `actions: write` is the narrowest permission
+-# GitHub offers for it.
++# It holds no credential that reaches the estate. Cancelling a workflow run and
++# deleting a cache entry are the only things it writes, and `actions: write` is
++# the narrowest permission GitHub offers for either.
+ 
+ on:
+   schedule:
+@@ -45,9 +45,10 @@ jobs:
+     name: "Site Sweep"
+     runs-on: ubuntu-24.04
+     permissions:
+-      # read to ask what is queued; write to cancel a run whose branch is
+-      # gone. Here rather than on the workflow, so a job added beside it does
+-      # not inherit it.
++      # read to ask what is queued and what is in the cache; write to cancel
++      # a run whose branch is gone, and to delete an entry nothing reads
++      # (#1304). Here rather than on the workflow, so a job added beside it
++      # does not inherit it.
+       actions: write
+       contents: read
+     # Bounded so a stuck job cannot bill a metered vendor for six hours, which
+@@ -64,10 +65,10 @@ jobs:
+       - name: Setup Go
+         uses: $/.github/workflows/setup-go
+ 
+-      - name: Sweep away queued runs that can never produce a result
++      - name: Sweep away dead queued runs and unread cache entries
+         env:
+           # Read-only on contents, write on actions, and scoped to this
+           # repository by GitHub. It reaches nothing in the estate.
+           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+           GITHUB_REPOSITORY: ${{ github.repository }}
+-        run: task clean:queue
++        run: task clean:github
+diff --git a/.github/workflows/warm-caches.yml b/.github/workflows/warm-caches.yml
+index e932f5c3..6a7832cb 100644
+--- a/.github/workflows/warm-caches.yml
++++ b/.github/workflows/warm-caches.yml
+@@ -15,6 +15,12 @@ name: Warm Caches
+ # in what the next build links. GitHub hands a pull request its own copies and
+ # main's, and never its copies to main.
+ #
++# Every night as well, after the sweeper has taken away what nothing reads
++# (site-sweep.yml): a part that has gone missing is back by the morning with no
++# merge needed, and the run fails when a part the checks use is not there at
++# its end (#1304). An empty cache is not a fault, because a check fetches what
++# it does not find. One that stays empty is.
++#
+ # No test's result is kept: the compile runs no test, and is told not to
+ # remember that it ran none. An answer kept from another run gave a false pass
+ # once (epoch 16, decision 3).
+@@ -29,6 +35,11 @@ on:
+       - ".github/**/*.yml"
+       - "scripts/versions.env"
+       - "scripts/deliveries.lock"
++  schedule:
++    # After the sweep. GitHub starts either up to a few hours late, and in the
++    # other order nothing is lost: what this asked after counts as read, and
++    # the sweep leaves it.
++    - cron: "11 8 * * *"
+   workflow_dispatch:
+ permissions:
+   contents: read
+diff --git a/infrastructure/configs/scheduled-workflows.yaml b/infrastructure/configs/scheduled-workflows.yaml
+index c77dac9f..f220e0a2 100644
+--- a/infrastructure/configs/scheduled-workflows.yaml
++++ b/infrastructure/configs/scheduled-workflows.yaml
+@@ -16,7 +16,7 @@
+ #
+ # WHAT IT COSTS. GitHub allows a caller with no token sixty requests an hour,
+ # counted by the address they come from, which is the site's. Each workflow
+-# is asked about every twenty minutes: ten workflows are 30 an hour.
++# is asked about every twenty-five minutes: eleven workflows are 26 an hour.
+ #
+ # WHAT IT CANNOT SAY. That a schedule has stopped running at all - the latest
+ # run stays the last good one - and anything at all while the site is down.
+@@ -210,7 +210,7 @@ spec:
+   jobName: scheduled-workflows
+   metricsPath: /probe
+   # Sixty requests an hour is the allowance; see the top of this file.
+-  scrapeInterval: 20m
++  scrapeInterval: 25m
+   scrapeTimeout: 30s
+   params:
+     module: [latest-scheduled-run]
+@@ -226,6 +226,7 @@ spec:
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/scorecard.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/security-patrol.yml/runs?event=schedule&status=completed&per_page=1
+         - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/site-sweep.yml/runs?event=schedule&status=completed&per_page=1
++        - https://api.github.com/repos/${RELEASE_REPOSITORY#ghcr.io/}/actions/workflows/warm-caches.yml/runs?event=schedule&status=completed&per_page=1
+   relabelings:
+     # The address asked about is handed to the exporter as what to fetch,
+     # and the exporter is what is scraped. The series keep the workflow's
+@@ -248,8 +249,8 @@ spec:
+     - name: scheduled-workflows
+       rules:
+         # A workflow is failing while its newest completed scheduled run is
+-        # one that failed. Asked every twenty minutes and looked back on
+-        # over fifty, because a series asked about that rarely is absent
++        # one that failed. Asked every twenty-five minutes and looked back
++        # on over sixty-five, because a series asked about that rarely is absent
+         # between answers. The comparison is what clears it: once a newer
+         # run has succeeded, the failed one is no longer the newest.
+         #
+@@ -258,10 +259,10 @@ spec:
+         - alert: ScheduledWorkflowIsFailing
+           expr: >-
+             max by (workflow) (
+-              last_over_time(scheduled_workflow_run_number{conclusion=~"failure|timed_out|startup_failure"}[50m])
++              last_over_time(scheduled_workflow_run_number{conclusion=~"failure|timed_out|startup_failure"}[65m])
+             )
+             >= on (workflow)
+-            max by (workflow) (last_over_time(scheduled_workflow_run_number[50m]))
++            max by (workflow) (last_over_time(scheduled_workflow_run_number[65m]))
+           labels:
+             severity: warning
+           annotations:
+@@ -302,7 +303,7 @@ spec:
+         # tests/go/repo holds every scheduled workflow to being named in the
+         # one of these that matches how often it is asked for.
+         - record: scheduled_workflow:latest_run_number
+-          expr: max by (instance) (last_over_time(scheduled_workflow_run_number[50m]))
++          expr: max by (instance) (last_over_time(scheduled_workflow_run_number[65m]))
+         - alert: ScheduledWorkflowHasNotRunWhenDue
+           expr: >-
+             changes(scheduled_workflow:latest_run_number{instance=~"deploy-infrastructure.yml|expedite.yml|security-patrol.yml"}[12h:15m]) == 0
+@@ -325,7 +326,7 @@ spec:
+               the schedule but does the work it is behind on.
+         - alert: ScheduledWorkflowHasNotRunWhenDue
+           expr: >-
+-            changes(scheduled_workflow:latest_run_number{instance=~"converge-estate.yml|integration-tests.yml|mutation-tests.yml|renovate.yml|site-sweep.yml"}[30h:15m]) == 0
++            changes(scheduled_workflow:latest_run_number{instance=~"converge-estate.yml|integration-tests.yml|mutation-tests.yml|renovate.yml|site-sweep.yml|warm-caches.yml"}[30h:15m]) == 0
+             and on (instance)
+             count_over_time(scheduled_workflow:latest_run_number[30h:15m]) >= 100
+           labels:
+@@ -366,7 +367,7 @@ spec:
+         # The other way this goes quiet: GitHub refusing the question, most
+         # likely because the site's address has used its hourly allowance.
+         - alert: ScheduledWorkflowsCannotBeRead
+-          expr: last_over_time(up{job="scheduled-workflows"}[50m]) == 0
++          expr: last_over_time(up{job="scheduled-workflows"}[65m]) == 0
+           for: 2h
+           labels:
+             severity: warning
+@@ -379,5 +380,5 @@ spec:
+               GitHub has not answered for {{ $labels.instance }}'s latest
+               scheduled run for two hours, so a failure of it would not be
+               said. A caller with no token is allowed sixty requests an hour
+-              from one address, and this asks 30; something else at the site
++              from one address, and this asks 26; something else at the site
+               may be using the rest.
+diff --git a/taskfile.yml b/taskfile.yml
+index 26b5500c..2598e6fc 100644
+--- a/taskfile.yml
++++ b/taskfile.yml
+@@ -945,11 +945,12 @@ tasks:
+     cmds:
+       - bash scripts/tasks/revert/withdraw.sh
+ 
+-  clean:queue:
+-    desc: "Sweep away queued runs that can never produce a result"
++  clean:github:
++    desc: "Sweep away what runs leave behind at GitHub: dead queued runs, unread cache entries"
+     cmds:
+       - go build -C scripts/sweeper -o ../../toolshed/sweeper .
+       - ./toolshed/sweeper clear-queue -confirm | tee "${GITHUB_STEP_SUMMARY:-/dev/null}"
++      - ./toolshed/sweeper clear-caches -confirm | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+ 
+   cache:warm:
+     desc: "Compile what the test checks compile, so their first run is not cold"
+diff --git a/tests/go/repo/offline_kept_test.go b/tests/go/repo/offline_kept_test.go
+index 6fdd36d6..85133c1a 100644
+--- a/tests/go/repo/offline_kept_test.go
++++ b/tests/go/repo/offline_kept_test.go
+@@ -2,6 +2,7 @@ package repo
+ 
+ import (
+ 	"errors"
++	"maps"
+ 	"os"
+ 	"path/filepath"
+ 	"strings"
+@@ -123,3 +124,125 @@ basename "$1" > "$out"
+ 		})
+ 	}
+ }
++
++// What main's one writer keeps is held to its lock as it is about to be saved
++// (#1304): every check after it reads what is there, and Go does not notice a
++// module changed after it was unpacked. Each kind is held by content and by
++// name, so a file no lock names is not kept either.
++func TestWhatIsKeptIsWhatTheLocksName(t *testing.T) {
++	light(t)
++	const (
++		sum      = "h1:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
++		noted    = "go/cache/download/github.com/!some!one/thing/@v/v1.2.3.ziphash"
++		provider = "providers/registry.example.com/owner/one/terraform-provider-one_1.2.3_linux_amd64.zip"
++		schema   = "schemas/kinds/v1/one.json"
++		verified = "all modules verified"
++		local    = "homelab/details v0.0.0: missing ziphash: open hash: no such file or directory"
++	)
++	as := map[string]string{
++		"go/cache/download/github.com/!some!one/thing/@v/v1.2.3.zip": "a module",
++		noted:    sum,
++		provider: "a provider",
++		"providers/registry.example.com/owner/one/index.json": "{}",
++		"providers/registry.example.com/owner/one/1.2.3.json": "{}",
++		schema: "a schema",
++	}
++	for name, c := range map[string]struct {
++		changed map[string]string
++		verify  string
++		want    string
++	}{
++		"as the locks name it":               {nil, verified, ""},
++		"beside modules of our own":          {nil, local, ""},
++		"a module changed once it was there": {nil, local + `\ngithub.com/SomeOne/thing v1.2.3: dir has been modified`, "does not vouch for the modules"},
++		"a module nothing was said of":       {nil, "", "does not vouch for the modules"},
++		"a module with another hash":         {map[string]string{noted: "h1:another"}, verified, "the Go modules are not what the locks name"},
++		"a module no lock names": {map[string]string{
++			"go/cache/download/github.com/other/@v/v1.0.0.zip":     "x",
++			"go/cache/download/github.com/other/@v/v1.0.0.ziphash": sum,
++		}, verified, "the Go modules are not what the locks name"},
++		"a provider changed":       {map[string]string{provider: "another"}, verified, "the providers are not what the locks name"},
++		"a provider no lock names": {map[string]string{"providers/registry.example.com/owner/two/two.zip": "a provider"}, verified, "the providers are not what the locks name"},
++		"a schema changed":         {map[string]string{schema: "another"}, verified, "the schemas are not what the locks name"},
++		"a schema no lock names":   {map[string]string{"schemas/kinds/v1/gone.json": "a schema"}, verified, "the schemas are not what the locks name"},
++		"no schema at all":         {map[string]string{schema: ""}, verified, "None was found"},
++	} {
++		t.Run(name, func(t *testing.T) {
++			offline := t.TempDir()
++			files := maps.Clone(as)
++			maps.Copy(files, c.changed)
++			for at, body := range files {
++				at = filepath.Join(offline, at)
++				if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
++					t.Fatal(err)
++				}
++				if body == "" {
++					continue
++				}
++				if err := os.WriteFile(at, []byte(body), 0o644); err != nil {
++					t.Fatal(err)
++				}
++			}
++			root := repository(t).CopyOf(t, "scripts/retry.sh")
++			root.Write(t, "a/go.sum", "github.com/SomeOne/thing v1.2.3 "+sum+"\n")
++			root.Write(t, "b/.terraform.lock.hcl", "provider \"registry.example.com/owner/one\" {\n  version     = \"1.2.3\"\n  hashes = [\n    \"zh:"+
++				sha256Hex([]byte("a provider"))+"\",\n  ]\n}\n")
++			root.Write(t, "scripts/deliveries.lock", "# [schema: kinds KINDS_VERSION=1]\nhttps://raw.githubusercontent.com/owner/kinds/v1/one.json --hash=sha256:"+
++				sha256Hex([]byte("a schema"))+"\n# [end]\n")
++			root.Commit(t, "three locks")
++			path := fakeTools(t, map[string]string{"docker": offlineDocker, "go": "printf '%b' '" + c.verify + "'\nexit 1\n"})
++			out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "GIT_CONFIG_GLOBAL=/dev/null",
++				"IMAGE=image", "OFFLINE=" + offline}}, "bash", "-c", "export GITHUB_WORKSPACE=\"$PWD\"\n"+holdStep(t))
++			if c.want == "" {
++				if err != nil {
++					t.Fatalf("what the locks name was not kept: %v\n%s%s", err, out, errs)
++				}
++				return
++			}
++			if err == nil || !strings.Contains(string(out), "::error::nothing is kept: ") || !strings.Contains(string(out), c.want) {
++				t.Errorf("it was to be refused, saying %q: %v\n%s%s", c.want, err, out, errs)
++			}
++		})
++	}
++}
++
++// holdStep is the step that holds what is kept, and where it stands: before
++// anything is saved, with nothing after it but the saving and the asking
++// whether each part is there.
++func holdStep(t *testing.T) string {
++	t.Helper()
++	var action struct {
++		Runs struct {
++			Steps []struct {
++				ID   string            `yaml:"id"`
++				If   string            `yaml:"if"`
++				Run  string            `yaml:"run"`
++				Uses string            `yaml:"uses"`
++				With map[string]string `yaml:"with"`
++			} `yaml:"steps"`
++		} `yaml:"runs"`
++	}
++	repository(t).YAMLInto(t, workflowPath("offline/action.yml"), &action)
++	held, script := false, ""
++	saved, confirmed := map[string]bool{}, map[string]bool{}
++	for _, s := range action.Runs.Steps {
++		part := s.With["path"] + " " + s.With["key"]
++		switch {
++		case s.ID == "held":
++			held, script = s.If == "${{ inputs.keep == 'true' }}", s.Run
++		case strings.HasSuffix(s.Uses, "/cache-save"):
++			if !held {
++				t.Errorf("%s is saved before it is held to its lock", part)
++			}
++			saved[part] = true
++		case held && s.With["required"] == "true":
++			confirmed[part] = true
++		case held && s.Run != "":
++			t.Errorf("a program runs between the hold and the saving, and could change what is saved: %s", s.Run)
++		}
++	}
++	if len(saved) == 0 || !maps.Equal(saved, confirmed) {
++		t.Errorf("saved %v and confirmed %v, which are to be the same parts: a save that failed only warns", saved, confirmed)
++	}
++	return script
++}
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryJobRunsOneTask.a-job-that-runs-two-tasks.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryJobRunsOneTask.a-job-that-runs-two-tasks.yml
+index 1d9987c5..04d4f610 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.EveryJobRunsOneTask.a-job-that-runs-two-tasks.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryJobRunsOneTask.a-job-that-runs-two-tasks.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: one_task_per_job
+ file: .github/workflows/site-sweep.yml
+-find: "        run: task clean:queue\n"
+-replace: "        run: task clean:queue\n      - name: And again\n        run: task clean:queue\n"
++find: "        run: task clean:github\n"
++replace: "        run: task clean:github\n      - name: And again\n        run: task clean:github\n"
+ mentions: "runs 2 commands. A job's work is exactly one `task` command"
+ why: >
+   A job that runs two commands is a job a person cannot run with one word,
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-workflow-given-two-deadlines.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-workflow-given-two-deadlines.yml
+index 49845158..42633dcf 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-workflow-given-two-deadlines.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.a-workflow-given-two-deadlines.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: scheduled_deadlines
+ file: infrastructure/configs/scheduled-workflows.yaml
+-find: '|site-sweep.yml"}'
+-replace: '|site-sweep.yml|security-patrol.yml"}'
++find: '|warm-caches.yml"}'
++replace: '|warm-caches.yml|security-patrol.yml"}'
+ mentions: "security-patrol.yml is given 2 deadlines in"
+ why: >
+   A workflow named in two alerts is held to the looser one in practice,
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml
+index 5652d8dd..9725ce29 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.EveryScheduledWorkflowHasADeadlineForHowOftenItIsAskedFor.wrong-deadline.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: scheduled_deadlines
+ file: infrastructure/configs/scheduled-workflows.yaml
+-find: '|site-sweep.yml"}'
+-replace: '|site-sweep.yml|security-patrol.yml"}'
++find: '|warm-caches.yml"}'
++replace: '|warm-caches.yml|security-patrol.yml"}'
+ mentions: "either never late or always late"
+ why: >
+   Putting a workflow under the longer deadline is what quiets an alert that
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.6fd80bb6.yml b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.6fd80bb6.yml
+index 0ecd105b..10dd3137 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.6fd80bb6.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.6fd80bb6.yml
+@@ -1,11 +1,11 @@
+ guard: TestTheConfigurationRulesHold
+ rule: scheduled_allowance
+ file: infrastructure/configs/scheduled-workflows.yaml
+-find: "  scrapeInterval: 20m"
++find: "  scrapeInterval: 25m"
+ replace: "  scrapeInterval: 5m"
+ mentions: "A caller with no token is allowed 60"
+ why: >
+-  Twenty minutes reads as slow for an alert, and shortening it is one
++  Twenty-five minutes reads as slow for an alert, and shortening it is one
+   line. At five, eight workflows are 96 questions an hour against an
+   allowance of sixty for the site's whole address, so GitHub refuses
+   some of every hour's - and anything else at the site asking with no
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.an-interval-in-seconds.yml b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.an-interval-in-seconds.yml
+index e6186e2f..d2094c2a 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.an-interval-in-seconds.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheClusterIsAskedAboutEveryScheduledWorkflow.an-interval-in-seconds.yml
+@@ -1,9 +1,9 @@
+ guard: TestTheConfigurationRulesHold
+ rule: scheduled_allowance
+ file: infrastructure/configs/scheduled-workflows.yaml
+-find: "  scrapeInterval: 20m\n"
+-replace: "  scrapeInterval: 1200s\n"
+-mentions: 'asks every "1200s", which is not a number of minutes'
++find: "  scrapeInterval: 25m\n"
++replace: "  scrapeInterval: 1500s\n"
++mentions: 'asks every "1500s", which is not a number of minutes'
+ why: >
+   What the watch costs GitHub's allowance is worked out from minutes. An
+   interval in another unit is one the rule cannot weigh, so it refuses it.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.a-job-that-does-its-own-work.yml b/tests/mutations/TestTheConfigurationRulesHold.a-job-that-does-its-own-work.yml
+index 849538cc..3ced0a28 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.a-job-that-does-its-own-work.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.a-job-that-does-its-own-work.yml
+@@ -1,7 +1,7 @@
+ guard: TestTheConfigurationRulesHold
+ rule: one_task_per_job
+ file: .github/workflows/site-sweep.yml
+-find: "        run: task clean:queue"
++find: "        run: task clean:github"
+ replace: "        run: go run -C scripts/sweeper . queue"
+ mentions: 'runs "go run -C scripts/sweeper . queue" in "'
+ why: >
+diff --git a/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.a-part-not-confirmed.yml b/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.a-part-not-confirmed.yml
+new file mode 100644
+index 00000000..4f6479e3
+--- /dev/null
++++ b/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.a-part-not-confirmed.yml
+@@ -0,0 +1,8 @@
++guard: TestWhatIsKeptIsWhatTheLocksName
++file: .github/workflows/offline/action.yml
++find: "        key: ${{ steps.schemas.outputs.key }}\n        lookup-only: \"true\"\n        required: \"true\"\n"
++replace: "        key: ${{ steps.schemas.outputs.key }}\n        lookup-only: \"true\"\n        required: \"false\"\n"
++mentions: "which are to be the same parts"
++why: >
++  A save that failed only warns. A part nobody confirms is there can be
++  missing every night while the run stays green.
+diff --git a/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.a-stranger-let-by.yml b/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.a-stranger-let-by.yml
+new file mode 100644
+index 00000000..95a9d3f7
+--- /dev/null
++++ b/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.a-stranger-let-by.yml
+@@ -0,0 +1,8 @@
++guard: TestWhatIsKeptIsWhatTheLocksName
++file: .github/workflows/offline/action.yml
++find: 'if [ -n "$strangers" ] || [ ! -s "$OFFLINE/$3" ]; then'
++replace: 'if [ ! -s "$OFFLINE/$3" ]; then'
++mentions: "it was to be refused, saying"
++why: >
++  A file no lock names, or one changed on the way, is kept with a green run,
++  and every check after it reads that file as the one that was ordered.
+diff --git a/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.go-not-asked.yml b/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.go-not-asked.yml
+new file mode 100644
+index 00000000..58654e2c
+--- /dev/null
++++ b/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.go-not-asked.yml
+@@ -0,0 +1,8 @@
++guard: TestWhatIsKeptIsWhatTheLocksName
++file: .github/workflows/offline/action.yml
++find: 'if [ -z "$said" ] || grep'
++replace: 'if [ -z "$said" ] && grep'
++mentions: "does not vouch for the modules"
++why: >
++  Go builds a module that was changed after it was unpacked and says
++  nothing. Only go mod verify notices, and what it says has to stop the run.
+diff --git a/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.nothing-held-passes.yml b/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.nothing-held-passes.yml
+new file mode 100644
+index 00000000..ffadc1b6
+--- /dev/null
++++ b/tests/mutations/TestWhatIsKeptIsWhatTheLocksName.nothing-held-passes.yml
+@@ -0,0 +1,8 @@
++guard: TestWhatIsKeptIsWhatTheLocksName
++file: .github/workflows/offline/action.yml
++find: 'if [ -n "$strangers" ] || [ ! -s "$OFFLINE/$3" ]; then'
++replace: 'if [ -n "$strangers" ]; then'
++mentions: "None was found"
++why: >
++  A tree that moved leaves the step looking at an empty one, where no file
++  is a stranger, so it would pass for ever having held nothing.
