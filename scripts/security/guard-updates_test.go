@@ -68,6 +68,39 @@ func TestAVersionRenovateDoesNotMoveIsListed(t *testing.T) {
 	}
 }
 
+// Two versions that move in pull requests of their own are never on lines that
+// touch: git reads those as one change, and whichever is merged second would be
+// in conflict.
+func TestVersionsThatMoveApartAreNotOnLinesThatTouch(t *testing.T) {
+	commit, anotherCommit := oneHash[:40], anotherHash[:40]
+	at := func(line, hash, text string) fingerprint { return fingerprint{"a/Dockerfile", line, hash, text + hash} }
+	uses := func(manager string, names ...string) reading {
+		var all reading
+		for i, name := range names {
+			all = append(all, from(manager, "a.yml", dependency{Name: name, Digest: []string{commit, anotherCommit}[i]}))
+		}
+		return all
+	}
+	for name, c := range map[string]struct {
+		everything reading
+		found      []fingerprint
+		text, want string
+	}{
+		"two images":               {nil, []fingerprint{at("10", anotherHash, "FROM b:1@sha256:"), at("9", oneHash, "FROM a:1@sha256:")}, "", "a/Dockerfile:9: a:1@sha256: and b:1@sha256:, on the next line, move in pull requests of their own"},
+		"a line between":           {nil, []fingerprint{at("9", oneHash, "FROM a:1@sha256:"), at("11", anotherHash, "FROM b:1@sha256:")}, "", ""},
+		"one thing's two":          {nil, []fingerprint{at("9", oneHash, "x64) A_SHA256="), at("10", anotherHash, "arm64) A_SHA256=")}, "", ""},
+		"another file's next line": {nil, []fingerprint{at("9", oneHash, "FROM a:1@sha256:"), {"b/Dockerfile", "10", anotherHash, "FROM b:1@sha256:" + anotherHash}}, "", ""},
+		"two actions":              {uses("an-actions-reader", "o/a", "o/b"), nil, "steps:\n  - uses: o/a@" + commit + "\n  - uses: o/b@" + anotherCommit + "\n", "a.yml:2: o/a@ and o/b@, on the next line"},
+		"two actions apart":        {uses("an-actions-reader", "o/a", "o/b"), nil, "steps:\n  - uses: o/a@" + commit + "\n\n  - uses: o/b@" + anotherCommit + "\n", ""},
+		"a list a tool writes":     {uses("gomod", "o/a", "o/b"), nil, "o/a " + commit + "\no/b " + anotherCommit + "\n", ""},
+	} {
+		got := strings.Join(touching(c.everything, c.found, func(string) string { return c.text }), "\n")
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) || strings.Contains(got, "\n") {
+			t.Errorf("%s: lists %q, want one line of %q", name, got, c.want)
+		}
+	}
+}
+
 // A version nobody announces a flaw of is one to replace, and there is no list
 // of those let off.
 func TestAVersionWithNowhereToLookIsListed(t *testing.T) {
@@ -421,11 +454,17 @@ func TestTheVerbPassesOnlyWhatItRead(t *testing.T) {
 	unlisted := strings.ReplaceAll(has, `"npm"`, `"elsewhere"`)
 	const none = `{"repositories":{"local":{"packageFiles":{}}}}`
 	const line = "a.yaml:3:  image: i:1@sha256:" + oneHash + "\n"
+	two := strings.Replace(has, `"flux":[{"packageFile":"a.yaml","deps":[`, `"flux":[{"packageFile":"a.yaml","deps":[{"depName":"j","currentValue":"1","datasource":"docker","currentDigest":"sha256:`+anotherHash+`"},`, 1)
+	below := func(number string) string {
+		return line + "a.yaml:" + number + ":  image: j:1@sha256:" + anotherHash + "\n"
+	}
 	for name, c := range map[string]struct {
 		everything, moved, found, settings string
 		want                               int
 	}{
 		"all of it moves":                 {has, has, line, `{}`, 0},
+		"two, with a line between":        {two, two, below("5"), `{}`, 0},
+		"two on lines that touch":         {two, two, below("4"), `{}`, 1},
 		"one has nowhere to look":         {unlisted, unlisted, line, `{}`, 1},
 		"one is left out":                 {has, less, line, `{}`, 1},
 		"one is switched off":             {has, has, line, `{"packageRules":[{"enabled":false}]}`, 1},
@@ -440,7 +479,7 @@ func TestTheVerbPassesOnlyWhatItRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
-			for file, body := range map[string]string{"everything": c.everything, "moved": c.moved, "found": c.found, deliveries.UpdatesPath: c.settings, suppliers.Path: "advisories:\n  - of: i\n    project: o/i\n", ".git/HEAD": ""} {
+			for file, body := range map[string]string{"everything": c.everything, "moved": c.moved, "found": c.found, deliveries.UpdatesPath: c.settings, suppliers.Path: "advisories:\n  - of: i\n    project: o/i\n  - of: j\n    project: o/j\n", ".git/HEAD": ""} {
 				if err := os.MkdirAll(filepath.Dir(filepath.Join(root, file)), 0o755); err != nil {
 					t.Fatal(err)
 				}

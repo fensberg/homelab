@@ -43,6 +43,8 @@ ARG NODE_VERSION
 #     -H "Accept: application/vnd.oci.image.index.v1+json" \
 #     "https://registry-1.docker.io/v2/library/golang/manifests/<tag>" | grep -i docker-content-digest
 FROM golang:${GO_VERSION}-bookworm@sha256:d82c8c8dab5c865232fec0667bc1d1e7796800739ec1cac0c9ba88dd744adeb0 AS go
+# Between the two, so that they are not on lines that touch: an update of one
+# would be in conflict with the other's once either is merged.
 FROM node:${NODE_VERSION}-bookworm-slim@sha256:a9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df AS node
 
 # The same runner, at the same digest, as the converge's image: see the note

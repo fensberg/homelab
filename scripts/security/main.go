@@ -10,7 +10,8 @@
 //	                  or a tool that scripts/deliveries.lock does not pin by hash
 //	guard-egress      where anything may go out to - the declared endpoints
 //	guard-updates     what is here and falls behind - a version Renovate cannot
-//	                  move, or that no fingerprint locks
+//	                  move, or that no fingerprint locks, or whose update
+//	                  another's would put in conflict
 //	patrol            the estate itself, watched from outside
 //
 // A key handed out was asked about here by challenge-keys, in a conversation
