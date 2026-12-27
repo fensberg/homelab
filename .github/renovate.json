@@ -190,7 +190,8 @@
       "description": "A Python tool moves with its pin in versions.env, and not from what the order writes for uv. What the tools bring moves all together, below: a flaw in one of those has no pull request of its own, because a tool that cannot do with the fix would leave it without a lock in every run. Each such flaw is said by name instead",
       "matchManagers": ["pep621"],
       "matchDepTypes": ["dependency-groups", "requires-python", "uv.lock"],
-      "enabled": false
+      "enabled": false,
+      "minimumReleaseAge": "7 days"
     },
     {
       "description": "The packages the Python tools bring have a pull request of their own, with the lock they are installed from written in it by the order, above (#1034)",

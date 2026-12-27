@@ -73,11 +73,11 @@ requires-python = ">=3.12"
 [dependency-groups]
 ` + groups.String() + `
 [tool.uv]
+exclude-newer = "7 days"
 package = false
 default-groups = []
 no-build = true
 environments = ["python_full_version < '3.14' and sys_platform == 'linux' and platform_machine == 'x86_64'"]
-exclude-newer = "7 days"
 
 # Which version of a tool to take is decided in versions.env.
 [tool.uv.exclude-newer-package]
