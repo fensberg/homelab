@@ -673,6 +673,7 @@ endpoints:
       - get.helm.sh:443
       - charts.jetstack.io:443
       - cloudnative-pg.github.io:443
+      - helm.cilium.io:443
       - prometheus-community.github.io:443
       - quay.io:443
       - traefik.github.io:443
@@ -1618,6 +1619,7 @@ egress:
       - ghcr.io:443
       - github.com:443
       - go.dev:443
+      - helm.cilium.io:443
       - hub.docker.com:443
       - index.docker.io:443
       - kubernetes.io:443
