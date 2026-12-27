@@ -1,0 +1,11 @@
+diff --git a/.github/workflows/dependency-review.yml b/.github/workflows/dependency-review.yml
+index c6c6494c..212ab870 100644
+--- a/.github/workflows/dependency-review.yml
++++ b/.github/workflows/dependency-review.yml
+@@ -54,3 +54,6 @@ jobs:
+         uses: $/.github/workflows/mobilize
+       - name: "Dependency Review"
+         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
++        with:
++          # The bar, and what is accepted by name.
++          config-file: ./.github/dependency-review.yml
