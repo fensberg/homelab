@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -246,11 +247,13 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 	light(t)
 	var settings map[string]any
 	repository(t).JSONInto(t, deliveries.UpdatesPath, &settings)
-	writes := append([]string{deliveries.Path, deliveries.TrustFile, deliveries.WorkstationPath, deliveries.CarriedPath, deliveries.FluxRenderPath, versionPins},
+	writes := append([]string{deliveries.Path, deliveries.TrustFile, deliveries.WorkstationPath, deliveries.CarriedPath, deliveries.FluxRenderPath, versionPins,
+		deliveries.FluxInstallPath, deliveries.NetworkPath},
 		tracked(t, func(rel string) bool { return filepath.Base(rel) == "Dockerfile" })...)
 	for values := range deliveries.Controllers {
-		writes = append(writes, values)
+		writes = append(writes, values, deliveries.ControllerRender(values))
 	}
+	writes = append(writes, tracked(t, func(rel string) bool { return path.Dir(rel) == deliveries.SchemasPath })...)
 	if len(writes) < 7 {
 		t.Fatalf("only %v is written by an order, and two images are built here, so this found too little", writes)
 	}

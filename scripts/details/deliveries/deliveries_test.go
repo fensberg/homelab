@@ -48,3 +48,10 @@ func TestAPinNoDeliveryNamesHasASectionOfItsOwn(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// Each controller's manifest is beside the values it is rendered with.
+func TestAControllerIsRenderedBesideItsValues(t *testing.T) {
+	if got := ControllerRender("somewhere/machines-values.yaml"); got != "somewhere/machines.yaml" {
+		t.Errorf("got %s", got)
+	}
+}

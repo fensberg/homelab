@@ -1,7 +1,7 @@
 guard: TestEveryFluxControllerIsPlacedAndGivenAPriority
 file: infrastructure/flux-system/gotk-components.yaml
-find: "        app.kubernetes.io/component: source-controller\n        app.kubernetes.io/instance: flux-system\n        app.kubernetes.io/part-of: flux\n        app.kubernetes.io/version: v2.9.4\n    spec:\n      affinity:\n        nodeAffinity:\n          requiredDuringSchedulingIgnoredDuringExecution:\n            nodeSelectorTerms:\n              - matchExpressions:\n                  - key: node-role.kubernetes.io/control-plane\n                    operator: DoesNotExist\n"
-replace: "        app.kubernetes.io/component: source-controller\n        app.kubernetes.io/instance: flux-system\n        app.kubernetes.io/part-of: flux\n        app.kubernetes.io/version: v2.9.4\n    spec:\n"
+find: "apiVersion: v1\nkind: ResourceQuota\n"
+replace: "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: a-controller-the-patch-missed\nspec:\n  template:\n    spec:\n      priorityClassName: system-cluster-critical\n---\napiVersion: v1\nkind: ResourceQuota\n"
 mentions: "has no required node affinity"
 why: >
   Flux's install is rendered with its placement patch in it, by kind rather
@@ -9,3 +9,5 @@ why: >
   out from under the patch (#963). A controller left without its affinity in
   the rendered file runs wherever it lands, control planes included, with
   every build still green.
+  Written as a controller Flux adds, in no words of its install's, so that its
+  next version does not leave this proof with nothing to change.

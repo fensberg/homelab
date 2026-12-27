@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/details/applications"
+	"homelab/details/deliveries"
 	"homelab/details/flux"
 	"homelab/tests/parsed"
 )
@@ -16,6 +18,7 @@ import (
 // written from what they answer.
 //
 // covers: shell:scripts/tasks/render/chart.sh
+// covers: shell:scripts/tasks/render/cluster.sh
 // covers: shell:scripts/tasks/render/crds.sh
 // covers: shell:scripts/tasks/validate/manifests.sh
 
@@ -121,6 +124,108 @@ func TestEveryChartIsRenderedOneWay(t *testing.T) {
 	}
 	if take := read("take"); strings.Count(take, "helm\n") != 4 {
 		t.Errorf("helm was not taken from the lock before every render:\n%s", take)
+	}
+}
+
+// What the cluster runs before Flux, and Flux, are rendered on a branch by a
+// program of main's, beside a token that can write (scripts/procurement). So
+// what is beside the script is run, and nothing of the checkout it renders in
+// is: not a script there, and not a version written to be run.
+func TestTheClustersRendersRunNothingOfTheCheckoutTheyRenderIn(t *testing.T) {
+	heavy(t, "builds an install with kustomize, a second or two")
+	logs, read := toolLog(t)
+	root := repository(t).CopyOf(t, "scripts/tasks/render/cluster.sh", "scripts/tasks/render/chart.sh")
+	root.WriteExecutable(t, "scripts/take-delivery.sh", `echo "$*" >> "`+logs+`/take"`+"\n")
+	const (
+		network     = "branch/modules/infrastructure/cluster/cni/"
+		controllers = "branch/modules/infrastructure/cluster/cloud-controllers/"
+		overlay     = "branch/modules/infrastructure/cluster/flux/"
+		install     = "branch/infrastructure/flux-system/gotk-components.yaml"
+	)
+	for _, script := range []string{"scripts/take-delivery.sh", "scripts/tasks/render/chart.sh", "scripts/tasks/render/cluster.sh"} {
+		root.WriteExecutable(t, "branch/"+script, `echo "$0" >> "`+logs+`/branch"`+"\n")
+	}
+	const versions = "CILIUM_VERSION=1.2.3\nPROXMOX_CLOUD_CONTROLLER_CHART_VERSION=0.1.0\nTALOS_CLOUD_CONTROLLER_CHART_VERSION=0.2.0\nFLUX_VERSION=9.8.7\n"
+	root.Write(t, "branch/scripts/versions.env", versions)
+	root.Write(t, network+"cilium-values.yaml", "{}\n")
+	root.Write(t, controllers+"machines-values.yaml", "{}\n")
+	root.Write(t, controllers+"certificates-values.yaml", "{}\n")
+	root.Write(t, overlay+applications.Kustomization, "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources: [gotk-components.yaml]\n"+
+		"images: [{name: ghcr.io/fluxcd/source-controller, digest: \"sha256:"+strings.Repeat("a", 64)+"\"}]\n")
+	root.Write(t, install, "as it was\n")
+	for _, name := range []string{"source", "kustomize", "helm", "notification"} {
+		args := "[--events-addr=http://x, --watch-all-namespaces, --kept]"
+		if name == "notification" {
+			args = "[--watch-all-namespaces, --kept]"
+		}
+		root.Write(t, "published/"+name+"-controller.yaml", "apiVersion: apps/v1\nkind: Deployment\nmetadata: {name: "+name+"-controller}\n"+
+			"spec: {template: {metadata: {labels: {app: "+name+"-controller}}, spec: {containers: [{name: manager, image: \"fluxcd/"+name+"-controller:v1.0.0\", args: "+args+"}]}}}\n")
+	}
+	root.Write(t, "published/policies.yaml", "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata: {name: allow-egress}\nspec: {podSelector: {}}\n")
+	root.Write(t, "published/rbac.yaml", "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata: {name: crd-controller}\nrules: []\n")
+	root.Commit(t, "fixture")
+	path := fakeTools(t, map[string]string{
+		"helm": `echo "$*" >> "` + logs + `/helm"; echo "kind: Rendered"`,
+		"curl": `echo "${@: -1}" >> "` + logs + `/curl"
+while [ "$1" != -o ]; do shift; done
+out="$2"; cd ../published && tar -czf "$out" *.yaml`,
+		"flux": `echo "$*" >> "` + logs + `/branch"`,
+	})
+	run := func(what string) (string, error) {
+		t.Helper()
+		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "HOME=" + t.TempDir()}},
+			"bash", "scripts/tasks/render/cluster.sh", what, "branch")
+		return string(out) + string(errs), err
+	}
+
+	for _, what := range []string{deliveries.RenderNetwork, deliveries.RenderControllers, deliveries.RenderFlux} {
+		if out, err := run(what); err != nil {
+			t.Fatalf("rendering %s failed: %v\n%s", what, err, out)
+		}
+	}
+	for file, chart := range map[string]string{
+		network + "cilium.yaml":           "cilium 1.2.3 from https://helm.cilium.io",
+		controllers + "machines.yaml":     "proxmox-cloud-controller-manager 0.1.0 from oci://ghcr.io/sergelogvinov/charts",
+		controllers + "certificates.yaml": "talos-cloud-controller-manager 0.2.0 from oci://ghcr.io/siderolabs/charts",
+	} {
+		if got := root.OwnText(t, file); !strings.Contains(got, "# chart: "+chart+"\n") || !strings.HasSuffix(got, "kind: Rendered\n") {
+			t.Errorf("%s is not %s rendered:\n%s", file, chart, got)
+		}
+	}
+	if want := "https://github.com/fluxcd/flux2/releases/download/v9.8.7/manifests.tar.gz\n"; read("curl") != want {
+		t.Errorf("Flux was fetched from %q, want %q", read("curl"), want)
+	}
+	flux := root.OwnText(t, install)
+	for _, want := range []string{
+		"from Flux v9.8.7's own",
+		"app.kubernetes.io/version: v9.8.7",
+		"name: crd-controller-flux-system",
+		"kubernetes.io/os: linux",
+		"image: ghcr.io/fluxcd/source-controller@sha256:" + strings.Repeat("a", 64),
+		"image: ghcr.io/fluxcd/helm-controller:v1.0.0",
+		"--events-addr=http://notification-controller.$(RUNTIME_NAMESPACE).svc.cluster.local./",
+	} {
+		if !strings.Contains(flux, want) {
+			t.Errorf("Flux's install does not hold %q:\n%s", want, flux)
+		}
+	}
+	if got := strings.Count(flux, "- --watch-all-namespaces=true\n"); got != 4 || strings.Count(flux, "- --kept\n") != 4 {
+		t.Errorf("%d of four controllers watch every namespace, or one lost an argument:\n%s", got, flux)
+	}
+
+	// A version is text: one written to be run is refused, and nothing changes.
+	root.Write(t, "branch/scripts/versions.env", strings.Replace(versions, "9.8.7", `9.8.7$(echo ran >> "`+logs+`/branch")`, 1))
+	if out, err := run(deliveries.RenderFlux); err == nil || !strings.Contains(out, "does not pin FLUX_VERSION at one version") {
+		t.Errorf("a version that is a command was taken (%v):\n%s", err, out)
+	}
+	if got := root.OwnText(t, install); got != flux {
+		t.Errorf("a refused render changed the install:\n%s", got)
+	}
+	if out, err := run("something-else"); err == nil || !strings.Contains(out, "usage:") {
+		t.Errorf("something nobody renders was not refused (%v):\n%s", err, out)
+	}
+	if got := read("branch"); got != "" {
+		t.Errorf("something of the branch was run beside the token:\n%s", got)
 	}
 }
 
@@ -271,6 +376,36 @@ esac`,
 	}
 	if !strings.Contains(read("values"), `"answer": 42`) {
 		t.Errorf("a release was rendered without its values:\n%s", read("values"))
+	}
+
+	// One source moved: its schemas are drawn again and named for where it is
+	// now, and no other is touched, by a run that renders no chart and reads
+	// no manifest.
+	root.Write(t, "moved/cnp.yaml", definition("cilium.io", "CiliumNetworkPolicy", "v2")+"---\n"+definition("cilium.io", "CiliumNode", "v2"))
+	gadget := root.OwnText(t, dir+"example.com-gadget-v1.json")
+	again := func(source, from string) (string, error) {
+		out, errs, err := root.Invoke(parsed.Run{Env: env}, "bash", "scripts/tasks/render/crds.sh", "--again", source, from)
+		return string(out) + string(errs), err
+	}
+	if out, err := again("delivery cilium CILIUM_VERSION=10.0.0", "moved"); err != nil {
+		t.Fatalf("drawing one source's schemas again failed: %v\n%s", err, out)
+	}
+	if got := root.OwnText(t, dir+"cilium.io-ciliumnetworkpolicy-v2.json"); !strings.Contains(got, "from delivery cilium CILIUM_VERSION=10.0.0. Do not") {
+		t.Errorf("a schema drawn again does not name where it came from now:\n%s", got)
+	}
+	if root.Exists(dir + "cilium.io-ciliumnode-v2.json") {
+		t.Error("a schema of a kind no manifest uses was drawn with the one that is")
+	}
+	if got := root.OwnText(t, dir+"example.com-gadget-v1.json"); got != gadget {
+		t.Errorf("a schema of another source was changed:\n%s", got)
+	}
+	if read("helm") != helm {
+		t.Errorf("a chart was asked for, for a source that is none:\n%s", read("helm"))
+	}
+	// Nothing uses what a source defines, and it moves all the same: failing
+	// there would leave the whole order, and its lock, unwritten.
+	if out, err := again("delivery nothing NOTHING_VERSION=1.0.0", "moved"); err != nil || !strings.Contains(out, "no schema") {
+		t.Errorf("a source no schema here is from stopped the order (%v):\n%s", err, out)
 	}
 }
 

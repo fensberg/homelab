@@ -1,10 +1,11 @@
 # The inputs `task render-flux-digests` renders Flux's install from (#963).
 #
-# The task writes Flux's own output (`flux install --export`, the pinned CLI)
-# beside a copy of this file in a scratch directory, builds it, and commits
-# the result as ../gotk-components.yaml. That one file is what Flux reconciles
-# and what Talos creates once at a build, so the patches and digests below are
-# in it rather than applied beside it, and there is one copy of Flux's install.
+# scripts/tasks/render/cluster.sh puts Flux's own output together from what its
+# release publishes, beside a copy of this file in a scratch directory, builds
+# it, and writes the result as infrastructure/flux-system/gotk-components.yaml.
+# That one file is what Flux reconciles and what Talos creates once at a build,
+# so the patches and digests below are in it rather than applied beside it, and
+# there is one copy of Flux's install.
 #
 # Nothing reads this directory but the task: no kustomization lists it, and
 # Flux reads only the directory a site's sync points it at.
@@ -32,7 +33,7 @@ resources:
 #   ghcr.io/v2/fluxcd/<controller>/manifests/<tag>  ->  Docker-Content-Digest
 #
 # UPGRADING: Renovate moves FLUX_VERSION, and the order it runs writes the
-# digests below; `task render-flux-digests` on that pull request does the rest.
+# digests below and renders the install in the same pull request.
 # By hand, move FLUX_VERSION and run `task render-flux-digests`. It reads
 # the tags out of Flux's output and rewrites the block below, then renders, so
 # the digests cannot drift from the tags they were resolved for.

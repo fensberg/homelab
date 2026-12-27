@@ -3,8 +3,7 @@
 //
 // The controllers run before Flux does, so their charts are rendered here and
 // committed, and the version of each is in versions.env and not in a release.
-// What is rendered is made again on the pull request that moves one
-// (task render-cloud-controllers): that takes a program run from its branch.
+// What is rendered with these is made after them (order-renders.go).
 package main
 
 import (
