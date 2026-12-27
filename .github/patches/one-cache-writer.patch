@@ -1,0 +1,424 @@
+diff --git a/.github/workflows/codeql.yml b/.github/workflows/codeql.yml
+index 0706417d..f761eae4 100644
+--- a/.github/workflows/codeql.yml
++++ b/.github/workflows/codeql.yml
+@@ -36,6 +36,7 @@ on:
+     - cron: "41 5 * * 0"
+ 
+ permissions: read-all
++cache-mode: none
+ 
+ # A newer push to the same pull request replaces this run. A run on main is
+ # keyed by its commit and is never replaced: each is the record for that
+diff --git a/.github/workflows/converge-estate.yml b/.github/workflows/converge-estate.yml
+index 81d49df3..5be81d77 100644
+--- a/.github/workflows/converge-estate.yml
++++ b/.github/workflows/converge-estate.yml
+@@ -43,6 +43,7 @@ on:
+ 
+ permissions:
+   contents: read
++cache-mode: none
+ 
+ # One converge at a time, and never cancelled: an apply stopped part-way is
+ # the state nobody can reason about. A check for drift queues apart from
+diff --git a/.github/workflows/dependency-review.yml b/.github/workflows/dependency-review.yml
+index 85519d83..c6c6494c 100644
+--- a/.github/workflows/dependency-review.yml
++++ b/.github/workflows/dependency-review.yml
+@@ -16,6 +16,7 @@ on:
+ 
+ permissions:
+   contents: read
++cache-mode: none
+ 
+ # A newer push to the same pull request replaces this run. It reads the
+ # pull request as it now is, and an answer about a commit that has been
+diff --git a/.github/workflows/deploy-infrastructure.yml b/.github/workflows/deploy-infrastructure.yml
+index 333cb62e..d9b4699e 100644
+--- a/.github/workflows/deploy-infrastructure.yml
++++ b/.github/workflows/deploy-infrastructure.yml
+@@ -52,6 +52,7 @@ on:
+ 
+ permissions:
+   contents: read
++cache-mode: none
+ 
+ # One at a time per ref. A converge is never cancelled mid-flight: there is one
+ # estate and one state lock, and a cancelled apply is how state gets left
+diff --git a/.github/workflows/expedite.yml b/.github/workflows/expedite.yml
+index aade756c..15ae0b0b 100644
+--- a/.github/workflows/expedite.yml
++++ b/.github/workflows/expedite.yml
+@@ -125,6 +125,7 @@ on:
+ 
+ permissions:
+   contents: read
++cache-mode: none
+ 
+ # One at a time. Two runs taking the same delivery would open the same pull
+ # request twice and race each other to merge it.
+diff --git a/.github/workflows/fabricator.yml b/.github/workflows/fabricator.yml
+index c870cb37..e1d54bf3 100644
+--- a/.github/workflows/fabricator.yml
++++ b/.github/workflows/fabricator.yml
+@@ -45,6 +45,7 @@ on:
+ # registry. Scorecard flags the workflow-level form.
+ permissions:
+   contents: read
++cache-mode: none
+ concurrency:
+   group: fabricator
+   cancel-in-progress: false
+diff --git a/.github/workflows/integration-tests.yml b/.github/workflows/integration-tests.yml
+index 09573c8c..d70aa78a 100644
+--- a/.github/workflows/integration-tests.yml
++++ b/.github/workflows/integration-tests.yml
+@@ -40,6 +40,7 @@ on:
+ 
+ permissions:
+   contents: read
++cache-mode: none
+ 
+ # One at a time. There is one hypervisor and one cluster; two runs would
+ # contend on the same state lock and the same rendered config on disk.
+@@ -123,8 +124,6 @@ jobs:
+ 
+       - name: Setup Go
+         uses: $/.github/workflows/setup-go
+-        with:
+-          cache-dependency-path: tests/go/go.sum
+ 
+       # Render, the tiers asked for, the as-built record, and sterilize on
+       # every exit: the task's script. On the timer, the integration tier.
+diff --git a/.github/workflows/mutation-tests.yml b/.github/workflows/mutation-tests.yml
+index 8d7fc031..5a6b2228 100644
+--- a/.github/workflows/mutation-tests.yml
++++ b/.github/workflows/mutation-tests.yml
+@@ -16,6 +16,7 @@ on:
+ 
+ permissions:
+   contents: read
++cache-mode: read
+ 
+ # One night at a time: two would race to open the same issue.
+ concurrency:
+diff --git a/.github/workflows/plan-infrastructure.yml b/.github/workflows/plan-infrastructure.yml
+index 7b2f9a95..c74bbfbc 100644
+--- a/.github/workflows/plan-infrastructure.yml
++++ b/.github/workflows/plan-infrastructure.yml
+@@ -35,6 +35,7 @@ on:
+ 
+ permissions:
+   contents: read
++cache-mode: read
+ 
+ # A plan reads and changes nothing, so a newer push, or the pull request
+ # closing, replaces it rather than queueing behind it. Keyed by the pull
+diff --git a/.github/workflows/pr-validation.yml b/.github/workflows/pr-validation.yml
+index 2db8659e..db934867 100644
+--- a/.github/workflows/pr-validation.yml
++++ b/.github/workflows/pr-validation.yml
+@@ -26,6 +26,7 @@ on:
+   merge_group:
+ 
+ permissions: read-all
++cache-mode: read
+ # The tests that run in a check of their own (the ledger, the coverage
+ # guard, the removal check) are named once, in taskfile.yml's env, which
+ # every task here reads.
+diff --git a/.github/workflows/renovate.yml b/.github/workflows/renovate.yml
+index 5e72f1e3..c5f95618 100644
+--- a/.github/workflows/renovate.yml
++++ b/.github/workflows/renovate.yml
+@@ -27,6 +27,7 @@ on:
+ 
+ permissions:
+   contents: read
++cache-mode: read
+ 
+ concurrency:
+   group: renovate
+diff --git a/.github/workflows/scorecard.yml b/.github/workflows/scorecard.yml
+index 26a3ff38..da2f03a3 100644
+--- a/.github/workflows/scorecard.yml
++++ b/.github/workflows/scorecard.yml
+@@ -15,6 +15,7 @@ on:
+   workflow_dispatch:
+ 
+ permissions: read-all
++cache-mode: none
+ 
+ # GitHub's default shell for `run:` is `bash -e {0}`, which has no
+ # pipefail: in `a | b` only b's exit status counts, so a failing command
+diff --git a/.github/workflows/security-patrol.yml b/.github/workflows/security-patrol.yml
+index e9a2529c..a37863e2 100644
+--- a/.github/workflows/security-patrol.yml
++++ b/.github/workflows/security-patrol.yml
+@@ -59,6 +59,7 @@ on:
+ permissions:
+   actions: read
+   contents: read
++cache-mode: none
+ 
+ concurrency:
+   group: security-patrol
+diff --git a/.github/workflows/setup-go/action.yml b/.github/workflows/setup-go/action.yml
+index 06a1d6c8..35d821b9 100644
+--- a/.github/workflows/setup-go/action.yml
++++ b/.github/workflows/setup-go/action.yml
+@@ -8,15 +8,6 @@
+ name: "Setup Go"
+ description: Install the Go version pinned in scripts/versions.env.
+ 
+-inputs:
+-  cache-dependency-path:
+-    description: >-
+-      A go.sum to key the module cache on. Empty means no cache, which is right
+-      for a module with no dependencies - and on a self-hosted runner a cache
+-      persists between jobs, which is a poisoning surface for no benefit.
+-    required: false
+-    default: ""
+-
+ runs:
+   using: composite
+   steps:
+@@ -32,5 +23,6 @@ runs:
+       uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+       with:
+         go-version: ${{ env.GO_VERSION }}
+-        cache: ${{ inputs.cache-dependency-path != '' }}
+-        cache-dependency-path: ${{ inputs.cache-dependency-path }}
++        # It would keep what it compiled in the cache the checks read, and one
++        # job alone may (policy/conftest/rules/cache_writers).
++        cache: false
+diff --git a/.github/workflows/site-sweep.yml b/.github/workflows/site-sweep.yml
+index 83a2e87f..8ad18521 100644
+--- a/.github/workflows/site-sweep.yml
++++ b/.github/workflows/site-sweep.yml
+@@ -30,6 +30,7 @@ on:
+ 
+ permissions:
+   contents: read
++cache-mode: none
+ 
+ concurrency:
+   group: site-sweep
+diff --git a/.github/workflows/warm-caches.yml b/.github/workflows/warm-caches.yml
+index 813de048..158f7244 100644
+--- a/.github/workflows/warm-caches.yml
++++ b/.github/workflows/warm-caches.yml
+@@ -31,6 +31,7 @@ on:
+   workflow_dispatch:
+ permissions:
+   contents: read
++cache-mode: read
+ # Two merges in quick succession would otherwise both compile and race to save
+ # the same key; the second is redundant once the first has run.
+ concurrency:
+@@ -51,6 +52,9 @@ jobs:
+     timeout-minutes: 20
+     permissions:
+       contents: read
++    # The one job that may write to the cache
++    # (policy/conftest/rules/cache_writers).
++    cache-mode: write
+     steps:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+diff --git a/.github/workflows/weakening.yml b/.github/workflows/weakening.yml
+index b3a13164..0d6a9be0 100644
+--- a/.github/workflows/weakening.yml
++++ b/.github/workflows/weakening.yml
+@@ -26,6 +26,7 @@ on:
+ 
+ permissions:
+   contents: read
++cache-mode: none
+ 
+ concurrency:
+   group: weakening-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+diff --git a/policy/conftest/rules/cache_writers/cache_writers.rego b/policy/conftest/rules/cache_writers/cache_writers.rego
+new file mode 100644
+index 00000000..77ff8718
+--- /dev/null
++++ b/policy/conftest/rules/cache_writers/cache_writers.rego
+@@ -0,0 +1,65 @@
++# One job writes to the Actions cache, and GitHub holds every other to reading
++# it (#1304).
++#
++# What main's jobs write there is what every pull request's checks read, and
++# the code among it, compiled, can be held to nothing afterwards. A job that
++# says nothing of its cache-mode may write, so every workflow says read or
++# none, and the one job that keeps what the checks fetch says write. GitHub
++# gives each job a cache token of that kind, so a program inside another job
++# cannot write either.
++#
++# actionlint does not know the key yet and is told to let it by
++# (.github/actionlint.yaml, #1352), so what it would have checked is checked
++# here: that the value is one GitHub knows.
++package rules.cache_writers
++
++import data.lib
++import rego.v1
++
++# The jobs that keep what they fetch, by what they do and not by their name.
++keepers contains [file, name] if {
++	some [file, name, job] in lib.jobs
++	some step in job.steps
++	object.get(object.get(step, "with", {}), "keep", "false") in {"true", true}
++}
++
++harmless := {"read", "none"}
++
++deny contains msg if {
++	count(lib.workflows) == 0
++	msg := "found no workflows, so nothing says which job writes to the cache"
++}
++
++deny contains msg if {
++	count(keepers) != 1
++	msg := $"{count(keepers)} jobs keep what they fetch in the Actions cache, and it is to be one: what is in it is believed by every check, so there is one place to look at"
++}
++
++deny contains msg if {
++	some file, doc in lib.workflows
++	mode := object.get(doc, "cache-mode", "nothing")
++	not mode in harmless
++	msg := $"{file} says {mode} of its cache-mode, and is to say read, or none where no job of it restores anything. Left out, GitHub lets every job of it write to the cache the checks read."
++}
++
++deny contains msg if {
++	some [file, name, job] in lib.jobs
++	mode := job["cache-mode"]
++	not mode in harmless
++	not [file, name] in keepers
++	msg := $"{file}: job \"{name}\" says cache-mode {mode}, and only the job that keeps what the checks fetch may write to the cache"
++}
++
++deny contains msg if {
++	some [file, name, job] in lib.jobs
++	[file, name] in keepers
++	object.get(job, "cache-mode", "nothing") != "write"
++	msg := $"{file}: job \"{name}\" keeps what it fetches and does not say cache-mode: write, so GitHub drops what it saves and the run is green all the same"
++}
++
++deny contains msg if {
++	some [file, _] in keepers
++	some event in lib.triggers(lib.workflows[file])
++	not event in {"push", "schedule", "workflow_dispatch"}
++	msg := $"{file} keeps what it fetches and runs on {event}: only what has merged may write to the cache"
++}
+diff --git a/policy/conftest/rules/cache_writers/cache_writers_test.rego b/policy/conftest/rules/cache_writers/cache_writers_test.rego
+new file mode 100644
+index 00000000..6dcfc3d1
+--- /dev/null
++++ b/policy/conftest/rules/cache_writers/cache_writers_test.rego
+@@ -0,0 +1,47 @@
++package rules.cache_writers_test
++
++import data.rules.cache_writers
++import rego.v1
++
++keeping := {"cache-mode": "write", "steps": [{"uses": "$/.github/workflows/offline", "with": {"keep": "true"}}]}
++
++warm(events, mode, job) := {"path": ".github/workflows/warm.yml", "contents": {"true": events, "cache-mode": mode, "jobs": {"downloads": job}}}
++
++keeper := warm({"push": {}}, "read", keeping)
++
++checks(settings) := {"path": ".github/workflows/checks.yml", "contents": object.union({"true": {"pull_request": {}}, "jobs": {"j": {"steps": [{"run": "true"}]}}}, settings)}
++
++denies(msgs, words) if {
++	some msg in msgs
++	contains(msg, words)
++}
++
++test_one_writer_and_the_rest_reading_passes if {
++	count(cache_writers.deny) == 0 with input as [keeper, checks({"cache-mode": "none", "jobs": {"j": {"cache-mode": "read", "steps": []}}})]
++}
++
++test_a_workflow_that_does_not_say_is_refused if denies(cache_writers.deny, "checks.yml says nothing of its cache-mode") with input as [keeper, checks({})]
++
++test_a_workflow_that_lets_every_job_write_is_refused if denies(cache_writers.deny, "checks.yml says write") with input as [keeper, checks({"cache-mode": "write"})]
++
++test_a_value_github_does_not_know_is_refused if denies(cache_writers.deny, "checks.yml says raed") with input as [keeper, checks({"cache-mode": "raed"})]
++
++test_another_job_that_writes_is_refused if {
++	denies(cache_writers.deny, "job \"j\" says cache-mode write-only") with input as [keeper, checks({"cache-mode": "read", "jobs": {"j": {"cache-mode": "write-only", "steps": []}}})]
++}
++
++test_a_second_keeper_is_refused if {
++	denies(cache_writers.deny, "2 jobs keep") with input as [keeper, checks({"cache-mode": "read", "jobs": {"j": keeping}})]
++}
++
++test_no_workflows_is_refused if denies(cache_writers.deny, "found no workflows") with input as []
++
++test_no_keeper_is_refused if denies(cache_writers.deny, "0 jobs keep") with input as []
++
++test_a_keeper_that_cannot_write_is_refused if {
++	denies(cache_writers.deny, "does not say cache-mode: write") with input as [warm({"push": {}}, "read", object.remove(keeping, ["cache-mode"]))]
++}
++
++test_a_keeper_a_pull_request_runs_is_refused if {
++	denies(cache_writers.deny, "runs on pull_request") with input as [warm({"push": {}, "pull_request": {}}, "read", keeping)]
++}
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.AWorkflowThatTakesInputsCanPublishNothing.90562b7d.yml b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowThatTakesInputsCanPublishNothing.90562b7d.yml
+index 73482f71..8714f33c 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.AWorkflowThatTakesInputsCanPublishNothing.90562b7d.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowThatTakesInputsCanPublishNothing.90562b7d.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: dispatch_inputs
+ file: .github/workflows/integration-tests.yml
+-find: "permissions:\n  contents: read\n\n# One at a time."
+-replace: "permissions:\n  contents: write\n\n# One at a time."
++find: "permissions:\n  contents: read\ncache-mode: none\n\n# One at a time."
++replace: "permissions:\n  contents: write\ncache-mode: none\n\n# One at a time."
+ mentions: "integration-tests.yml takes inputs and may write contents. Whoever dispatches it would choose"
+ why: >
+   The workflow still takes which tier and which site from whoever
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.cache_writers.a-second-writer.yml b/tests/mutations/TestTheConfigurationRulesHold.cache_writers.a-second-writer.yml
+new file mode 100644
+index 00000000..82af43e2
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.cache_writers.a-second-writer.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: cache_writers
++file: .github/workflows/integration-tests.yml
++find: "    timeout-minutes: 45\n"
++replace: "    timeout-minutes: 45\n    cache-mode: write\n"
++mentions: "only the job that keeps what the checks fetch may write"
++why: >
++  The nightly integration run kept its own compiled Go in the cache for months
++  and nothing said it might not (#1304).
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.cache_writers.a-workflow-that-does-not-say.yml b/tests/mutations/TestTheConfigurationRulesHold.cache_writers.a-workflow-that-does-not-say.yml
+new file mode 100644
+index 00000000..81ee707c
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.cache_writers.a-workflow-that-does-not-say.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: cache_writers
++file: .github/workflows/converge-estate.yml
++find: "cache-mode: none\n"
++replace: "# cache-mode: none\n"
++mentions: "says nothing of its cache-mode"
++why: >
++  GitHub lets a job that says nothing write to the cache main's checks and
++  every pull request's read, and compiled code there is held to nothing (#1304).
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.cache_writers.the-keeper-only-reads.yml b/tests/mutations/TestTheConfigurationRulesHold.cache_writers.the-keeper-only-reads.yml
+new file mode 100644
+index 00000000..401ed105
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.cache_writers.the-keeper-only-reads.yml
+@@ -0,0 +1,9 @@
++guard: TestTheConfigurationRulesHold
++rule: cache_writers
++file: .github/workflows/warm-caches.yml
++find: "    cache-mode: write\n"
++replace: "    # cache-mode: write\n"
++mentions: "does not say cache-mode: write"
++why: >
++  GitHub drops what a job without write saves and says so in a log alone, so the
++  cache would empty and every run be green (#1304).
