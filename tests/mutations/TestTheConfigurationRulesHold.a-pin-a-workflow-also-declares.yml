@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: version_pins
 file: scripts/versions.env
-find: "RCLONE_DEB_VERSION=1.75.0\n"
-replace: "RCLONE_DEB_VERSION=1.75.0\nTIMEOUT=115m\n"
+find: "RCLONE_DEB_VERSION="
+replace: "TIMEOUT=115m\nRCLONE_DEB_VERSION="
 mentions: "declares TIMEOUT itself"
 why: >
   What versions.env pins it alone pins. A key it takes on that a workflow
