@@ -1,10 +1,10 @@
 guard: TestEveryProofStillFindsItsPlace
 file: scripts/versions.env
-find: "KUBERNETES_VERSION=1.37.1"
-replace: "KUBERNETES_VERSION=1.37.2"
+find: "RCLONE_DEB_VERSION="
+replace: "RCLONE_DEB_PIN="
 mentions: "`find` appears 0 times in scripts/versions.env"
 why: >
-  A pin moved without the proof that breaks it, which is how five proofs on
+  A pin renamed without the proofs that break it, which is how five proofs on
   the configuration rules pull request came to point at nothing - found only
   when the ledger ran, eight minutes into the meta lane. Every proof is held
   to finding its place at push, where that costs nothing.

@@ -59,7 +59,9 @@ trap 'rm -f "$tmp"' EXIT
 	echo "#"
 	echo "# chart: ${chart} ${version} from ${repository}"
 	sed 's/^/# /; s/ $//'
-	helm template "${release}" "${from[@]}" --version "${version}" "$@"
+	# A template leaves spaces where a line of it made nothing, and the
+	# format check refuses a committed file with a space at a line's end.
+	helm template "${release}" "${from[@]}" --version "${version}" "$@" | sed 's/[[:space:]]*$//'
 } >"$tmp"
 mv "$tmp" "$out"
 trap - EXIT

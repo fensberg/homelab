@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: rclone_namespace
 file: scripts/versions.env
-find: "RCLONE_DEB_VERSION=1.75.0"
-replace: "RCLONE_VERSION=1.75.0"
+find: "RCLONE_DEB_VERSION="
+replace: "RCLONE_VERSION="
 mentions: "in rclone's own configuration namespace"
 why: >
   rclone configures every one of its flags from a matching RCLONE_<FLAG>

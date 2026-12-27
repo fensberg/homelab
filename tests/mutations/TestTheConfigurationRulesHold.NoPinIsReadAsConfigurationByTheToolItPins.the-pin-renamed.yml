@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: rclone_namespace
 file: scripts/versions.env
-find: "RCLONE_DEB_VERSION=1.75.0\n"
-replace: "RCLONE_DEB_PIN=1.75.0\n"
+find: "RCLONE_DEB_VERSION="
+replace: "RCLONE_DEB_PIN="
 mentions: "scripts/versions.env no longer declares RCLONE_DEB_VERSION. That is the rclone pin."
 why: >
   Both the workstation and the runner image read the rclone pin. Renamed

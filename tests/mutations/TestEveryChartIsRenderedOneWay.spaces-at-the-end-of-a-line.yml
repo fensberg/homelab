@@ -1,0 +1,8 @@
+guard: TestEveryChartIsRenderedOneWay
+file: scripts/tasks/render/chart.sh
+find: " | sed 's/[[:space:]]*$//'"
+replace: " | cat"
+mentions: the rendered file is
+why: >-
+  Cilium 1.20.2 renders with spaces at the end of some lines, and the update
+  that brought it failed the format check on a file nobody writes by hand.

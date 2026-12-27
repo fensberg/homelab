@@ -2,8 +2,8 @@
 guard: TestTheConfigurationRulesHold
 rule: client_skew
 file: scripts/versions.env
-find: "TALOSCTL_VERSION=v1.14.7"
-replace: "TALOSCTL_VERSION=v1.9.0"
+find: "TALOSCTL_VERSION=v1."
+replace: "TALOSCTL_VERSION=v1.1"
 mentions: "within one minor of the cluster"
 why: >
   talosctl two minors from the cluster is where commands start behaving
