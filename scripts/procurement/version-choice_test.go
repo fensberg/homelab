@@ -90,6 +90,7 @@ func TestOneRulePicksTheVersion(t *testing.T) {
 	open := func(severity string) string { return "[" + advisory("GHSA-open", severity, ">= 1.5.0", "") + "]" }
 	provider := written(func(p *pinned) { p.Name, p.Datasource, p.Manager = "o/tool", deliveries.TerraformProvider, "terraform" })
 	yes, part := habits{group: "tool", closest: sameMajor, tool: true}, habits{group: "tool", closest: sameMinor}
+	lines := habits{group: "tool", closest: sameMinor, byLines: true}
 	over := map[string]string{endOfLife + "/products/tool/": `{"result":{"releases":[{"name":"2","isEol":false},{"name":"1.7","isEol":true},{"name":"1.5","isEol":false,"eolFrom":"2027-01-01"},{"name":"1.4","isEol":true}]}}`}
 	for name, c := range map[string]struct {
 		p                    pinned
@@ -119,7 +120,18 @@ func TestOneRulePicksTheVersion(t *testing.T) {
 		"the one left behind":         {written(func(p *pinned) { p.Version = "1.4.9" }), yes, open("high"), came("v1.5.0", "v1.4.9"), nil, "<1.5.0", "", "GHSA-open (high"},
 		"a newer one free of it":      {tool, yes, "[" + advisory("GHSA-open", "high", ">= 1.5.0, <= 1.5.9", "") + "]", came("v1.6.0@2026-12-26", "v1.5.0", "v1.4.9"), nil, "", "", "GHSA-open"},
 		"a part of the platform":      {tool, part, open("high"), came("v1.5.0", "v1.4.9"), nil, "", "", "v1.4.9 is the newest older version that is"},
-		"a provider nothing mends":    {provider, part, open("high"), came("v1.5.0", "v1.4.9"), nil, "", "", "v1.4.9 is the newest older version that is"},
+		"by lines, our newest patch":  {tool, lines, "[]", came("v1.6.1", "v1.6.0", "v1.5.2", "v1.5.0"), nil, "<1.6.0", "", "a later line waits for the newest patch of 1.5"},
+		"by lines, a young patch":     {tool, lines, "[]", came("v1.6.0", "v1.5.1@2026-12-26"), nil, "<1.6.0", "", "newest patch of 1.5"},
+		"by lines, then the next":     {tool, lines, "[]", came("v1.8.0", "v1.6.1", "v1.6.0", "v1.5.0"), nil, "<=1.5.0 || >=1.6.0 <1.7.0", "", "one minor version at a time"},
+		"by lines, a trial version":   {tool, lines, "[]", `[{"tag_name":"v1.5.1","prerelease":true},{"tag_name":"v1.5.2-rc.1"},{"tag_name":"v1.6.0"}]`, nil, "<=1.5.0 || >=1.6.0 <1.7.0", "", "one minor version at a time"},
+		"by lines, and we are last":   {tool, lines, "[]", came("v1.5.0", "v1.4.9"), nil, "", "", ""},
+		"by lines, ours is over":      {tool, lines, "[]", came("v1.7.0", "v1.6.0", "v1.5.1"), map[string]string{endOfLife + "/products/tool/": `{"result":{"releases":[{"name":"1.5","isEol":true}]}}`}, "<=1.5.0 || >=1.6.0 <1.7.0", "", "1.5, which its publisher no longer supports"},
+		"by lines, the next is over":  {tool, lines, "[]", came("v1.8.0", "v1.7.0"), over, "<=1.5.0 || >=1.8.0 <1.9.0", "", "release line 1.7 is no longer supported"},
+		"by lines, a flaw next door":  {tool, lines, "[" + advisory("GHSA-open", "high", ">= 1.5.0, < 1.6.0", "1.6.0") + "]", came("v1.6.0", "v1.5.1"), nil, "<=1.5.0 || >=1.6.0 <1.7.0", "", "one minor version at a time"},
+		"by lines, a flaw in both":    {tool, lines, open("high"), came("v1.6.0", "v1.5.1"), nil, "<1.6.0", "", "newest patch of 1.5"},
+		"by lines, and what Talos runs": {tool, habits{group: "tool", closest: sameMinor, byLines: true, limits: runBy(pinned{Name: "o/tool", File: versionsPath}, map[string]string{"T": "o/tool"}, deliveries.Carried{Runs: map[string]deliveries.Range{"T": {Oldest: "1.4", Newest: "1.5"}}})},
+			"[]", came("v1.6.0", "v1.5.0"), nil, "", "", ""},
+		"a provider nothing mends": {provider, part, open("high"), came("v1.5.0", "v1.4.9"), nil, "", "", "v1.4.9 is the newest older version that is"},
 	} {
 		waits := func(pinned, []version) ([]string, error) { return nil, nil }
 		got, err := lookUp(c.p, aShop(c.advisories, c.versions, c.more), c.h, waits)
@@ -149,6 +161,45 @@ func TestOneRulePicksTheVersion(t *testing.T) {
 		}
 		if said := strings.Join(got.notes, "\n"); (said == "") != (c.says == "") || !strings.Contains(said, c.says) {
 			t.Errorf("%s: says %q", name, said)
+		}
+	}
+}
+
+// Of two versions that each mend something, one is proposed: ours first, and
+// the next line's once there is no later patch of ours.
+func TestOneFixIsProposedOfAThingThatMovesByLines(t *testing.T) {
+	flaws := "[" + advisory("GHSA-a", "medium", ">= 1.5.0, < 1.5.2", "1.5.2") + "," + advisory("GHSA-b", "medium", ">= 1.5.0, < 1.6.1", "1.6.1") + "]"
+	waits := func(pinned, []version) ([]string, error) { return nil, nil }
+	for _, c := range []struct{ at, versions, want string }{
+		{"1.5.0", came("v1.6.1", "v1.6.0", "v1.5.2"), "1.5.2"},
+		{"1.5.2", came("v1.6.1", "v1.6.0", "v1.5.2"), "1.6.1"},
+		// The later patch mends nothing, and comes as any other update does.
+		{"1.5.2", came("v1.6.1", "v1.5.3"), ""},
+	} {
+		got, err := lookUp(pinned{Name: "o/tool", Version: c.at, Datasource: deliveries.GitHubReleases, File: versionsPath}, aShop(flaws, c.versions, nil),
+			habits{group: "tool", closest: sameMinor, byLines: true}, waits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (got.rule == nil) != (c.want == "") || got.rule != nil && got.rule.Force.AllowedVersions != exactly("", c.want) {
+			t.Errorf("%s of %s: proposes %+v, want %q", c.at, c.versions, got.rule, c.want)
+		}
+	}
+	shop := aShop("[]", "{", nil)
+	if _, err := lookUp(pinned{Name: "o/tool", Version: "1.5.0", Datasource: deliveries.GitHubReleases}, shop, habits{byLines: true}, waits); err == nil {
+		t.Error("its versions could not be read, and one was picked")
+	}
+}
+
+// Talos, Kubernetes and its client move by lines, and nothing else does.
+func TestThePlatformsVersionsMoveByLines(t *testing.T) {
+	names := map[string]string{deliveries.TalosVersion: talosProject, deliveries.KubectlVersion: kubernetesProject, "A_TOOLS": "o/tool"}
+	for _, c := range []struct {
+		name, file string
+		want       bool
+	}{{talosProject, versionsPath, true}, {kubernetesProject, versionsPath, true}, {"o/tool", versionsPath, false}, {talosProject, "a.tf", false}} {
+		if got := movesByLines(pinned{Name: c.name, File: c.file}, names); got != c.want {
+			t.Errorf("%s in %s: %v", c.name, c.file, got)
 		}
 	}
 }

@@ -576,6 +576,13 @@ does not wait, and neither does a fix for a vulnerability.
     it does not find the version we have, so it is shown the older one alone.
   - A flaw is looked up under its other names before it counts as unrated.
     One still unrated is said by name and decides nothing (#1375).
+  - **Talos and Kubernetes go one line at a time (2026-12-27, the operator).**
+    _"I want to trust the PRs open that are green being the one and only best
+    choice."_ Talos had two, 1.14.9 and 1.15.0, because a patch was given a pull
+    request of its own beside the minor version. Now the newest patch of our
+    line is proposed, and the next minor version once we are on it, which is
+    what Talos itself advises. The next comes first when our line is over, or
+    when it alone is free of a serious flaw.
   - What it does not see: which line a chart is on, a product endoflife.date
     does not have (Talos, Helm, Trivy, rclone, semgrep), and an older version
     of what is listed neither on GitHub nor on PyPI. That one is named only as
