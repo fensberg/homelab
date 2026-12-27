@@ -2008,6 +2008,19 @@ tools:
       Cilium's operator installs its definitions itself, so no chart or
       manifest here carries it, and task render-crds makes its schema from
       the publisher's own file at that version.
+  - source: kubernetes-sigs/gateway-api
+    version: GATEWAY_API_VERSION
+    schema: https://github.com/kubernetes-sigs/gateway-api/releases/download/v{version}/standard-install.yaml
+    reason: >-
+      The definitions of the Gateway API, from the Kubernetes project that
+      writes them (SIG Network): how an application says which hostname is
+      its own. The estate installs the same definitions today through a chart
+      of the front door's publisher, traefik-crds, whose newest version still
+      carries 1.5.1. Traefik 3.8 needs 1.7.0, so they are to come from the
+      project's own release instead (the operator, 2026-12-27). The standard
+      channel alone, and never the experimental one. The file holds
+      definitions and an admission policy, no program and no image. Its hash
+      is locked, and what is applied from it is committed and reviewed.
   - source: yannh/kubeconform
     version: KUBECONFORM_VERSION
     fetch: https://github.com/yannh/kubeconform/releases/download/v{version}/kubeconform-linux-amd64.tar.gz
