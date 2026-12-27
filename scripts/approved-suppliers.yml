@@ -2044,6 +2044,17 @@ tools:
       Uploads the encrypted backups. A workstation already took it from this
       same release, as the .deb, with sudo and no hash. The archive holds the
       one program and installs without root, as every other locked tool does.
+  - source: astral-sh/uv
+    version: UV_VERSION
+    fetch: https://github.com/astral-sh/uv/releases/download/{version}/uv-x86_64-unknown-linux-gnu.tar.gz
+    reason: >-
+      Works out and locks the versions of the Python tools and of all they
+      bring, in place of our own resolver around pip
+      (scripts/procurement/order-pypi.go), and Renovate updates that lock by
+      itself (#1034). A new party here: Astral, which belongs to OpenAI. It
+      reads PyPI, which the estate already takes these packages from, and
+      holds no credential. Its archive also has uvx, which runs a package
+      nobody locked, and which is not installed.
   - source: opentofu/opentofu
     version: TOFU_VERSION
     fetch: https://github.com/opentofu/opentofu/releases/download/v{version}/tofu_{version}_linux_amd64.tar.gz
