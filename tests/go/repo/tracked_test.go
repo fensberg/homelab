@@ -81,8 +81,8 @@ func unauthored(t *testing.T) []string {
 }
 
 var unauthoredNames = []string{
-	// Flux's own install manifest, committed verbatim - the same exclusion
-	// .checkov.yaml already makes - is the directory found above.
+	// Flux's own install manifest, committed verbatim, is the directory
+	// found above.
 	// Generated integrity databases and machine-written state.
 	deliveries.NodeLockPath,
 	"go.sum",

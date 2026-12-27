@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: default_namespace
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "kind: NetworkPolicy\nmetadata:\n  name: scheduled-workflows\n  namespace: monitoring\n"
+replace: "kind: NetworkPolicy\nmetadata:\n  name: scheduled-workflows\n"
+mentions: "NetworkPolicy scheduled-workflows names no namespace"
+why: >
+  A line left out is not an error to Kubernetes: the object lands in the
+  default namespace.

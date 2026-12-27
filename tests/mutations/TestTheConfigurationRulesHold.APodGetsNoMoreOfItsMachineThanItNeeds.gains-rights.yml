@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: restricted_pods
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "            allowPrivilegeEscalation: false\n"
+replace: "            allowPrivilegeEscalation: true\n"
+mentions: "container exporter may gain rights it was not started with"
+why: >
+  A program in the image that runs as its owner would hand root to whoever
+  ran it.

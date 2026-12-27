@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cluster_identity
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "      automountServiceAccountToken: false\n"
+replace: "      enableServiceLinks: false\n"
+mentions: "Deployment scheduled-workflows does not say whether its pods hold a token"
+why: >
+  Left out, the setting is on: a pod that never speaks to the API holds a
+  token for whoever gets into it.

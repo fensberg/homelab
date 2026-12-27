@@ -10,7 +10,6 @@ requires-python = ">=3.12"
 [dependency-groups]
 ansible = ["ansible==14.7.0"]
 ansible-core = ["ansible-core==2.21.7"]
-checkov = ["checkov==3.4.15"]
 codespell = ["codespell==2.4.3"]
 kubernetes = ["kubernetes==37.0.3"]
 pre-commit = ["pre-commit==4.7.0"]
@@ -29,7 +28,6 @@ environments = ["python_full_version < '3.14' and sys_platform == 'linux' and pl
 [tool.uv.exclude-newer-package]
 ansible = false
 ansible-core = false
-checkov = false
 codespell = false
 kubernetes = false
 pre-commit = false

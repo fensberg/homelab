@@ -14,8 +14,7 @@ useDefault = true
 # has to carry that key because the config schema does, and the whole point of
 # the corpus is to mirror the schema's shape.
 #
-# Same reasoning, and the same directory, as the skip-path already in
-# .checkov.yaml: a secrets scanner cannot tell a fake credential from a real
+# A secrets scanner cannot tell a fake credential from a real
 # one by shape alone. Nothing here is ever read as a credential - these
 # fixtures drive registry.tf's preconditions and config.ResolveSiteNetwork,
 # neither of which parses a key.

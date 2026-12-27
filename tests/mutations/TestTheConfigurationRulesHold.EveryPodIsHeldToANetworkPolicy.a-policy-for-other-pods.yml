@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: pod_network_policy
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "  podSelector:\n    matchLabels:\n      app.kubernetes.io/name: scheduled-workflows\n  policyTypes:\n"
+replace: "  podSelector:\n    matchLabels:\n      app.kubernetes.io/name: scheduled-workflow\n  policyTypes:\n"
+mentions: "no NetworkPolicy selects the pods of Deployment scheduled-workflows"
+why: >
+  A policy that selects nothing is valid, is applied, and protects nothing:
+  one letter in a label leaves the pod open to the whole cluster.

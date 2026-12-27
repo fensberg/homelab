@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: restricted_pods
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "        runAsNonRoot: true\n"
+replace: "        runAsNonRoot: false\n"
+mentions: "container exporter may run as root"
+why: >
+  Whoever gets into a container that runs as root is root to everything the
+  container can reach, and one flaw in the kernel away from the machine.

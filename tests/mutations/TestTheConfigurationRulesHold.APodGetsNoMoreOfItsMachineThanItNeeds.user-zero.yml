@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: restricted_pods
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "        runAsUser: 65534\n"
+replace: "        runAsUser: 0\n"
+mentions: "container exporter is told to run as user 0"
+why: >
+  The number says root as plainly as the name does, and the two settings can
+  disagree.

@@ -90,7 +90,7 @@ This does not wait for the list above.
 | What                                                                                  | Where                               |
 | ------------------------------------------------------------------------------------- | ----------------------------------- |
 | What each chart makes is committed and scanned. Chart updates wait for it             | #1262, up next                      |
-| Pick the version to be on by one rule: supported, a week old, with no known flaw      | #1299                               |
+| Pick the version to be on by one rule: supported, a week old, no serious flaw         | #1299                               |
 | Remove a tool whose project is over, and look hard at one that has gone quiet         | #1367                               |
 | One writer to the Actions cache, checked before it saves. The sweeper clears it. Done | #1304                               |
 | Trials for a red security pull request. Parked, 2026-12-26                            | Below                               |
@@ -551,15 +551,16 @@ does not wait, and neither does a fix for a vulnerability.
   - What is left: a project taken over could announce a fix that is its
     poison, which the review and the checks still stand before.
 - **Going back to an older version (2026-12-25, #1299).** When nothing newer
-  has the fix, a tool goes back to the newest older version with no known
-  vulnerability, judged by release line, and the bad one stays blocked until a
+  has the fix, a tool goes back to the newest older version with no
+  serious flaw, judged by release line, and the bad one stays blocked until a
   fix is announced. For a platform part, a provider or a chart the run only
   says so. Kept out of this epoch: standing Renovate up does not need it.
 - **One rule picks the version (2026-12-27, #1299).** Going back became part of
   it. The operator: _"We are not experts in every tool ever so we must rely on
   something else to tell us which version we should actually be currently on or
   which version to move to."_ Of the versions a week old, the newest on a line
-  its publisher still supports with no known flaw, or the least bad one. Known
+  its publisher still supports with no serious flaw, or the least bad one.
+  Serious is high or critical, and a lesser flaw is fine to have. Known
   flaws come from the places asked already, and supported lines from
   endoflife.date, approved for that (#1366). It is built next.
 
@@ -587,11 +588,11 @@ would wait or everything would skip it.
   tools are let past: which version to take is chosen in `versions.env`.
 - **A flaw announced in one is said by name in every run,** with the version
   that mends it. A fix waits a day and not the week, and comes in the packages'
-  pull request once the tools can do with it. Six are flawed on 2026-12-27:
-  `mcp`, `virtualenv`, `asteval` and `wcmatch` have a fix the tools do not
-  accept, and `orjson` and `ecdsa` have none. One of `orjson`'s is critical.
-  No check refuses them: Trivy reads `uv.lock`, takes them for development
-  packages and leaves them out.
+  pull request once the tools can do with it. With Checkov gone, one serious
+  flaw is left on 2026-12-27: `mcp`'s, which semgrep holds at a flawed version
+  (#1371). `virtualenv` takes its fix here. Trivy does not refuse any of them:
+  it reads `uv.lock`, takes them for development packages and leaves them out.
+  GitHub's dependency review does.
 - **One of those gets no pull request of its own.** `uv` refuses a fix a tool
   does not accept, so it would have no lock in every run. GitHub does raise an
   alert for it from now on, because it reads `uv.lock`. Until Dependabot goes
@@ -781,6 +782,66 @@ once per run, as a small fix.
     every 20 minutes is over the half of GitHub's allowance it may use. It asks
     every 25 now.
 
+### Checkov is replaced by rules of our own
+
+**Chose (2026-12-27, the operator):** Checkov goes. What it alone caught
+becomes rules in `policy/conftest`, in a change before the one that removes it.
+**Because:** it brings 61 of the 161 Python packages our tools need. Two of
+them have flaws nobody has mended, one critical, and it holds back a mended
+`virtualenv`. Trivy reads the same files, and is not Python. The operator: _"At
+what point does it make more sense to migrate to a different tool than to
+force a broken tool to fit?"_
+**Rejected:** an install of its own, which works around it and keeps its
+flaws. And going back to the last version with none, from December 2023, which
+knows 170 checks fewer and would stay there.
+
+- **Why we had it.** It came inside Super-Linter on 2026-08-17, and no reason
+  was written. When that was split up it was kept, as "the only tool here that
+  has produced a finding nothing else caught": `CKV_GHA_7`. Since then that
+  check has been skipped, and `dispatch_inputs` does its work.
+- **What speaks for it.** Trivy and Semgrep overlapped with it on purpose, as a
+  second opinion. In October it objected to a playbook reading the host's
+  metrics over plain HTTP, and they went over to TLS. So it goes only once each
+  check that applies is caught by something else.
+- **Tried by breaking a copy of the repository once per check.** Of 55 checks,
+  Trivy catches 17 as its lane runs it, and zizmor and our own rules 14. That
+  left 24. Its other 56 are about the control plane's own pods, which Talos
+  runs and nobody writes here. It never read our Dockerfiles, because it leaves
+  out directories whose name starts with a dot. gitleaks found each planted
+  secret it did.
+- **Seven rules hold 22 of the 24:** `restricted_pods`, `pod_probes`,
+  `pod_network_policy`, `cluster_identity`, `cluster_rights`,
+  `default_namespace` and `playbook_downloads`. They judge what kustomize
+  builds and what OpenTofu plans, and not the files.
+- **Two are dropped by name (the operator):** `CKV_K8S_40`, a user above 10000,
+  because not being root is what counts; and `CKV2_ANSIBLE_3`, that a block
+  handles its own errors, which is style.
+- **Flux's own install is judged too.** Checkov was told to leave it out
+  (#1263). A pod says how it speaks to the cluster's API by a setting, or by
+  naming an account of its own, as Flux's do.
+- **What a chart makes is not judged yet,** as before. That waits for #1262,
+  where Trivy and these rules read it.
+- **Taken out the same day, once the rules were on `main`.** Its lane, its hook
+  before a push, its configuration and 97 lines of the lock went with it. No
+  guard and no proof did: the proof that an exclusion written too wide is
+  caught now breaks gitleaks' list, which is read the same way.
+- **A second scanner may come back, Checkov too (the operator, #1374).** It went
+  for what it brought with it, not because one reader is enough. Lowering
+  Trivy's threshold is no stand-in: of 15 more findings, none was worth mending.
+
+**The bar for a known flaw (2026-12-27, the operator):** high or critical, for
+the whole repository. One that is accepted is named in code, and has an issue
+to take it out again. The operator: _"No BAD known flaw. It can have a minor
+issue."_ What a flaw nobody has rated counts as is open (#1375).
+
+- **It is written in `.github/dependency-review.yml`,** which GitHub's review of
+  a pull request reads. Until now that refused any flaw at all.
+- **One is accepted: `mcp` 1.29.0** (#1371). Only semgrep's own MCP server uses
+  it, and a rule refuses anything here that runs that. The entry is for that
+  version alone: once `uv.lock` holds another, a test asks for it to go.
+- **The next one comes alone,** as every added exemption does. This one came
+  with the switch that made GitHub see it, because each needs the other.
+
 ## History
 
 | Date       | What happened                                                                                                                                                                  |
@@ -800,6 +861,9 @@ once per run, as a small fix.
 | 2026-12-26 | The whole flow is reviewed before more is built. The shared security pull request goes, and two pieces are parked. The clean run is next                                       |
 | 2026-12-26 | The first try at a clean run is red: ten pull requests have no lock after a bad minute at GitHub. What it showed is mended, and security fixes say how bad they are            |
 | 2026-12-27 | `uv` takes over the Python packages the tools bring (#1034), after our own resolver for it was built and closed (#1364). One rule is to pick every version (#1299)             |
+| 2026-12-27 | The first `uv.lock` shows GitHub the flaws in what Checkov brings. It is to be replaced, and `uv` waits for that (#1368)                                                       |
+| 2026-12-27 | Seven rules of our own hold what only Checkov held (#1372), and Checkov is taken out, with 61 Python packages only it brought                                                  |
+| 2026-12-27 | Taking Checkov out (#1373) leaves one serious flaw in what the Python tools bring. It is accepted by name, and `uv` goes ahead (#1368)                                         |
 
 ## Deferred
 

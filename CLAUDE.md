@@ -584,8 +584,8 @@ lives beside its reader (#962).
   frontend**, the JavaScript/TypeScript tier, and **test / policy**, the
   repository's guards. Everything in them is hermetic, which is what lets
   a fork's pull request run it in full without reaching a credential. **scan /
-  misconfiguration** (Checkov), **scan / containers** (hadolint), **scan / workflows**
-  (zizmor) and **lint / spelling** (codespell) are four lanes that were one
+  containers** (hadolint), **scan / workflows**
+  (zizmor) and **lint / spelling** (codespell) are lanes that were one
   until #365: Super-Linter bundled them behind a single status, hung
   intermittently for its whole timeout, and blocked three pull requests in two
   days. Each tool is now pinned, owned by one lane, and names itself when it
@@ -617,7 +617,7 @@ lives beside its reader (#962).
   image, with `docker run --network none`: the one `main` built for what the
   checkout orders, found by its fingerprint and named in no file (#1159). The
   ledger, the removal check, the shard count, policy, unit, vet, validate,
-  shell, spelling, containers, misconfiguration, vulnerabilities, workflows
+  shell, spelling, containers, vulnerabilities, workflows
   (offline), format, frontend and the plan run this way;
   `policy/conftest/rules/offline_jobs` refuses a step of such a job's own, which
   would run on the runner with a network. The gates, which read GitHub's API to
@@ -861,8 +861,8 @@ floor a pull request may not drop below and is free to leave alone.
   human co-author is still correct and still passes.
 - **Each check has exactly one owner.** Formatting belongs to `pre-commit`,
   pinned to exact versions; CI runs that same file rather than its own copy of
-  the same tools. Analysis belongs to four pinned tools, one lane each -
-  Checkov, hadolint, zizmor and codespell - taken from their publishers,
+  the same tools. Analysis belongs to three pinned tools, one lane each -
+  hadolint, zizmor and codespell - taken from their publishers,
   version-pinned in `scripts/versions.env` and hash-pinned in
   `scripts/deliveries.lock`. Nothing is configured in both
   places - two copies of prettier, on two versions, is what put formatting

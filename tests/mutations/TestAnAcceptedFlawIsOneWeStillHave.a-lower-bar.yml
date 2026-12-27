@@ -1,0 +1,8 @@
+guard: TestAnAcceptedFlawIsOneWeStillHave
+file: .github/dependency-review.yml
+find: "fail-on-severity: high"
+replace: "fail-on-severity: critical"
+mentions: "The bar for the whole repository is high"
+why: >
+  One word lets every flaw rated high into the repository, and the review is
+  as green as it was.

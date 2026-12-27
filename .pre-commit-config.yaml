@@ -3,8 +3,8 @@
 #
 # The rule that keeps this honest: EACH CHECK HAS EXACTLY ONE OWNER. Formatting
 # is owned here, pinned to exact versions, and CI runs this same file rather
-# than its own copy of the same tools. Analysis is owned by four pinned tools
-# with one CI lane each - checkov, hadolint, zizmor and codespell - plus the
+# than its own copy of the same tools. Analysis is owned by three pinned tools
+# with one CI lane each - hadolint, zizmor and codespell - plus the
 # ShellCheck, Trivy, Semgrep and TruffleHog lanes beside them. One aggregate
 # used to own all of that and was replaced for the reason #365 records.
 #
@@ -18,9 +18,7 @@
 # is advice, and whether it ran is known only to the workstation, so nothing
 # in CI is ever skipped because a hook passed.
 # TestEveryLocalGuardIsAlsoEnforcedInCI and TestEveryPushHookRunsWhatCIRuns
-# hold that. Checkov is run whole and never handed files: given files rather
-# than the repository, it ignores .checkov.yaml's skip-path and loses what
-# other files say, so it would refuse what CI passes (measured 2026-12-09).
+# hold that.
 #
 # Three stages, three different jobs - default_stages keeps them from
 # bleeding into each other. Formatting has no explicit stage, so it inherits
@@ -396,15 +394,6 @@ repos:
         pass_filenames: false
         always_run: true
         verbose: true
-        stages: [pre-push]
-      # 4 commits, about 10 seconds: the whole repository, for the reason at
-      # the top of this file.
-      - id: misconfiguration
-        name: checkov (pre-push)
-        entry: task scan:misconfiguration
-        language: system
-        pass_filenames: false
-        files: (^\.github/|^infrastructure/|^clusters/|^\.checkov\.yaml$|\.tf$|Dockerfile$)
         stages: [pre-push]
       # 3 commits, under a second.
       - id: spelling

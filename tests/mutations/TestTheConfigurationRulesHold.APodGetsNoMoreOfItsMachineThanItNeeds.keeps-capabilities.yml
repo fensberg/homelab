@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: restricted_pods
+file: infrastructure/configs/scheduled-workflows.yaml
+find: "              drop: [ALL]\n"
+replace: "              drop: [NET_RAW]\n"
+mentions: "container exporter keeps capabilities it was never asked to need"
+why: >
+  Dropping one capability reads as care and leaves the dozen a container
+  starts with.

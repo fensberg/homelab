@@ -20,8 +20,8 @@
 #   - a floor lowered or taken away in tests/coverage-baseline.json: a
 #     language's coverage or a tier's count of tests (#1132);
 #   - a supplier or a host added to scripts/approved-suppliers.yml, or a
-#     suppression added (.checkov.yaml, .trivyignore.yaml, .gitleaks.toml,
-#     .github/zizmor.yml). Not the hosts of the offline fetch a job takes
+#     suppression added (.trivyignore.yaml, .gitleaks.toml,
+#     .github/zizmor.yml, .github/dependency-review.yml). Not the hosts of the offline fetch a job takes
 #     on as it is moved offline, which an offline job named already (#1152).
 #
 # Alone means the change touches only files that check (tests, rules, the
@@ -81,7 +81,7 @@ excuses := {"tests/mutations.yml", "tests/coverage-blocklist.yml"}
 
 floors_file := "tests/coverage-baseline.json"
 
-suppressions := {".checkov.yaml", ".trivyignore.yaml", ".gitleaks.toml", zizmor_config}
+suppressions := {".trivyignore.yaml", ".gitleaks.toml", ".github/dependency-review.yml", zizmor_config}
 
 # zizmor holds its exemptions by audit under rules, a map rather than a list:
 # each value under an audit is one, an ignore, a policy or a disable (#1104).

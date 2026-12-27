@@ -16,7 +16,7 @@
 // bypass and merges nothing, so the lock is reviewed as one a person ordered.
 //
 // WHY A LOCK. A delivery pinned only by version fixes the thing named and lets
-// everything it pulls in float. `checkov==3.3.17` resolves to over a hundred
+// everything it pulls in float. `semgrep==1.189.0` resolves to over sixty
 // packages, each fetched fresh on every install within whatever ranges its
 // maintainers declared - so a compromised release of any of them arrived
 // without anything in this repository changing (#416). A binary pinned only by
@@ -25,12 +25,12 @@
 //
 // ONE VERSION, ONE LOCKFILE. A delivery's version is decided in
 // scripts/versions.env and nowhere else. What kind of delivery it is is one
-// field on its tools: entry in scripts/approved-suppliers.yml - `pypi: checkov`,
+// field on its tools: entry in scripts/approved-suppliers.yml - `pypi: semgrep`,
 // or `fetch: <url>`. The lock is generated from both, nobody edits it, and
 // scripts/take-delivery.sh is the only thing that installs from it.
 //
 // A KIND IS A RESOLVER. Each section of the lock names its kind -
-// `# [pypi: checkov CHECKOV_VERSION=3.3.17]` - and a kind turns a declared
+// `# [pypi: semgrep SEMGREP_VERSION=1.189.0]` - and a kind turns a declared
 // version into pinned, hashed lines. PyPI is order-python.go; a file fetched
 // from a URL is order-fetch.go. A third is a new resolver, not a new mechanism.
 //

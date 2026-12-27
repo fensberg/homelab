@@ -701,9 +701,8 @@ tasks:
       - task: test:policy
 
   scan:
-    desc: "Misconfiguration, containers, workflows, code, vulnerabilities, secrets"
+    desc: "Containers, workflows, code, vulnerabilities, secrets"
     cmds:
-      - task: scan:misconfiguration
       - task: scan:containers
       - task: scan:workflows
       - task: scan:code
@@ -848,11 +847,6 @@ tasks:
           echo "::error::mobilize ran and the workspace holds no checkout."
           exit 1
         fi
-
-  scan:misconfiguration:
-    desc: "Checkov, by the rules .checkov.yaml sets"
-    cmds:
-      - checkov --directory . --quiet --compact --skip-download
 
   scan:containers:
     desc: "hadolint over every Dockerfile git tracks"

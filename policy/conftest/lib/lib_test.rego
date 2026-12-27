@@ -214,3 +214,19 @@ test_a_release_says_its_chart_either_way if {
 	lib.chart_of({"contents": {"spec": {"chartRef": {"kind": "OCIRepository", "name": "thing"}}}}) == "thing"
 	not lib.chart_of({"contents": {"spec": {}}})
 }
+
+rendered(kind, spec) := {"path": "l.json", "contents": {"layer": {"path": "apps"}, "documents": [{"kind": kind, "metadata": {"name": "x"}, "spec": spec}]}}
+
+test_a_pod_is_found_wherever_its_object_keeps_it if {
+	pod := {"metadata": {"labels": {"a": "b"}}, "spec": {"containers": [{"name": "c"}]}}
+	{template | some ["apps", _, template] in lib.pods} == {pod} with input as [rendered("Deployment", {"template": pod})]
+	{template | some ["apps", _, template] in lib.pods} == {pod} with input as [rendered("CronJob", {"jobTemplate": {"spec": {"template": pod}}})]
+	{doc | some ["apps", doc, doc] in lib.pods} == {{"kind": "Pod", "metadata": {"name": "x"}, "spec": pod.spec}} with input as [rendered("Pod", pod.spec)]
+	lib.pods == set() with input as [rendered("Service", {"ports": []})]
+	lib.pods == set() with input as [rendered("HelmRelease", {"values": {"template": pod}})]
+}
+
+test_yaml_files_are_every_mapping_in_a_yaml_file if {
+	files := [{"path": "a.yml", "contents": {"a": 1}}, {"path": "b.yaml", "contents": {}}, {"path": "c.json", "contents": {}}, {"path": "d.yml", "contents": ["x"]}]
+	{f.path | some f in lib.yaml_files} == {"a.yml", "b.yaml"} with input as files
+}

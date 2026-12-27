@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: playbook_downloads
+file: management/hypervisor/hypervisor-prep.yml
+find: "        dest: /usr/share/keyrings/tailscale-archive-keyring.gpg\n"
+replace: "        dest: /usr/share/keyrings/tailscale-archive-keyring.gpg\n        validate_certs: false\n"
+mentions: "get_url sets validate_certs: false"
+why: >
+  HTTPS with the certificate unchecked is private to whoever is on the way,
+  and to nobody else.

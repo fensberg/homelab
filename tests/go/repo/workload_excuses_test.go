@@ -10,12 +10,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// What a scanner is told not to say about a workload, and why it may be.
+// What nothing asks of a workload here, and why it need not.
 //
-// Checkov is silenced in four ways about what this repository runs, and each
-// silencing gives a reason about the workloads. A reason about a workload
-// stops being true when the workload changes, and nothing reads the reason
-// when it does. These read the workloads instead.
+// Scanners commonly want a CPU limit, a secret mounted as a file and a
+// HEALTHCHECK. None is asked for here, and each for a reason about the
+// workloads. Such a reason stops being true when the workload changes, and
+// nothing reads the reason when it does. These read the workloads instead.
 
 // workload is one container of one workload this repository's own manifests
 // declare.
@@ -87,8 +87,7 @@ func stringMap(n *yaml.Node) map[string]string {
 
 // A container with no CPU limit reserves CPU, and is limited in memory.
 //
-// Checkov wants a CPU limit on every container and is told not to ask. A CPU
-// limit is a quota: it stops a process at each boundary even on a node with
+// No container has to have a CPU limit. A CPU limit is a quota: it stops a process at each boundary even on a node with
 // cores free, which for a game people are moving around in is stutter. What
 // protects the node is the request, which reserves room, and the memory
 // limit, because memory cannot be throttled and the alternative to a limit
@@ -119,8 +118,8 @@ func TestAContainerWithNoCPULimitReservesCPUAndIsLimitedInMemory(t *testing.T) {
 
 // No Secret is written in the tree.
 //
-// Checkov wants a secret mounted as a file and not handed over in an
-// environment variable, and is told not to ask: the game server takes its
+// A secret may reach a workload in an environment variable and not only as a
+// mounted file: the game server takes its
 // password on its command line, so the value is in that container's process
 // table whichever way it arrives. What matters about a secret a workload
 // reads is where it came from, and that is held here. No manifest of this
@@ -148,7 +147,7 @@ func TestNoSecretIsWrittenInTheTree(t *testing.T) {
 		if isSecret {
 			t.Errorf("%s is a Secret, written in the repository.\n\n"+
 				"A secret a workload reads comes from the vault, through a Secret OpenTofu writes. "+
-				"One in git is public, and a scanner is silenced about how secrets reach a workload "+
+				"One in git is public, and nothing asks how secrets reach a workload "+
 				"on the ground that none is.", rel)
 		}
 	}
@@ -160,7 +159,7 @@ func TestNoSecretIsWrittenInTheTree(t *testing.T) {
 // Every image this repository builds is run by a manifest in it, or is the
 // one the offline checks run in.
 //
-// Checkov wants a HEALTHCHECK in every Dockerfile and is told not to ask,
+// No Dockerfile has to have a HEALTHCHECK,
 // because nothing built here runs anywhere but Kubernetes, and the kubelet
 // does not read that instruction: what decides whether a container is healthy
 // is the probes in its manifest. That is true of an image for as long as a
@@ -192,7 +191,7 @@ func TestEveryImageBuiltHereIsRunByAManifestHere(t *testing.T) {
 		name = strings.TrimSuffix(name, "-image")
 		if !slices.ContainsFunc(images, regexp.MustCompile(`^\S*-`+regexp.QuoteMeta(name)+`[@:]`).MatchString) {
 			t.Errorf("%s builds an image named for %q, and no manifest here runs one.\n\n"+
-				"Checkov is told not to ask for a HEALTHCHECK because everything built here runs under "+
+				"No HEALTHCHECK is asked for because everything built here runs under "+
 				"Kubernetes, whose probes are in the manifest, or is what the offline checks run in. "+
 				"An image nothing here runs is not known to.",
 				rel, name)

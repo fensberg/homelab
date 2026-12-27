@@ -56,7 +56,7 @@ governed:
     parsed_by: [conftest, semgrep]
     read_by: >-
       tofu validate against the placeholder config and tofu fmt
-      (task validate:infrastructure), plus checkov in the slow lane.
+      (task validate:infrastructure), plus Trivy (task scan:vulnerabilities).
   - kind: ".hcl"
     parsed_by: [conftest, semgrep]
     read_by: >-
@@ -94,7 +94,7 @@ governed:
     parsed_by: [conftest, semgrep]
     read_by: >-
       prettier and check-yaml via pre-commit, kubectl kustomize and kubeconform
-      for manifests (task validate:infrastructure), checkov for policy, and
+      for manifests (task validate:infrastructure), the rules in policy/conftest and Trivy, and
       TestRepositoryHasNoDuplicateKeys.
   - kind: ".yml"
     parsed_by: [conftest, semgrep]

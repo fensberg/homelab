@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: cluster_rights
+file: policy/conftest/lib/lib.rego
+find: "\tis_object(f.contents.layer)\n\tis_array(f.contents.documents)\n"
+replace: "\tis_object(f.contents.layers)\n\tis_array(f.contents.documents)\n"
+mentions: "nothing Flux applies was read, so no role was checked for the rights it gives"
+why: >
+  If a layer is found by a field no layer has, lib.rendered_layers picks
+  nothing, and a rule reading through it would pass on a repository it never
+  read.
