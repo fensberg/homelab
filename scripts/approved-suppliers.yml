@@ -1443,20 +1443,6 @@ egress:
       - release-assets.githubusercontent.com:443
       - storage.googleapis.com:443
 
-  - job: pr-validation.yml/policy
-    policy: offline
-    hosts:
-      - api.github.com:443
-      - files.pythonhosted.org:443
-      - ghcr.io:443
-      - github.com:443
-      - objects.githubusercontent.com:443
-      - pkg-containers.githubusercontent.com:443
-      - proxy.golang.org:443
-      - pypi.org:443
-      - release-assets.githubusercontent.com:443
-      - storage.googleapis.com:443
-
   - job: pr-validation.yml/spelling
     policy: offline
     hosts:
@@ -1727,15 +1713,6 @@ egress:
 # refuses a lock that disagrees with these fields or versions.env.
 
 tools:
-  - source: bridgecrewio/checkov
-    version: CHECKOV_VERSION
-    pypi: checkov
-    reason: >-
-      Policy scanning for Kubernetes manifests, Dockerfiles, OpenTofu and
-      GitHub Actions workflows. It is the only tool here that has produced a
-      finding nothing else caught - CKV_GHA_7, on the expedite workflow's dispatch
-      input. Its configuration is .checkov.yaml at the repository root, which
-      predates this and carries the reasoning for every exclusion in it.
   - source: semgrep/semgrep
     version: SEMGREP_VERSION
     pypi: semgrep

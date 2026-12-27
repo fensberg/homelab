@@ -25,13 +25,6 @@
 # still on.
 
 tools:
-  checkov:
-    arrives_as: [CHECKOV_VERSION, misconfiguration]
-    marks: ["checkov:skip="]
-    config:
-      - file: .checkov.yaml
-        lists: [skip-check, skip-path]
-
   semgrep:
     arrives_as: [SEMGREP_VERSION]
     marks: ["nosemgrep"]

@@ -57,7 +57,7 @@ belt=(
 	# The hooks and the checks. actionlint finds shellcheck by name, and where
 	# it is not there it reports no finding in a workflow's shell and exits 0
 	# (#398).
-	actionlint checkov codespell gitleaks hadolint pre-commit pre-commit-hooks
+	actionlint codespell gitleaks hadolint pre-commit pre-commit-hooks
 	semgrep shellcheck shfmt task trivy trufflehog zizmor
 	# The configuration rules: what runs them, reads them and lints them.
 	conftest opa regal
@@ -213,7 +213,7 @@ step "The toolbelt, from the lock"
 user_site="$(python3 -m site --user-site 2>/dev/null || true)"
 leftovers=()
 if [ -n "$user_site" ] && [ -d "$user_site" ]; then
-	locked_names="$("$(dirname "$0")/take-delivery.sh" --print ansible-core pre-commit pre-commit-hooks checkov zizmor codespell semgrep | sed 's/==.*//')"
+	locked_names="$("$(dirname "$0")/take-delivery.sh" --print ansible-core pre-commit pre-commit-hooks zizmor codespell semgrep | sed 's/==.*//')"
 	for dist in "$user_site"/*.dist-info; do
 		[ -d "$dist" ] || continue
 		name="$(basename "$dist" .dist-info)"

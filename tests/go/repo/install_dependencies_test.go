@@ -35,7 +35,7 @@ var setupTools = []string{
 	"unzip", "go", "node", "npm", "npx", "pnpm", "corepack", "tofu", "op",
 	"kubectl", "talosctl", "flux", "helm", "age", "age-keygen", "rclone",
 	"task", "ansible", "ansible-playbook", "ansible-galaxy", "python3",
-	"pre-commit", "checkov", "zizmor", "codespell", "hadolint", "shellcheck",
+	"pre-commit", "zizmor", "codespell", "hadolint", "shellcheck",
 }
 
 // setupFixture is a throwaway repository the script can configure without

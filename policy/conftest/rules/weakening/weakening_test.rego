@@ -151,8 +151,8 @@ test_an_excuse_reworded_is_not_one_added if {
 }
 
 test_a_suppression_added_beside_code_is_refused if {
-	skip := file(".checkov.yaml", "M", {"skip-check": ["CKV_A"]}, {"skip-check": ["CKV_A", "CKV_B"]})
-	says(weakening.deny, ".checkov.yaml suppresses more: skip-check CKV_B") with input as change([skip, code])
+	skip := file(".trivyignore.yaml", "M", {"misconfigurations": ["A"]}, {"misconfigurations": ["A", "B"]})
+	says(weakening.deny, ".trivyignore.yaml suppresses more: misconfigurations B") with input as change([skip, code])
 }
 
 egress(hosts) := {"egress": [{"job": "w.yml/j", "policy": "block", "hosts": hosts, "reason": "why"}]}
