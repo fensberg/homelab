@@ -118,8 +118,8 @@ https://github.com/open-policy-agent/opa/releases/download/v1.23.2/opa_linux_amd
 https://raw.githubusercontent.com/yannh/kubeconform/v0.8.0/scripts/openapi2jsonschema.py --hash=sha256:d145babfbb765004030764e1b4e518bfb7a4bd7f111691a08fa57983b81881f3
 # [end]
 
-# [fetch: opentofu TOFU_VERSION=1.13.12]
-https://github.com/opentofu/opentofu/releases/download/v1.13.12/tofu_1.13.12_linux_amd64.tar.gz --hash=sha256:febcebe26ebe2929634b30af516666aa37ca41a96d327c05282180e3f135eaa7
+# [fetch: opentofu TOFU_VERSION=1.13.13]
+https://github.com/opentofu/opentofu/releases/download/v1.13.13/tofu_1.13.13_linux_amd64.tar.gz --hash=sha256:a3abfbe70027d0fe860b3c47d8fb4cdc7c306a74cc7ffaf1761cd7a99234088f
 # [end]
 
 # [fetch: oras ORAS_VERSION=1.5.0]
