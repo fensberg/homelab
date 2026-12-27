@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: playbook_downloads
+file: policy/conftest/lib/lib.rego
+find: "\tis_yml(f.path)\n\tis_object(f.contents)\n"
+replace: "\tis_yml(f.path)\n\tis_array(f.contents)\n"
+mentions: "no playbook was read that fetches or installs anything, so none was checked for how"
+why: >
+  If a YAML file is taken for a list, lib.yaml_files picks nothing, and a
+  rule reading through it would pass on a repository it never read.

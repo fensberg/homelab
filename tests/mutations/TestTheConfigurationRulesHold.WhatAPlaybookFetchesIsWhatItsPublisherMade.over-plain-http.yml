@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: playbook_downloads
+file: management/hypervisor/hypervisor-prep.yml
+find: '        url: "https://pkgs.tailscale.com/stable'
+replace: '        url: "http://pkgs.tailscale.com/stable'
+mentions: "get_url asks http://pkgs.tailscale.com"
+why: >
+  The key every later package is checked against would be whatever somebody
+  on the way sent.

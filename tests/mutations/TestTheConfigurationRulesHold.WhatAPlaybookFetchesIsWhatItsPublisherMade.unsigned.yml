@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: playbook_downloads
+file: management/hypervisor/hypervisor-prep.yml
+find: "        name: \"tailscale={{ tailscale_version }}\"\n"
+replace: "        name: \"tailscale={{ tailscale_version }}\"\n        allow_unauthenticated: true\n"
+mentions: "apt sets allow_unauthenticated: true"
+why: >
+  A package nobody signed is installed as root on the machine under
+  everything else.

@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cluster_rights
+file: modules/infrastructure/platform/certificates.tf
+find: "resource \"kubernetes_namespace\" \"certificates\" {\n"
+replace: "resource \"kubernetes_cluster_role\" \"planted\" {\n  metadata {\n    name = \"planted\"\n  }\n  rule {\n    api_groups = [\"\"]\n    resources  = [\"users\"]\n    verbs      = [\"impersonate\"]\n  }\n}\n\nresource \"kubernetes_namespace\" \"certificates\" {\n"
+mentions: "kubernetes_cluster_role.planted may impersonate others"
+why: >
+  A role OpenTofu makes is in no file Flux applies, so only its plan says
+  what it gives.

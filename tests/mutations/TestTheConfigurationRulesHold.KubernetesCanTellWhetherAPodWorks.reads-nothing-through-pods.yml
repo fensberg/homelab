@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: pod_probes
+file: policy/conftest/lib/lib.rego
+find: "\tis_array(pod.spec.containers)\n"
+replace: "\tis_array(pod.spec.container)\n"
+mentions: "no pod was read from what Flux applies, so none was checked for its probes"
+why: >
+  If a pod is found by a field no pod has, lib.pods picks nothing, and a
+  rule reading through it would pass on a repository it never read.

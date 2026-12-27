@@ -27,12 +27,10 @@ opentofu contains f if {
 	endswith(f.path, ".tf")
 }
 
-# plan is every resource a plan of the estate's or a site's roots would
-# make, as [path, resource] - plan_scope says which: the plans the rule
-# harness makes from nothing, with a stand-in for every value the vault
-# supplies, each resource with its address, its type and the values it would
-# be made with, wherever in the plan's modules it is declared. A plan is found by what it is - what
-# `tofu show -json` writes of a saved plan - and not by where it was written.
+# plan is every resource a plan of the estate's or a site's roots would make,
+# in any of its modules, as [path, resource] - plan_scope says which. The rule
+# harness plans from nothing, with a stand-in for every value of the vault's.
+# A plan is found by what it is: what `tofu show -json` writes of a saved one.
 plan contains [f.path, r] if {
 	some f in input
 	is_object(f.contents)
@@ -40,12 +38,11 @@ plan contains [f.path, r] if {
 	some r in resources_of(f.contents.planned_values)
 }
 
-# pinned_plan is every resource a plan of a site's roots would make with the
-# modules of the release the site's line names, as [path, resource]: what a
-# converge of that site applies once a change merges and before its line
+# pinned_plan is the same made with the modules of the release a site's line
+# names: what a converge applies once a change merges and before the line
 # moves. Flux applies what merges at once, so what it needs of the platform
-# is held to these too. The harness hands each over under pinned_plan, so
-# plan and its siblings, which are what the change makes, never read one.
+# is held to these too. Handed over under a key of its own, so plan and its
+# siblings never read one.
 pinned_plan contains [f.path, r] if {
 	some f in input
 	is_object(f.contents)
@@ -72,8 +69,7 @@ plan_changes contains [f.path, c] if {
 	some c in f.contents.resource_changes
 }
 
-# running_machine is whether a change is to a machine that runs, as the
-# hypervisor holds one. A template is never running.
+# running_machine is whether a change is to a machine, and not a template.
 running_machine(c) if {
 	c.type == "proxmox_virtual_environment_vm"
 	not object.get(c.change, ["before", "template"], false)
@@ -112,14 +108,11 @@ resources_of(planned) := {r |
 	is_object(r.values)
 }
 
-# plan_configuration is every resource as a plan's configuration declares
-# it, as [path, address, resource]: its address with the modules it is
-# declared in, and each of its arguments as the plan gives an expression
-# (expressions, which a resource written with no arguments has none of) -
-# a constant_value when it is written as one, and the references it is
-# worked out from when it is not. What a value is made from, where the
-# values alone cannot say: a value worked out from a stand-in for the vault
-# reads as the stand-in.
+# plan_configuration is every resource as a plan's configuration declares it,
+# as [path, address, resource]: its address with its modules, and under
+# expressions each argument it was written with - a constant_value, or the
+# references it is worked out from. What a value is made from, where the value
+# alone reads as a stand-in for the vault's.
 plan_configuration contains [f.path, address, r] if {
 	some f in input
 	is_object(f.contents)
@@ -196,11 +189,9 @@ label_of(l) := l if is_string(l)
 
 label_of(l) := "" if not is_string(l)
 
-# provider_locks is every provider a lock file locks, as [path, source]:
-# what `tofu init` writes beside a root or a module to say which providers
-# it was initialised with and the hashes they must match. A lock file is
-# found by what it is - providers, each with its hashes - and not by its
-# name.
+# provider_locks is every provider a lock file locks, as [path, source]. A
+# lock file is found by what it is - providers, each with the hashes it must
+# match, as `tofu init` writes them - and not by its name.
 provider_locks contains [f.path, source] if {
 	some f in input
 	is_object(f.contents)
@@ -210,8 +201,7 @@ provider_locks contains [f.path, source] if {
 	is_array(each.hashes)
 }
 
-# dockerfiles is every Dockerfile, as Conftest reads one: its instructions in
-# order, each with the stage it is in.
+# dockerfiles is every Dockerfile: its instructions in order, with their stage.
 dockerfiles contains f if {
 	some f in input
 	is_array(f.contents)
@@ -228,8 +218,7 @@ at(path) := [f | some f in input; f.path == path]
 # named is every document of every file of one name, in whatever directory.
 named(name) := [f | some f in input; endswith(f.path, $"/{name}")]
 
-# facts is every fact, by its name: a JSON file directly under config/facts,
-# each a value more than one language here needs and written there once.
+# facts is every fact, by its name: a JSON file directly under config/facts.
 facts[name] := f.contents if {
 	some f in input
 	parts := split(f.path, "/")
@@ -264,17 +253,34 @@ flux_applied contains p if {
 	some p in f.contents.flux_applied
 }
 
-# rendered_layers is what Flux applies, as the rule harness renders it, as
-# [path, layer, documents]: each layer's header - its name, namespace, the
-# directory it applies, what it substitutes from, and the stand-ins
-# validation derives for applications - and the documents
-# kustomize builds from that directory, before anything is substituted. An
-# application's directory no layer applies has a layer with no name.
+# rendered_layers is what Flux applies, as [path, layer, documents]: a header
+# - its name, namespace, directory, what it substitutes from and validation's
+# stand-ins - and what kustomize builds from that directory, before anything
+# is substituted. An application no layer applies has a layer with no name.
 rendered_layers contains [f.path, f.contents.layer, f.contents.documents] if {
 	some f in input
 	is_object(f.contents)
 	is_object(f.contents.layer)
 	is_array(f.contents.documents)
+}
+
+# pods is every pod Flux would start, as [directory, object, pod]: whatever
+# in an object of a layer holds containers. A release's values hold parts of
+# one, which its chart makes whole: those are its rendering's to show (#1262).
+pods contains [layer.path, doc, pod] if {
+	some [_, layer, docs] in rendered_layers
+	some doc in docs
+	doc.kind != "HelmRelease"
+	walk(doc, [_, pod])
+	is_array(pod.spec.containers)
+}
+
+# yaml_files is every document of every YAML file that is a mapping. Conftest hands
+# each entry of a list, as a playbook is one, as a document of its own.
+yaml_files contains f if {
+	some f in input
+	is_yml(f.path)
+	is_object(f.contents)
 }
 
 # what_pinned_actions_run is what each action this repository pins runs in turn, at
@@ -354,9 +360,7 @@ event_pin := `github\.event_name\s*(==|!=)\s*'([a-z_]+)'`
 # kept_from is whether a job's condition keeps it from an event, by naming
 # another event it runs on, or this one as the event it does not. A condition
 # with an alternative in it, or one that names no event, keeps it from none:
-# what cannot be read here is taken to run. Two rules ask this, and while
-# each read it for itself one took "not a push" to mean "not a pull request",
-# and looked at almost none of the lanes a pull request runs.
+# what cannot be read here is taken to run.
 kept_from(cond, e) if {
 	not contains(cond, "||")
 	some m in regex.find_all_string_submatch_n(event_pin, cond, -1)
@@ -454,8 +458,7 @@ trigger_names(on) := object.keys(on) if is_object(on)
 
 trigger_names(null) := set()
 
-# steps_with_env is every step of a runnable file with the environment it
-# runs in: [file, where, step, environments], the step's own last.
+# steps_with_env is [file, where, step, environments], the step's own last.
 steps_with_env contains [file, $", job {name}", step, [object.get(doc, "env", {}), object.get(job, "env", {}), object.get(step, "env", {})]] if {
 	some file, doc in runnable
 	some name, job in object.get(doc, "jobs", {})
@@ -476,9 +479,8 @@ classes_of(doc) := {v |
 	v != ""
 }
 
-# chart_of is the chart a release installs: the one it names in a Helm
-# repository, or the source it takes, which is named for the chart it holds
-# (rules.releases).
+# chart_of is the chart a release installs: the one it names, or its source,
+# which is named for the chart it holds (rules.releases).
 chart_of(f) := f.contents.spec.chart.spec.chart
 
 chart_of(f) := f.contents.spec.chartRef.name

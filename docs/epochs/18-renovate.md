@@ -725,6 +725,50 @@ once per run, as a small fix.
     every 20 minutes is over the half of GitHub's allowance it may use. It asks
     every 25 now.
 
+### Checkov is replaced by rules of our own
+
+**Chose (2026-12-27, the operator):** Checkov goes. What it alone caught
+becomes rules in `policy/conftest`, in a change before the one that removes it.
+**Because:** it brings 61 of the 161 Python packages our tools need. Two of
+them have flaws nobody has mended, one critical, and it holds back a mended
+`virtualenv`. Trivy reads the same files, and is not Python. The operator: _"At
+what point does it make more sense to migrate to a different tool than to
+force a broken tool to fit?"_
+**Rejected:** an install of its own, which works around it and keeps its
+flaws. And going back to the last version with none, from December 2023, which
+knows 170 checks fewer and would stay there.
+
+- **Why we had it.** It came inside Super-Linter on 2026-08-17, and no reason
+  was written. When that was split up it was kept, as "the only tool here that
+  has produced a finding nothing else caught": `CKV_GHA_7`. Since then that
+  check has been skipped, and `dispatch_inputs` does its work.
+- **What speaks for it.** Trivy and Semgrep overlapped with it on purpose, as a
+  second opinion. In October it objected to a playbook reading the host's
+  metrics over plain HTTP, and they went over to TLS. So it goes only once each
+  check that applies is caught by something else.
+- **Tried by breaking a copy of the repository once per check.** Of 55 checks,
+  Trivy catches 17 as its lane runs it, and zizmor and our own rules 14. That
+  left 24. Its other 56 are about the control plane's own pods, which Talos
+  runs and nobody writes here. It never read our Dockerfiles, because it leaves
+  out directories whose name starts with a dot. gitleaks found each planted
+  secret it did.
+- **Seven rules hold 22 of the 24:** `restricted_pods`, `pod_probes`,
+  `pod_network_policy`, `cluster_identity`, `cluster_rights`,
+  `default_namespace` and `playbook_downloads`. They judge what kustomize
+  builds and what OpenTofu plans, and not the files.
+- **Two are dropped by name (the operator):** `CKV_K8S_40`, a user above 10000,
+  because not being root is what counts; and `CKV2_ANSIBLE_3`, that a block
+  handles its own errors, which is style.
+- **Flux's own install is judged too.** Checkov was told to leave it out
+  (#1263). A pod says how it speaks to the cluster's API by a setting, or by
+  naming an account of its own, as Flux's do.
+- **What a chart makes is not judged yet,** as before. That waits for #1262,
+  where Trivy and these rules read it.
+
+**The bar for a known flaw (2026-12-27, the operator):** high or critical, for
+the whole repository. One that is accepted is named in code, and has an issue
+to take it out again.
+
 ## History
 
 | Date       | What happened                                                                                                                                                                  |
@@ -743,6 +787,7 @@ once per run, as a small fix.
 | 2026-12-26 | The runners' design and the cache are agreed, the new runner version merges (#1308), deploys run again (#1311), and this record is made                                        |
 | 2026-12-26 | The whole flow is reviewed before more is built. The shared security pull request goes, and two pieces are parked. The clean run is next                                       |
 | 2026-12-26 | The first try at a clean run is red: ten pull requests have no lock after a bad minute at GitHub. What it showed is mended, and security fixes say how bad they are            |
+| 2026-12-27 | The first `uv.lock` shows GitHub the flaws in what Checkov brings. It is to be replaced, and `uv` waits for that (#1368)                                                       |
 
 ## Deferred
 

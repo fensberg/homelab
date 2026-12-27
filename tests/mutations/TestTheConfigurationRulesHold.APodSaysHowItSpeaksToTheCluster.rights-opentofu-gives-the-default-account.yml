@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cluster_identity
+file: modules/infrastructure/platform/certificates.tf
+find: "resource \"kubernetes_namespace\" \"certificates\" {\n"
+replace: "resource \"kubernetes_role_binding\" \"planted\" {\n  metadata {\n    name      = \"planted\"\n    namespace = \"certificates\"\n  }\n  role_ref {\n    api_group = \"rbac.authorization.k8s.io\"\n    kind      = \"ClusterRole\"\n    name      = \"view\"\n  }\n  subject {\n    kind      = \"ServiceAccount\"\n    name      = \"default\"\n    namespace = \"certificates\"\n  }\n}\n\nresource \"kubernetes_namespace\" \"certificates\" {\n"
+mentions: "kubernetes_role_binding.planted gives rights to the default account"
+why: >
+  A binding OpenTofu makes is in no file Flux applies, so only its plan says
+  whom it gives rights to.
