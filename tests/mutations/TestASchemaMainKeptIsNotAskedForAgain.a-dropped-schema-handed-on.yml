@@ -1,0 +1,9 @@
+guard: TestASchemaMainKeptIsNotAskedForAgain
+file: .github/workflows/offline/action.yml
+find: 'mv "$OFFLINE/schemas" "$OFFLINE/schemas-kept"'
+replace: 'cp -r "$OFFLINE/schemas" "$OFFLINE/schemas-kept"'
+mentions: "other schemas than the lock orders"
+why: >
+  An older copy can hold a schema the lock has dropped since. Handed to the
+  check, a manifest of that kind passes here and is refused wherever the
+  schemas are fetched afresh.

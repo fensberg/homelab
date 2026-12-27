@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cache_writers
+file: .github/workflows/warm-caches.yml
+find: "    cache-mode: write\n"
+replace: "    # cache-mode: write\n"
+mentions: "does not say cache-mode: write"
+why: >
+  GitHub drops what a job without write saves and says so in a log alone, so the
+  cache would empty and every run be green (#1304).

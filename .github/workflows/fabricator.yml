@@ -45,6 +45,7 @@ on:
 # registry. Scorecard flags the workflow-level form.
 permissions:
   contents: read
+cache-mode: none
 concurrency:
   group: fabricator
   cancel-in-progress: false

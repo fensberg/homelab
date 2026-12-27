@@ -28,9 +28,11 @@ on:
       - "**/.terraform.lock.hcl"
       - ".github/**/*.yml"
       - "scripts/versions.env"
+      - "scripts/deliveries.lock"
   workflow_dispatch:
 permissions:
   contents: read
+cache-mode: read
 # Two merges in quick succession would otherwise both compile and race to save
 # the same key; the second is redundant once the first has run.
 concurrency:
@@ -51,6 +53,9 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    # The one job that may write to the cache
+    # (policy/conftest/rules/cache_writers).
+    cache-mode: write
     steps:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
@@ -62,6 +67,6 @@ jobs:
         with:
           run: task cache:warm
           working-directory: .
-          tools: opentofu conftest
+          tools: opentofu kubeconform conftest
           compiles: "true"
           keep: "true"

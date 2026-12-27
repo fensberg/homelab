@@ -125,6 +125,7 @@ on:
 
 permissions:
   contents: read
+cache-mode: none
 
 # One at a time. Two runs taking the same delivery would open the same pull
 # request twice and race each other to merge it.

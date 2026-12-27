@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: read
+cache-mode: none
 
 concurrency:
   group: weakening-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}

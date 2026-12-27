@@ -13,6 +13,8 @@
 // WHAT IS WRITTEN IS TRIED. A chart takes a value at a path it does not read
 // without a word, so the chart is rendered again with what was written, and
 // refused unless it runs every image by its new digest.
+//
+// The schemas of what the chart defines come with it (chart-schemas.go).
 package main
 
 import (
@@ -44,6 +46,9 @@ import (
 type helmRelease struct {
 	Name, Namespace, Chart, Version, Repository string
 	Values                                      map[string]any
+	// Definitions asks for what the chart defines too, which Flux installs
+	// unless the release says to skip them.
+	Definitions, SkipsDefinitions bool
 }
 
 // chartImage is one image a release's values name. holder is the mapping it is
@@ -91,7 +96,8 @@ func renderImageDigests(args []string) int {
 		if err != nil {
 			return refuses(err)
 		}
-		written, moved, err := withImageDigests(string(body), envfile.Parse(string(stand)), renderChart, registryDigest)
+		given := envfile.Parse(string(stand))
+		written, moved, err := withImageDigests(string(body), given, renderChart, registryDigest)
 		if err != nil {
 			return refuses(fmt.Errorf("%s: %w", rel, err))
 		}
@@ -102,6 +108,13 @@ func renderImageDigests(args []string) int {
 			fmt.Printf("%s: %s\n", rel, m)
 		}
 		fmt.Printf("%s: %d image(s) moved with their chart\n", rel, len(moved))
+		releases, err := releasesIn(written, given)
+		if err != nil {
+			return refuses(fmt.Errorf("%s: %w", rel, err))
+		}
+		if err := drawChartSchemas(root, releases, renderChart, ownScripts); err != nil {
+			return refuses(fmt.Errorf("%s: %w", rel, err))
+		}
 	}
 	return 0
 }
@@ -241,6 +254,7 @@ func releasesIn(body string, stand map[string]string) ([]helmRelease, error) {
 		out = append(out, helmRelease{
 			Name: text(doc, "metadata", "name"), Namespace: text(doc, "metadata", "namespace"),
 			Chart: chart.Name, Version: chart.Version, Repository: chart.Repository, Values: values,
+			SkipsDefinitions: text(doc, "spec", "install", "crds") == "Skip",
 		})
 	}
 	return out, nil
@@ -384,6 +398,9 @@ func renderChart(r helmRelease) (string, error) {
 	}
 	cmd := exec.Command("bash", "./scripts/tasks/render/chart.sh", deliveries.ImageDigestsVerb, out,
 		r.Name, r.Chart, r.Version, r.Repository, "--namespace", r.Namespace, "--values", in)
+	if r.Definitions && !r.SkipsDefinitions {
+		cmd.Args = append(cmd.Args, "--include-crds")
+	}
 	cmd.Dir = repository
 	if said, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("rendering %s %s: %w\n%s", r.Chart, r.Version, err, bytes.TrimSpace(said))

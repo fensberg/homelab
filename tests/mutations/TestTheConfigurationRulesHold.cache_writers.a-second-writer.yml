@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: cache_writers
+file: .github/workflows/integration-tests.yml
+find: "    timeout-minutes: 45\n"
+replace: "    timeout-minutes: 45\n    cache-mode: write\n"
+mentions: "only the job that keeps what the checks fetch may write"
+why: >
+  The nightly integration run kept its own compiled Go in the cache for months
+  and nothing said it might not (#1304).

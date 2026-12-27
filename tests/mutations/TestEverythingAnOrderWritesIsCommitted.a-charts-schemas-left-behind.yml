@@ -1,0 +1,12 @@
+guard: TestEverythingAnOrderWritesIsCommitted
+file: .github/renovate.json
+find: |-
+  "infrastructure/**/*.yaml",
+            "scripts/tasks/validate/crds/*.json"
+replace: '"infrastructure/**/*.yaml"'
+mentions: "a chart that moves writes scripts/tasks/validate/crds/"
+why: >
+  The schemas of what a chart defines are drawn when the chart moves, and
+  Renovate commits only what a rule names. Left out, the pull request has the
+  new chart and the schemas of the one before, which is how it arrived red
+  (#1336).

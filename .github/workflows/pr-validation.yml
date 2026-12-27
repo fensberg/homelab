@@ -26,6 +26,7 @@ on:
   merge_group:
 
 permissions: read-all
+cache-mode: read
 # The tests that run in a check of their own (the ledger, the coverage
 # guard, the removal check) are named once, in taskfile.yml's env, which
 # every task here reads.

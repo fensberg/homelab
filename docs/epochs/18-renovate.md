@@ -81,11 +81,9 @@ This does not wait for the list above.
       (the operator, 2026-12-27).
   - [x] Cilium, the cloud controllers and Flux: what each renders to, and the
         schemas of Cilium's and Flux's definitions (#1348).
-  - [ ] The schemas of a chart's definitions, where a manifest here uses one:
-        CloudNativePG, cert-manager and the Prometheus stack. A pull request
-        of its own once #1348 merges, because it uses the script that adds.
-        A chart's update still waits for somebody to read the chart, until
-        #1262.
+  - [x] The schemas of a chart's definitions, where a manifest here uses one:
+        CloudNativePG, cert-manager and the Prometheus stack. A chart's update
+        still waits for somebody to read the chart, until #1262.
 
 ### Afterwards, and not needed to close
 
@@ -94,7 +92,7 @@ This does not wait for the list above.
 | What each chart makes is committed and scanned. Chart updates wait for it             | #1262, up next                      |
 | Go back to an older version when nothing newer has the fix                            | #1299                               |
 | Say when a package should be left for another one                                     | Below                               |
-| Clear the Actions cache once a week and fill it again. Proposed, not agreed           | #1304                               |
+| One writer to the Actions cache, checked before it saves. The sweeper clears it       | #1304                               |
 | Trials for a red security pull request. Parked, 2026-12-26                            | Below                               |
 | Newer versions, as commits on a branch the agent has committed to. Parked, 2026-12-26 | Below                               |
 | Each image is pinned once                                                             | #1143                               |
@@ -395,9 +393,9 @@ one, and GitHub refused one of them (503).
   version it matches is moved by something else.
 - **Every chart moves (2026-12-24).** cert-manager's, CloudNativePG's and
   the monitoring stack's waited for a run to make the schemas of what they
-  define. A run does not: that takes a program run from the update's own
-  branch, which is what a run may not do. So such an update fails until the
-  schemas are made on its own pull request (`task render-crds`).
+  define. A run did not, because that took a program run from the update's own
+  branch, which is what a run may not do. Since 2026-12-27 it does: `main`'s
+  script draws them from the chart that is rendered for its images.
 - **A chart in a registry is locked to its fingerprint (2026-12-24, the
   operator).** The runner controller's, its runners' and the storage
   driver's were taken by version, and a version in a registry can be moved.
@@ -686,8 +684,27 @@ once per run, as a small fix.
   size of the change decide.
 - **Left out: the Node packages.** Saving them needs one more host allowed, and
   that comes in a pull request of its own (#1315).
+- **The schemas are kept too (2026-12-27, #1351).** They were left out and
+  nobody noticed: `validate / infrastructure` fetched 18 files on every run,
+  and one that answered 503 three times put #1349 out of the merge queue. An
+  older copy can hold a schema the lock has dropped, so only a file with a hash
+  in the lock is taken from it.
+- **What the cache holds, measured 2026-12-27.** Four current parts, 566 MB,
+  each under the key `main`'s files give. The providers are within 0.2% of what
+  their publishers serve, and the Go modules within 0.7% of a fresh download. In
+  the last two runs the checks asked for a part 68 times, and each was there.
 - **The store is over its limit already:** 10.7 GB against 10, about 9.4 GB of
   it copies nothing will read again (#1304).
+- **One job writes to it (2026-12-27, the operator, #1304).** Every job could,
+  by GitHub's default, and what `main`'s jobs write is what every pull request's
+  checks read. Now each workflow says `cache-mode`, GitHub holds its jobs to it,
+  and `policy/conftest/rules/cache_writers` refuses a second writer.
+  - The nightly integration run was one. It keeps no Go cache now, and compiles
+    its tests each night.
+  - actionlint does not know the key, and is told to let it by until it does
+    (#1352).
+  - Still to come: what is kept is held to its lock before it is saved, and the
+    sweeper clears what nobody reads.
 
 ## History
 

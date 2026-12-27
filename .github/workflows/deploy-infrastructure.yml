@@ -52,6 +52,7 @@ on:
 
 permissions:
   contents: read
+cache-mode: none
 
 # One at a time per ref. A converge is never cancelled mid-flight: there is one
 # estate and one state lock, and a cancelled apply is how state gets left

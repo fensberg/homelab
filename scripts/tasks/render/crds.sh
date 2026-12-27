@@ -26,8 +26,8 @@
 #   scripts/tasks/render/crds.sh --again SOURCE PATH [CHECKOUT]
 #
 # The second form draws again only the schemas already here that came from
-# one file or delivery, from what is at PATH now, and names SOURCE on each.
-# The order Renovate runs asks for it when it moves Cilium or Flux: main's
+# one source, from what is at PATH now, and names SOURCE on each. What
+# Renovate runs asks for it when it moves Cilium, Flux or a chart: main's
 # copy of this, on the checkout of the branch being made, so it runs what is
 # beside this file and nothing of that checkout.
 #

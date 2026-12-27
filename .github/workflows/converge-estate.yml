@@ -43,6 +43,7 @@ on:
 
 permissions:
   contents: read
+cache-mode: none
 
 # One converge at a time, and never cancelled: an apply stopped part-way is
 # the state nobody can reason about. A check for drift queues apart from

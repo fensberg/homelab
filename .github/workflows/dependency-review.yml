@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+cache-mode: none
 
 # A newer push to the same pull request replaces this run. It reads the
 # pull request as it now is, and an answer about a commit that has been
