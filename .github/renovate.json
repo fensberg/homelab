@@ -210,10 +210,9 @@
       "enabled": false
     },
     {
-      "description": "Talos moves by itself, and Kubernetes by itself with its client. A patch has a pull request of its own, so that a minor version nobody has taken up yet does not hide it. Which Kubernetes our Talos runs is written by the order too, and scripts/tasks/update/set-aside.sh tells Renovate, so that one it does not run is not proposed",
+      "description": "Talos moves by itself, and Kubernetes by itself with its client. Each goes to the newest patch of the line it is on, and then to the next minor version, so there is one pull request and never two to choose between: scripts/procurement/version-choice.go tells Renovate. Which Kubernetes our Talos runs is written by the order too, and scripts/tasks/update/set-aside.sh tells Renovate, so that one it does not run is not proposed",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": ["siderolabs/talos"],
-      "separateMinorPatch": true,
       "groupName": "Talos",
       "groupSlug": "talos"
     },
@@ -221,7 +220,6 @@
       "description": "Kubernetes and kubectl. The plan refuses one for a site that stands (policy/conftest/rules/plan_keeps_a_sites_kubernetes), until machines can be moved to it one at a time",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": ["kubernetes/kubernetes"],
-      "separateMinorPatch": true,
       "groupName": "Kubernetes",
       "groupSlug": "kubernetes"
     },

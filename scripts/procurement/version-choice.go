@@ -5,6 +5,10 @@
 // any more. A serious flaw is one rated high or critical. A lesser one, and
 // one nobody has rated (#1375), is named and decides nothing.
 //
+// Talos and Kubernetes go one release line at a time, as both say to: to the
+// newest patch of the line we are on, and then to the next line. So one version
+// of each is proposed and never two to choose between.
+//
 // Where the version we have has a serious flaw and nothing newer is free of
 // one, the newest older version that is free is the one to be on. A tool goes
 // back to it by a pull request. A part of the platform, a provider and a chart
@@ -151,6 +155,51 @@ func limitOf(by string, v version) string {
 		by, v.numbers[3] = by[:1], 0
 	}
 	return by + v.String()
+}
+
+// lineToTake is a bar for every later version that is not of the one line to
+// go to now, and nil when there is no later version. That is the line we are
+// on while it has a later patch, and else the next. The next comes first when
+// ours is over, or when it alone has a version free of serious flaws.
+//
+// A patch counts from the day it is out, though it is proposed a week later:
+// the next line would else be proposed for that week and withdrawn again.
+func lineToTake(v version, all []published, out []bar, serious []flaw, over bool) *bar {
+	var later []version
+	for _, r := range all {
+		if at, ok := versionOf(r.Tag); ok && !r.Test && at.before == "" && at.compare(v) > 0 && !barred(at, out) {
+			later = append(later, at)
+		}
+	}
+	if len(later) == 0 {
+		return nil
+	}
+	slices.SortFunc(later, version.compare)
+	to := later[0]
+	free := func(line version) bool {
+		return slices.ContainsFunc(later, func(at version) bool {
+			return at.near(line) == sameMinor && !slices.ContainsFunc(serious, func(f flaw) bool { in, _ := f.known(at); return in })
+		})
+	}
+	next := slices.IndexFunc(later, func(at version) bool { return at.near(v) != sameMinor })
+	if next > 0 && (over || !free(v) && free(later[next])) {
+		to = later[next]
+	}
+	why := fmt.Sprintf("a later line waits for the newest patch of %d.%d", v.numbers[0], v.numbers[1])
+	if to.near(v) != sameMinor {
+		why = "it moves one minor version at a time"
+	}
+	from, end := version{numbers: [4]int{to.numbers[0], to.numbers[1]}}, version{numbers: [4]int{to.numbers[0], to.numbers[1] + 1}}
+	return &bar{why: why, at: []version{from, end}, holds: func(at version) bool {
+		return at.compare(v) > 0 && (at.compare(from) < 0 || at.compare(end) >= 0)
+	}}
+}
+
+// movesByLines is whether a version goes one release line at a time: Talos,
+// Kubernetes, and the client that is pinned beside it.
+func movesByLines(p pinned, names map[string]string) bool {
+	return p.File == versionsPath && slices.ContainsFunc([]string{deliveries.TalosVersion, deliveries.KubernetesVersion, deliveries.KubectlVersion},
+		func(key string) bool { return names[key] == p.Name })
 }
 
 // allBut is a pattern for every version but these, as exactly is for them.
