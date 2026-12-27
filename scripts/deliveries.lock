@@ -15,7 +15,7 @@
 # [elsewhere: gateway-api-version GATEWAY_API_VERSION=1.5.1]
 # [end]
 
-# [elsewhere: go-version GO_VERSION=1.26.10]
+# [elsewhere: go-version GO_VERSION=1.26.12]
 # [end]
 
 # [elsewhere: node-version NODE_VERSION=24.19.0]
