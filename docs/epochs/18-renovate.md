@@ -81,11 +81,9 @@ This does not wait for the list above.
       (the operator, 2026-12-27).
   - [x] Cilium, the cloud controllers and Flux: what each renders to, and the
         schemas of Cilium's and Flux's definitions (#1348).
-  - [ ] The schemas of a chart's definitions, where a manifest here uses one:
-        CloudNativePG, cert-manager and the Prometheus stack. A pull request
-        of its own once #1348 merges, because it uses the script that adds.
-        A chart's update still waits for somebody to read the chart, until
-        #1262.
+  - [x] The schemas of a chart's definitions, where a manifest here uses one:
+        CloudNativePG, cert-manager and the Prometheus stack. A chart's update
+        still waits for somebody to read the chart, until #1262.
 
 ### Afterwards, and not needed to close
 
@@ -395,9 +393,9 @@ one, and GitHub refused one of them (503).
   version it matches is moved by something else.
 - **Every chart moves (2026-12-24).** cert-manager's, CloudNativePG's and
   the monitoring stack's waited for a run to make the schemas of what they
-  define. A run does not: that takes a program run from the update's own
-  branch, which is what a run may not do. So such an update fails until the
-  schemas are made on its own pull request (`task render-crds`).
+  define. A run did not, because that took a program run from the update's own
+  branch, which is what a run may not do. Since 2026-12-27 it does: `main`'s
+  script draws them from the chart that is rendered for its images.
 - **A chart in a registry is locked to its fingerprint (2026-12-24, the
   operator).** The runner controller's, its runners' and the storage
   driver's were taken by version, and a version in a registry can be moved.

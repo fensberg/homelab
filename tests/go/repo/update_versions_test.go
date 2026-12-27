@@ -253,17 +253,27 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 	for values := range deliveries.Controllers {
 		writes = append(writes, values, deliveries.ControllerRender(values))
 	}
-	writes = append(writes, tracked(t, func(rel string) bool { return path.Dir(rel) == deliveries.SchemasPath })...)
+	schemas := tracked(t, func(rel string) bool { return path.Dir(rel) == deliveries.SchemasPath })
+	writes = append(writes, schemas...)
 	if len(writes) < 7 {
 		t.Fatalf("only %v is written by an order, and two images are built here, so this found too little", writes)
 	}
-	orders := 0
+	orders, charts := 0, 0
 	rules, _ := settings["packageRules"].([]any)
 	for _, each := range rules {
 		rule, _ := each.(map[string]any)
 		after, _ := rule["postUpgradeTasks"].(map[string]any)
 		commands, _ := after["commands"].([]any)
 		files, _ := after["fileFilters"].([]any)
+		// A chart's own command writes the schemas of what the chart defines.
+		if slices.ContainsFunc(commands, func(c any) bool { return strings.Contains(c.(string), " "+deliveries.ImageDigestsVerb+" ") }) {
+			charts++
+			for _, file := range schemas {
+				if !slices.ContainsFunc(files, func(glob any) bool { ok, _ := filepath.Match(glob.(string), file); return ok }) {
+					t.Errorf("a chart that moves writes %s, and %s names no file it matches for Renovate to commit, so it stays as it was", file, deliveries.UpdatesPath)
+				}
+			}
+		}
 		if !slices.ContainsFunc(commands, func(c any) bool { return strings.HasSuffix(c.(string), " "+deliveries.OrderVerb) }) {
 			continue
 		}
@@ -274,7 +284,7 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 			}
 		}
 	}
-	if orders == 0 {
-		t.Fatalf("no rule of %s has the lock ordered", deliveries.UpdatesPath)
+	if orders == 0 || charts == 0 || len(schemas) == 0 {
+		t.Fatalf("%s orders the lock in %d rules and moves charts in %d, and %d schemas are committed, so this found too little", deliveries.UpdatesPath, orders, charts, len(schemas))
 	}
 }
