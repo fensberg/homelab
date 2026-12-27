@@ -110,8 +110,8 @@ https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.8.
 https://github.com/kubernetes-sigs/kwok/releases/download/v0.8.0/kwokctl-linux-amd64 --hash=sha256:d5743166c657283d6e827c7c4c20cacfd9009fd94830f06718ca7b2c7099461f
 # [end]
 
-# [fetch: opa OPA_VERSION=1.23.2]
-https://github.com/open-policy-agent/opa/releases/download/v1.23.2/opa_linux_amd64_static --hash=sha256:287fd4055e516c612d6beaf04d29413cdea2c3bcbac57d8e0b385f83ec025c5b
+# [fetch: opa OPA_VERSION=1.23.3]
+https://github.com/open-policy-agent/opa/releases/download/v1.23.3/opa_linux_amd64_static --hash=sha256:eb9f15fa31dcef64b0becae753dbd3e27ec6fe7641748614d4ea7903af50bd1c
 # [end]
 
 # [fetch: openapi2jsonschema KUBECONFORM_VERSION=0.8.0]
