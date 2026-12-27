@@ -103,6 +103,80 @@ index 8d7fc031..5a6b2228 100644
  
  # One night at a time: two would race to open the same issue.
  concurrency:
+diff --git a/.github/workflows/offline/action.yml b/.github/workflows/offline/action.yml
+index e1fdcc64..6d60bdd5 100644
+--- a/.github/workflows/offline/action.yml
++++ b/.github/workflows/offline/action.yml
+@@ -264,9 +264,10 @@ runs:
+     #
+     # Only main's copies are read here, or this branch's own, which nothing
+     # makes: GitHub hands a run no other branch's. A provider is held to its
+-    # lock when it is installed, a module to go.sum by the go command, and an
+-    # action's file is named by its commit. Compiled code is held to nothing,
+-    # which is why only main may keep it.
++    # lock when it is installed, a module to go.sum by the go command, a
++    # schema to its hash as it is taken, and an action's file is named by its
++    # commit. Compiled code is held to nothing, which is why only main may keep
++    # it.
+     #
+     # An older copy, or none, or a cache that does not answer, costs time and
+     # changes no answer: what is missing is fetched as it always was.
+@@ -301,6 +302,16 @@ runs:
+         restore-keys: offline-providers-
+         lookup-only: ${{ inputs.keep }}
+ 
++    - name: Take what main kept of the schemas
++      id: schemas
++      if: ${{ contains(format(' {0} ', inputs.tools), ' kubeconform ') }}
++      uses: $/.github/workflows/cache-restore
++      with:
++        path: ${{ runner.temp }}/offline/schemas
++        key: offline-schemas-${{ hashFiles('scripts/deliveries.lock') }}
++        restore-keys: offline-schemas-
++        lookup-only: ${{ inputs.keep }}
++
+     - name: Take what main kept of the pinned actions' files
+       id: actions
+       if: ${{ contains(format(' {0} ', inputs.tools), ' conftest ') }}
+@@ -440,7 +451,12 @@ runs:
+         # filed as scripts/take-delivery.sh files it: under the delivery's
+         # name and the last directory of its address. Read here, on the
+         # runner, from the lock as data; no script of the pull request's runs.
++        # What main kept is set aside first, and only a file the lock orders
++        # is taken from it: one the lock dropped would pass a kind that has no
++        # schema now.
+         if takes kubeconform; then
++          mkdir -p "$OFFLINE/schemas"
++          mv "$OFFLINE/schemas" "$OFFLINE/schemas-kept"
+           awk '/^# \[schema: / { name = $3; next } /^# \[end\]/ { name = ""; next } name != "" { print name, $1, $2 }' \
+             scripts/deliveries.lock | while read -r name url hash; do
+             dir="${url%/*}"
+@@ -453,6 +469,11 @@ runs:
+               fi
+             done
+             mkdir -p "$OFFLINE/schemas/$name/$dir"
++            kept="$OFFLINE/schemas-kept/$name/$dir/$file"
++            if echo "${hash#--hash=sha256:}  $kept" | sha256sum -c --status - 2>/dev/null; then
++              mv "$kept" "$OFFLINE/schemas/$name/$dir/$file"
++              continue
++            fi
+             ordered "$url" "$hash" "$OFFLINE/schemas/$name/$dir/$file"
+           done
+           echo "schemas: $(find "$OFFLINE/schemas" -type f | wc -l)"
+@@ -658,6 +679,13 @@ runs:
+         path: ${{ runner.temp }}/offline/providers
+         key: ${{ steps.providers.outputs.key }}
+ 
++    - name: Keep the schemas
++      if: ${{ inputs.keep == 'true' && steps.schemas.outputs.hit != 'true' }}
++      uses: $/.github/workflows/cache-save
++      with:
++        path: ${{ runner.temp }}/offline/schemas
++        key: ${{ steps.schemas.outputs.key }}
++
+     - name: Keep the pinned actions' files
+       if: ${{ inputs.keep == 'true' && steps.actions.outputs.hit != 'true' }}
+       uses: $/.github/workflows/cache-save
 diff --git a/.github/workflows/plan-infrastructure.yml b/.github/workflows/plan-infrastructure.yml
 index 7b2f9a95..c74bbfbc 100644
 --- a/.github/workflows/plan-infrastructure.yml
@@ -176,10 +250,14 @@ index 83a2e87f..8ad18521 100644
  concurrency:
    group: site-sweep
 diff --git a/.github/workflows/warm-caches.yml b/.github/workflows/warm-caches.yml
-index 813de048..158f7244 100644
+index 813de048..e932f5c3 100644
 --- a/.github/workflows/warm-caches.yml
 +++ b/.github/workflows/warm-caches.yml
-@@ -31,6 +31,7 @@ on:
+@@ -28,9 +28,11 @@ on:
+       - "**/.terraform.lock.hcl"
+       - ".github/**/*.yml"
+       - "scripts/versions.env"
++      - "scripts/deliveries.lock"
    workflow_dispatch:
  permissions:
    contents: read
@@ -187,7 +265,7 @@ index 813de048..158f7244 100644
  # Two merges in quick succession would otherwise both compile and race to save
  # the same key; the second is redundant once the first has run.
  concurrency:
-@@ -51,6 +52,9 @@ jobs:
+@@ -51,6 +53,9 @@ jobs:
      timeout-minutes: 20
      permissions:
        contents: read
@@ -197,6 +275,14 @@ index 813de048..158f7244 100644
      steps:
        - name: Mobilize
          uses: $/.github/workflows/mobilize
+@@ -62,6 +67,6 @@ jobs:
+         with:
+           run: task cache:warm
+           working-directory: .
+-          tools: opentofu conftest
++          tools: opentofu kubeconform conftest
+           compiles: "true"
+           keep: "true"
 diff --git a/.github/workflows/weakening.yml b/.github/workflows/weakening.yml
 index b3a13164..0d6a9be0 100644
 --- a/.github/workflows/weakening.yml
@@ -333,6 +419,107 @@ index 00000000..d553e943
 +test_a_keeper_a_pull_request_runs_is_refused if {
 +	denies(cache_writers.deny, "runs on pull_request") with input as [warm({"push": {}, "pull_request": {}}, "read", keeping)]
 +}
+diff --git a/tests/go/repo/offline_kept_test.go b/tests/go/repo/offline_kept_test.go
+index 961674bf..6fdd36d6 100644
+--- a/tests/go/repo/offline_kept_test.go
++++ b/tests/go/repo/offline_kept_test.go
+@@ -1,6 +1,7 @@
+ package repo
+ 
+ import (
++	"errors"
+ 	"os"
+ 	"path/filepath"
+ 	"strings"
+@@ -67,3 +68,58 @@ func TestAProviderMainKeptIsNotAskedForAgain(t *testing.T) {
+ 		})
+ 	}
+ }
++
++// Nor is a schema main kept (#1351). One is taken only when it is the file the
++// lock orders, by its hash, so a copy that is another is fetched, and one the
++// lock has dropped is not handed to the check.
++func TestASchemaMainKeptIsNotAskedForAgain(t *testing.T) {
++	light(t)
++	const from = "https://raw.githubusercontent.com/owner/kinds/v1/"
++	for name, c := range map[string]struct {
++		kept map[string]string
++		want string
++	}{
++		"nothing kept":             {nil, from + "one.json\n" + from + "two.json\n"},
++		"one of them moved":        {map[string]string{"one.json": "one.json\n", "two.json": "as it was\n"}, from + "two.json\n"},
++		"one is ordered no longer": {map[string]string{"one.json": "one.json\n", "two.json": "two.json\n", "gone.json": "gone.json\n"}, ""},
++	} {
++		t.Run(name, func(t *testing.T) {
++			dir := t.TempDir()
++			offline, asked, home := filepath.Join(dir, "offline"), filepath.Join(dir, "asked"), filepath.Join(dir, "home")
++			root := repository(t).CopyOf(t, "scripts/retry.sh")
++			lock := "# [fetch: kubeconform KUBECONFORM_VERSION=1]\nheld\n# [end]\n# [schema: kinds KINDS_VERSION=1]\n"
++			for _, file := range []string{"one.json", "two.json"} {
++				lock += from + file + " --hash=sha256:" + sha256Hex([]byte(file+"\n")) + "\n"
++			}
++			root.Write(t, "scripts/deliveries.lock", lock+"# [end]\n")
++			root.Commit(t, "two schemas")
++			files := map[string]string{asked: "", filepath.Join(home, ".local/share/deliveries/taken/kubeconform"): sha256Hex([]byte("held\n")) + "  -\n"}
++			for file, body := range c.kept {
++				files[filepath.Join(offline, "schemas/kinds/v1", file)] = body
++			}
++			for at, body := range files {
++				if err := errors.Join(os.MkdirAll(filepath.Dir(at), 0o755), os.WriteFile(at, []byte(body), 0o644)); err != nil {
++					t.Fatal(err)
++				}
++			}
++			path := fakeTools(t, map[string]string{
++				"sleep":  "exit 0\n",
++				"task":   "exit 0\n",
++				"docker": offlineDocker,
++				"curl": `while [ $# -gt 1 ]; do [ "$1" != -o ] || out="$2"; shift; done
++echo "$1" >> "` + asked + `"
++basename "$1" > "$out"
++`,
++			})
++			out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "HOME=" + home, "GIT_CONFIG_GLOBAL=/dev/null",
++				"IMAGE=image", "OFFLINE=" + offline, "TOOLS=kubeconform", "TAKES=kubeconform", "RECORD_OF=", "RELEASE_OF=",
++				`COMMAND=echo handed; cd "$DELIVERED_SCHEMAS/kinds/v1" && grep . *`, "WORKING_DIRECTORY=.", "NAMES="}}, "bash", "-c", offlineSteps(t, ""))
++			if want := "handed\none.json:one.json\ntwo.json:two.json\n"; err != nil || !strings.HasSuffix(string(out), want) {
++				t.Fatalf("the check was handed other schemas than the lock orders: %v\n%s%s", err, out, errs)
++			}
++			if got, _ := os.ReadFile(asked); string(got) != c.want {
++				t.Errorf("the publisher was asked for %q, and was to be asked for %q", got, c.want)
++			}
++		})
++	}
++}
+diff --git a/tests/mutations/TestASchemaMainKeptIsNotAskedForAgain.a-dropped-schema-handed-on.yml b/tests/mutations/TestASchemaMainKeptIsNotAskedForAgain.a-dropped-schema-handed-on.yml
+new file mode 100644
+index 00000000..9c1f1b8b
+--- /dev/null
++++ b/tests/mutations/TestASchemaMainKeptIsNotAskedForAgain.a-dropped-schema-handed-on.yml
+@@ -0,0 +1,9 @@
++guard: TestASchemaMainKeptIsNotAskedForAgain
++file: .github/workflows/offline/action.yml
++find: 'mv "$OFFLINE/schemas" "$OFFLINE/schemas-kept"'
++replace: 'cp -r "$OFFLINE/schemas" "$OFFLINE/schemas-kept"'
++mentions: "other schemas than the lock orders"
++why: >
++  An older copy can hold a schema the lock has dropped since. Handed to the
++  check, a manifest of that kind passes here and is refused wherever the
++  schemas are fetched afresh.
+diff --git a/tests/mutations/TestASchemaMainKeptIsNotAskedForAgain.every-schema-fetched.yml b/tests/mutations/TestASchemaMainKeptIsNotAskedForAgain.every-schema-fetched.yml
+new file mode 100644
+index 00000000..0aa7512f
+--- /dev/null
++++ b/tests/mutations/TestASchemaMainKeptIsNotAskedForAgain.every-schema-fetched.yml
+@@ -0,0 +1,9 @@
++guard: TestASchemaMainKeptIsNotAskedForAgain
++file: .github/workflows/offline/action.yml
++find: 'kept="$OFFLINE/schemas-kept/$name/$dir/$file"'
++replace: 'kept="$OFFLINE/none/$name/$dir/$file"'
++mentions: "the publisher was asked for"
++why: >
++  Every schema was downloaded by every run, one after another, and one that
++  answered 503 three times put a change out of the merge queue that had nothing
++  to do with it (#1351).
 diff --git a/tests/mutations/TestTheConfigurationRulesHold.AWorkflowThatTakesInputsCanPublishNothing.90562b7d.yml b/tests/mutations/TestTheConfigurationRulesHold.AWorkflowThatTakesInputsCanPublishNothing.90562b7d.yml
 index 73482f71..8714f33c 100644
 --- a/tests/mutations/TestTheConfigurationRulesHold.AWorkflowThatTakesInputsCanPublishNothing.90562b7d.yml
