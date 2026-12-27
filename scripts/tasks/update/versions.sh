@@ -172,12 +172,14 @@ fi
 # A commit GitHub would not take is no problem to Renovate: it says so in its
 # debug log alone, and its report calls the run done. That is how every update
 # to an open pull request was lost on 2026-12-23. The words are the pinned
-# image's own (lib/modules/platform/github/index.ts, pushFiles).
+# image's own (lib/modules/platform/github/index.ts, pushFiles), and
+# task validate:updates refuses an image that no longer has them.
+refusal="Platform-native commit: unknown error"
 if [ ! -s "$work/out/log.json" ]; then
 	echo "::error::Renovate wrote no debug log, so nothing says whether GitHub took what it pushed."
 	exit 1
 fi
-unpushed="$(jq -r 'select(.msg == "Platform-native commit: unknown error") | "\(.branchName): \(.err.message // "no reason given" | .[0:300])"' "$work/out/log.json")"
+unpushed="$(jq -r --arg refusal "$refusal" 'select(.msg == $refusal) | "\(.branchName): \(.err.message // "no reason given" | .[0:300])"' "$work/out/log.json")"
 if [ -n "$unpushed" ]; then
 	while IFS= read -r branch; do
 		echo "::error::GitHub did not take Renovate's commit on ${branch}"
