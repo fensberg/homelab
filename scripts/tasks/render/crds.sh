@@ -100,8 +100,9 @@ if [ -n "$again" ]; then
 	read -r kind name _ <<<"$again"
 	mapfile -t stale < <(grep -lF "from $kind $name " "$out"/*.json)
 	if [ "${#stale[@]}" -eq 0 ]; then
-		echo "no schema in $out is from $kind $name, so there is none to draw again" >&2
-		exit 1
+		# Its definitions are used by no manifest now, so there is none to keep.
+		echo "no schema in $out is from $kind $name"
+		exit 0
 	fi
 	drawn "$path" >"$work/again.json"
 	# A schema's file is its group, kind and version, in lower case.

@@ -402,8 +402,10 @@ esac`,
 	if read("helm") != helm {
 		t.Errorf("a chart was asked for, for a source that is none:\n%s", read("helm"))
 	}
-	if out, err := again("delivery nothing NOTHING_VERSION=1.0.0", "moved"); err == nil || !strings.Contains(out, "none to draw again") {
-		t.Errorf("a source no schema here is from was not refused (%v):\n%s", err, out)
+	// Nothing uses what a source defines, and it moves all the same: failing
+	// there would leave the whole order, and its lock, unwritten.
+	if out, err := again("delivery nothing NOTHING_VERSION=1.0.0", "moved"); err != nil || !strings.Contains(out, "no schema") {
+		t.Errorf("a source no schema here is from stopped the order (%v):\n%s", err, out)
 	}
 }
 
