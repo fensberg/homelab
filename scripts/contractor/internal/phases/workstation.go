@@ -63,6 +63,9 @@ Nothing has been changed`, strings.Join(e.Templates, ", "), e.Site)
 //
 // A template that stands is cloned from over the hypervisor's API, which
 // needs no SSH, so any other converge runs from anywhere.
+//
+// It goes when a template is built without SSH, and so does everything else
+// here: #741 lists it.
 func templatesCanBeBuiltFromHere(ctx *run.Context, cfg *config.Config, zones bool) (err error) {
 	unreachable := false
 	for _, node := range cfg.Sites[ctx.Site].Hypervisor.Nodes {

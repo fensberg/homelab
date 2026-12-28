@@ -1114,7 +1114,15 @@ cluster.
 - **What it costs:** a converge started by a merge makes one more targeted
   plan. One from the workstation, where SSH answers, makes none.
 - **What it leaves:** a new Talos version is still converged from the
-  workstation. Building a template without SSH is #741, still open.
+  workstation, so an automated upgrade needs #741 first.
+- **It is temporary.** It is right for as long as a template is built over
+  SSH, and guards nothing after. #741 builds the template through the
+  hypervisor's API, and is not resolved until everything there only for the
+  SSH is gone: this refusal, the plan's notice, and the hypervisor's service
+  account whose key every converge is handed. The list is on the issue.
+- **What outlasts it:** a converge finds out whether it can finish before it
+  writes anything, and a site is never left without a template: the new one is
+  built before the old one goes. The second is not built, and is #741's.
 
 ### The estate's cryptography, by what it protects (inventoried 2026-12-14)
 
