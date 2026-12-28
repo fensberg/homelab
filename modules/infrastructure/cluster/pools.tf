@@ -54,8 +54,8 @@
 
 locals {
   # The names the hypervisor confines the converge's, the storage driver's and
-  # the cloud controller's tokens by, written once for these pools and for what the contractor
-  # tells the hypervisor to grant.
+  # the cloud controller's tokens by, written once for these pools and for what
+  # the contractor tells the hypervisor to grant.
   storage_names = jsondecode(file("${path.module}/../../../config/facts/storage-names.json"))
 
   # The storage the hypervisor's playbook makes for this site's machine images.

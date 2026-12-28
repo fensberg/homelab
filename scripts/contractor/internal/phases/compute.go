@@ -75,6 +75,10 @@ Nothing has been changed. (%w)`, hypervisorapi.AuthorityRef(ctx.Site), ctx.Site,
 	site.Hypervisor.Authority = authority
 	cfg.Sites[ctx.Site] = site
 
+	if err := reclaimOrphanedDiskImage(ctx, cfg, net); err != nil {
+		return err
+	}
+
 	// Before the first targeted apply, and this is the only place it can go.
 	//
 	// OpenTofu refuses to build a targeted plan while a `moved` block is
