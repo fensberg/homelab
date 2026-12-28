@@ -135,6 +135,9 @@ jobs:
       pull-requests: read
       # What each trial said it found, which GitHub keeps with its job.
       checks: read
+      # One issue for each thing that holds newer versions back, opened and
+      # closed by the run itself. Renovate is not handed this token.
+      issues: write
       # To say which workflow and branch this is, which is how it signs in
       # to the App: no key is stored.
       id-token: write
