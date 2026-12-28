@@ -296,6 +296,30 @@ is a sign of this being built, not of normal running.
     scripted steps takes from the plan which steps there are, and
     from the `.tf` files what runs each.
 
+### An update that leaves is out of the code
+
+**Chose (2026-12-28):** after each run, what every pull request of Renovate's
+holds is compared with what Renovate means it to hold. One that holds more is
+built again in the same run, and a run that cannot mend it fails (#1398).
+**Because:** a pull request is approved by what it says. setup-go was set aside
+from #1234 and left its description, and stayed in its code. Renovate builds a
+branch again for a changed set of updates only when its own cache remembers the
+old set, and a run here starts with none.
+
+- **The commit says what it was built from,** a line for each update
+  (`commitBody` in `.github/renovate.json`). It is with the code it is about, so
+  there is nothing to lose. `main`'s history then says as well what "update all
+  non-major dependencies" moved.
+- **Rejected: keeping Renovate's cache.** The day it is lost, the fault is back
+  with no word of it.
+- **It holds however an update leaves:** set aside, left out for a flaw, or
+  needing more than we run.
+- One that holds several updates and does not say which, from before this, is
+  built again once: five were open. One that somebody else has committed to is
+  left alone, by Renovate and by this.
+- The second run is a whole one, about ten minutes, and only when something
+  left.
+
 ### A bad minute at GitHub
 
 The run of 2026-12-26 moved or opened 23 pull requests. Ten had no lock,
@@ -995,6 +1019,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-27 | The Gateway API's definitions come from their own project, because the newest Traefik needs newer ones than its own chart carries (#1339)                                      |
 | 2026-12-27 | Nothing is proposed that needs more than we run, whatever kind of thing it is, after one of four Go packages held up the rest (#1254)                                          |
 | 2026-12-28 | A fix goes to the latest safe version and not the smallest, found when 13 open pull requests were read one by one: Node, pnpm and Cilium were each behind a safer one          |
+| 2026-12-28 | An update that was set aside stayed in the code of #1234, which no longer named it. A run now finds that and has the pull request built again (#1398)                          |
 
 ## Deferred
 

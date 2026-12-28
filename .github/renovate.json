@@ -6,7 +6,8 @@
     "Nothing newer than a week is proposed, and a version whose date cannot be read is not proposed at all. A security fix does not wait: Renovate drops the hold and the group for a version that mends one of GitHub's alerts, and before each run it is told of every other fix announced for a version here (scripts/procurement/vulnerabilities.go).",
     "One kind of dependency at a time moves here from .github/dependabot.yml. What includePaths and enabledManagers do not name is still Dependabot's, or a person's.",
     "Nothing that needs more than we run is proposed until what we run has moved, whatever kind of thing it is: constraintsFiltering, for everything whose needs Renovate reads. Which Go and Node we run it is told before each run, from scripts/versions.env, and which charts need another Kubernetes (scripts/procurement/needs.go). Which Python is written here, because it is the oldest one the tools' lock is made for (scripts/procurement/order-python.go), and to the patch, because Renovate warns of anything shorter on every Go package.",
-    "No dashboard, which is an issue that never closes: a run that had a problem fails. GitHub writes the commits, so they are signed as every commit here is."
+    "No dashboard, which is an issue that never closes: a run that had a problem fails. GitHub writes the commits, so they are signed as every commit here is.",
+    "A commit says each update it was built from (commitBody). That is how a run finds one that has left a pull request and is still in its code, and has it built again: scripts/tasks/update/left-behind.sh."
   ],
   "extends": ["config:recommended", "group:allNonMajor"],
   "dependencyDashboard": false,
@@ -14,6 +15,7 @@
   "semanticCommits": "enabled",
   "semanticCommitType": "chore",
   "semanticCommitScope": "deps",
+  "commitBody": "{{#each upgrades}}- {{{depName}}} {{{newValue}}} {{{newDigest}}} in {{{packageFile}}}\n{{/each}}",
   "minimumReleaseAge": "7 days",
   "minimumReleaseAgeBehaviour": "timestamp-required",
   "internalChecksFilter": "strict",

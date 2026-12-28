@@ -27,10 +27,8 @@ image="ghcr.io/renovatebot/renovate:45.49.3-full@sha256:6d3c511ed507bafd236e2386
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-mkdir "$work/bin" "$work/out"
-# The image has a user of its own, which is not the one running this.
+mkdir "$work/bin"
 chmod 0755 "$work" "$work/bin"
-chmod 0777 "$work/out"
 
 # Built here, from this checkout, and mounted read-only: a branch Renovate is
 # working on cannot change the one program it may run. Static, because it runs
@@ -143,33 +141,66 @@ JQ
 # else of this environment is handed in: not the means to ask GitHub for
 # another token above all. One line is shown for each thing it says, and all of
 # it is in its log.
+#
+# proposes INTO [DOCKER ARGS...]: leaves $work/INTO/report.json, and its log.
+proposes() {
+	local into="$1"
+	shift
+	mkdir "$work/$into"
+	# The image has a user of its own, which is not the one running this.
+	chmod 0777 "$work/$into"
+	docker run --rm \
+		--env RENOVATE_TOKEN \
+		--env RENOVATE_PACKAGE_RULES \
+		--env RENOVATE_PLATFORM=github \
+		--env RENOVATE_REPOSITORIES="$GITHUB_REPOSITORY" \
+		--env RENOVATE_ONBOARDING=false \
+		--env RENOVATE_REQUIRE_CONFIG=required \
+		--env RENOVATE_BINARY_SOURCE=global \
+		--env RENOVATE_ALLOWED_COMMANDS='["^/procurement/procurement order$","^/procurement/procurement render-image-digests infrastructure/[a-z0-9/-]+[.]yaml$"]' \
+		--env RENOVATE_REPORT_TYPE=file \
+		--env RENOVATE_REPORT_PATH=/out/report.json \
+		--env LOG_FILE=/out/log.json \
+		--env LOG_FORMAT=json \
+		--volume "$work/bin:/procurement:ro" \
+		--volume "$work/bin/pnpm:/home/ubuntu/bin/pnpm:ro" \
+		--volume "$work/bin/uv-told:/home/ubuntu/bin/uv:ro" \
+		--volume "$PWD:$PWD:ro" \
+		--volume "$work/$into:/out" \
+		"$@" "$image" | jq --unbuffered -rR "$cause"' . as $line | (fromjson? | objects | "\(.time // "" | .[11:19]) \(told)") // $line' || return "${PIPESTATUS[0]}"
+}
 status=0
-docker run --rm \
-	--env RENOVATE_TOKEN \
-	--env RENOVATE_PACKAGE_RULES \
-	--env RENOVATE_PLATFORM=github \
-	--env RENOVATE_REPOSITORIES="$GITHUB_REPOSITORY" \
-	--env RENOVATE_ONBOARDING=false \
-	--env RENOVATE_REQUIRE_CONFIG=required \
-	--env RENOVATE_BINARY_SOURCE=global \
-	--env RENOVATE_ALLOWED_COMMANDS='["^/procurement/procurement order$","^/procurement/procurement render-image-digests infrastructure/[a-z0-9/-]+[.]yaml$"]' \
-	--env RENOVATE_REPORT_TYPE=file \
-	--env RENOVATE_REPORT_PATH=/out/report.json \
-	--env LOG_FILE=/out/log.json \
-	--env LOG_FORMAT=json \
-	--volume "$work/bin:/procurement:ro" \
-	--volume "$work/bin/pnpm:/home/ubuntu/bin/pnpm:ro" \
-	--volume "$work/bin/uv-told:/home/ubuntu/bin/uv:ro" \
-	--volume "$PWD:$PWD:ro" \
-	--volume "$work/out:/out" \
-	"$image" | jq --unbuffered -rR "$cause"' . as $line | (fromjson? | objects | "\(.time // "" | .[11:19]) \(told)") // $line' || status="${PIPESTATUS[0]}"
+proposes out || status=$?
+report="$work/out/report.json" log="$work/out/log.json"
+
+# An update that left a pull request is out of its code in this same run: what
+# still holds one is built again, by a second run that is told which. What
+# holds one after that fails this run at its end. Only what the first run went
+# wrong with is kept of it beside the second.
+leftover='[]' unparted=0
+if [ -s "$report" ]; then
+	leftover="$(bash "$(dirname "$0")/left-behind.sh" "$report")" || unparted=1
+fi
+if [ "${leftover:-[]}" != '[]' ]; then
+	proposes again --env RENOVATE_CHECKED_BRANCHES="$leftover" || status=$?
+	if [ -s "$work/again/report.json" ]; then
+		leftover="$(bash "$(dirname "$0")/left-behind.sh" "$work/again/report.json")" || unparted=1
+		[ "${leftover:-[]}" = '[]' ] || unparted=1
+		jq -s '.[0] as $first | .[1] | .problems = ($first.problems // []) + (.problems // [])
+			| .repositories |= with_entries(.key as $of | .value.problems = ($first.repositories[$of].problems // []) + (.value.problems // []))' \
+			"$report" "$work/again/report.json" >"$work/report.json"
+		cat "$log" "$work/again/log.json" >"$work/log.json" || : >"$work/log.json"
+		report="$work/report.json" log="$work/log.json"
+	else
+		report="$work/again/report.json"
+	fi
+fi
 
 # What each pull request was to be labelled, whatever else went wrong. A
 # failure here is one at the end too.
 unlabelled=0
 bash "$(dirname "$0")/labels.sh" || unlabelled=1
 
-report="$work/out/report.json"
 if [ ! -s "$report" ]; then
 	echo "::error::Renovate exited $status and wrote no report, so nothing says what it looked at."
 	exit 1
@@ -210,11 +241,11 @@ fi
 # image's own (lib/modules/platform/github/index.ts, pushFiles), and
 # task validate:updates refuses an image that no longer has them.
 refusal="Platform-native commit: unknown error"
-if [ ! -s "$work/out/log.json" ]; then
+if [ ! -s "$log" ]; then
 	echo "::error::Renovate wrote no debug log, so nothing says whether GitHub took what it pushed."
 	exit 1
 fi
-unpushed="$(jq -r --arg refusal "$refusal" 'select(.msg == $refusal) | "\(.branchName): \(.err.message // "no reason given" | .[0:300])"' "$work/out/log.json")"
+unpushed="$(jq -r --arg refusal "$refusal" 'select(.msg == $refusal) | "\(.branchName): \(.err.message // "no reason given" | .[0:300])"' "$log")"
 if [ -n "$unpushed" ]; then
 	while IFS= read -r branch; do
 		echo "::error::GitHub did not take Renovate's commit on ${branch}"
@@ -230,7 +261,7 @@ left="$(jq -cn --arg unfit "$unfit" --slurpfile report "$report" '
 	[$report[0].repositories[]?.packageFiles[]?[]?.deps[]? | {(.packageName // .depName // ""): {at: (.currentVersion // "0"), datasource}}] | add as $ours
 	| [inputs | select(.msg | strings | contains($unfit)) | .packageName as $name
 		| [.msg | split($unfit)[1] | split(", ")[] | select(test("^v?[0-9.]+$")) | select(parts > ($ours[$name].at // "0" | parts))]
-		| select(length > 0) | {name: $name, versions: ., newest: max_by(parts), of: $ours[$name].datasource}] | unique' "$work/out/log.json")"
+		| select(length > 0) | {name: $name, versions: ., newest: max_by(parts), of: $ours[$name].datasource}] | unique' "$log")"
 jq -r 'if length > 0 then "Left out for needing more than we run: \(map("\(.name) \(.versions | join(", "))") | join("; "))"
 	else "Of what Renovate reads a need of, nothing newer than ours needs more than we run." end' <<<"$left"
 # All that waits for something of ours, by what it waits for, and the one issue
@@ -276,6 +307,10 @@ if [ "$unkept" -ne 0 ]; then
 fi
 if [ "$unlabelled" -ne 0 ]; then
 	echo "::error::Not every pull request could be given the label it was to have, as said above, so a critical one may look like any other."
+	exit 1
+fi
+if [ "$unparted" -ne 0 ]; then
+	echo "::error::Not every pull request holds only what it names, as said above, so approving one could let in an update nobody was told of."
 	exit 1
 fi
 if [ "$unasked" -ne 0 ]; then

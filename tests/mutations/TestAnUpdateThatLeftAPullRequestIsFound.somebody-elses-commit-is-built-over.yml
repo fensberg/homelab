@@ -1,0 +1,7 @@
+guard: TestAnUpdateThatLeftAPullRequestIsFound
+file: scripts/tasks/update/left-behind.sh
+find: 'edited: (.result == "pr-edited")'
+replace: "edited: false"
+mentions: "somebody_else_added_to_it"
+why: >
+  Building the branch again throws away what a person committed to it.
