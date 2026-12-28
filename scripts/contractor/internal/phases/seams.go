@@ -13,10 +13,6 @@ import "homelab/details/tcp"
 var (
 	// awaitTCP waits for a port to accept a connection.
 	awaitTCP = tcp.Await
-	// storedImage finds a disk image on a hypervisor's datastore.
-	storedImage = findStoredImage
-	// removeImage deletes one from it.
-	removeImage = deleteDatastoreFile
 
 	// surveySite asks a site's hypervisors what hardware they have, and
 	// says what the site is planned to put on them.

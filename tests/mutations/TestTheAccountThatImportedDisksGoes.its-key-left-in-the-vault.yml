@@ -1,8 +1,0 @@
-guard: TestTheAccountThatImportedDisksGoes
-file: management/hypervisor/tasks/disk-import-account.yml
-find: '.label == "ssh_username" or .label == "ssh_private_key"'
-replace: '.label == "ssh_username"'
-mentions: "op item edit"
-why: >
-  The key would stay in the vault, for whatever reads it next, after the
-  account it opened is gone. (#741)

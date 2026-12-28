@@ -94,21 +94,3 @@ resource "proxmox_virtual_environment_pool" "templates" {
 # A machine that stands is not changed by it. The provider reads the pool a
 # machine is in back from the hypervisor, so one already in its pool has
 # nothing to alter.
-#
-# Until 2026-12 a resource of its own put each machine in its pool. Those are
-# forgotten, and not destroyed: destroying one takes a running machine out of
-# its pool, and then the token cannot reach it.
-removed {
-  from = proxmox_pool_membership.control_plane
-  lifecycle { destroy = false }
-}
-
-removed {
-  from = proxmox_pool_membership.workers
-  lifecycle { destroy = false }
-}
-
-removed {
-  from = proxmox_pool_membership.untrusted
-  lifecycle { destroy = false }
-}

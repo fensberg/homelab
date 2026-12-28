@@ -1,8 +1,0 @@
-guard: TestTheImageStorageTakesImagesToImport
-file: management/hypervisor/tasks/image-storage.yml
-find: "{{ held | reject('equalto', 'import') | join(',') }}"
-replace: "iso"
-mentions: "the host was asked"
-why: >
-  Setting what a storage holds replaces the list. Set to installer images
-  alone, the host's own storage stops taking everything else it took. (#741)

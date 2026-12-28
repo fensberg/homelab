@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"homelab/contractor/config"
 	"homelab/contractor/internal/run"
 )
 
@@ -237,66 +236,6 @@ func TestABackupOfADetachedWorkspaceAttachesFirst(t *testing.T) {
 	}
 }
 
-// --- an image a failed run left behind ----------------------------------------
-
-func orphanFixture(t *testing.T, stored string, removeErr error) (f *verbFixture, cfg *config.Config, net *config.SiteNetwork, removed *[]string) {
-	t.Helper()
-	f = newVerbFixture(t)
-	cfg, err := config.LoadRendered(f.ctx.ConfigRendered)
-	if err != nil {
-		t.Fatal(err)
-	}
-	net, err = config.ResolveSiteNetwork(cfg, f.ctx.Site)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wasStored, wasRemove := storedImage, removeImage
-	t.Cleanup(func() { storedImage, removeImage = wasStored, wasRemove })
-	storedImage = func(config.Hypervisor, config.Node, string) (string, error) { return stored, nil }
-	removed = &[]string{}
-	removeImage = func(_ config.Hypervisor, _ config.Node, volID string) error {
-		*removed = append(*removed, volID)
-		return removeErr
-	}
-	return f, cfg, net, removed
-}
-
-// The state does not track it and the datastore holds it: a run that died
-// left it, and it is deleted so this one can download a copy it can trust.
-func TestAnImageAFailedRunLeftBehindIsRemoved(t *testing.T) {
-	f, cfg, net, removed := orphanFixture(t, "a-datastore:iso/an-image.img", nil)
-	if err := reclaimOrphanedDiskImage(f.ctx, cfg, net); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Join(*removed, ",") != "a-datastore:iso/an-image.img" {
-		t.Fatalf("removed %v", *removed)
-	}
-}
-
-func TestADatastoreWithNoImageHasNothingRemoved(t *testing.T) {
-	f, cfg, net, removed := orphanFixture(t, "", nil)
-	if err := reclaimOrphanedDiskImage(f.ctx, cfg, net); err != nil {
-		t.Fatal(err)
-	}
-	if len(*removed) != 0 {
-		t.Fatalf("removed %v from a datastore holding nothing of this site's", *removed)
-	}
-}
-
-// What cannot be removed is named, with the command that removes it by hand.
-func TestAnImageThatCannotBeRemovedSaysHowToRemoveIt(t *testing.T) {
-	f, cfg, net, _ := orphanFixture(t, "a-datastore:iso/an-image.img", errors.New("the datastore is locked"))
-	err := reclaimOrphanedDiskImage(f.ctx, cfg, net)
-	if err == nil {
-		t.Fatal("an image that could not be removed was reported as removed")
-	}
-	for _, want := range []string{"the datastore is locked", "pvesm free a-datastore:iso/an-image.img"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the refusal does not say %q:\n%v", want, err)
-		}
-	}
-}
-
 // --- a credential that lives as long as one command ---------------------------
 
 // The command sees the credential, at a path only its owner can read; its
@@ -463,6 +402,7 @@ exec `+filepath.Join(f.dir, "tofu")+` "$@"
 // it there, and nothing is applied.
 func TestMachinesAreNotBuiltBeforeTheHypervisorsAuthorityIsInTheVault(t *testing.T) {
 	f := newVerbFixture(t)
+	asked(t, readHardware)
 	programOnPath(t, "op", `case "$2" in
   */hypervisor/authority) echo "[ERROR] that item has no such field" >&2; exit 1 ;;
   *) echo operator ;;

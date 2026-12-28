@@ -83,14 +83,3 @@
     --tokens {{ pve_user }}@{{ pve_realm }}!{{ pve_token_id }}
   changed_when: false
   run_once: true
-
-# For a week of 2026-12 the host's own image storage held images to import, so
-# that this could be tried (#1413). Setting what a storage holds replaces the
-# whole list, so the rest is said again.
-- name: Stop the host's own image storage holding images to import
-  ansible.builtin.command: >-
-    pvesm set {{ machine_images }} --content {{ held | reject('equalto', 'import') | join(',') }}
-  when: "'import' in held"
-  vars:
-    held: "{{ (storages_before_images.stdout | from_json | selectattr('storage', 'equalto', machine_images) | first).content | split(',') }}"
-  run_once: true

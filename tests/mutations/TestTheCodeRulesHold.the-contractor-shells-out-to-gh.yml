@@ -1,6 +1,6 @@
 guard: TestTheCodeRulesHold
 rule: the-contractor-does-not-shell-out-to-gh
-file: scripts/contractor/internal/phases/compute.go
+file: scripts/contractor/internal/phases/hardware.go
 reads_source: true
 find: "	authority, err := onepassword.Read(hypervisorapi.AuthorityRef(ctx.Site))"
 replace: "	_ = exec.Command(\"gh\", \"run\", \"list\")\n	authority, err := onepassword.Read(hypervisorapi.AuthorityRef(ctx.Site))"

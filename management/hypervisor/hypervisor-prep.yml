@@ -68,11 +68,6 @@
       - Pool.Allocate
       - Pool.Audit
 
-    # The account that imported disks over SSH, which
-    # tasks/disk-import-account.yml removes, and where its sudo rules are.
-    disk_import_user: "svc-terraform"
-    sudo_rules: /etc/sudoers.d
-
     # What the host's exporter answers as - the name in its certificate, and
     # the Service the cluster reaches it by - and which field of the vault's
     # item is which file on the host.
@@ -734,14 +729,6 @@
         success_msg: "Token secret verified in 1Password."
       when: generated_token.changed | default(false)
       tags: [rbac]
-
-    # ========================================================================
-    # 5. The account that imported disks over SSH goes
-    # ========================================================================
-    # In a file of its own, which says why and is tested whole (#741).
-    - name: Remove the account that imported disks over SSH
-      ansible.builtin.import_tasks: tasks/disk-import-account.yml
-      tags: [disk-import-account]
 
     # ========================================================================
     # 6. SDN
