@@ -298,27 +298,48 @@ is a sign of this being built, not of normal running.
 
 ### An update that leaves is out of the code
 
-**Chose (2026-12-28):** after each run, what every pull request of Renovate's
-holds is compared with what Renovate means it to hold. One that holds more is
-built again in the same run, and a run that cannot mend it fails (#1398).
+**Chose (2026-12-28, the operator):** a pull request cannot hold an update it
+does not name (#1398). A run decides first and writes nothing: which update
+goes in which pull request. One that holds more than that is then built from
+`main`, and not from what was on its branch.
 **Because:** a pull request is approved by what it says. setup-go was set aside
-from #1234 and left its description, and stayed in its code. Renovate builds a
-branch again for a changed set of updates only when its own cache remembers the
-old set, and a run here starts with none.
+from #1234 and left its description, and stayed in its code. Renovate adds to a
+branch that is there, and sees that an update has left it only by its own
+cache, which a run here starts without.
+**Rejected:** letting it write and mending what came out wrong, which was built
+first. The operator wants it made impossible, and not looked for afterwards.
+Keeping Renovate's cache, because the day it is lost the fault is back with no
+word of it.
 
 - **The commit says what it was built from,** a line for each update
   (`commitBody` in `.github/renovate.json`). It is with the code it is about, so
   there is nothing to lose. `main`'s history then says as well what "update all
   non-major dependencies" moved.
-- **Rejected: keeping Renovate's cache.** The day it is lost, the fault is back
-  with no word of it.
+- **If it cannot be told what has to leave, nothing is written.**
 - **It holds however an update leaves:** set aside, left out for a flaw, or
   needing more than we run.
 - One that holds several updates and does not say which, from before this, is
-  built again once: five were open. One that somebody else has committed to is
-  left alone, by Renovate and by this.
-- The second run is a whole one, about ten minutes, and only when something
-  left.
+  built from `main` once: five were open. One that somebody else has committed
+  to is left alone, by Renovate and by this.
+- Deciding takes a run about five minutes. What it looked up is kept for the
+  writing, in the same run.
+
+### What the shared pull request comes to
+
+**Chose (2026-12-28, the operator):** of ten updates of which seven fail, the
+operator is handed one red pull request with all ten, and after the next run
+eight: the seven, each red by itself, and one green one with the other three.
+
+- One look parts all seven, because each is tried alone.
+- **All of them can be refused.** When every update a check takes failed, the
+  run put it down to the check and parted none. `main` is now tried beside
+  them each time, and when that passes, it is the updates.
+- **Not eight from the start,** which the operator would have liked best: it is
+  known which seven only when each has been through every check. A pull request
+  that moves a tool took 199 runner-minutes, so ten would be about 2,000 before
+  the first is opened.
+- An update refused only by the plan, or only together with another, is not
+  found this way. The run says which check it could not try.
 
 ### A bad minute at GitHub
 
@@ -1019,7 +1040,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-27 | The Gateway API's definitions come from their own project, because the newest Traefik needs newer ones than its own chart carries (#1339)                                      |
 | 2026-12-27 | Nothing is proposed that needs more than we run, whatever kind of thing it is, after one of four Go packages held up the rest (#1254)                                          |
 | 2026-12-28 | A fix goes to the latest safe version and not the smallest, found when 13 open pull requests were read one by one: Node, pnpm and Cilium were each behind a safer one          |
-| 2026-12-28 | An update that was set aside stayed in the code of #1234, which no longer named it. A run now finds that and has the pull request built again (#1398)                          |
+| 2026-12-28 | An update that was set aside stayed in the code of #1234, which no longer named it. A run now decides first, and builds such a pull request from `main` (#1398)                |
 
 ## Deferred
 

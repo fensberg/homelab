@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -63,8 +64,8 @@ func TestOnlyAMovedToolTheFailedCheckTakesIsTried(t *testing.T) {
 	}{
 		"one suspect is tried beside main": {jobsThat("lint / shell", "failure", "all of it", "failure"), all,
 			[]string{"SHELLCHECK_VERSION lint:shell ", "none lint:shell "}, ""},
-		"many are not, and the shard is kept": {jobsThat("test / policy (2 of 3)", "failure", "lint / shell", "success"), all,
-			[]string{"HAMMER_VERSION test:policy 2/3", "OPA_VERSION test:policy 2/3", "a/root test:policy 2/3"}, ""},
+		"many are too, and the shard is kept": {jobsThat("test / policy (2 of 3)", "failure", "lint / shell", "success"), all,
+			[]string{"HAMMER_VERSION test:policy 2/3", "OPA_VERSION test:policy 2/3", "a/root test:policy 2/3", "none test:policy 2/3"}, ""},
 		"mutation waits for what else failed": {jobsThat("test / mutation (1 of 9)", "failure", "lint / shell", "failure"), all,
 			[]string{"SHELLCHECK_VERSION lint:shell ", "none lint:shell "}, "test / mutation (1 of 9): not tried"},
 		"mutation alone is tried": {jobsThat("test / mutation (1 of 9)", "failure"), []string{"OPA_VERSION"},
@@ -114,6 +115,7 @@ func TestAnUpdateIsSetAsideOnlyWhenItAloneIsRefused(t *testing.T) {
 		"one, and main fails":  {[]string{"A", "none"}, []string{"refused", "refused"}, nil, false, "whichever update"},
 		"main alone fails":     {[]string{"A", "none"}, []string{"passed", "refused"}, nil, false, "fails on main"},
 		"every one fails":      {[]string{"A", "B", "C"}, []string{"refused", "refused", "refused"}, nil, false, "whichever update"},
+		"every one but main":   {[]string{"A", "B", "C", "none"}, []string{"refused", "refused", "refused", "passed"}, []string{"A", "B", "C"}, false, "refuses C"},
 		"every one passes":     {[]string{"A", "B", "C"}, []string{"passed", "passed", "passed"}, nil, true, "passes with each"},
 		"one broke":            {[]string{"A", "B", "C"}, []string{"refused", "", "passed"}, nil, false, "did not say what it found"},
 		"main's broke":         {[]string{"A", "none"}, []string{"refused", ""}, nil, false, "did not say what it found"},
@@ -131,6 +133,46 @@ func TestAnUpdateIsSetAsideOnlyWhenItAloneIsRefused(t *testing.T) {
 				t.Errorf("refused %q, settled %v, said %q; want %q, %v, %q", v.Refused, v.Settled, v.Notes, c.refused, c.settled, c.says)
 			}
 		})
+	}
+}
+
+// Ten updates of which seven are refused end in seven pull requests of their
+// own after one look, and the other three stay together. All ten refused are
+// ten of their own.
+func TestTenUpdatesOfWhichSevenAreRefusedArePartedInOneLook(t *testing.T) {
+	lanes, gates, err := lanesOf(json.RawMessage(drawnValidation))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var updates []string
+	known := map[string]string{}
+	for _, letter := range strings.Split("abcdefghij", "") {
+		updates = append(updates, "modules/"+letter)
+		known["modules/"+letter] = ""
+	}
+	run := jobsThat("lint / shell", "failure", "test / policy (1 of 3)", "failure", "all of it", "failure")
+	trials, _ := trialsFor(run, lanes, gates, updates, []string{"SHARD"}, orderedLock, func(string) bool { return true })
+	for _, refused := range []int{7, 10} {
+		var said []string
+		for _, tr := range trials {
+			// The first four fail one check and the rest the other.
+			i, answer := slices.Index(updates, tr.Update), trialPassed
+			if i >= 0 && i < refused && (i < 4) == (tr.Check == "lint:shell") {
+				answer = trialRefused
+			}
+			said = append(said, tr.Name, answer)
+		}
+		rules, err := rulesFor(judge(trials, trialsThat(said...)), nil, known)
+		if err != nil {
+			t.Fatal(err)
+		}
+		own := map[string]bool{}
+		for _, r := range rules {
+			own[r.Force["groupSlug"]] = true
+		}
+		if len(rules) != refused || len(own) != refused {
+			t.Errorf("%d of ten are refused, and %d get a pull request of their own: %v", refused, len(own), own)
+		}
 	}
 }
 

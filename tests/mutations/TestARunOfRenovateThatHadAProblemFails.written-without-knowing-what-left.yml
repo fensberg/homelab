@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "could not be asked, so nothing was written.\"\n\texit 1\n"
+replace: "could not be asked, so nothing was written.\"\n"
+mentions: "it was not known what has to leave a pull request"
+why: >
+  With GitHub out of reach for a moment, an update that left would be written
+  into its old pull request again.

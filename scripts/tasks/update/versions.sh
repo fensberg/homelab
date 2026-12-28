@@ -27,8 +27,10 @@ image="ghcr.io/renovatebot/renovate:45.49.3-full@sha256:6d3c511ed507bafd236e2386
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-mkdir "$work/bin"
+mkdir "$work/bin" "$work/cache"
 chmod 0755 "$work" "$work/bin"
+# Renovate's user in its image is not the one running this.
+chmod 0777 "$work/cache"
 
 # Built here, from this checkout, and mounted read-only: a branch Renovate is
 # working on cannot change the one program it may run. Static, because it runs
@@ -143,6 +145,7 @@ JQ
 # it is in its log.
 #
 # proposes INTO [DOCKER ARGS...]: leaves $work/INTO/report.json, and its log.
+# What one looked up is there for the next.
 proposes() {
 	local into="$1"
 	shift
@@ -166,34 +169,32 @@ proposes() {
 		--volume "$work/bin/pnpm:/home/ubuntu/bin/pnpm:ro" \
 		--volume "$work/bin/uv-told:/home/ubuntu/bin/uv:ro" \
 		--volume "$PWD:$PWD:ro" \
+		--env RENOVATE_CACHE_DIR=/cache \
+		--volume "$work/cache:/cache" \
 		--volume "$work/$into:/out" \
 		"$@" "$image" | jq --unbuffered -rR "$cause"' . as $line | (fromjson? | objects | "\(.time // "" | .[11:19]) \(told)") // $line' || return "${PIPESTATUS[0]}"
 }
-status=0
-proposes out || status=$?
-report="$work/out/report.json" log="$work/out/log.json"
-
-# An update that left a pull request is out of its code in this same run: what
-# still holds one is built again, by a second run that is told which. What
-# holds one after that fails this run at its end. Only what the first run went
-# wrong with is kept of it beside the second.
-leftover='[]' unparted=0
-if [ -s "$report" ]; then
-	leftover="$(bash "$(dirname "$0")/left-behind.sh" "$report")" || unparted=1
+# Decided first, with nothing written: which update goes in which pull request.
+# One that holds an update it is not meant to is then built from main, and not
+# from what is on its branch, so what left it cannot stay in it (#1398). Without
+# knowing that, nothing is written at all.
+proposes decided --env RENOVATE_DRY_RUN=lookup || true
+if [ ! -s "$work/decided/report.json" ]; then
+	echo "::error::Renovate wrote no report of what it would propose, so nothing was written."
+	exit 1
 fi
-if [ "${leftover:-[]}" != '[]' ]; then
-	proposes again --env RENOVATE_CHECKED_BRANCHES="$leftover" || status=$?
-	if [ -s "$work/again/report.json" ]; then
-		leftover="$(bash "$(dirname "$0")/left-behind.sh" "$work/again/report.json")" || unparted=1
-		[ "${leftover:-[]}" = '[]' ] || unparted=1
-		jq -s '.[0] as $first | .[1] | .problems = ($first.problems // []) + (.problems // [])
-			| .repositories |= with_entries(.key as $of | .value.problems = ($first.repositories[$of].problems // []) + (.value.problems // []))' \
-			"$report" "$work/again/report.json" >"$work/report.json"
-		cat "$log" "$work/again/log.json" >"$work/log.json" || : >"$work/log.json"
-		report="$work/report.json" log="$work/log.json"
-	else
-		report="$work/again/report.json"
-	fi
+afresh="$(bash "$(dirname "$0")/left-behind.sh" "$work/decided/report.json")" || {
+	echo "::error::What the open pull requests hold could not be asked, so nothing was written."
+	exit 1
+}
+status=0
+proposes out --env RENOVATE_CHECKED_BRANCHES="$afresh" || status=$?
+report="$work/out/report.json"
+
+# And looked at once more as it was written, which nothing should come of.
+unparted=0
+if [ -s "$report" ]; then
+	still="$(bash "$(dirname "$0")/left-behind.sh" "$report")" && [ "$still" = '[]' ] || unparted=1
 fi
 
 # What each pull request was to be labelled, whatever else went wrong. A
@@ -241,11 +242,11 @@ fi
 # image's own (lib/modules/platform/github/index.ts, pushFiles), and
 # task validate:updates refuses an image that no longer has them.
 refusal="Platform-native commit: unknown error"
-if [ ! -s "$log" ]; then
+if [ ! -s "$work/out/log.json" ]; then
 	echo "::error::Renovate wrote no debug log, so nothing says whether GitHub took what it pushed."
 	exit 1
 fi
-unpushed="$(jq -r --arg refusal "$refusal" 'select(.msg == $refusal) | "\(.branchName): \(.err.message // "no reason given" | .[0:300])"' "$log")"
+unpushed="$(jq -r --arg refusal "$refusal" 'select(.msg == $refusal) | "\(.branchName): \(.err.message // "no reason given" | .[0:300])"' "$work/out/log.json")"
 if [ -n "$unpushed" ]; then
 	while IFS= read -r branch; do
 		echo "::error::GitHub did not take Renovate's commit on ${branch}"
@@ -261,7 +262,7 @@ left="$(jq -cn --arg unfit "$unfit" --slurpfile report "$report" '
 	[$report[0].repositories[]?.packageFiles[]?[]?.deps[]? | {(.packageName // .depName // ""): {at: (.currentVersion // "0"), datasource}}] | add as $ours
 	| [inputs | select(.msg | strings | contains($unfit)) | .packageName as $name
 		| [.msg | split($unfit)[1] | split(", ")[] | select(test("^v?[0-9.]+$")) | select(parts > ($ours[$name].at // "0" | parts))]
-		| select(length > 0) | {name: $name, versions: ., newest: max_by(parts), of: $ours[$name].datasource}] | unique' "$log")"
+		| select(length > 0) | {name: $name, versions: ., newest: max_by(parts), of: $ours[$name].datasource}] | unique' "$work/out/log.json")"
 jq -r 'if length > 0 then "Left out for needing more than we run: \(map("\(.name) \(.versions | join(", "))") | join("; "))"
 	else "Of what Renovate reads a need of, nothing newer than ours needs more than we run." end' <<<"$left"
 # All that waits for something of ours, by what it waits for, and the one issue
