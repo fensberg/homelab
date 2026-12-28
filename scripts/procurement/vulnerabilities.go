@@ -463,13 +463,35 @@ func lookUp(p pinned, l *library, h habits, waits func(p pinned, to []version) (
 	if len(to) == 0 {
 		return out, nil
 	}
+	// A fix is where to start, and the latest safe version is where to be. Each
+	// between them is let as well, and Renovate takes the newest that needs no
+	// more than we run. An image keeps to the fix: its registry serves it, and
+	// the project's date is not the day it was put there.
+	var texts []string
+	held := slices.Concat(bars, h.limits)
+	for i, fix := range to {
+		texts = append(texts, fix.String())
+		if p.Datasource == "docker" {
+			continue
+		}
+		all, err := listed()
+		if err != nil && !errors.Is(err, errNoList) {
+			return finding{}, fmt.Errorf("%s: %w", p.Name, err)
+		}
+		for _, tag := range safeAfter(fix, all, h.closest, l.now, func(_ string, at version) bool {
+			return !barred(at, held) && !slices.ContainsFunc(serious, func(f flaw) bool {
+				return clean(fix, []flaw{f}) && !clean(at, []flaw{f})
+			})
+		}) {
+			to[i], _ = versionOf(tag)
+			texts = append(texts, to[i].String())
+		}
+	}
 	say, err := waits(p, to)
 	if err != nil {
 		return finding{}, err
 	}
-	var texts []string
 	for _, t := range to {
-		texts = append(texts, t.String())
 		if left, _ := bearing(t, flaws); len(left) > 0 {
 			say = append(say, notesOn(fmt.Sprintf("%s %s still has %d", p.Name, t, len(left)), left))
 		}
@@ -501,6 +523,7 @@ var errUnread = errors.New("what it runs could not be read")
 func lookInto(c carrier, l *library, group string, built string) (finding, error) {
 	var mu sync.Mutex
 	read := map[string]func() (inside, error){}
+	c.later = sync.OnceValues(c.later)
 	look := func(at string) (inside, error) {
 		images, err := c.holds(at)
 		if err != nil {
@@ -558,6 +581,20 @@ func lookInto(c carrier, l *library, group string, built string) (finding, error
 	if err != nil {
 		return finding{}, err
 	}
+	all, err := c.later()
+	if err != nil {
+		return finding{}, err
+	}
+	fix, _ := versionOf(to)
+	if safe := safeAfter(fix, all, sameMajor, l.now, func(tag string, _ version) bool {
+		has, err := flawed(tag)
+		return err == nil && len(brings(has.serious(), mended.serious())) == 0
+	}); len(safe) > 0 {
+		to = safe[len(safe)-1]
+		if mended, err = flawed(to); err != nil {
+			return finding{}, err
+		}
+	}
 	var say []string
 	if left := slices.Concat(mended.fixed, mended.left); len(left) > 0 {
 		say = []string{notesOn(fmt.Sprintf("%s %s still has %d", c.Name, to, len(left)), left)}
@@ -580,12 +617,13 @@ func chosen(c carrier, p pinned, now inside, flawed func(string) (inside, error)
 	if !ok {
 		return nil, fmt.Errorf("%s is at %q, which is no version", c.Name, c.At)
 	}
-	all, err := c.later()
+	versions, err := c.later()
 	if err != nil {
 		return nil, fmt.Errorf("the versions of %s: %w", c.Name, err)
 	}
+	all := tagsOf(versions)
 	of := func(text string) version { at, _ := versionOf(text); return at }
-	all = slices.DeleteFunc(slices.Clone(all), func(text string) bool { at, ok := versionOf(text); return !ok || at.before != "" || at.compare(v) == 0 })
+	all = slices.DeleteFunc(all, func(text string) bool { at, ok := versionOf(text); return !ok || at.before != "" || at.compare(v) == 0 })
 	slices.SortFunc(all, func(a, b string) int { return of(b).compare(of(a)) })
 	// Together, because a chart can have a hundred. The helm that renders them
 	// was taken for the one we have, so none of these takes it.

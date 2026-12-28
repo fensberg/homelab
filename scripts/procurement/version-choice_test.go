@@ -165,6 +165,90 @@ func TestOneRulePicksTheVersion(t *testing.T) {
 	}
 }
 
+// Past the version that mends a flaw, the newest one that is safe is proposed,
+// so that no second pull request follows the first. Those between are let as
+// well, for when the newest needs more than we run. A fix waits for nothing.
+func TestAFixIsTheLatestSafeVersion(t *testing.T) {
+	tool := habits{group: "tool", closest: sameMajor, tool: true}
+	part := habits{group: "tool", closest: sameMinor}
+	mended := advisory("GHSA-old", "high", "< 1.5.2", "1.5.2")
+	over := map[string]string{endOfLife + "/products/tool/": `{"result":{"releases":[{"name":"1.7","isEol":true}]}}`}
+	limited := part
+	limited.limits = []bar{{at: versionsOf(t, "1.5.4"), holds: func(v version) bool { return v.compare(aVersionOf(t, "1.5.4")) >= 0 }}}
+	for name, c := range map[string]struct {
+		h                    habits
+		advisories, versions string
+		more                 map[string]string
+		want                 string
+	}{
+		"a tool, in its major":          {tool, mended, came("v2.0.0", "v1.7.1", "v1.6.0", "v1.5.2"), nil, "1.5.2 1.6.0 1.7.1"},
+		"a part, in its minor":          {part, mended, came("v1.6.0", "v1.5.4", "v1.5.3", "v1.5.2"), nil, "1.5.2 1.5.3 1.5.4"},
+		"past one too young":            {part, mended, came("v1.5.4@2026-12-15", "v1.5.3", "v1.5.2"), nil, "1.5.2 1.5.3"},
+		"a week old to the day":         {part, mended, came("v1.5.4@2026-12-13", "v1.5.2"), nil, "1.5.2 1.5.4"},
+		"the fix, when all are young":   {part, mended, came("v1.5.3@2026-12-20", "v1.5.2@2026-12-19"), nil, "1.5.2"},
+		"the fix, when no list has it":  {part, mended, came(), nil, "1.5.2"},
+		"past a trial version":          {part, mended, strings.ReplaceAll(`[{"tag_name":"v1.5.4","prerelease":true,ON},{"tag_name":"v1.5.5-rc.1",ON},{"tag_name":"v1.5.3",ON}]`, "ON", `"published_at":"2026-01-01T00:00:00Z"`), nil, "1.5.2 1.5.3"},
+		"past one with a serious flaw":  {part, mended + "," + advisory("GHSA-new", "high", "= 1.5.4", ""), came("v1.5.4", "v1.5.3"), nil, "1.5.2 1.5.3"},
+		"one with a lesser flaw":        {part, mended + "," + advisory("GHSA-new", "medium", "= 1.5.4", ""), came("v1.5.4", "v1.5.3"), nil, "1.5.2 1.5.3 1.5.4"},
+		"with a flaw nothing mends":     {part, mended + "," + advisory("GHSA-open", "high", ">= 1.0.0", ""), came("v1.5.4", "v1.5.3"), nil, "1.5.2 1.5.3 1.5.4"},
+		"past a line that is over":      {tool, mended, came("v1.7.1", "v1.6.0"), over, "1.5.2 1.6.0"},
+		"past what it is held to":       {limited, mended, came("v1.5.4", "v1.5.3"), nil, "1.5.2 1.5.3"},
+		"the next patch, going by line": {habits{group: "tool", closest: sameMinor, byLines: true}, mended, came("v1.6.0", "v1.5.4", "v1.5.3"), nil, "1.5.2 1.5.3 1.5.4"},
+	} {
+		waits := func(_ pinned, to []version) ([]string, error) { return []string{fmt.Sprint(to)}, nil }
+		p := pinned{Name: "o/tool", Version: "1.5.0", Datasource: deliveries.GitHubReleases, File: versionsPath}
+		got, err := lookUp(p, aShop("["+c.advisories+"]", c.versions, c.more), c.h, waits)
+		if err != nil || got.rule == nil {
+			t.Errorf("%s: %+v, %v", name, got, err)
+			continue
+		}
+		all := strings.Fields(c.want)
+		if got.rule.Force.AllowedVersions != exactly("", all...) || got.rule.Notes[0] != "["+all[len(all)-1]+"]" || got.rule.Force.Strategy != "highest" {
+			t.Errorf("%s: proposes %s and says %s, want %s", name, got.rule.Force.AllowedVersions, got.rule.Notes[0], c.want)
+		}
+	}
+	// Its registry says when it got an image, and the project does not.
+	image := aShop("["+mended+"]", came("v1.5.4"), nil)
+	image.entries = []suppliers.Announced{{Of: "docker.io/a/tool", Project: "o/tool"}}
+	none := func(pinned, []version) ([]string, error) { return nil, nil }
+	if got, err := lookUp(pinned{Name: "docker.io/a/tool", Version: "1.5.0", Datasource: "docker"}, image, part, none); err != nil || got.rule == nil || got.rule.Force.AllowedVersions != exactly("", "1.5.2") {
+		t.Errorf("an image: %+v, %v", got.rule, err)
+	}
+	broken := aShop("["+mended+"]", "{", nil)
+	if _, err := lookUp(pinned{Name: "o/tool", Version: "1.5.0", Datasource: deliveries.GitHubReleases}, broken, part, nil); err == nil {
+		t.Error("its versions could not be read, and a fix was picked")
+	}
+}
+
+// The same of a chart, by what each one runs.
+func TestAChartsFixIsTheLatestSafeOne(t *testing.T) {
+	runs := map[string]string{"1.0.0": "1.0.0", "1.1.0": "1.2.0", "1.2.0": "1.2.0", "1.3.0": "1.3.0", "1.4.0": "", "1.5.0": "1.2.0", "2.0.0": "1.2.0"}
+	for name, c := range map[string]struct{ versions, want string }{
+		"past a flawed, an unread and a young one": {came("2.0.0", "1.5.0@2026-12-19", "1.4.0", "1.3.0", "1.2.0", "1.1.0"), "1.2.0"},
+		"the first, when nobody says when":         {"", "1.1.0"},
+	} {
+		later := undated("1.5.0", "1.4.0", "1.3.0", "1.2.0", "1.1.0")
+		if c.versions != "" {
+			if err := json.Unmarshal([]byte(c.versions), &later); err != nil {
+				t.Fatal(err)
+			}
+		}
+		l := aShop("["+advisory("GHSA-old", "high", "< 1.2.0", "1.2.0")+","+advisory("GHSA-new", "high", "= 1.3.0", "")+"]", came(), nil)
+		l.entries = []suppliers.Announced{{Of: "docker.io/a/tool", Project: "o/tool"}}
+		got, err := lookInto(carrier{Name: "chart", At: "1.0.0", File: "a.yaml",
+			holds: func(v string) ([]reference, error) {
+				if runs[v] == "" {
+					return nil, errors.New("no chart " + v)
+				}
+				return imagesRunBy("image: a/tool:" + runs[v]), nil
+			},
+			later: func() ([]published, error) { return later, nil }}, l, "chart", "")
+		if err != nil || got.rule == nil || got.rule.Force.AllowedVersions != exactly("", c.want) {
+			t.Errorf("%s: proposes %+v, %v, want %s", name, got.rule, err, c.want)
+		}
+	}
+}
+
 // Of two versions that each mend something, one is proposed: ours first, and
 // the next line's once there is no later patch of ours.
 func TestOneFixIsProposedOfAThingThatMovesByLines(t *testing.T) {
@@ -255,12 +339,12 @@ func TestALaterChartWithASeriousFlawIsLeftOut(t *testing.T) {
 				}
 				return imagesRunBy("image: " + strings.ReplaceAll(runs[v], " ", "\nimage: ")), nil
 			},
-			later: func() ([]string, error) {
+			later: func() ([]published, error) {
 				var out []string
 				for v := range runs {
 					out = append(out, v)
 				}
-				return append(out, "latest", "3.0.0-rc.1"), nil
+				return undated(append(out, "latest", "3.0.0-rc.1")...), nil
 			}}
 	}
 	for name, c := range map[string]struct {

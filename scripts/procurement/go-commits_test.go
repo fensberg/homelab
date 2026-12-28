@@ -110,7 +110,7 @@ func goCommits(t *testing.T, ours string) (*told, []string, error) {
 	}
 	still := func(helmRelease) (string, error) { return "image: a/front:1.2.0", nil }
 	return vulnerabilities("report.json", "", []string{"go"}, ask, func(string) (string, error) { return "image: a/front:1.2.0", nil }, still,
-		func(string, string) ([]string, error) { return []string{"2.0.0"}, nil }, today)
+		func(string, string) ([]published, error) { return undated("2.0.0"), nil }, today)
 }
 
 func TestTheGoCommitsHereAreHeldToTheGoWeRun(t *testing.T) {

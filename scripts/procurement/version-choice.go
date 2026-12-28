@@ -309,6 +309,26 @@ func clean(v version, serious []flaw) bool {
 	return !slices.ContainsFunc(serious, func(f flaw) bool { in, sure := f.known(v); return in || !sure })
 }
 
+// safeAfter is the versions past a fix that are as good, the newest last: each
+// a week old, no trial, as near to the fix as nearest, and one that fits.
+// There is none when only the fix will do, which then waits for nothing. One
+// nobody dated is not known to be old.
+func safeAfter(fix version, all []published, nearest int, now time.Time, fits func(tag string, at version) bool) []string {
+	var out []string
+	for _, r := range all {
+		at, ok := versionOf(r.Tag)
+		if ok && !r.Test && at.before == "" && !r.On.IsZero() && now.Sub(r.On) >= theWeek && at.near(fix) >= nearest && at.compare(fix) > 0 && fits(r.Tag, at) {
+			out = append(out, r.Tag)
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int {
+		x, _ := versionOf(a)
+		y, _ := versionOf(b)
+		return x.compare(y)
+	})
+	return out
+}
+
 // wayBack is the newest older version to be on: free of every serious flaw,
 // of the same major version, a week old, and not left out for anything else.
 // There is none while a newer version is free of them too, however young.

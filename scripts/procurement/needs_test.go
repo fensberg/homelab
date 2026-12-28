@@ -75,12 +75,12 @@ func TestAChartThatNeedsAnotherKubernetesIsLeftOut(t *testing.T) {
 				}
 				return imagesRunBy("image: " + runs[v]), nil
 			},
-			later: func() ([]string, error) {
+			later: func() ([]published, error) {
 				var out []string
 				for v := range runs {
 					out = append(out, v)
 				}
-				return append(out, "3.0.0-rc.1"), nil
+				return undated(append(out, "3.0.0-rc.1")...), nil
 			}}
 	}
 	got, err := lookInto(of(runs), aLibrary(), "chart", "")
@@ -114,7 +114,7 @@ func TestAnOlderChartThatDoesNotRunHereIsNotNamed(t *testing.T) {
 			}
 			return imagesRunBy("image: a/front:" + v), nil
 		},
-		later: func() ([]string, error) { return []string{"0.9.0", "1.0.0"}, nil }}
+		later: func() ([]published, error) { return undated("0.9.0", "1.0.0"), nil }}
 	got, err := lookInto(c, aLibrary(), "chart", "")
 	if err != nil || strings.Contains(strings.Join(got.notes, "\n"), "0.9.0") {
 		t.Errorf("says %q, %v", got.notes, err)

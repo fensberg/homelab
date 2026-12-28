@@ -244,7 +244,7 @@ func mend(v version, flaws []flaw, nearest int) version {
 	}
 }
 
-// cures is the versions to propose for one with flaws in it: the smallest
+// cures is the versions a fix starts from, for one with flaws in it: the smallest
 // that mends all it can in the line it is of, and, where some are mended in a
 // later one alone, that as well. closest is how near the first has to be: a
 // part of the platform keeps to its minor version, a tool to its major.

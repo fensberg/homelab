@@ -149,14 +149,14 @@ func helmRefuses(render renderFunc) error {
 func runsHere(c carrier, flawed func(string) (inside, error)) carrier {
 	fits := c
 	now, _ := versionOf(c.At)
-	fits.later = func() ([]string, error) {
+	fits.later = func() ([]published, error) {
 		all, err := c.later()
-		return slices.DeleteFunc(slices.Clone(all), func(text string) bool {
-			v, ok := versionOf(text)
+		return slices.DeleteFunc(slices.Clone(all), func(r published) bool {
+			v, ok := versionOf(r.Tag)
 			if !ok || v.before != "" || v.compare(now) <= 0 {
 				return false
 			}
-			_, err := flawed(text)
+			_, err := flawed(r.Tag)
 			return errors.As(err, new(needsOther))
 		}), err
 	}

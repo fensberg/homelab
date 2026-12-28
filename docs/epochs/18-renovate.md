@@ -599,10 +599,21 @@ does not wait, and neither does a fix for a vulnerability.
     Kubernetes, Node and Tailscale each keep. None of them is enough alone:
     OSV has nothing for some Talos and Kubernetes releases that do have
     holes. A chart is looked up by the programs it runs, and its fix is the
-    first chart that carries them mended.
-  - The fix is the smallest in the line we run, and for a platform part
-    the next line's as well. Each says what is wrong, who
-    announced it and when.
+    first chart that carries them mended, or a later one as below.
+  - **The fix is the latest safe version (2026-12-28, the operator),** and not
+    the smallest that mends it: _"I'd want the LATEST, SAFE one that meets all
+    of our criteria."_ It is a week old, on a line still supported, brings no
+    serious flaw the smallest fix is free of, and keeps to the same major
+    version, or for a platform part the same minor. The smallest had Node at
+    24.22.1 with two later security releases out. When no such version is a
+    week old, the smallest fix is proposed at once. Renovate is let every safe
+    version from the fix up and takes the newest that needs no more than we
+    run. An image and a chart in a registry keep to the smallest, because
+    nothing here says when the registry got a later one. So does Go, whose
+    releases are not listed anywhere read here, and so do the npm and Go
+    packages GitHub raises an alert for, whose fix Renovate picks by itself.
+    For a platform part the next line's fix is named as well. Each says what
+    is wrong, who announced it and when.
   - **Each fix has a pull request of its own (2026-12-26, the operator),** a
     tool's as well as a platform part's, a provider's and a chart's. The tools
     shared one, which never came to be opened, and a fix our checks refused
@@ -962,6 +973,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-27 | One rule picks every version (#1299): serious flaws and lines that are over are left out, and a tool with a serious flaw nothing newer mends goes back                         |
 | 2026-12-27 | The Gateway API's definitions come from their own project, because the newest Traefik needs newer ones than its own chart carries (#1339)                                      |
 | 2026-12-27 | Nothing is proposed that needs more than we run, whatever kind of thing it is, after one of four Go packages held up the rest (#1254)                                          |
+| 2026-12-28 | A fix goes to the latest safe version and not the smallest, found when 13 open pull requests were read one by one: Node, pnpm and Cilium were each behind a safer one          |
 
 ## Deferred
 

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"homelab/details/deliveries"
 	"homelab/details/flux"
@@ -57,8 +58,8 @@ func TestAChartIsLookedIntoAtTheVersionItShips(t *testing.T) {
 }
 
 func TestAPublishersVersionsAreAllRead(t *testing.T) {
-	got, err := versionsListed("entries:\n  thing:\n    - version: 1.0.0\n    - version: 1.1.0\n  other:\n    - version: 9.0.0\n", "thing")
-	if err != nil || fmt.Sprint(got) != "[1.0.0 1.1.0]" {
+	got, err := versionsListed("entries:\n  thing:\n    - version: 1.0.0\n      created: \"2026-01-02T03:04:05.123Z\"\n    - version: 1.1.0\n  other:\n    - version: 9.0.0\n", "thing")
+	if err != nil || fmt.Sprint(tagsOf(got)) != "[1.0.0 1.1.0]" || got[0].On.Format(time.DateOnly) != "2026-01-02" || !got[1].On.IsZero() {
 		t.Errorf("an index: %v, %v", got, err)
 	}
 	if _, err := versionsListed("a: b: c", "thing"); err == nil {
@@ -80,10 +81,10 @@ func TestAPublishersVersionsAreAllRead(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	if got, err := registryTags(server.Client(), server.URL, "a/thing"); err != nil || fmt.Sprint(got) != "[1.0.0 1.1.0]" {
+	if got, err := registryTags(server.Client(), server.URL, "a/thing"); err != nil || fmt.Sprint(tagsOf(got)) != "[1.0.0 1.1.0]" {
 		t.Errorf("a registry: %v, %v", got, err)
 	}
-	if got, err := chartVersions(server.URL+"/", "thing"); err != nil || fmt.Sprint(got) != "[1.0.0]" {
+	if got, err := chartVersions(server.URL+"/", "thing"); err != nil || fmt.Sprint(tagsOf(got)) != "[1.0.0]" {
 		t.Errorf("a repository of charts: %v, %v", got, err)
 	}
 	if _, err := chartVersions(server.URL+"/gone", "thing"); err == nil {
@@ -103,6 +104,15 @@ func TestAPublishersVersionsAreAllRead(t *testing.T) {
 			t.Error("a project that cannot be asked is no error")
 		}
 	}
+}
+
+// undated is versions whose publisher does not say when they came out.
+func undated(tags ...string) []published {
+	var out []published
+	for _, tag := range tags {
+		out = append(out, published{Tag: tag})
+	}
+	return out
 }
 
 // anEstate is a checkout with one of each thing that carries others.
@@ -142,7 +152,9 @@ func anEstate(t *testing.T, more map[string]string) string {
 
 func TestEveryPinThatCarriesOthersIsFound(t *testing.T) {
 	render := func(r helmRelease) (string, error) { return "image: a/" + r.Chart + ":" + r.Version, nil }
-	lists := func(repository, chart string) ([]string, error) { return []string{repository + " " + chart}, nil }
+	lists := func(repository, chart string) ([]published, error) {
+		return []published{{Tag: repository + " " + chart}}, nil
+	}
 	read := func(url string) (string, error) { return "image: read/" + url[len(fluxPublisher):] + ":1.0", nil }
 	ask := says(map[string]string{gitHubAPI + "/repos/" + fluxProject + "/releases?per_page=100": `[{"tag_name":"v3"}]`})
 	found, err := carriersIn(anEstate(t, nil), render, lists, read, ask)
@@ -156,7 +168,7 @@ func TestEveryPinThatCarriesOthersIsFound(t *testing.T) {
 		if err := errors.Join(err, err2); err != nil {
 			t.Fatal(err)
 		}
-		got = append(got, fmt.Sprint(c.Name, " ", c.At, " ", runs, " ", later))
+		got = append(got, fmt.Sprint(c.Name, " ", c.At, " ", runs, " ", tagsOf(later)))
 	}
 	all := strings.Join(got, "\n")
 	for _, want := range []string{
@@ -188,7 +200,7 @@ func TestAChartMovesToTheFirstThatIsMended(t *testing.T) {
 		return n, nil
 	}
 	of := func(at string, later ...string) carrier {
-		return carrier{Name: "c", At: at, later: func() ([]string, error) { return later, nil }}
+		return carrier{Name: "c", At: at, later: func() ([]published, error) { return undated(later...), nil }}
 	}
 	for name, c := range map[string]struct {
 		carrier carrier
@@ -205,7 +217,7 @@ func TestAChartMovesToTheFirstThatIsMended(t *testing.T) {
 		}
 	}
 	gone := of("1.0.0")
-	gone.later = func() ([]string, error) { return nil, errors.New("gone") }
+	gone.later = func() ([]published, error) { return nil, errors.New("gone") }
 	for name, c := range map[string]carrier{"no version": of("latest"), "no list": gone, "unread newest": of("1.0.0", "4.0.0"), "unread between": of("1.0.0", "1.1.5", "1.2.0")} {
 		if _, ok, err := firstMended(c, flaws); err == nil || ok {
 			t.Errorf("%s: %v, %v", name, ok, err)
