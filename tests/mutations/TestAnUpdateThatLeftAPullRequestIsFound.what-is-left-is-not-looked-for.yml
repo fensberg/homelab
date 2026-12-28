@@ -1,0 +1,8 @@
+guard: TestAnUpdateThatLeftAPullRequestIsFound
+file: scripts/tasks/update/left-behind.sh
+find: "then $holds - $meant |"
+replace: "then $holds - $holds |"
+mentions: "an_update_left"
+why: >
+  An update set aside stays in the shared pull request, which no longer names
+  it, and whoever approves that lets it in.

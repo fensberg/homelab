@@ -226,11 +226,9 @@ func trialsFor(run workflowJobs, lanes []lane, gates, updates, carries []string,
 			notes = append(notes, f.job+": takes none of the tools that moved")
 			continue
 		}
-		// Many that all fail say it is not the update. One or two cannot, so
-		// main is tried beside them.
-		if len(suspects) <= 2 {
-			suspects = append(suspects, mainAlone)
-		}
+		// Main is tried beside them: when all of them fail, it says whether
+		// that is the updates or the check.
+		suspects = append(suspects, mainAlone)
 		for _, u := range suspects {
 			trials = append(trials, trial{
 				Name: "try " + u + " against " + f.job, Update: u,

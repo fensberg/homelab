@@ -1,0 +1,8 @@
+guard: TestAnUpdateThatLeftAPullRequestIsFound
+file: scripts/tasks/update/left-behind.sh
+find: 'jq -e ''.[""]'' <<<'
+replace: "false <<<"
+mentions: "a_report_that_names_no_branch"
+why: >
+  A Renovate that no longer says where an update goes would have nothing found
+  to have left, in every run.

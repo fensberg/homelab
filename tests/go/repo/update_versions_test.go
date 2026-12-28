@@ -50,7 +50,7 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	light(t)
 	const token = "a-token-of-this-test"
 	const read = `"packageFiles":{"flux":[{"deps":[{"depName":"a"},{"depName":"b"}]}]}`
-	const ran = `{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{"flux":[{"deps":[{"depName":"a","updates":[{"newVersion":"1.3.0"},{"newVersion":"v1.2.0"}]},{"depName":"b"}]}]}}}}`
+	const ran = `{"problems":[],"repositories":{"o/r":{"problems":[],"packageFiles":{"flux":[{"deps":[{"depName":"a","updates":[{"newVersion":"1.3.0","branchName":"renovate/a"},{"newVersion":"v1.2.0","branchName":"renovate/a"}]},{"depName":"b"}]}]}}}}`
 	fix := func(name string) string {
 		return `[{"description":"` + name + ` has a hole","matchDepNames":["` + name + `"],"isVulnerabilityAlert":true,"force":{"allowedVersions":"/^v?(?:1\\.2\\.0)$/"}}]`
 	}
@@ -76,6 +76,12 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	const unbuilt = "a pull request that cannot be asked"
 	const unlabelled = "a label that cannot be asked after"
 	const unkept = "an issue that cannot be kept"
+	const parted = "an update that left a pull request"
+	const unparted = "an update that stays where it left"
+	const unasked = "what a branch holds cannot be asked"
+	const unaskedAfter = "what was written cannot be asked"
+	const undecided = "a run that decides nothing"
+	holdsB := strings.Replace(ran, `{"flux":[`, `{"flux":[{"packageFile":"f","deps":[{"depName":"b","updates":[{"newValue":"2","branchName":"renovate/tools"}]}]},`, 1)
 	const noAdvisories = "npm's advisories out of reach"
 	const noPythonAdvisories = "PyPI's advisories out of reach"
 	const noKinds = "a Renovate that reads no need"
@@ -99,6 +105,11 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		"a problem twice": {`{"problems":[],"repositories":{"o/r":{"problems":[` + strings.ReplaceAll(unread+`,`+unread, "getChangeLogJSON error", "a lookup failed") + `],` + read + `}}}`,
 			quiet, "0", false, "a lookup failed (renovate/tools): Request failed with status code 504; external-host-error (2 times)\n", "[]"},
 		unbuilt:               {ran, quiet, "0", false, "so one may be left without", "[]"},
+		parted:                {holdsB, quiet, "0", true, "#7 holds what it is not meant to: a 2 in f", "[]"},
+		unparted:              {holdsB, quiet, "0", false, "could let in an update nobody was told of", "[]"},
+		unasked:               {holdsB, quiet, "0", false, "could not be asked, so nothing was written", "[]"},
+		unaskedAfter:          {holdsB, quiet, "0", false, "could let in an update nobody was told of", "[]"},
+		undecided:             {ran, quiet, "0", false, "no report of what it would propose, so nothing was written", "[]"},
 		unkept:                {ran, quiet, "0", false, "one may say what is no longer so", "[]"},
 		unlabelled:            {ran, quiet, "0", false, "a critical one may look like any other", "[]"},
 		"a package too young": {`{"problems":[],"repositories":{"o/r":{"problems":[` + young("artifactErrors") + `,` + young("errors") + `],` + read + `}}}`, quiet, "0", true, "::notice title=Waiting out the week::renovate/npm: none old enough: ", "[]"},
@@ -160,11 +171,19 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 *" locked-fixes "*) case "$*" in *"$HELD"*) printf '%s' "$MENDS"; [ -n "$MENDS" ] ;; *) exit 1 ;; esac ;;
 *" vulnerabilities "*) printf '%s\n' "$@" >"$GIVEN.asked"; while [ "$1" != -held ]; do shift; done; printf '%s' "$HELDBACK" >"$2"; printf '%s' "${FIXES%%; exit 1}"; [ "${FIXES%%; exit 1}" = "$FIXES" ] ;;
 esac`,
-				"curl": `case "${!#}" in *pulls*) [ -z "$UNLABELLED" ] || [ ! -e "$GIVEN" ] || exit 22; [ -z "$UNBUILT" ] || [ -z "${RENOVATE_TOKEN:-}" ] || case "$*" in *--config*) exit 22 ;; esac; echo '[]' ;; */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; *) echo '[]' ;; esac`,
+				"curl": `case "${!#}" in */pulls/7/commits*) [ -z "$UNASKED" ] || exit 22; [ -z "$UNASKEDAFTER" ] || [ ! -e "$GIVEN" ] || exit 22
+if [ -e "$GIVEN" ] && [ -z "$UNPARTED" ]; then echo '[{"author":{"login":"renovate"},"commit":{"message":"x\n\n- b 2 in f"}}]'; else echo '[{"author":{"login":"renovate"},"commit":{"message":"x\n\n- a 2 in f\n- b 2 in f"}}]'; fi ;;
+*pulls*) [ -z "$UNLABELLED" ] || [ ! -e "$GIVEN" ] || exit 22; [ -z "$UNBUILT" ] || [ -z "${RENOVATE_TOKEN:-}" ] || case "$*" in *--config*) exit 22 ;; esac; printf '%s' "$PULLS" ;; */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; */status) echo '{"statuses":[]}' ;; *) echo '[]' ;; esac`,
 				"docker": `case "$*" in
 *"--entrypoint grep"*) [ -z "$NOKINDS" ] || exit 1; printf '%s\n' /r/modules/datasource/npm/get.js /r/modules/datasource/go/index.js /r/modules/datasource/go/other.js; exit 0 ;;
 esac
 case "$*" in *--dry-run=extract*) printf '%s\n' "$@" >"$GIVEN.reading"; exit 0 ;; esac
+case "$*" in *RENOVATE_DRY_RUN=lookup*)
+	printf '%s\n' "$@" >"$GIVEN.decided"
+	for a in "$@"; do case "$a" in *:/out) out="${a%:/out}" ;; esac; done
+	[ -n "$UNDECIDED" ] || printf '%s' "${REPORT:-"{}"}" >"$out/report.json"
+	exit "$EXIT" ;;
+esac
 printf '%s\n' "$@" >"$GIVEN"
 printf '%s' "$RENOVATE_PACKAGE_RULES" >"$GIVEN.rules"
 for a in "$@"; do case "$a" in
@@ -182,8 +201,12 @@ exit "$EXIT"`,
 				"gh":   `[ -z "$UNKEPT" ] || exit 1; case "$1 $2" in "issue list") printf '%s' "$HELD" >"$GIVEN.held"; echo '[]' ;; "issue create") echo https://example.invalid/1 ;; esac`,
 				"pnpm": `printf '%s\n' "$@" >"$GIVEN.pnpm"`,
 			})
+			pulls := `[]`
+			if name == parted || name == unparted || name == unasked || name == unaskedAfter {
+				pulls = `[{"number":7,"body":"<!--renovate-debug:eyJsYWJlbHMiOltdfQ==-->","labels":[],"user":{"login":"renovate"},"head":{"ref":"renovate/tools","sha":"abc","repo":{"full_name":"o/r"}}}]`
+			}
 			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "NOKINDS=" + map[bool]string{true: "1"}[name == noKinds], "UNLABELLED=" + map[bool]string{true: "1"}[name == unlabelled], "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "PAST=" + past, "REAL_HOME=" + os.Getenv("HOME"), "HOME=" + filepath.Dir(home), "HELD=" + held[0], "COMPILER=" + compiler,
-				"RENOVATE_TOKEN=" + token, "UNKEPT=" + map[bool]string{true: "1"}[name == unkept],
+				"RENOVATE_TOKEN=" + token, "UNKEPT=" + map[bool]string{true: "1"}[name == unkept], "UNPARTED=" + map[bool]string{true: "1"}[name == unparted], "UNASKED=" + map[bool]string{true: "1"}[name == unasked], "UNASKEDAFTER=" + map[bool]string{true: "1"}[name == unaskedAfter], "UNDECIDED=" + map[bool]string{true: "1"}[name == undecided], "PULLS=" + pulls,
 				`HELDBACK={"ours":{"Go":"1.2.3","Python":"4.5.6"},"held":[{"by":"","what":"c 1.0: CVE-1"},{"by":"Go","what":"b 2.0"}]}`, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
 			said := string(out) + string(errs)
@@ -197,6 +220,12 @@ exit "$EXIT"`,
 			if c.fixes == "" || name == noPythonLock {
 				if err == nil {
 					t.Error("Renovate ran, told of nothing because nothing was looked up")
+				}
+				return
+			}
+			if name == undecided || name == unasked {
+				if err == nil {
+					t.Errorf("Renovate wrote, and it was not known what has to leave a pull request:\n%s", args)
 				}
 				return
 			}
@@ -249,6 +278,17 @@ exit "$EXIT"`,
 			}
 			if c.passes && string(kept) != waits || strings.HasSuffix(c.fixes, "exit 1") && len(kept) > 0 {
 				t.Errorf("keeps issues by\n%s\nwant\n%s", kept, waits)
+			}
+			afresh := `RENOVATE_CHECKED_BRANCHES=[]`
+			if name == parted || name == unparted || name == unaskedAfter {
+				afresh = `RENOVATE_CHECKED_BRANCHES=["renovate/tools"]`
+			}
+			if !slices.Contains(strings.Split(string(args), "\n"), afresh) {
+				t.Errorf("Renovate writes without %s:\n%s", afresh, args)
+			}
+			decided, _ := os.ReadFile(given + ".decided")
+			if got, want := strings.Contains(string(decided), "RENOVATE_PACKAGE_RULES\n"), true; got != want || strings.Contains(string(args), "RENOVATE_DRY_RUN") {
+				t.Errorf("what is decided is not decided by the rules it is written by:\n%s\n%s", decided, args)
 			}
 			if strings.Contains(string(args), token) {
 				t.Errorf("the token is written on docker's command line:\n%s", args)

@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'RENOVATE_CHECKED_BRANCHES="$afresh"'
+replace: 'RENOVATE_CHECKED_BRANCHES="[]"'
+mentions: "an_update_that_left_a_pull_request"
+why: >
+  It is known which pull request an update has left, and the branch is still
+  built from what was on it.

@@ -1,0 +1,7 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'if [ "$unparted" -ne 0 ]'
+replace: "if false"
+mentions: "an_update_that_stays_where_it_left"
+why: >
+  The run is green over a pull request that holds what it does not name.

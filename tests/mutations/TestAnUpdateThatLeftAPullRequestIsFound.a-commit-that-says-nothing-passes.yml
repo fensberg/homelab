@@ -1,0 +1,8 @@
+guard: TestAnUpdateThatLeftAPullRequestIsFound
+file: scripts/tasks/update/left-behind.sh
+find: "elif ($meant | length) > 1 then"
+replace: "elif ($meant | length) > 1000 then"
+mentions: "a_commit_that_says_nothing"
+why: >
+  A pull request from before its commit said what it holds would never be
+  compared, and #1234 was one.
