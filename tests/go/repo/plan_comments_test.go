@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -29,13 +30,19 @@ import (
 // the change's own config declares, and a change beside them, even one sharing
 // a prefix, plans none. A file that leaves one of them is a change to it, and
 // so is one whose name git would quote. What cannot be read is not "none":
-// a base that is not there, or a config with no site, fails.
+// a base that is not there, a config with no site, or no word of what the
+// modules read, fails.
+//
+// The modules read files from outside their own directory, the versions the
+// machines run among them, and those are the places the platform's manifest
+// holds. A new Kubernetes was once green with nothing planned (#1402).
 func TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom(t *testing.T) {
 	light(t)
 	const sites = `{"sites": {"site1": {}, "site0": {}}}`
 	fixture := func() *parsed.Tree {
 		root := repository(t).CopyOf(t, "scripts/tasks/gate/sites-to-plan.sh")
 		root.Write(t, config.TemplateRel, sites)
+		root.Write(t, platform.Manifest, manifestOf(t, platform.ModulesDir, "shared/a-fact.json", "things/*/declared.json"))
 		root.Write(t, fluxCore+"leaving.yaml", "a file long enough to be found again\nunder another name\n")
 		root.Commit(t, "base")
 		return root
@@ -71,6 +78,11 @@ func TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom(t *testing.T) {
 		{"docs/managing.md", false},
 		{"docs/clusters/x.md", false},
 		{"scripts/contractor/main.go", false},
+		{"shared/a-fact.json", true},
+		{"shared/other.json", false},
+		{"things/one/declared.json", true},
+		{"things/one/notes.json", false},
+		{"things/one/deeper/declared.json", false},
 	} {
 		root := fixture()
 		root.Write(t, c.file, sites+"\n")
@@ -80,6 +92,24 @@ func TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom(t *testing.T) {
 			if got, err := say(root, base); err != nil || got != want {
 				t.Errorf("a change to %s (%s) said %q (%v), and was to say %q", c.file, base, got, err, want)
 			}
+		}
+	}
+
+	// As the repository is: a version the machines run is planned by itself.
+	real := repository(t).CopyOf(t, "scripts/tasks/gate/sites-to-plan.sh", platform.Manifest, versionPins, config.TemplateRel)
+	real.Commit(t, "base")
+	real.Write(t, versionPins, "KUBERNETES_VERSION=0.0.1\n")
+	real.Commit(t, "the change")
+	if got, err := say(real, "UNSET=1"); err != nil || !strings.HasPrefix(got, `sites=["`) {
+		t.Errorf("a change to %s alone said %q (%v), and was to be planned: which Kubernetes and which Talos the machines run is in it", versionPins, got, err)
+	}
+
+	for says, manifest := range map[string]string{"holds nothing": manifestOf(t), "no list": `{}`, "not JSON": "holds"} {
+		unsaid := fixture()
+		unsaid.Write(t, platform.Manifest, manifest)
+		unsaid.Commit(t, "the change")
+		if got, err := say(unsaid, "UNSET=1"); err == nil || !strings.Contains(got, "what the modules read") {
+			t.Errorf("a manifest that %s was answered %q (%v), and was to be refused", says, got, err)
 		}
 	}
 
@@ -172,6 +202,16 @@ func TestTheSitesAreTheOnesTheConfigDeclares(t *testing.T) {
 	if out, err := run(); err == nil || !strings.Contains(out, "the config declares no site") {
 		t.Errorf("a config that declares no site was not refused: %v, said %q", err, out)
 	}
+}
+
+// manifestOf is the platform's manifest as a fixture writes it.
+func manifestOf(t *testing.T, holds ...string) string {
+	t.Helper()
+	raw, err := json.Marshal(platform.Release{Holds: append([]string{}, holds...)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }
 
 // sitePinnedTo is a site's line, naming the release it runs by a digest of one

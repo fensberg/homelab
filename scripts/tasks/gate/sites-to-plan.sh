@@ -29,6 +29,20 @@ built_from=(
 	infrastructure/
 )
 
+# And what the modules read from outside their own directory: the versions the
+# machines run (scripts/versions.env) and the facts in config/ among them. The
+# platform's manifest names each, and scripts/details/platform holds it to the
+# modules' own code, so none is listed here: a new Kubernetes was once green
+# with nothing planned, because the list above does not have its file (#1402).
+# The manifest is itself under modules/, so a change to it is planned. In it,
+# * stands for one name, as it does in git's glob.
+manifest=modules/infrastructure/release.json
+read_too="$(jq -er '.holds[] | ":(glob)" + .' "${manifest}")" || {
+	echo "::error::${manifest} does not say what the modules read, so it is not known whether this change needs a plan" >&2
+	exit 1
+}
+mapfile -t -O "${#built_from[@]}" built_from <<<"${read_too}"
+
 # Asked of git by path, rather than of the names it prints: a file moved out
 # of one of these is printed only by its new name, and an unusual name is
 # printed quoted. 0 is no difference, 1 is some, and anything else is a
