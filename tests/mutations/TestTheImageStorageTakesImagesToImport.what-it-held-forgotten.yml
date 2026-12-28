@@ -1,0 +1,9 @@
+guard: TestTheImageStorageTakesImagesToImport
+file: management/hypervisor/tasks/image-storage.yml
+find: "{{ (image_storage_holds + ['import']) | join(',') }}"
+replace: "import"
+mentions: "the host was asked"
+why: >
+  Setting what a storage holds replaces the list. Set to import alone, the
+  storage stops taking the installer images every site downloads today, and
+  the next converge that needs one fails. (#741)

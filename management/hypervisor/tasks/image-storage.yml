@@ -1,0 +1,54 @@
+---
+# The image storage takes images to import. Included by hypervisor-prep.yml.
+#
+# A machine image becomes a disk over SSH today, by an account that is as good
+# as root (section 5 of hypervisor-prep.yml). Proxmox's API can do it, from a
+# storage that may hold content of type `import`, which none does unless told.
+# This is told first, so that building a template that way can be tried before
+# anything depends on it (#741).
+#
+# It gives no credential a right it lacked. A token that may download to
+# this storage could already download an installer image and start a
+# machine from it. What is new is that the host reads the image itself, as
+# root, and Proxmox refuses one that names another file to read from: that
+# check came with the import type, before anything could be downloaded as
+# one.
+#
+# Setting the content replaces the whole list, so what the storage holds is
+# read first and said again. A list that cannot be read is refused: written
+# over, the storage would stop taking the images it takes now.
+- name: Refuse to change an image storage nobody named
+  ansible.builtin.assert:
+    that:
+      - machine_images is defined
+      - machine_images | default('', true) | length > 0
+    fail_msg: >-
+      The storage for machine images was not supplied. It comes from the
+      Render phase; run this through the contractor (task
+      configure-hypervisor) and not by hand.
+    quiet: true
+
+- name: Read what the image storage may hold
+  ansible.builtin.command: >-
+    pvesh get /storage/{{ machine_images }} --output-format json
+  register: image_storage
+  changed_when: false
+  check_mode: false
+
+- name: Refuse an image storage whose content cannot be told
+  ansible.builtin.assert:
+    that:
+      - "'iso' in image_storage_holds"
+    fail_msg: >-
+      The storage {{ machine_images }} does not say it holds iso, which is
+      what the estate downloads to it today. Nothing has been changed.
+    quiet: true
+  vars:
+    image_storage_holds: "{{ (image_storage.stdout | from_json).content | default('') | split(',') }}"
+
+- name: Let the image storage hold images to import
+  ansible.builtin.command: >-
+    pvesm set {{ machine_images }} --content {{ (image_storage_holds + ['import']) | join(',') }}
+  when: "'import' not in image_storage_holds"
+  vars:
+    image_storage_holds: "{{ (image_storage.stdout | from_json).content | default('') | split(',') }}"
