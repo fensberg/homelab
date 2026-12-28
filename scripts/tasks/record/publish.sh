@@ -5,7 +5,10 @@
 #
 # A package of this repository's in the registry, beside the platform's
 # releases, tagged by the site's key: the tag is always the newest record of
-# that site, and the plan pulls it anonymously before its network is gone.
+# that site main signed, and the plan pulls it anonymously before its network
+# is gone. So it is pushed here under no tag, and task sign gives it the
+# site's once it is signed. Tagged here, every plan between the two jobs found
+# a record nobody had signed, and failed (2026-12-28).
 # Only main signs one. The job that runs this follows main's converge, and no
 # job a pull request runs may hold packages: write
 # (policy/conftest/rules/pull_request_keys), and a plan reads no
@@ -35,7 +38,7 @@ echo "${GH_TOKEN}" | oras login ghcr.io -u "${GITHUB_ACTOR:-x-access-token}" --p
 # repository, so the job's own token may push to it again.
 digest="$(
 	cd "${work}"
-	oras push "${package}:${SITE}" \
+	oras push "${package}" \
 		--format json \
 		--artifact-type application/vnd.homelab.as-built.record \
 		--annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
@@ -47,5 +50,5 @@ if [[ ! ${digest} =~ ^sha256:[0-9a-f]{64}$ ]]; then
 	exit 1
 fi
 mkdir -p published
-echo "${package}@${digest} ${commit}" >"published/as-built-${SITE}"
-echo "published the record of ${SITE} as ${package}:${SITE}"
+echo "${package}@${digest} ${commit} ${SITE}" >"published/as-built-${SITE}"
+echo "published the record of ${SITE} as ${package}@${digest}, which is the site's once it is signed"

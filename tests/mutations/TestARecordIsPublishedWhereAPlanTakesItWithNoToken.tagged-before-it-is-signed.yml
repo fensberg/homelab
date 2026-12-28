@@ -1,0 +1,9 @@
+guard: TestARecordIsPublishedWhereAPlanTakesItWithNoToken
+file: scripts/tasks/record/publish.sh
+find: 'oras push "${package}" \'
+replace: 'oras push "${package}:${SITE}" \'
+mentions: 'publishing did not do "oras push ghcr.io/owner/repo-as-built --format"'
+why: >
+  A plan takes the record under the site's tag and refuses one main did not
+  sign. Tagged when it is pushed, every plan until the next job has signed it
+  fails, for a change nothing is wrong with.

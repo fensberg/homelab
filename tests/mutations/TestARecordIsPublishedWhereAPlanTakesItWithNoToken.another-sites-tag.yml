@@ -1,0 +1,9 @@
+guard: TestARecordIsPublishedWhereAPlanTakesItWithNoToken
+file: scripts/tasks/record/publish.sh
+find: '${commit} ${SITE}" >'
+replace: '${commit} latest" >'
+mentions: "what was pushed is left to be signed as"
+why: >
+  A plan pulls a site's record by the site's key. Tagged with anything else,
+  every site's record lands on one name, and a plan reads whichever site
+  converged last as its own.
