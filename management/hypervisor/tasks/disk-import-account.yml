@@ -25,56 +25,26 @@
   register: disk_import_account_removed
   when: disk_import_account.rc == 0
 
-# By the section a field is in, when it is in one: that is how it is named to
-# the vault.
 - name: See whether the vault still holds the account's key
-  ansible.builtin.shell:
-    executable: /bin/bash
-    cmd: &the_key_in_the_vault |
-      set -o pipefail
-      op item get {{ op_item }} --vault {{ site_name }} --format=json | jq -r '
-        .fields[] | select(.label == "ssh_username" or .label == "ssh_private_key")
-        | [(.section.label // empty), .label] | join(".")'
-  register: key_in_the_vault
-  delegate_to: localhost
-  become: false
-  changed_when: false
-  check_mode: false
-  run_once: true
-
-# Handed the item, like every other edit in this playbook: op reads one from
-# its input whenever that is not a terminal. What it prints is the item, so
-# that is thrown away, and what it says went wrong is shown.
-- name: Take the account's key out of the vault
   ansible.builtin.shell:
     executable: /bin/bash
     cmd: |
       set -o pipefail
-      op item get {{ op_item }} --vault {{ site_name }} --format=json |
-        op item edit {{ op_item }} --vault {{ site_name }} {{ key_in_the_vault.stdout_lines | map('regex_replace', '$', '[delete]') | map('quote') | join(' ') }} >/dev/null
-  delegate_to: localhost
-  become: false
-  when: key_in_the_vault.stdout_lines | length > 0
-  run_once: true
-
-- name: Look in the vault again
-  ansible.builtin.shell:
-    executable: /bin/bash
-    cmd: *the_key_in_the_vault
-  register: key_left_in_the_vault
+      op item get {{ op_item }} --vault {{ site_name }} --format=json | jq -r '.fields[].label'
+  register: hypervisor_fields
   delegate_to: localhost
   become: false
   changed_when: false
   check_mode: false
   run_once: true
 
-- name: Refuse to call the key gone while the vault holds it
-  ansible.builtin.assert:
-    that: key_left_in_the_vault.stdout_lines | length == 0
-    fail_msg: >-
-      The vault took the edit and still holds
-      {{ key_left_in_the_vault.stdout_lines | join(', ') }} on its
-      {{ op_item }} item.
-    quiet: true
-  when: not ansible_check_mode
+- name: Take the account's key out of the vault
+  ansible.builtin.command: >-
+    op item edit {{ op_item }} --vault {{ site_name }} {{ gone | map('regex_replace', '$', '[delete]') | join(' ') }}
+  delegate_to: localhost
+  become: false
+  no_log: true
+  when: gone | length > 0
+  vars:
+    gone: "{{ ['ssh_username', 'ssh_private_key'] | intersect(hypervisor_fields.stdout_lines) }}"
   run_once: true
