@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "trap finish EXIT"
+replace: 'trap ''rm -rf "$work"'' EXIT'
+mentions: "want made and removed"
+why: >
+  A mock-up that failed is taken down as one that passed is, or its machines
+  run on with nobody to stop them. (#1409)

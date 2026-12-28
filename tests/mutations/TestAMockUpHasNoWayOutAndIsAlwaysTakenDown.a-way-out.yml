@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "	--airgapped --cidr"
+replace: "	--cidr"
+mentions: "the machines were made without --airgapped"
+why: >
+  With a network, a poisoned update that is being tried has somebody to
+  report to. (#1409)

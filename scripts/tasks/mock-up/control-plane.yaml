@@ -1,0 +1,9 @@
+# The site's network is Cilium and nothing beside it, as
+# modules/infrastructure/cluster/talos.tf tells a site's control planes.
+apiVersion: v1alpha1
+kind: KubeFlannelCNIConfig
+$patch: delete
+---
+apiVersion: v1alpha1
+kind: KubeProxyConfig
+enabled: false

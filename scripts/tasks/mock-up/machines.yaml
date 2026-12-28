@@ -1,0 +1,11 @@
+# What every machine of a site's mock-up is told (scripts/tasks/mock-up.sh).
+#
+# Not here, though a site's machines have it: their addresses, the overlay,
+# the cloud controllers and the certificates they approve, and who signs the
+# runners' image. Each needs a key, the hypervisor or the internet.
+machine:
+  time:
+    # The host's clock. With no way out there is no time server, and a machine
+    # that does not know the time starts nothing.
+    servers:
+      - /dev/ptp0

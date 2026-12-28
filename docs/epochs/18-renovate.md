@@ -659,6 +659,21 @@ could hold back others with nobody knowing.
 - **What it held when it was made.** Of 17 open updates it refused 10. Three
   of those had been green: the monitoring chart, Cilium and Kubernetes. Of the
   last 40 merges it would have refused three, each an update to a site.
+- **What runs them is a mock-up of the site (2026-12-28, the operator).** The
+  update's pull request builds a small copy of the site at the versions it
+  runs, moves it to the new ones, and is green only if everything still
+  works. The whole design is on #1409.
+- **Real Talos machines, by Talos's own command.** kind was planned for #897,
+  and can never run a Talos update, so it would have been replaced. It costs
+  the same. #897 uses this one instead.
+- **`talosctl` itself, and not the action that wraps it.** The operator asked
+  for a common tool over one of our own, and `talosctl` is that tool. The
+  action Talos's documentation points to makes and removes the machines, and
+  cannot take their network away, serve images from a copy, or boot the image
+  we hold by its hash. We would have written those ourselves.
+- **What cannot run there stays red.** The storage driver, the runners, the
+  tunnel, the overlay and the cloud controllers need the hypervisor or a key.
+  "Fail closed": each is looked at case by case, and the operator decides.
 
 ### How long a version waits
 
