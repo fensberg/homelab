@@ -101,6 +101,22 @@ func TestSummarisePlan_CallsOutDestroys(t *testing.T) {
 	}
 }
 
+// A resource the estate stops managing without destroying it is said: read as
+// nothing, it left a plan that drops one saying "No changes".
+func TestSummarisePlan_SaysWhatIsForgotten(t *testing.T) {
+	const forgetting = `{"format_version":"1.2","resource_changes":[
+	  {"address":"module.cluster.proxmox_pool_membership.workers[\"200\"]","change":{"actions":["forget"],"before":{"n":"x"},"after":null}}]}`
+	got, err := summarisePlan([]byte(forgetting))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for _, want := range []string{"forget  proxmox_pool_membership.workers[\"200\"]", "1 resource is forgotten: left as built", "0 to destroy"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the summary does not say %q; got:\n%s", want, got)
+		}
+	}
+}
+
 // An empty plan is a real and common answer, and saying "no changes" is more
 // useful than an empty table.
 func TestSummarisePlan_NoChanges(t *testing.T) {

@@ -276,6 +276,7 @@ resource "proxmox_virtual_environment_vm" "talos_cp" {
   for_each  = local.control_plane
   name      = each.value.name
   node_name = local.hostnames[each.value.hypervisor]
+  pool_id   = proxmox_virtual_environment_pool.control_plane.pool_id
   vm_id     = each.value.vm_id
 
   boot_order = ["virtio0"]
@@ -396,6 +397,7 @@ resource "proxmox_virtual_environment_vm" "talos_worker" {
   for_each  = local.workers
   name      = each.value.name
   node_name = local.hostnames[each.value.hypervisor]
+  pool_id   = proxmox_virtual_environment_pool.workers.pool_id
   vm_id     = each.value.vm_id
 
   boot_order = ["virtio0"]
@@ -506,6 +508,7 @@ resource "proxmox_virtual_environment_vm" "dmz" {
 
   name      = each.value.name
   node_name = local.hostnames[each.value.hypervisor]
+  pool_id   = proxmox_virtual_environment_pool.untrusted.pool_id
   vm_id     = each.value.vm_id
 
   boot_order = ["virtio0"]

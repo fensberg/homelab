@@ -1,0 +1,8 @@
+guard: TestTheConvergesTokenReachesOnlyWhatTheSiteOwns
+file: management/hypervisor/tasks/converge-grants.yml
+find: "pveum acl delete {{ item.path }}"
+replace: "pveum acl list {{ item.path }}"
+mentions: "is granted something"
+why: >
+  The grant at the root is what let the token change every machine on the host.
+  Granting the narrower ones beside it takes nothing away. (#923)

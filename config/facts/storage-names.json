@@ -1,8 +1,8 @@
 {
   "_comment": [
     "The names a site's machines and volumes are kept under on the",
-    "hypervisor, after the site's own name. The storage driver's token and",
-    "the cloud controller's are confined by them: the",
+    "hypervisor, after the site's own name. The converge's token, the",
+    "storage driver's and the cloud controller's are confined by them: the",
     "contractor tells the hypervisor what to grant from the Go generated",
     "from this file, and OpenTofu makes the pools and points the driver at",
     "the storage from the same file. If the two drifted, a token would be",
@@ -15,6 +15,7 @@
   "control_plane_pool_suffix": "-control-plane",
   "worker_pool_suffix": "-workers",
   "untrusted_pool_suffix": "-untrusted",
+  "template_pool_suffix": "-templates",
   "volume_storage_suffix": "-volumes",
   "image_storage_suffix": "-images"
 }

@@ -1181,6 +1181,41 @@ pool looked its number up among those placed. A template has no number until
 it is made, and the look-up then gave no answer, which was read as nothing
 wrong.
 
+### The converge's token reaches what the site owns (agreed 2026-12-28)
+
+**Before:** the token was granted at the root of the hypervisor, so a converge
+could change or delete every machine on it, the devbox among them (#923).
+
+**Chose** grants on the site's pools, its two storages, its network zone and
+the node, and two rights to read beside them. **A machine is made inside its
+pool**, because a token limited to the pools can make one nowhere else. The
+hypervisor playbook takes away every other grant the token holds, whoever gave
+it, and refuses a host where one is left.
+
+**What it may still read outside the site**, asked of the operator and agreed:
+
+- **Every machine on the host.** Proxmox leaves out of its list a machine the
+  asker may not see. The memory budget would have counted what others were
+  given as free, and passed when it should not.
+- **The host's own settings.** Proxmox tells which display devices a host has
+  only to somebody who may read those.
+
+**Over** neither, with both facts written down when the playbook runs: tighter,
+and wrong without saying so from the day another machine is resized.
+
+**The temporary fourth worker was dropped.** It would have proven a machine
+made by the converge with these rights. The operator asked whether it was
+needed, and it is not: the rights come from the trial on the real hypervisor
+and from Proxmox's own rules for each call. What stays unproven until the next
+machine is made is the whole path. A missing right is a refusal that names it.
+
+**The order matters on a site that stands.** First the release whose modules
+make machines inside their pools, then the playbook. The other way round, a
+converge that has a machine to make is refused.
+
+**Deleting a pool deletes its grants.** A site that was taken down is built
+again by `build-site`, which runs the playbook before it makes a machine.
+
 ### The estate's cryptography, by what it protects (inventoried 2026-12-14)
 
 What an attacker recording traffic or copying files today could read once a

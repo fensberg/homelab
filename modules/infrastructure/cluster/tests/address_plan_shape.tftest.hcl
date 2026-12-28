@@ -26,19 +26,17 @@ run "a_control_plane_keyed_by_its_position_is_refused" {
       unresolved_aliases = []
       sites = {
         site0 = {
-          slug               = "north-street-office"
-          site_cidr          = "10.10.0.0/16"
-          node_cidr          = "10.10.10.0/24"
-          node_gateway       = "10.10.10.1"
-          pod_cidr           = "10.244.0.0/16"
-          service_cidr       = "10.96.0.0/22"
-          vnet               = "vnet10"
-          template_vm_id     = 10099
-          dmz_template_vm_id = 10399
-          dmz_zones          = {}
-          dmz                = {}
-          control_planes     = { "100" = { host_octet = 101, ip = "10.10.10.100", name = "north-street-office-cp-100", vm_id = 10100, hypervisor = "node0" } }
-          workers            = { "200" = { pool = "workers", host_octet = 200, ip = "10.10.10.200", name = "north-street-office-wk-200", vm_id = 10200, hypervisor = "node0", cores = 6, memory_mib = 8192 } }
+          slug           = "north-street-office"
+          site_cidr      = "10.10.0.0/16"
+          node_cidr      = "10.10.10.0/24"
+          node_gateway   = "10.10.10.1"
+          pod_cidr       = "10.244.0.0/16"
+          service_cidr   = "10.96.0.0/22"
+          vnet           = "vnet10"
+          dmz_zones      = {}
+          dmz            = {}
+          control_planes = { "100" = { host_octet = 101, ip = "10.10.10.100", name = "north-street-office-cp-100", vm_id = 10100, hypervisor = "node0" } }
+          workers        = { "200" = { pool = "workers", host_octet = 200, ip = "10.10.10.200", name = "north-street-office-wk-200", vm_id = 10200, hypervisor = "node0", cores = 6, memory_mib = 8192 } }
         }
       }
     }
@@ -61,19 +59,17 @@ run "a_control_plane_whose_name_ends_in_another_number_is_refused" {
       unresolved_aliases = []
       sites = {
         site0 = {
-          slug               = "north-street-office"
-          site_cidr          = "10.10.0.0/16"
-          node_cidr          = "10.10.10.0/24"
-          node_gateway       = "10.10.10.1"
-          pod_cidr           = "10.244.0.0/16"
-          service_cidr       = "10.96.0.0/22"
-          vnet               = "vnet10"
-          template_vm_id     = 10099
-          dmz_template_vm_id = 10399
-          dmz_zones          = {}
-          dmz                = {}
-          control_planes     = { "100" = { host_octet = 100, ip = "10.10.10.100", name = "north-street-office-cp-101", vm_id = 10100, hypervisor = "node0" } }
-          workers            = { "200" = { pool = "workers", host_octet = 200, ip = "10.10.10.200", name = "north-street-office-wk-200", vm_id = 10200, hypervisor = "node0", cores = 6, memory_mib = 8192 } }
+          slug           = "north-street-office"
+          site_cidr      = "10.10.0.0/16"
+          node_cidr      = "10.10.10.0/24"
+          node_gateway   = "10.10.10.1"
+          pod_cidr       = "10.244.0.0/16"
+          service_cidr   = "10.96.0.0/22"
+          vnet           = "vnet10"
+          dmz_zones      = {}
+          dmz            = {}
+          control_planes = { "100" = { host_octet = 100, ip = "10.10.10.100", name = "north-street-office-cp-101", vm_id = 10100, hypervisor = "node0" } }
+          workers        = { "200" = { pool = "workers", host_octet = 200, ip = "10.10.10.200", name = "north-street-office-wk-200", vm_id = 10200, hypervisor = "node0", cores = 6, memory_mib = 8192 } }
         }
       }
     }
@@ -96,19 +92,17 @@ run "a_worker_whose_name_ends_in_another_number_is_refused" {
       unresolved_aliases = []
       sites = {
         site0 = {
-          slug               = "north-street-office"
-          site_cidr          = "10.10.0.0/16"
-          node_cidr          = "10.10.10.0/24"
-          node_gateway       = "10.10.10.1"
-          pod_cidr           = "10.244.0.0/16"
-          service_cidr       = "10.96.0.0/22"
-          vnet               = "vnet10"
-          template_vm_id     = 10099
-          dmz_template_vm_id = 10399
-          dmz_zones          = {}
-          dmz                = {}
-          control_planes     = { "100" = { host_octet = 100, ip = "10.10.10.100", name = "north-street-office-cp-100", vm_id = 10100, hypervisor = "node0" } }
-          workers            = { "200" = { pool = "workers", host_octet = 200, ip = "10.10.10.200", name = "north-street-office-wk-201", vm_id = 10200, hypervisor = "node0", cores = 6, memory_mib = 8192 } }
+          slug           = "north-street-office"
+          site_cidr      = "10.10.0.0/16"
+          node_cidr      = "10.10.10.0/24"
+          node_gateway   = "10.10.10.1"
+          pod_cidr       = "10.244.0.0/16"
+          service_cidr   = "10.96.0.0/22"
+          vnet           = "vnet10"
+          dmz_zones      = {}
+          dmz            = {}
+          control_planes = { "100" = { host_octet = 100, ip = "10.10.10.100", name = "north-street-office-cp-100", vm_id = 10100, hypervisor = "node0" } }
+          workers        = { "200" = { pool = "workers", host_octet = 200, ip = "10.10.10.200", name = "north-street-office-wk-201", vm_id = 10200, hypervisor = "node0", cores = 6, memory_mib = 8192 } }
         }
       }
     }
@@ -131,19 +125,17 @@ run "a_control_plane_and_a_worker_on_one_octet_are_refused" {
       unresolved_aliases = []
       sites = {
         site0 = {
-          slug               = "north-street-office"
-          site_cidr          = "10.10.0.0/16"
-          node_cidr          = "10.10.10.0/24"
-          node_gateway       = "10.10.10.1"
-          pod_cidr           = "10.244.0.0/16"
-          service_cidr       = "10.96.0.0/22"
-          vnet               = "vnet10"
-          template_vm_id     = 10099
-          dmz_template_vm_id = 10399
-          dmz_zones          = {}
-          dmz                = {}
-          control_planes     = { "200" = { host_octet = 200, ip = "10.10.10.200", name = "north-street-office-cp-200", vm_id = 10200, hypervisor = "node0" } }
-          workers            = { "200" = { pool = "workers", host_octet = 200, ip = "10.10.10.200", name = "north-street-office-wk-200", vm_id = 10200, hypervisor = "node0", cores = 6, memory_mib = 8192 } }
+          slug           = "north-street-office"
+          site_cidr      = "10.10.0.0/16"
+          node_cidr      = "10.10.10.0/24"
+          node_gateway   = "10.10.10.1"
+          pod_cidr       = "10.244.0.0/16"
+          service_cidr   = "10.96.0.0/22"
+          vnet           = "vnet10"
+          dmz_zones      = {}
+          dmz            = {}
+          control_planes = { "200" = { host_octet = 200, ip = "10.10.10.200", name = "north-street-office-cp-200", vm_id = 10200, hypervisor = "node0" } }
+          workers        = { "200" = { pool = "workers", host_octet = 200, ip = "10.10.10.200", name = "north-street-office-wk-200", vm_id = 10200, hypervisor = "node0", cores = 6, memory_mib = 8192 } }
         }
       }
     }

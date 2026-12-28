@@ -29,11 +29,6 @@ locals {
       pod_cidr     = "10.${100 + s.octet}.0.0/16"
       service_cidr = cidrsubnet("10.196.0.0/14", 8, s.octet)
 
-      # The Talos templates each machine is cloned from, at the top of the
-      # control-plane and untrusted bands' VM ids.
-      template_vm_id     = s.octet * 1000 + 199
-      dmz_template_vm_id = s.octet * 1000 + 399
-
       # The state database, as everything outside the cluster reaches it: the
       # first control plane, on the NodePort its Service is pinned to.
       state_database = {

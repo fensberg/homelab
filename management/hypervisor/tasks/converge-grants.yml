@@ -1,0 +1,147 @@
+---
+# What the converge's token may reach on this host: what the site owns, and
+# two things to read beside it (#923). Included by hypervisor-prep.yml.
+#
+# Granted at / until 2026-12, it reached every machine on the host: whatever
+# else runs here, and every machine of another site.
+#
+#   the site's pools        its machines and templates, made inside a pool:
+#                           a machine in none is not the site's to make
+#   the machines' storage   room for their disks
+#   the images' storage     tasks/image-storage.yml grants it
+#   the network zone        to put a machine on one of its networks
+#   the node                to read its state, and to download an image
+#
+# To read, and nothing more:
+#
+#   /vms   every machine on the host. What a hypervisor can still give is what
+#          it has less what others were given, and Proxmox leaves out of its
+#          answer a machine the asker may not see. The budget would count that
+#          memory as free (scripts/contractor/internal/budget).
+#   /      the host's own settings, without what lies beneath them: Proxmox
+#          tells which display devices a host has to nobody else.
+#
+# Every other grant the user or a token of it holds is taken away, whoever gave
+# it, and the last task refuses a host where one is left.
+#
+# To the user and its token both. The token is made to inherit its user's
+# rights, and one made before that was so consults only its own.
+- name: Refuse to grant anything without the site's own names
+  ansible.builtin.assert:
+    that:
+      - "'UNSET' not in [control_plane_pool, worker_pool, untrusted_pool, template_pool, image_storage]"
+      - machine_disks | default('', true) | length > 0
+    fail_msg: >-
+      A pool, the images' storage or the machines' datastore was not supplied.
+      They come from the Render phase; run this through the contractor (task
+      configure-hypervisor) and not by hand.
+    quiet: true
+
+# A path, the role on it, and whether it holds for what lies beneath.
+- name: Work out what the converge's token is granted on this host
+  ansible.builtin.set_fact:
+    converge_roles:
+      ConvergeDisks: Datastore.AllocateSpace,Datastore.Audit
+      ConvergeNetwork: SDN.Use
+      ConvergeNode: Sys.AccessNetwork,Sys.Audit
+      ConvergeReadsMachines: VM.Audit
+      ConvergeReadsHost: Sys.Audit
+    converge_grants:
+      - ["/pool/{{ control_plane_pool }}", "{{ pve_role }}", 1]
+      - ["/pool/{{ worker_pool }}", "{{ pve_role }}", 1]
+      - ["/pool/{{ untrusted_pool }}", "{{ pve_role }}", 1]
+      - ["/pool/{{ template_pool }}", "{{ pve_role }}", 1]
+      - ["/storage/{{ machine_disks }}", ConvergeDisks, 1]
+      - ["/sdn/zones/{{ sdn_zone }}", ConvergeNetwork, 1]
+      - ["/nodes/{{ inventory_hostname }}", ConvergeNode, 1]
+      - ["/vms", ConvergeReadsMachines, 1]
+      - ["/", ConvergeReadsHost, 0]
+  no_log: true
+
+- name: List the roles this host knows, before the converge's
+  ansible.builtin.command: pveum role list --output-format json
+  register: roles_before_converge
+  changed_when: false
+  check_mode: false
+  run_once: true
+
+# Added when absent and set when present, so a privilege somebody added by
+# hand is taken away again by the next run.
+- name: Give each of the converge's roles exactly its privileges
+  ansible.builtin.command: >-
+    pveum role {{ 'modify' if item.key in
+    (roles_before_converge.stdout | from_json | map(attribute='roleid') | list)
+    else 'add' }} {{ item.key }} --privs {{ item.value }}
+  loop: "{{ converge_roles | dict2items }}"
+  changed_when: false
+  run_once: true
+
+# Before anything is taken away, so a run that stops between the two leaves a
+# token that can do too much and not one that can do nothing.
+- name: Grant the user and its token what the site owns
+  ansible.builtin.command: >-
+    pveum acl modify {{ item[0] }} --roles {{ item[1] }} --propagate {{ item[2] }}
+    --users {{ pve_user }}@{{ pve_realm }}
+    --tokens {{ pve_user }}@{{ pve_realm }}!{{ pve_token_id }}
+  loop: "{{ converge_grants }}"
+  # The pools' names are the site's, which is a vault value.
+  no_log: true
+  changed_when: false
+
+- name: List every grant on this host, before taking any away
+  ansible.builtin.command: pveum acl list --output-format json
+  register: grants_before
+  changed_when: false
+  check_mode: false
+  no_log: true
+  run_once: true
+
+# Every host's own, because the list of grants is one for all of them.
+- name: Work out whose grants these are, and which of them may stay
+  ansible.builtin.set_fact:
+    converge_holder: "^{{ (pve_user ~ '@' ~ pve_realm) | regex_escape }}(!.*)?$"
+    converge_needs: "{{ ansible_play_hosts_all | map('extract', hostvars, 'converge_grants') | flatten(levels=1) }}"
+    converge_images: ["/storage/{{ image_storage }}", "{{ image_role }}", 1]
+  no_log: true
+
+- name: Take away every other grant the user or a token of it holds
+  ansible.builtin.command: >-
+    pveum acl delete {{ item.path }} --roles {{ item.roleid }}
+    {{ '--tokens' if '!' in item.ugid else '--users' }} {{ item.ugid }}
+  loop: "{{ grants_before.stdout | from_json | selectattr('ugid', 'match', converge_holder) | list }}"
+  when: "[item.path, item.roleid, item.propagate | int] not in converge_needs + [converge_images]"
+  no_log: true
+  changed_when: true
+  run_once: true
+
+- name: List every grant on this host, once the others are gone
+  ansible.builtin.command: pveum acl list --output-format json
+  register: grants_after
+  changed_when: false
+  check_mode: false
+  no_log: true
+  run_once: true
+
+# The rule, held by the host itself: whatever granted it. Not on a dry run,
+# which has taken nothing away.
+- name: Refuse a converge's token that reaches beyond what the site owns
+  ansible.builtin.assert:
+    that:
+      - held | difference(converge_needs + [converge_images]) | length == 0
+      - converge_needs | difference(held) | length == 0
+    fail_msg: >-
+      {{ item }} is granted something tasks/converge-grants.yml does not name,
+      or lacks something it does. Run `pveum acl list` on the host and remove
+      what does not belong.
+    quiet: true
+  # The user, its token, and any other token somebody gave it.
+  loop: >-
+    {{ (grants_after.stdout | from_json | selectattr('ugid', 'match', converge_holder) | map(attribute='ugid') | list
+        + [pve_user ~ '@' ~ pve_realm, pve_user ~ '@' ~ pve_realm ~ '!' ~ pve_token_id]) | unique }}
+  vars:
+    its: "{{ grants_after.stdout | from_json | selectattr('ugid', 'equalto', item) | list }}"
+    held: >-
+      {{ its | map(attribute='path') | zip(its | map(attribute='roleid'), its | map(attribute='propagate') | map('int'))
+         | map('list') | list }}
+  when: not ansible_check_mode
+  run_once: true

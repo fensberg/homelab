@@ -39,19 +39,9 @@
     pve_token_id: "pipeline"
     pve_role: "TerraformProv"
 
-    # Privileges the bpg/proxmox provider needs.
-    #
-    # Datastore.AllocateTemplate is required to download the Talos ISO into a
-    # datastore - without it the ISO task fails with a 403.
-    #
-    # Sys.AccessNetwork is required for the same download-url API call
-    # (Datastore.AllocateTemplate alone covers writing into the datastore, not
-    # fetching the URL itself) - without it, the call fails with a 403
-    # "Permission check failed" before ever reaching the remote host. The
-    # older, broader alternative is Sys.Modify on /, which download-url also
-    # accepts for backwards compatibility; Sys.AccessNetwork exists precisely
-    # so a token that only ever downloads files doesn't need node-wide modify
-    # rights.
+    # What the converge's token may do to the site's own machines: this role is
+    # granted on the site's pools and nowhere else. What it may do beside them
+    # is in tasks/converge-grants.yml, with every path it is granted.
     #
     # VM.Monitor is deliberately absent: Proxmox VE 9 no longer defines it, and
     # it granted access to the QEMU monitor, which nothing here uses. The guest
@@ -73,20 +63,10 @@
       - VM.Config.Options
       - VM.Audit
       - VM.PowerMgmt
-      # Resource pools, so the hypervisor's machine list is grouped by what a
-      # machine is for rather than being one flat list that grows with the
-      # estate. Allocate covers creating a pool and moving a member into one;
-      # Audit is what lets the provider read a pool back and notice drift.
-      # Both are scoped to pools and grant nothing over a VM that the VM.*
-      # privileges above do not grant already.
+      # Allocate makes the pool itself and takes it away with the site; Audit
+      # is what lets the provider read it back and notice drift.
       - Pool.Allocate
       - Pool.Audit
-      - Datastore.AllocateSpace
-      - Datastore.AllocateTemplate
-      - Datastore.Audit
-      - SDN.Use
-      - Sys.Audit
-      - Sys.AccessNetwork
 
     # The account that imported disks over SSH, which
     # tasks/disk-import-account.yml removes, and where its sudo rules are.
@@ -187,6 +167,9 @@
     # The pool of the machines in the site's untrusted zones, which the cloud
     # controller reads with the others. Written by the Render phase.
     untrusted_pool: "UNSET"
+    # The pool of the templates the site's machines are cloned from. Written by
+    # the Render phase.
+    template_pool: "UNSET"
     # The cloud controller's corner: every machine of the site, to read and
     # nothing else. It asks which hypervisor a machine runs on and whether
     # the machine still exists, and changes nothing here.
@@ -632,12 +615,6 @@
         (existing_users.stdout | from_json | map(attribute='userid') | list)
       tags: [rbac]
 
-    - name: Grant the service user its role at the root path
-      ansible.builtin.command: >-
-        pveum acl modify / --user {{ pve_user }}@{{ pve_realm }} --role {{ pve_role }}
-      changed_when: false
-      tags: [rbac]
-
     - name: List existing API tokens
       ansible.builtin.command: >-
         pveum user token list {{ pve_user }}@{{ pve_realm }} --output-format json
@@ -682,19 +659,9 @@
         existing_token_secret.rc != 0
       tags: [rbac]
 
-    # Granting the role to the user (above) is not enough on its own: this
-    # token is created with --privsep 0, which normally makes it inherit the
-    # owning user's permissions - but a token's privsep can drift independent
-    # of this playbook (e.g. a token created before --privsep 0 was added
-    # here), and when privsep is 1, Proxmox's permission checks only ever
-    # consult ACL entries bound to the token principal itself
-    # (user@realm!tokenid), never the owning user's. Binding the role to the
-    # token directly makes every check work regardless of that flag, and
-    # since `pveum acl modify` is idempotent this is safe to run every time.
-    - name: Grant the API token its role directly, independent of privsep
-      ansible.builtin.command: >-
-        pveum acl modify / --tokens {{ pve_user }}@{{ pve_realm }}!{{ pve_token_id }} --roles {{ pve_role }}
-      changed_when: false
+    # In a file of its own, which says why and is tested whole (#923).
+    - name: Grant the converge's token what the site owns, and nothing beside it
+      ansible.builtin.import_tasks: tasks/converge-grants.yml
       tags: [rbac]
 
     # Written directly into 1Password rather than shown for a human to paste

@@ -127,10 +127,11 @@ sdn_vnet: %q
 control_plane_pool: %q
 worker_pool: %q
 untrusted_pool: %q
+template_pool: %q
 volume_storage: %q
 image_storage: %q
 `, net.NodeCIDR, net.Gateway, net.SiteCIDR, net.ASN, net.VRFVNI, net.VNetVNI, net.VNet,
-		net.ControlPlanePool(), net.WorkerPool(), net.UntrustedPool(), config.VolumeStorage(site), config.ImageStorage(site)) + zoneBlock
+		net.ControlPlanePool(), net.WorkerPool(), net.UntrustedPool(), net.TemplatePool(), config.VolumeStorage(site), config.ImageStorage(site)) + zoneBlock
 }
 
 // EnsureVaultSession makes sure `op` is present and signed in, and that the

@@ -54,9 +54,8 @@ func TestTheNodesVNetIsThePlans(t *testing.T) {
 }
 
 // Every machine the site is to have is known with its hypervisor and its
-// size, and every id that is the site's is known, its template's among
-// them. A hypervisor's memory is budgeted from these: a machine with no
-// hypervisor would be held against no host, and a site's own template
+// size, and every id that is the site's is known. A hypervisor's memory is budgeted from these: a machine with no
+// hypervisor would be held against no host, and a site's own machine
 // counted as somebody else's would be taken off the site twice.
 func TestEveryPlannedMachineHasAHypervisorAndASizeAndTheSitesIdsAreKnown(t *testing.T) {
 	site := validSite()
@@ -74,9 +73,6 @@ func TestEveryPlannedMachineHasAHypervisorAndASizeAndTheSitesIdsAreKnown(t *test
 	reserved := map[int]bool{}
 	for _, id := range net.Reserved {
 		reserved[id] = true
-	}
-	if !reserved[net.TemplateVMID] {
-		t.Error("the site's own template is not among its ids")
 	}
 	planes := 0
 	for _, m := range net.Machines {

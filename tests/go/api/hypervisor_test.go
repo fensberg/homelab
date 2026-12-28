@@ -24,6 +24,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"homelab/contractor/config"
 	"homelab/details/hypervisorapi"
 	"homelab/tests/harness"
 )
@@ -46,22 +47,21 @@ func getJSON(t *testing.T, url, authHeader string) (int, []byte) {
 	return resp.StatusCode, body
 }
 
-// findTalosDiskImage in compute.go parses exactly this response to decide
-// whether a prior run left a disk image behind that should be adopted rather
-// than recreated. It reads .data[].volid and matches on the volid's shape. If
-// the envelope or the field name ever changes, adoption silently stops
-// finding anything - and the failure surfaces much later, as an apply trying
-// to create a file that is already there.
+// The converge's token reads the site's own storage of machine images, which
+// is where a new image is looked for and an old one removed, and what it holds
+// comes back in the shape that is read: .data[].volid.
+// covers: api:hypervisor
 func TestHypervisorDatastoreContentEnvelopeIsUnchanged(t *testing.T) {
 	site := harness.SiteConfig(t)
 	node := harness.FirstHypervisorNode(t)
 
-	url := fmt.Sprintf("https://%s:8006/api2/json/nodes/%s/storage/%s/content", node.IP, node.Hostname, node.Datastores.Images)
+	images := config.ImageStorage(harness.Site())
+	url := fmt.Sprintf("https://%s:8006/api2/json/nodes/%s/storage/%s/content", node.IP, node.Hostname, images)
 	auth := fmt.Sprintf("PVEAPIToken=%s=%s", site.Hypervisor.TokenID, site.Hypervisor.TokenSecret)
 
 	status, body := getJSON(t, url, auth)
 	require.Equal(t, http.StatusOK, status,
-		"listing the %s datastore failed; if this is a 401 the API token in the vault no longer carries Datastore.Audit", node.Datastores.Images)
+		"listing the %s storage failed; a 403 is a token the hypervisor phase has not granted it: task configure-hypervisor SITE=%s", images, harness.Site())
 
 	var parsed struct {
 		Data []struct {
@@ -69,16 +69,16 @@ func TestHypervisorDatastoreContentEnvelopeIsUnchanged(t *testing.T) {
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(body, &parsed),
-		"the response is no longer a {\"data\": [...]} envelope, which is the exact shape findTalosDiskImage unmarshals into")
+		"the response is no longer a {\"data\": [...]} envelope, which is the shape every reader of it unmarshals")
 
 	// An empty datastore is a legitimate state - nothing has been downloaded
 	// yet - so the assertion is about the shape of what is there, not about
 	// there being anything.
 	for _, item := range parsed.Data {
 		assert.NotEmpty(t, item.VolID,
-			"an entry came back with no volid; compute.go uses volid as the Terraform import ID and an empty one would import nothing")
+			"an entry came back with no volid, which is the only name an image has")
 		assert.Contains(t, item.VolID, ":",
-			"volid %q is not the \"datastore:content_type/file_name\" shape adoptOrphanedDiskImage splices a node name onto", item.VolID)
+			"volid %q is not the \"datastore:content_type/file_name\" shape an image is addressed by", item.VolID)
 	}
 }
 

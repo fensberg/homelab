@@ -4,6 +4,7 @@ package facts
 
 const StorageNamesControlPlanePoolSuffix = "-control-plane"
 const StorageNamesImageStorageSuffix = "-images"
+const StorageNamesTemplatePoolSuffix = "-templates"
 const StorageNamesUntrustedPoolSuffix = "-untrusted"
 const StorageNamesVolumeStorageSuffix = "-volumes"
 const StorageNamesWorkerPoolSuffix = "-workers"

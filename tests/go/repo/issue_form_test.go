@@ -94,15 +94,14 @@ func TestEveryIssueARunOpensIsTheOneItsFormAsksFor(t *testing.T) {
 		env  []string
 		kind string
 	}{
-		"a converge that needs the workstation": {"report/converge.sh", []string{"EXACT=workstation"}, ""},
-		"a cluster not at rest":                 {"report/converge.sh", []string{"EXACT=waiting"}, ""},
-		"a converge that may have written":      {"report/converge.sh", []string{"EXACT=false"}, ""},
-		"a roll stopped on a machine":           {stoppedRollTask, []string{"TOUCHED=true", "MACHINE=wk-200", "CORDONED=true"}, ""},
-		"a roll that has not started":           {stoppedRollTask, []string{"TOUCHED=false"}, ""},
-		"a night a mutant survives":             {mutationNightTask, []string{"RESULT=failure"}, ""},
-		"an estate that has drifted":            {estateDriftTask, []string{"RESULT=failure", `DRIFT=["Wikis: not as declared"]`}, ""},
-		"a version that holds others back":      {heldBackTask, []string{`HELD=[{"by":"Python","at":"1.2.3","waits":["one 4.5"]}]`}, "Tech debt"},
-		"a flaw with no fix":                    {heldBackTask, []string{`HELD=[{"by":"","at":"","waits":["tool 1.0.0: CVE-1"]}]`}, "Tech debt"},
+		"a cluster not at rest":            {"report/converge.sh", []string{"EXACT=waiting"}, ""},
+		"a converge that may have written": {"report/converge.sh", []string{"EXACT=false"}, ""},
+		"a roll stopped on a machine":      {stoppedRollTask, []string{"TOUCHED=true", "MACHINE=wk-200", "CORDONED=true"}, ""},
+		"a roll that has not started":      {stoppedRollTask, []string{"TOUCHED=false"}, ""},
+		"a night a mutant survives":        {mutationNightTask, []string{"RESULT=failure"}, ""},
+		"an estate that has drifted":       {estateDriftTask, []string{"RESULT=failure", `DRIFT=["Wikis: not as declared"]`}, ""},
+		"a version that holds others back": {heldBackTask, []string{`HELD=[{"by":"Python","at":"1.2.3","waits":["one 4.5"]}]`}, "Tech debt"},
+		"a flaw with no fix":               {heldBackTask, []string{`HELD=[{"by":"","at":"","waits":["tool 1.0.0: CVE-1"]}]`}, "Tech debt"},
 	} {
 		form := formFor(t, cmp.Or(c.kind, "Correctness"))
 		out := t.TempDir()

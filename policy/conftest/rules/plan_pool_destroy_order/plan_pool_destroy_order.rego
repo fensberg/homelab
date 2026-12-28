@@ -1,49 +1,43 @@
-# A pool membership comes out before the machine it places, because it
-# depends on that machine.
+# A pool is taken down after the machines in it, because each machine depends
+# on it.
 #
 # WHAT THIS GUARDS. On destroy, OpenTofu reverses the dependency graph - so an
-# edge from the membership to the VM is what makes the membership come out
-# first, while the VM still exists to be removed from a pool. Without that
-# edge the two are unordered, they are deleted concurrently, and deleting the
-# VM takes it out of its pool as a side effect. The membership delete that
-# loses the race then asks Proxmox to remove a VM that is no longer a member,
-# which answers HTTP 500 and fails the teardown.
+# edge from the machine to its pool is what makes the machine go first.
+# Without that edge the two are unordered, and Proxmox refuses to delete a
+# pool with a machine in it, which stops a teardown half-done.
 #
-# That is not hypothetical. It happened twice in one session, on
-# `templates["<hypervisor>"]`, `control_plane["102"]`, `workers["200"]` and
-# `workers["202"]`, and each time it left the estate half-destroyed with state
-# deliberately preserved - the "unexploded ordnance" case the destroy path
-# exists to avoid.
+# The other way round it has happened: a machine's place in its pool was a
+# resource of its own with no edge to the machine, and twice in one session a
+# teardown stopped with state deliberately preserved.
 #
-# `each.value.vm_id` reads the same number from a local and creates no edge
-# at all, which is why it cannot be spelled that way. The number being
-# identical is exactly what makes this easy to get wrong and impossible to
-# see in review.
+# The pool's name written out again gives the same id and creates no edge at
+# all, which is why it cannot be spelled that way. The id being identical is
+# exactly what makes this easy to get wrong and impossible to see in review.
 #
-# ON THE PLAN'S CONFIGURATION: what each membership's vm_id is made from.
-# Read off the machine, it refers to the machine's resource.
+# ON THE PLAN'S CONFIGURATION: what each machine's pool_id is made from. Read
+# off the pool, it refers to the pool's resource.
 package rules.plan_pool_destroy_order
 
 import data.lib
 import rego.v1
 
-memberships contains [address, r] if {
+machines contains [address, r] if {
 	some [_, address, r] in lib.plan_configuration
-	r.type == "proxmox_pool_membership"
+	r.type == "proxmox_virtual_environment_vm"
 }
 
-off_the_machine(r) if {
-	some ref in object.get(object.get(r.expressions, "vm_id", {}), "references", [])
-	startswith(ref, "proxmox_virtual_environment_vm.")
-}
-
-deny contains msg if {
-	count(memberships) == 0
-	msg := "no proxmox_pool_membership is in any plan's configuration, so this checked nothing"
+off_the_pool(r) if {
+	some ref in object.get(object.get(r.expressions, "pool_id", {}), "references", [])
+	startswith(ref, "proxmox_virtual_environment_pool.")
 }
 
 deny contains msg if {
-	some [address, r] in memberships
-	not off_the_machine(r)
-	msg := $"{address} does not read its vm_id off the VM resource. It must, so that OpenTofu orders the membership's destroy before the machine's. Reading the same number out of a local creates no dependency edge, the two deletes race, and the one that loses asks Proxmox to remove a VM that is already gone from the pool - HTTP 500, and a teardown that stops half-done."
+	count(machines) == 0
+	msg := "no machine is in any plan's configuration, so this checked nothing"
+}
+
+deny contains msg if {
+	some [address, r] in machines
+	not off_the_pool(r)
+	msg := $"{address} does not read its pool_id off the pool's resource. It must, so that OpenTofu takes the machine down before its pool. The same name written out creates no dependency edge, and Proxmox refuses to delete a pool with a machine in it - a teardown that stops half-done."
 }

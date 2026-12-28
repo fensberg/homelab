@@ -422,10 +422,9 @@ type SiteNetwork struct {
 	VNet     string // the Proxmox vnet the nodes sit on
 	NodeIPs  []string
 	VMNames  []string
-	// The control planes' VM ids, the template they are cloned from, and
-	// where the state database answers - all the address plan's.
+	// The control planes' VM ids, and where the state database answers - both
+	// the address plan's.
 	ControlPlaneVMIDs []int
-	TemplateVMID      int
 	StateDatabase     Endpoint
 	// Workers are kept in their own lists rather than appended to NodeIPs.
 	// NodeIPs is what the etcd health check and the cluster endpoint are built
@@ -458,7 +457,7 @@ type SiteNetwork struct {
 
 	// Machines is every machine the site is to have, with what it is given
 	// and the hypervisor it is on, and Reserved every machine id that is the
-	// site's - its templates among them. Together they are what a
+	// site's. Together they are what a
 	// hypervisor's memory is budgeted from: what the site asks of it, and
 	// which of the machines already on it are the site's own.
 	Machines []PlannedMachine
@@ -521,6 +520,11 @@ func (n *SiteNetwork) WorkerPool() string { return n.Name + facts.StorageNamesWo
 // untrusted zones, as the cluster module names it. The cloud
 // controller's token reads it with the site's other pools.
 func (n *SiteNetwork) UntrustedPool() string { return n.Name + facts.StorageNamesUntrustedPoolSuffix }
+
+// TemplatePool is the hypervisor's pool of the templates a site's machines are
+// cloned from, as the cluster module names it. The converge's token makes and
+// removes them there.
+func (n *SiteNetwork) TemplatePool() string { return n.Name + facts.StorageNamesTemplatePoolSuffix }
 
 // VolumeStorage is the hypervisor storage that holds the volumes a site's
 // storage driver makes, and nothing else: named for the site's key, which is
@@ -860,10 +864,7 @@ func ResolveSiteNetwork(cfg *Config, name string) (*SiteNetwork, error) {
 	}
 
 	var machines []PlannedMachine
-	reserved := []int{plan.TemplateVMID}
-	if plan.DMZTemplateVMID != 0 {
-		reserved = append(reserved, plan.DMZTemplateVMID)
-	}
+	var reserved []int
 	for role, of := range map[MachineRole]map[string]machine{ControlPlane: plan.ControlPlanes, Worker: plan.Workers, Untrusted: plan.DMZ} {
 		for _, m := range inHostOrder(of) {
 			machines = append(machines, PlannedMachine{Role: role, VMID: m.VMID, Hypervisor: m.Hypervisor, MemoryBytes: memoryOf(role, m)})
@@ -890,7 +891,6 @@ func ResolveSiteNetwork(cfg *Config, name string) (*SiteNetwork, error) {
 		NodeIPs:           nodeIPs,
 		VMNames:           vmNames,
 		ControlPlaneVMIDs: cpVMIDs,
-		TemplateVMID:      plan.TemplateVMID,
 		StateDatabase:     plan.StateDatabase,
 		WorkerIPs:         workerIPs,
 		WorkerNames:       workerNames,

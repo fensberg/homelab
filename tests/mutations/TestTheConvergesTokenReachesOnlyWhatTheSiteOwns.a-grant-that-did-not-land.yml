@@ -1,0 +1,8 @@
+guard: TestTheConvergesTokenReachesOnlyWhatTheSiteOwns
+file: management/hypervisor/tasks/converge-grants.yml
+find: "- converge_needs | difference(held) | length == 0"
+replace: "- true"
+mentions: "did not refuse saying"
+why: >
+  A right that did not land fails a converge, which may be half-way through
+  replacing a machine. (#923)
