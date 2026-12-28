@@ -16,15 +16,12 @@
 package main
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"homelab/details/deliveries"
-	"homelab/details/suppliers"
 )
 
 // choiceRule tells Renovate which versions of a thing are left out, or which
@@ -48,7 +45,10 @@ type choiceRule struct {
 // version we have, so it is shown the one to go back to and no other.
 type forced struct {
 	deliveries.Rule
-	Back      bool     `json:"rollbackPrs,omitempty"`
+	Back bool `json:"rollbackPrs,omitempty"`
+	// Only is the one version of a package GitHub raises an alert for that
+	// Renovate may take. It mends an alert with the smallest it may.
+	Only      string   `json:"allowedVersions,omitempty"`
 	Shown     string   `json:"extractVersion,omitempty"`
 	GroupName string   `json:"groupName,omitempty"`
 	Schedule  []string `json:"schedule,omitempty"`
@@ -259,51 +259,6 @@ func leftOut(p pinned, rule *choiceRule, bars []bar) string {
 	return fmt.Sprintf("Left out for %s %s, so that only %s is proposed: %s", p.Name, p.at(), rule.AllowedVersions, strings.Join(why, ", "))
 }
 
-// published is one version of a thing, and when it came out.
-type published struct {
-	Tag  string    `json:"tag_name"`
-	On   time.Time `json:"published_at"`
-	Test bool      `json:"prerelease"`
-}
-
-// errNoList is that a thing's versions are listed nowhere this reads.
-var errNoList = errors.New("its versions are listed nowhere that is read here")
-
-// releasesAt is every version of a thing where it is published, or its
-// project's newest hundred.
-func releasesAt(ask asking, place suppliers.Place) ([]published, error) {
-	switch {
-	case place.Project != "":
-		return releases(ask, place.Project)
-	case place.Ecosystem == "PyPI":
-		return onPyPI(ask, place.Names[0])
-	}
-	return nil, errNoList
-}
-
-func onPyPI(ask asking, name string) ([]published, error) {
-	body, _, err := ask(pypiRegistry+name+"/json", "")
-	if err != nil {
-		return nil, fmt.Errorf("the versions of %s: %w", name, err)
-	}
-	var said struct {
-		Releases map[string][]struct {
-			At     time.Time `json:"upload_time_iso_8601"`
-			Yanked bool      `json:"yanked"`
-		} `json:"releases"`
-	}
-	if err := json.Unmarshal(body, &said); err != nil {
-		return nil, fmt.Errorf("the versions of %s: %w", name, err)
-	}
-	var out []published
-	for tag, files := range said.Releases {
-		if len(files) > 0 && !files[0].Yanked {
-			out = append(out, published{Tag: tag, On: files[0].At})
-		}
-	}
-	return out, nil
-}
-
 // clean is whether a version is known to have no serious flaw.
 func clean(v version, serious []flaw) bool {
 	return !slices.ContainsFunc(serious, func(f flaw) bool { in, sure := f.known(v); return in || !sure })
@@ -342,7 +297,7 @@ func wayBack(v version, all []published, serious []flaw, bars []bar, now time.Ti
 		if at.compare(v) > 0 && !slices.ContainsFunc(serious, func(f flaw) bool { in, _ := f.known(at); return in }) {
 			return "", false
 		}
-		if at.compare(v) < 0 && at.near(v) >= sameMajor && now.Sub(r.On) >= theWeek && clean(at, serious) && (tag == "" || at.compare(best) > 0) {
+		if at.compare(v) < 0 && at.near(v) >= sameMajor && !r.On.IsZero() && now.Sub(r.On) >= theWeek && clean(at, serious) && (tag == "" || at.compare(best) > 0) {
 			best, tag = at, r.Tag
 		}
 	}

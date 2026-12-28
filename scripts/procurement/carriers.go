@@ -97,7 +97,7 @@ func standingIn(r helmRelease) map[string]any {
 type listsFunc func(repository, chart string) ([]published, error)
 
 // chartVersions asks a Helm repository for its index, and a registry for the
-// tags it has. A registry does not say when it got one.
+// tags it has, which says no days: datedCharts.
 func chartVersions(repository, chart string) ([]published, error) {
 	client := &http.Client{Timeout: time.Minute}
 	if rest, ok := strings.CutPrefix(repository, "oci://"); ok {
@@ -179,7 +179,13 @@ func carriersIn(root string, render renderFunc, lists listsFunc, read readFunc, 
 	of := func(name, file string, r helmRelease) carrier {
 		r.Kubernetes = pins[deliveries.KubernetesVersion]
 		return carrier{Name: name, At: r.Version, File: file, holds: chartHolds(r, render),
-			later: func() ([]published, error) { return lists(r.Repository, r.Chart) }}
+			later: func() ([]published, error) {
+				all, err := lists(r.Repository, r.Chart)
+				if err != nil {
+					return nil, err
+				}
+				return datedCharts(ask, r.Repository, r.Chart, all)
+			}}
 	}
 	var out []carrier
 	err = fs.WalkDir(os.DirFS(root), path.Clean(flux.Core), func(file string, entry fs.DirEntry, err error) error {

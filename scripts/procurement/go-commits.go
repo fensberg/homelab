@@ -9,10 +9,8 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"regexp"
-	"strings"
 
 	"homelab/details/deliveries"
 )
@@ -31,27 +29,13 @@ var (
 // where that needs a newer Go than ours. A release of the package is not left
 // out with it: Renovate looks at what that needs.
 func waitsForGo(p pinned, ours version, ask asking) (*choiceRule, []string, error) {
-	// A capital is written there as ! and its small letter.
-	at := goPackages + aCapital.ReplaceAllStringFunc(p.Name, func(c string) string { return "!" + strings.ToLower(c) })
-	body, _, err := ask(at+"/@latest", "")
-	if err != nil {
-		return nil, nil, fmt.Errorf("the newest commit of %s: %w", p.Name, err)
-	}
 	var newest struct{ Version string }
-	if err := json.Unmarshal(body, &newest); err != nil {
+	if err := askedFor(ask, proxied(p.Name)+"/@latest", &newest); err != nil {
 		return nil, nil, fmt.Errorf("the newest commit of %s: %w", p.Name, err)
 	}
-	if body, _, err = ask(at+"/@v/"+newest.Version+".mod", ""); err != nil {
-		return nil, nil, fmt.Errorf("the Go %s needs: %w", p.Name, err)
-	}
-	// One that names none is from before Go had it, and works with any.
-	m := needsGo.FindSubmatch(body)
-	if m == nil {
-		return nil, nil, nil
-	}
-	needs, ok := versionOf(string(m[1]))
-	if !ok {
-		return nil, nil, fmt.Errorf("the Go %s needs is written %q, which is no version", p.Name, m[1])
+	needs, err := goNeededBy(ask, p.Name, newest.Version)
+	if err != nil {
+		return nil, nil, err
 	}
 	if needs.compare(ours) <= 0 {
 		return nil, nil, nil

@@ -561,6 +561,28 @@ one, and GitHub refused one of them (503).
   - A fix for a flaw that needs more than we run is not found, and the run
     fails and names it, so that somebody moves what it waits for.
 
+### What stands in the way of a newer version
+
+**Chose (2026-12-28, the operator):** one issue for each thing that holds
+others back, as tech debt: "Python is holding back newer versions", with each
+that waits for it. A serious flaw with no fix keeps one too. A run opens it,
+writes the list again when it changes, and closes it when nothing waits.
+**Because:** the run's log said it, and nobody reads that, so one old version
+could hold back others with nobody knowing.
+**Rejected:** saying it on a pull request. There is none for what is held back.
+
+- The week every version waits is not said, and neither is a flaw nobody rated.
+- A run that could not ask everybody leaves the issues as they are. It would
+  close one for what it missed.
+- The run that proposes keeps them, as it puts back labels. A job of its own
+  would name hosts of its own, and a new host has to come alone. Renovate is
+  never handed the token that writes an issue.
+- **Talos and Kubernetes keep a pull request for each minor version.** Their
+  publishers support no other way. A roll that walks several by itself was
+  offered and refused: the operator would rather be handed each. Nothing else
+  goes in steps.
+- **The shared pull request keeps its mix,** a new minor version of Go with it.
+
 ### How long a version waits
 
 **Chose:** seven days, for what a bot proposes. A version we pick ourselves
@@ -605,15 +627,14 @@ does not wait, and neither does a fix for a vulnerability.
     of our criteria."_ It is a week old, on a line still supported, brings no
     serious flaw the smallest fix is free of, and keeps to the same major
     version, or for a platform part the same minor. The smallest had Node at
-    24.22.1 with two later security releases out. When no such version is a
-    week old, the smallest fix is proposed at once. Renovate is let every safe
-    version from the fix up and takes the newest that needs no more than we
-    run. An image and a chart in a registry keep to the smallest, because
-    nothing here says when the registry got a later one. So does Go, whose
-    releases are not listed anywhere read here, and so do the npm and Go
-    packages GitHub raises an alert for, whose fix Renovate picks by itself.
-    For a platform part the next line's fix is named as well. Each says what
-    is wrong, who announced it and when.
+    24.22.1 with two later security releases out. When no such version is a week
+    old, the smallest fix is proposed at once. Renovate is let every safe
+    version from the fix up and takes the newest that needs no more than we run.
+    Every kind is dated where we take it from: a registry for an image or a
+    chart, npm, PyPI, Go's own index. GitHub's alerts for npm and Go packages
+    are mended by Renovate itself with the smallest version it may take, so it
+    may take the latest safe one alone. For a platform part the next line's fix
+    is named as well. Each says what is wrong, who announced it and when.
   - **Each fix has a pull request of its own (2026-12-26, the operator),** a
     tool's as well as a platform part's, a provider's and a chart's. The tools
     shared one, which never came to be opened, and a fix our checks refused
@@ -666,9 +687,9 @@ does not wait, and neither does a fix for a vulnerability.
     what Talos itself advises. The next comes first when our line is over, or
     when it alone is free of a serious flaw.
   - What it does not see: which line a chart is on, a product endoflife.date
-    does not have (Talos, Helm, Trivy, rclone, semgrep), and an older version
-    of what is listed neither on GitHub nor on PyPI. That one is named only as
-    a flaw with no fix.
+    does not have (Talos, Helm, Trivy, rclone, semgrep), and an older version of
+    Go or of a package in Go's index, which are dated only when newer. That one
+    is named only as a flaw with no fix.
 
 ### The Python packages the tools bring
 

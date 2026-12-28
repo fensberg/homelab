@@ -106,6 +106,16 @@ func TestAPublishersVersionsAreAllRead(t *testing.T) {
 	}
 }
 
+// chartsDated is what else is asked, and GitHub saying nothing of any chart.
+func chartsDated(ask asking) asking {
+	return func(address, body string) ([]byte, string, error) {
+		if strings.Contains(address, "/packages/container/") {
+			return []byte("[]"), "", nil
+		}
+		return ask(address, body)
+	}
+}
+
 // undated is versions whose publisher does not say when they came out.
 func undated(tags ...string) []published {
 	var out []published
@@ -156,7 +166,7 @@ func TestEveryPinThatCarriesOthersIsFound(t *testing.T) {
 		return []published{{Tag: repository + " " + chart}}, nil
 	}
 	read := func(url string) (string, error) { return "image: read/" + url[len(fluxPublisher):] + ":1.0", nil }
-	ask := says(map[string]string{gitHubAPI + "/repos/" + fluxProject + "/releases?per_page=100": `[{"tag_name":"v3"}]`})
+	ask := chartsDated(says(map[string]string{gitHubAPI + "/repos/" + fluxProject + "/releases?per_page=100": `[{"tag_name":"v3"}]`}))
 	found, err := carriersIn(anEstate(t, nil), render, lists, read, ask)
 	if err != nil {
 		t.Fatal(err)

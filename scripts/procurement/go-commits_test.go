@@ -97,7 +97,7 @@ func goCommits(t *testing.T, ours string) (*told, []string, error) {
 		case goPackages + "k8s.io/fits/@v/v0.0.0-new.mod":
 			return []byte("go 1.26\n"), "", nil
 		}
-		return aLibrary().ask(address, body)
+		return chartsDated(aLibrary().ask)(address, body)
 	}
 	t.Chdir(anEstate(t, map[string]string{"report.json": report,
 		suppliers.Path: "advisories:\n  - of: docker.io/a/front\n    project: o/front\n    why: It is built there.\n"}))
@@ -137,6 +137,9 @@ func TestTheGoCommitsHereAreHeldToTheGoWeRun(t *testing.T) {
 	}
 	if got := strings.Join(names, " "); got != "k8s.io/ahead" {
 		t.Errorf("left out %q, and only what needs a newer Go than ours was to be:\n%s", got, strings.Join(notes, "\n"))
+	}
+	if got := fmt.Sprintf("%v %s %s", rules.HeldBack, rules.Ours["Go"], rules.Ours["Talos"]); got != "[{Go the newest commit of k8s.io/ahead}] 1.26.12 1.1.0" {
+		t.Errorf("hands on %s", got)
 	}
 	if !strings.Contains(strings.Join(notes, "\n"), "Left out until Go moves: the newest commit of k8s.io/ahead") {
 		t.Errorf("nobody is told why it is left out:\n%s", strings.Join(notes, "\n"))

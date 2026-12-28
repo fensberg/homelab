@@ -219,6 +219,7 @@ type library struct {
 	ask     asking
 	entries []suppliers.Announced
 	now     time.Time
+	runs    runs
 	mu      sync.Mutex
 	held    map[string]func() ([]flaw, error)
 	ratings map[string]func() (string, error)
@@ -310,7 +311,11 @@ type finding struct {
 	choice *choiceRule
 	// waits leaves a Go package's newest commit out until Go has moved.
 	waits *choiceRule
-	notes []string
+	// latest is the one version of a package GitHub raises an alert for that
+	// its fix may be.
+	latest *choiceRule
+	held   []heldBack
+	notes  []string
 }
 
 // told is what Renovate is told: which versions to choose from, then the
@@ -320,6 +325,10 @@ type told struct {
 	Held    *heldTo
 	Choices []choiceRule
 	Fixes   []fixRule
+	// HeldBack is what waits for something of ours, which is in Ours. Renovate
+	// is told of neither.
+	HeldBack []heldBack
+	Ours     map[string]string
 }
 
 func (t told) MarshalJSON() ([]byte, error) {
@@ -404,9 +413,9 @@ func lookUp(p pinned, l *library, h habits, waits func(p pinned, to []version) (
 	in, unsure := bearing(v, flaws)
 	fixed, none := withoutFix(v, in)
 	what := p.Name + " " + p.at()
-	out := finding{notes: slices.Concat(unmended(what, none, unsure), ending(what, v, lines, l.now), unratedIn(p, v, flaws))}
+	out := finding{notes: slices.Concat(unmended(what, none, unsure), ending(what, v, lines, l.now), unratedIn(p, v, flaws)), held: unfixed(p.Name, p.at(), none)}
 
-	listed := sync.OnceValues(func() ([]published, error) { return releasesAt(l.ask, place) })
+	listed := sync.OnceValues(func() ([]published, error) { return l.versionsFor(p, place) })
 	over, serious := ended(v, lines), seriousOf(flaws)
 	bars := slices.Clone(over)
 	for _, f := range serious {
@@ -421,6 +430,7 @@ func lookUp(p pinned, l *library, h habits, waits func(p pinned, to []version) (
 			return finding{}, fmt.Errorf("%s: %w", p.Name, err)
 		}
 		ours := slices.ContainsFunc(lines, func(l line) bool { return l.Over && l.holds(v) })
+		out.held = append(out.held, pastLimits(p, v, all, h.limits, bars, l.now)...)
 		if line := lineToTake(v, all, slices.Concat(bars, h.limits), serious, ours); line != nil {
 			bars, elsewhere = append(bars, *line), line.holds
 		}
@@ -437,7 +447,31 @@ func lookUp(p pinned, l *library, h habits, waits func(p pinned, to []version) (
 		}
 		out.notes = append(out.notes, leftOut(p, out.choice, bars))
 	}
+	held := slices.Concat(bars, h.limits)
+	after := func(fix version) ([]string, error) {
+		all, err := listed()
+		if err != nil && !errors.Is(err, errNoList) {
+			return nil, fmt.Errorf("%s: %w", p.Name, err)
+		}
+		return safeAfter(fix, all, h.closest, l.now, func(_ string, at version) bool {
+			return !barred(at, held) && !slices.ContainsFunc(serious, func(f flaw) bool {
+				return clean(fix, []flaw{f}) && !clean(at, []flaw{f})
+			})
+		}), nil
+	}
 	if p.alertedOn() {
+		// Renovate mends these from GitHub's alert, with the smallest version
+		// it is let take. So it is let take the latest safe one alone.
+		fix := mend(v, flaws, sameMajor)
+		if fix == v {
+			return out, nil
+		}
+		safe, err := after(fix)
+		if err != nil || len(safe) == 0 {
+			return out, err
+		}
+		out.latest = &choiceRule{Description: "The latest safe version of " + p.Name + ", which has a fix", Rule: deliveries.Rule{Managers: []string{p.Manager}, Names: []string{p.Name}},
+			MatchCurrentVersion: exactly("", strings.TrimPrefix(p.at(), "v")), Force: &forced{Only: exactly("", safe[len(safe)-1])}}
 		return out, nil
 	}
 	// Of every flaw announced, and not only those in v: the version that mends
@@ -454,7 +488,7 @@ func lookUp(p pinned, l *library, h habits, waits func(p pinned, to []version) (
 			return finding{}, fmt.Errorf("%s: %w", p.Name, err)
 		}
 		if tag, ok := wayBack(v, all, serious, over, l.now); ok && h.tool {
-			out.choice = backTo(p, tag, h.group, seriousOf(in))
+			out.choice, out.held = backTo(p, tag, h.group, seriousOf(in)), nil
 			return out, nil
 		} else if ok {
 			out.notes = append(out.notes, onlyNamed(what, tag))
@@ -465,24 +499,15 @@ func lookUp(p pinned, l *library, h habits, waits func(p pinned, to []version) (
 	}
 	// A fix is where to start, and the latest safe version is where to be. Each
 	// between them is let as well, and Renovate takes the newest that needs no
-	// more than we run. An image keeps to the fix: its registry serves it, and
-	// the project's date is not the day it was put there.
+	// more than we run.
 	var texts []string
-	held := slices.Concat(bars, h.limits)
 	for i, fix := range to {
+		safe, err := after(fix)
+		if err != nil {
+			return finding{}, err
+		}
 		texts = append(texts, fix.String())
-		if p.Datasource == "docker" {
-			continue
-		}
-		all, err := listed()
-		if err != nil && !errors.Is(err, errNoList) {
-			return finding{}, fmt.Errorf("%s: %w", p.Name, err)
-		}
-		for _, tag := range safeAfter(fix, all, h.closest, l.now, func(_ string, at version) bool {
-			return !barred(at, held) && !slices.ContainsFunc(serious, func(f flaw) bool {
-				return clean(fix, []flaw{f}) && !clean(at, []flaw{f})
-			})
-		}) {
+		for _, tag := range safe {
 			to[i], _ = versionOf(tag)
 			texts = append(texts, to[i].String())
 		}
@@ -562,8 +587,8 @@ func lookInto(c carrier, l *library, group string, built string) (finding, error
 	}
 	what := c.Name + " " + c.At
 	p := pinned{Name: c.Name, Version: c.At, File: c.File}
-	out := finding{notes: unmended(what, now.left, now.unsure)}
-	if out.choice, err = chosen(c, p, now, flawed, &out.notes); err != nil {
+	out := finding{notes: unmended(what, now.left, now.unsure), held: unfixed(c.Name, c.At, now.left)}
+	if out.choice, err = chosen(c, p, now, flawed, &out); err != nil {
 		return finding{}, err
 	}
 	if len(now.fixed) == 0 {
@@ -574,6 +599,7 @@ func lookInto(c carrier, l *library, group string, built string) (finding, error
 		return finding{}, err
 	}
 	if !ok {
+		out.held = unfixed(c.Name, c.At, slices.Concat(now.left, now.fixed))
 		out.notes = append(out.notes, unmended(what+", and no later version of it carries a fix", now.fixed, nil)...)
 		return out, nil
 	}
@@ -612,7 +638,7 @@ const howFarBack = 5
 // serious flaw the one we have is free of, and each that needs another
 // Kubernetes than ours. One that cannot be read is said by
 // name, and refused by the checks on its own pull request if it breaks there.
-func chosen(c carrier, p pinned, now inside, flawed func(string) (inside, error), notes *[]string) (*choiceRule, error) {
+func chosen(c carrier, p pinned, now inside, flawed func(string) (inside, error), out *finding) (*choiceRule, error) {
 	v, ok := versionOf(c.At)
 	if !ok {
 		return nil, fmt.Errorf("%s is at %q, which is no version", c.Name, c.At)
@@ -651,7 +677,7 @@ func chosen(c carrier, p pinned, now inside, flawed func(string) (inside, error)
 			continue
 		}
 		if errors.Is(err, errUnread) {
-			*notes = append(*notes, "Not looked into: "+plain(err.Error()))
+			out.notes = append(out.notes, "Not looked into: "+plain(err.Error()))
 			continue
 		}
 		if err != nil {
@@ -659,7 +685,7 @@ func chosen(c carrier, p pinned, now inside, flawed func(string) (inside, error)
 		}
 		if older > 0 {
 			if len(has.serious()) == 0 {
-				*notes = append(*notes, onlyNamed(c.Name+" "+c.At, text))
+				out.notes = append(out.notes, onlyNamed(c.Name+" "+c.At, text))
 				break
 			}
 			continue
@@ -674,11 +700,12 @@ func chosen(c carrier, p pinned, now inside, flawed func(string) (inside, error)
 	}
 	if len(not) > 0 {
 		slices.Sort(why)
-		*notes = append(*notes, fmt.Sprintf("Left out for %s %s: %s. They run what has %s", c.Name, c.At, strings.Join(not, ", "), strings.Join(slices.Compact(why), ", ")))
+		out.notes = append(out.notes, fmt.Sprintf("Left out for %s %s: %s. They run what has %s", c.Name, c.At, strings.Join(not, ", "), strings.Join(slices.Compact(why), ", ")))
 	}
 	for needs, those := range others {
+		out.held = append(out.held, heldBack{By: "Kubernetes", What: path.Base(c.Name) + " chart " + those[0]})
 		not = append(not, those...)
-		*notes = append(*notes, fmt.Sprintf("Left out for %s %s: %s. Each %s", c.Name, c.At, strings.Join(those, ", "), needs))
+		out.notes = append(out.notes, fmt.Sprintf("Left out for %s %s: %s. Each %s", c.Name, c.At, strings.Join(those, ", "), needs))
 	}
 	if len(not) == 0 {
 		return nil, nil
@@ -804,6 +831,7 @@ func vulnerabilitiesVerb(args []string) int {
 	fs := flag.NewFlagSet("vulnerabilities", flag.ContinueOnError)
 	versions := fs.String("versions", "", "Renovate's report of every version here")
 	built := fs.String("built", "", "where this estate publishes the images it builds")
+	heldTo := fs.String("held", "", "the file to write what is held back to, and by what")
 	reads := fs.String("reads", "", "the kinds Renovate reads a need of, separated by spaces")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -817,7 +845,7 @@ func vulnerabilitiesVerb(args []string) int {
 	// that another announced.
 	body, failed := json.Marshal(rules)
 	fmt.Println(string(body))
-	if err := errors.Join(err, failed, helmRefuses(renderChart)); err != nil {
+	if err := errors.Join(err, failed, rules.writeHeld(*heldTo), helmRefuses(renderChart)); err != nil {
 		return refuses("vulnerabilities", err)
 	}
 	return 0
@@ -890,7 +918,10 @@ func vulnerabilities(report, built string, reads []string, ask asking, read read
 	names := namesOf(string(versions))
 	l := &library{ask: ask, entries: entries, now: now}
 	held, holds, unheld := heldToWhatWeRun(string(versions), settings)
-	ours, known := versionOf(envfile.Parse(string(versions))[deliveries.GoVersion])
+	pins := envfile.Parse(string(versions))
+	ours, known := versionOf(pins[deliveries.GoVersion])
+	l.runs.Go = ours
+	l.runs.Node, _ = versionOf(pins[deliveries.NodeVersion])
 
 	type job func() (finding, error)
 	var jobs []job
@@ -922,6 +953,9 @@ func vulnerabilities(report, built string, reads []string, ask asking, read read
 			}
 			rule, said, unasked := waitsForGo(p, ours, ask)
 			f.waits, f.notes = rule, append(f.notes, said...)
+			if rule != nil {
+				f.held = append(f.held, heldBack{By: "Go", What: "the newest commit of " + p.Name})
+			}
 			return f, errors.Join(err, unasked)
 		})
 	}
@@ -937,17 +971,22 @@ func vulnerabilities(report, built string, reads []string, ask asking, read read
 		group, _ := groupOf(p, groups)
 		found[looked+i], errs[looked+i] = lookInto(c, l, group, built)
 	}
-	rules, notes := &told{Held: held}, []string{holds}
+	rules, notes := &told{Held: held, Ours: held.ours}, []string{holds}
+	rules.Ours["Talos"] = strings.TrimPrefix(pins[deliveries.TalosVersion], "v")
 	if left := unread(all, reads, charts); left != "" {
 		notes = append(notes, left)
 	}
 	for _, f := range found {
 		notes = append(notes, f.notes...)
+		rules.HeldBack = append(rules.HeldBack, f.held...)
 		if f.rule != nil {
 			rules.Fixes = append(rules.Fixes, *f.rule)
 		}
 		if f.choice != nil {
 			rules.Choices = append(rules.Choices, *f.choice)
+		}
+		if f.latest != nil {
+			rules.Choices = append(rules.Choices, *f.latest)
 		}
 		if f.waits != nil {
 			rules.Choices = append(rules.Choices, *f.waits)

@@ -207,13 +207,6 @@ func TestAFixIsTheLatestSafeVersion(t *testing.T) {
 			t.Errorf("%s: proposes %s and says %s, want %s", name, got.rule.Force.AllowedVersions, got.rule.Notes[0], c.want)
 		}
 	}
-	// Its registry says when it got an image, and the project does not.
-	image := aShop("["+mended+"]", came("v1.5.4"), nil)
-	image.entries = []suppliers.Announced{{Of: "docker.io/a/tool", Project: "o/tool"}}
-	none := func(pinned, []version) ([]string, error) { return nil, nil }
-	if got, err := lookUp(pinned{Name: "docker.io/a/tool", Version: "1.5.0", Datasource: "docker"}, image, part, none); err != nil || got.rule == nil || got.rule.Force.AllowedVersions != exactly("", "1.5.2") {
-		t.Errorf("an image: %+v, %v", got.rule, err)
-	}
 	broken := aShop("["+mended+"]", "{", nil)
 	if _, err := lookUp(pinned{Name: "o/tool", Version: "1.5.0", Datasource: deliveries.GitHubReleases}, broken, part, nil); err == nil {
 		t.Error("its versions could not be read, and a fix was picked")
@@ -377,30 +370,6 @@ func TestALaterChartWithASeriousFlawIsLeftOut(t *testing.T) {
 	}
 }
 
-func TestVersionsAreListedWhereAThingIsPublished(t *testing.T) {
-	ask := says(map[string]string{
-		pypiRegistry + "thing/json":                    `{"releases":{"1.1.0":[{"upload_time_iso_8601":"2026-01-02T00:00:00Z"}],"1.0.9":[{"upload_time_iso_8601":"2026-01-01T00:00:00Z","yanked":true}],"1.0.8":[]}}`,
-		pypiRegistry + "broken/json":                   "{",
-		gitHubAPI + "/repos/o/r/releases?per_page=100": came("v2"),
-	})
-	for name, c := range map[string]struct {
-		place suppliers.Place
-		want  string
-	}{
-		"a project":        {suppliers.Place{Project: "o/r"}, "v2"},
-		"a package":        {suppliers.Place{Ecosystem: "PyPI", Names: []string{"thing"}}, "1.1.0"},
-		"one unread":       {suppliers.Place{Ecosystem: "PyPI", Names: []string{"broken"}}, ""},
-		"one out of reach": {suppliers.Place{Ecosystem: "PyPI", Names: []string{"gone"}}, ""},
-		"no list read":     {suppliers.Place{Ecosystem: "npm", Names: []string{"thing"}}, ""},
-	} {
-		got, err := releasesAt(ask, c.place)
-		if (err == nil) != (c.want != "") || err == nil && (len(got) != 1 || got[0].Tag != c.want || got[0].On.IsZero()) {
-			t.Errorf("%s: %v, %v", name, got, err)
-		}
-	}
-}
-
-// Rated under another of its names, and by nobody.
 func TestAFlawIsRatedUnderAnyOfItsNames(t *testing.T) {
 	rated := flawIn(t, "GHSA-1", "high", "< 1.0", "1.0")
 	unrated := flawIn(t, "CVE-1", "", "< 1.0", "1.0")

@@ -4,8 +4,9 @@
 # and opens or adds to the pull request that moves it to a newer version.
 #
 # Reads RENOVATE_TOKEN, a token of Renovate's own App, GITHUB_REPOSITORY, and
-# what set-aside.sh, beside this, reads. GITHUB_TOKEN, which only reads, is
-# what the publishers' advisories on GitHub are asked with.
+# what set-aside.sh, beside this, reads. GITHUB_TOKEN is what the publishers'
+# advisories on GitHub are asked with. It only reads, but for the issues that
+# say what is held back, and Renovate is not handed it.
 #
 # Fails when Renovate had any problem at all. It says one in its log and
 # carries on, and a version nobody could look up is one that stops moving
@@ -111,7 +112,7 @@ needs="$(reads_a_need)" || {
 	exit 1
 }
 fixes="$(go run -C scripts/procurement . vulnerabilities \
-	-versions "$work/everything/report.json" -built "ghcr.io/${GITHUB_REPOSITORY%%/*}/" -reads "$needs")" || unasked=$?
+	-versions "$work/everything/report.json" -built "ghcr.io/${GITHUB_REPOSITORY%%/*}/" -reads "$needs" -held "$work/held.json")" || unasked=$?
 [ -n "$fixes" ] || {
 	echo "::error::No vulnerability was looked up, so no fix would be proposed."
 	exit 1
@@ -224,14 +225,27 @@ fi
 # than ours. It says so in its debug log alone, in the pinned image's own words
 # (lib/modules/datasource/common.ts), which task validate:updates looks for.
 unfit="due to constraintsFiltering=strict: "
-jq -rn --arg unfit "$unfit" --slurpfile report "$report" '
+left="$(jq -cn --arg unfit "$unfit" --slurpfile report "$report" '
 	def parts: ltrimstr("v") | split(".") | map(tonumber? // 0);
-	[$report[0].repositories[]?.packageFiles[]?[]?.deps[]? | {(.packageName // .depName // ""): (.currentVersion // "0")}] | add as $ours
+	[$report[0].repositories[]?.packageFiles[]?[]?.deps[]? | {(.packageName // .depName // ""): {at: (.currentVersion // "0"), datasource}}] | add as $ours
 	| [inputs | select(.msg | strings | contains($unfit)) | .packageName as $name
-		| [.msg | split($unfit)[1] | split(", ")[] | select(test("^v?[0-9.]+$")) | select(parts > ($ours[$name] // "0" | parts))]
-		| select(length > 0) | "\($name) \(join(", "))"] | unique
-	| if length > 0 then "Left out for needing more than we run: \(join("; "))"
-		else "Of what Renovate reads a need of, nothing newer than ours needs more than we run." end' "$work/out/log.json"
+		| [.msg | split($unfit)[1] | split(", ")[] | select(test("^v?[0-9.]+$")) | select(parts > ($ours[$name].at // "0" | parts))]
+		| select(length > 0) | {name: $name, versions: ., newest: max_by(parts), of: $ours[$name].datasource}] | unique' "$work/out/log.json")"
+jq -r 'if length > 0 then "Left out for needing more than we run: \(map("\(.name) \(.versions | join(", "))") | join("; "))"
+	else "Of what Renovate reads a need of, nothing newer than ours needs more than we run." end' <<<"$left"
+# All that waits for something of ours, by what it waits for, and the one issue
+# each of those keeps. Not by a run that could not ask everybody: it would
+# close an issue for what it missed. A failure here is one at the end too.
+unkept=0
+if [ "$unasked" -eq 0 ]; then
+	HELD="$(jq -c --argjson left "$left" '
+		{pypi: "Python", npm: "Node", go: "Go"} as $called | .ours as $ours
+		| .held + [$left[] | {by: $called[.of], what: "\(.name) \(.newest | ltrimstr("v"))"} | select(.by)]
+		| (map(select(.by == "")) | map({by, at: "", waits: [.what]}))
+			+ (map(select(.by != "")) | group_by(.by) | map({by: .[0].by, at: $ours[.[0].by], waits: (map(.what) | unique)}))' "$work/held.json")" \
+		RUN_URL="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID:?}" GH_TOKEN="$GITHUB_TOKEN" \
+		bash "$(dirname "$0")/held-back.sh" || unkept=1
+fi
 # A configuration that matches no file finds nothing out of date, and passes.
 read_in="$(jq '[.repositories[]?.packageFiles[]?[]?.deps[]?] | length' "$report")"
 if [ "$read_in" -eq 0 ]; then
@@ -254,6 +268,10 @@ fi
 [ "$status" -eq 0 ] || exit "$status"
 if [ "$unbuilt" -ne 0 ]; then
 	echo "::error::Not every pull request could be asked whether its lock was written, as said above, so one may be left without."
+	exit 1
+fi
+if [ "$unkept" -ne 0 ]; then
+	echo "::error::Not every issue about what is held back could be kept, as said above, so one may say what is no longer so."
 	exit 1
 fi
 if [ "$unlabelled" -ne 0 ]; then
