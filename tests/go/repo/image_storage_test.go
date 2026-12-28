@@ -52,7 +52,7 @@ func runHypervisorTasks(t *testing.T, tasks string, vars, tools map[string]strin
 	body, _ := os.ReadFile(calls)
 	for _, line := range strings.Split(strings.TrimSpace(string(body)), "\n") {
 		// What only reads is left out: what is asserted is what is changed.
-		if line != "" && !strings.Contains(line, " get ") && !strings.Contains(line, " list ") && !strings.HasPrefix(line, "getent ") {
+		if line != "" && !strings.Contains(line, " get ") && !strings.Contains(line, " list ") {
 			asked = append(asked, line)
 		}
 	}
@@ -62,7 +62,7 @@ func runHypervisorTasks(t *testing.T, tasks string, vars, tools map[string]strin
 // The site gets a storage of its own that takes images its hypervisor's API
 // can import (#741), beneath the one the host keeps images in, and the
 // converge's token the right to delete there and nowhere else. The host's own
-// storage keeps what it held, and stops holding images to import.
+// storage is left as it is.
 func TestTheImageStorageTakesImagesToImport(t *testing.T) {
 	heavy(t, "runs ansible-playbook")
 	const (
@@ -83,9 +83,6 @@ func TestTheImageStorageTakesImagesToImport(t *testing.T) {
 		"a host with none yet": {names, "[" + shared + "]", noRoles, []string{adds, role, grants}, ""},
 		"it has one already": {names, "[" + shared + "," + made + "]", `[{"roleid":"Images"}]`,
 			[]string{"pveum role modify Images --privs One,Two", grants}, ""},
-		"the host's own takes images to import": {names,
-			`[` + strings.Replace(shared, "iso,vztmpl", "iso,import,vztmpl", 1) + `,` + made + `]`, noRoles,
-			[]string{role, grants, "pvesm set stand-in --content iso,vztmpl"}, ""},
 		"the host does not say what its own holds": {names, `[{"storage":"stand-in","type":"dir","path":"/kept/here"}]`, noRoles, nil, "is a directory that holds iso"},
 		"its own is no directory":                  {names, `[{"storage":"stand-in","type":"zfspool","content":"iso"}]`, noRoles, nil, "is a directory that holds iso"},
 		"the host does not know it":                {names, "[" + made + "]", noRoles, nil, "is a directory that holds iso"},
@@ -110,66 +107,6 @@ func TestTheImageStorageTakesImagesToImport(t *testing.T) {
 			}
 			if c.refused != "" && (err == nil || !strings.Contains(out, c.refused)) {
 				t.Errorf("the tasks did not refuse saying %q: %v\n%s", c.refused, err, out)
-			}
-		})
-	}
-}
-
-// The account that could run a hypervisor's commands as root goes from the
-// host, and its key from the vault, and a host that never had it is left as it
-// is (#741).
-//
-// The vault's program takes the item it edits from its input when that is not
-// a terminal, so the stand-in refuses an edit that hands it none.
-func TestTheAccountThatImportedDisksGoes(t *testing.T) {
-	heavy(t, "runs ansible-playbook")
-	for name, c := range map[string]struct {
-		account string // what getent exits with
-		fields  string // the labels the vault's item has
-		keeps   bool   // the vault says it was edited, and was not
-		asked   []string
-		fails   bool
-	}{
-		"the account and its key": {"0", `{"fields":[{"label":"token_id"},{"label":"ssh_username"},{"label":"ssh_private_key"}]}`, false,
-			[]string{"userdel --remove old", "op item edit hv --vault v ssh_username[delete] ssh_private_key[delete]"}, false},
-		"a key kept in a section": {"2", `{"fields":[{"label":"ssh_private_key","section":{"id":"x","label":"access"}}]}`, false,
-			[]string{"op item edit hv --vault v access.ssh_private_key[delete]"}, false},
-		"a vault that kept the key": {"2", `{"fields":[{"label":"ssh_private_key"}]}`, true,
-			[]string{"op item edit hv --vault v ssh_private_key[delete]"}, true},
-		"neither":                     {"2", `{"fields":[{"label":"token_id"}]}`, false, nil, false},
-		"a host that cannot say":      {"1", `{"fields":[]}`, false, nil, true},
-		"a vault that cannot be read": {"2", `not json`, false, nil, true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			rules := t.TempDir()
-			for _, file := range []string{"old", "another"} {
-				if err := os.WriteFile(filepath.Join(rules, file), []byte("a rule"), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			edited := filepath.Join(t.TempDir(), "edited")
-			vault := "if [ \"$2\" = get ]; then [ -f " + edited + " ] && echo '{\"fields\":[]}' || echo '" + c.fields + "'; exit 0; fi\n" +
-				"grep -q fields || { echo 'handed no item' >&2; exit 1; }\n"
-			if !c.keeps {
-				vault += "touch " + edited + "\n"
-			}
-			asked, out, err := runHypervisorTasks(t, "management/hypervisor/tasks/disk-import-account.yml",
-				map[string]string{"disk_import_user": "old", "sudo_rules": rules, "op_item": "hv", "site_name": "v"},
-				map[string]string{"getent": "exit " + c.account + "\n", "userdel": "", "op": vault})
-			if strings.Join(asked, "\n") != strings.Join(c.asked, "\n") {
-				t.Errorf("asked\n%s\nwant\n%s\n%s", strings.Join(asked, "\n"), strings.Join(c.asked, "\n"), out)
-			}
-			if (err != nil) != c.fails {
-				t.Errorf("failed = %v, want %v: %v\n%s", err != nil, c.fails, err, out)
-			}
-			if c.fails {
-				return
-			}
-			if _, err := os.Stat(filepath.Join(rules, "old")); err == nil {
-				t.Error("what the account may run as root is still there")
-			}
-			if _, err := os.Stat(filepath.Join(rules, "another")); err != nil {
-				t.Error("another account's rules went with it")
 			}
 		})
 	}

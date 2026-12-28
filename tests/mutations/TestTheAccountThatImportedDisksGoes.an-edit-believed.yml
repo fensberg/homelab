@@ -1,8 +1,0 @@
-guard: TestTheAccountThatImportedDisksGoes
-file: management/hypervisor/tasks/disk-import-account.yml
-find: "that: key_left_in_the_vault.stdout_lines | length == 0"
-replace: "that: true"
-mentions: "failed = false, want true"
-why: >
-  An edit the vault accepts is not a field that is gone. The key would stay,
-  and the run would say it had left. (#741)

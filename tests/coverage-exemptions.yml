@@ -46,9 +46,6 @@ files:
   - path: contractor/internal/ansible/ansible.go
     uncovered: 1
     covered_by: e2e
-  - path: contractor/internal/phases/compute.go
-    uncovered: 4
-    covered_by: e2e
   # Two more than before, both of them the destroy plan added for #213 and #94:
   # confirmDestroyScope reads `tofu state list` against a real estate's state,
   # and reportObjectStorageAtRisk runs rclone against the site's R2 bucket to

@@ -4,6 +4,6 @@ find: "      - \"'iso' in (images_kept_in[0].content | default('') | split(','))
 replace: "      - images_kept_in is defined\n"
 mentions: "did not refuse saying"
 why: >
-  A host that does not say what its image storage holds is not one this
-  knows, and what the storage holds is written again further down. Refused,
-  it is left as it was. (#741)
+  The site's images go beneath the storage the host keeps its own in. One
+  that does not say it holds any is not known to be that storage, so nothing
+  is made there. (#741)

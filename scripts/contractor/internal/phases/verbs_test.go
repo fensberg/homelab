@@ -14,6 +14,7 @@ import (
 	"homelab/contractor/config"
 	"homelab/contractor/internal/run"
 	"homelab/contractor/steps"
+	"homelab/details/hypervisorapi"
 	"homelab/details/platform"
 	"homelab/details/repopath"
 )
@@ -73,10 +74,9 @@ type call struct {
 // verbFixture is a site ready for a verb: both roots, the corpus's valid
 // config, and recording programs on PATH.
 type verbFixture struct {
-	ctx      *run.Context
-	dir      string
-	waited   []string
-	imageFor []string
+	ctx    *run.Context
+	dir    string
+	waited []string
 }
 
 func newVerbFixture(t *testing.T) *verbFixture {
@@ -169,15 +169,11 @@ esac
 	for _, name := range []string{"TF_VAR_cluster_access", "TF_VAR_kubeconfig"} {
 		t.Setenv(name, "")
 	}
-	wasAwait, wasImage := awaitTCP, storedImage
-	t.Cleanup(func() { awaitTCP, storedImage = wasAwait, wasImage })
+	wasAwait := awaitTCP
+	t.Cleanup(func() { awaitTCP = wasAwait })
 	awaitTCP = func(addr string, _, _ time.Duration) bool {
 		f.waited = append(f.waited, addr)
 		return true
-	}
-	storedImage = func(_ config.Hypervisor, node config.Node, _ string) (string, error) {
-		f.imageFor = append(f.imageFor, node.Key)
-		return "", nil
 	}
 	return f
 }
@@ -289,15 +285,6 @@ func TestABuildRunsEachStepInItsRootThenMovesBothStatesAndLeavesNothing(t *testi
 	tofu, others := f.calls(t)
 	checkTheApplies(t, tofu)
 
-	// The orphaned-image check asks the state by the node's key, and finding
-	// nothing tracked, asks the hypervisor once.
-	probe := first(tofu, func(c call) bool { return strings.HasPrefix(c.args, "state list "+steps.DiskImage) })
-	if probe < 0 || !strings.Contains(tofu[probe].args, `["node0"]`) {
-		t.Errorf("the state was not asked for the disk image by its node's key: %v", tofu)
-	}
-	if !slices.Equal(f.imageFor, []string{"node0"}) {
-		t.Errorf("the hypervisor was asked for a stored image for %v, want node0 once", f.imageFor)
-	}
 	for _, c := range tofu {
 		if strings.Contains(c.args, "fixture-hv0") {
 			t.Errorf("a tofu command names the hypervisor by its hostname, which is a vault value: %s", c.args)
@@ -402,6 +389,12 @@ func TestAConvergeTakesOverBothRootsAndAppliesTheSameSteps(t *testing.T) {
 // it: no key is read from the vault, and none is handed to tofu (#741).
 func TestMachinesAreBuiltWithNoKeyToTheHypervisor(t *testing.T) {
 	f := newVerbFixture(t)
+	// What the survey reads from the vault is read for real. The hypervisor it
+	// would go on to ask is not there, so what that has is made up.
+	asked(t, func(ctx *run.Context) (map[string]hypervisorapi.Host, *config.SiteNetwork, error) {
+		_, _, _ = readHardware(ctx)
+		return aSiteWithOneHost(ctx)
+	})
 	f.run(t, "overlay", "compute")
 	tofu, others := f.calls(t)
 	if first(tofu, func(c call) bool {
@@ -409,16 +402,16 @@ func TestMachinesAreBuiltWithNoKeyToTheHypervisor(t *testing.T) {
 	}) < 0 {
 		t.Fatalf("no template was built, so this saw nothing: %v", tofu)
 	}
-	asked := 0
+	reads := 0
 	for _, line := range others {
 		if strings.HasPrefix(line, "op|") {
-			asked++
+			reads++
 		}
 		if strings.Contains(line, "ssh") {
 			t.Errorf("the vault was asked for a key to the hypervisor: %s", line)
 		}
 	}
-	if asked == 0 {
+	if reads == 0 {
 		t.Fatal("the vault was asked for nothing, so this saw nothing")
 	}
 	for _, set := range os.Environ() {

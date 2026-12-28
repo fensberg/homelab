@@ -1,8 +1,0 @@
-guard: TestTheAccountThatImportedDisksGoes
-file: management/hypervisor/tasks/disk-import-account.yml
-find: "    path: \"{{ sudo_rules }}/{{ disk_import_user }}\"\n    state: absent"
-replace: "    path: \"{{ sudo_rules }}/{{ disk_import_user }}\"\n    state: file"
-mentions: "may run as root is still there"
-why: >
-  The rules are by name: an account made under that name again would be as
-  good as root from its first login. (#741)
