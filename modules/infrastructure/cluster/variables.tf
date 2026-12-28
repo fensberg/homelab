@@ -126,18 +126,6 @@ locals {
   octet     = local.site.octet
   site_cidr = local.net.site_cidr
 
-  # The Talos image variant the Factory is asked for.
-  #
-  # `nocloud` is the platform - it makes Talos read its configuration from a
-  # cloud-init datasource, which is how compute.tf hands each node its address -
-  # and `amd64` is the architecture. Both were correct and undeclared, spelled
-  # into two image URLs where nothing said they were a choice (#360).
-  #
-  # Defensible on x86 Proxmox and not universal: a fork on arm64 hardware, or
-  # one handing configuration to nodes some other way, changes this line. That
-  # it is one line is the point.
-  image_variant = "nocloud-amd64"
-
   # Where every machine in the estate resolves names.
   #
   # DECLARED ONCE because it was declared four times - twice in compute.tf's
@@ -274,6 +262,9 @@ locals {
   schematic_id       = module.machine_image.schematic_id
   dmz_schematic_id   = module.machine_image.dmz_schematic_id
 
+  # The version as part of a machine's name, where a dot would start another
+  # label of a host name.
+  talos_version_in_a_name = replace(local.talos_version, ".", "-")
 }
 
 output "site_network" {

@@ -7,10 +7,14 @@
     "from this file, and OpenTofu makes the pools and points the driver at",
     "the storage from the same file. If the two drifted, a token would be",
     "confined to a pool with no machines in it, or the driver pointed at a",
-    "storage it has no right to."
+    "storage it has no right to.",
+    "",
+    "The image storage holds the site's Talos images and nothing else: the",
+    "right to delete an image is the right to delete all its storage holds."
   ],
   "control_plane_pool_suffix": "-control-plane",
   "worker_pool_suffix": "-workers",
   "untrusted_pool_suffix": "-untrusted",
-  "volume_storage_suffix": "-volumes"
+  "volume_storage_suffix": "-volumes",
+  "image_storage_suffix": "-images"
 }

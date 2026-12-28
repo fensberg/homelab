@@ -33,3 +33,15 @@ test_no_membership_at_all_is_refused if {
 test_no_machine_at_all_is_refused if {
 	denies(plan_pool_membership.deny, "checked nothing") with input as [plan([])]
 }
+
+numberless(address, values) := {"address": address, "type": "proxmox_virtual_environment_vm", "values": values}
+
+test_a_machine_made_inside_a_pool_passes if {
+	count(plan_pool_membership.deny) == 0 with input as [plan([vm("vm.a[\"1\"]", 1), member("m.a[\"1\"]", 1), numberless("vm.t[\"n\"]", {"pool_id": "a-pool"})])]
+}
+
+test_a_machine_with_no_number_and_no_pool_is_refused if {
+	every values in [{}, {"pool_id": null}, {"pool_id": ""}] {
+		denies(plan_pool_membership.deny, "vm.t[\"n\"] is built but never placed in a pool") with input as [plan([vm("vm.a[\"1\"]", 1), member("m.a[\"1\"]", 1), numberless("vm.t[\"n\"]", values)])]
+	}
+}

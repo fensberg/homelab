@@ -1,0 +1,8 @@
+guard: TestNothingLogsInToAHypervisor
+file: management/cluster/versions.tf
+find: "  # No ssh block. Everything asked"
+replace: "  ssh { agent = false }\n  # No ssh block. Everything asked"
+mentions: "is given SSH"
+why: >
+  The key every converge held for it could run anything on the hypervisor as
+  root. (#741)

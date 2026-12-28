@@ -28,6 +28,19 @@ placed contains r.values.vm_id if {
 	r.type == "proxmox_pool_membership"
 }
 
+# A machine made inside a pool says so itself, as the templates do: the
+# hypervisor picks their number, so no membership could name it in a plan.
+#
+# Asked through a rule, because a machine with no number yet has nothing to
+# look for among those placed, and asked in the deny itself that was no answer
+# and passed.
+in_a_pool(r) if r.values.vm_id in placed
+
+in_a_pool(r) if {
+	is_string(r.values.pool_id)
+	r.values.pool_id != ""
+}
+
 deny contains msg if {
 	count(machines) == 0
 	msg := "no machine is in any plan, so this checked nothing"
@@ -41,6 +54,6 @@ deny contains msg if {
 
 deny contains msg if {
 	some r in machines
-	not r.values.vm_id in placed
-	msg := $"{r.address} is built but never placed in a pool. Add a proxmox_pool_membership iterating the collection it is made from, in the pool for the function it serves: the hypervisor groups machines by what they are for, and a machine that is missing does not break that visibly - it just quietly stops being true of everything."
+	not in_a_pool(r)
+	msg := $"{r.address} is built but never placed in a pool. Give it a pool_id, or add a proxmox_pool_membership iterating the collection it is made from, in the pool for the function it serves: the hypervisor groups machines by what they are for, and a machine that is missing does not break that visibly - it just quietly stops being true of everything."
 }

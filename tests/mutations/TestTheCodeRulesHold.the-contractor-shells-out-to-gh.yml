@@ -2,8 +2,8 @@ guard: TestTheCodeRulesHold
 rule: the-contractor-does-not-shell-out-to-gh
 file: scripts/contractor/internal/phases/compute.go
 reads_source: true
-find: "	sshKey, err := onepassword.Read(keyRef)"
-replace: "	_ = exec.Command(\"gh\", \"run\", \"list\")\n	sshKey, err := onepassword.Read(keyRef)"
+find: "	authority, err := onepassword.Read(hypervisorapi.AuthorityRef(ctx.Site))"
+replace: "	_ = exec.Command(\"gh\", \"run\", \"list\")\n	authority, err := onepassword.Read(hypervisorapi.AuthorityRef(ctx.Site))"
 mentions: "invokes gh. It is absent from the runner image"
 why: >
   gh is on every developer's machine and in no image the contractor runs in.

@@ -33,6 +33,19 @@ carries(r, part) if {
 	contains(parts[count(parts) - 1], part)
 }
 
+# What the hypervisor downloads is held to the hash taken when it was ordered
+# (#741). Read off what is planned: a hash nobody recorded is an empty one, and
+# the hypervisor is then asked to check nothing.
+downloads contains [r.address, r.values] if {
+	some [_, r] in lib.plan
+	r.type == "proxmox_download_file"
+}
+
+held_to_a_hash(values) if {
+	values.checksum_algorithm == "sha256"
+	regex.match(`^[0-9a-f]{64}$`, values.checksum)
+}
+
 deny contains msg if {
 	count(images) == 0
 	msg := "no proxmox_download_file is in any plan's configuration, so this checked nothing"
@@ -48,4 +61,15 @@ deny contains msg if {
 	some [address, r] in images
 	not carries(r, "talos_version")
 	msg := $"{address}: the image path does not carry the Talos version. The version resolves every extension's build, so two images from one schematic on different Talos releases are different bytes at the same path."
+}
+
+deny contains msg if {
+	count(downloads) == 0
+	msg := "no proxmox_download_file is planned, so no image was held to a hash"
+}
+
+deny contains msg if {
+	some [address, values] in downloads
+	not held_to_a_hash(values)
+	msg := $"{address} is downloaded without a SHA-256 to hold it to, so another image in its place would become every machine made from it. The order records one: task order-deliveries."
 }

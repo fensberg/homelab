@@ -5,9 +5,20 @@
 mock_provider "proxmox" {
   # The provider checks a file id's shape, so a mock's invented one fails.
   mock_resource "proxmox_download_file" {
-    defaults = { id = "local:iso/talos.img" }
+    defaults = { id = "images:import/talos.qcow2" }
   }
 }
+
+# The hypervisor picks a template's number, and a mock's is none it could.
+override_resource {
+  target = proxmox_virtual_environment_vm.talos_template
+  values = { vm_id = 100 }
+}
+override_resource {
+  target = proxmox_virtual_environment_vm.dmz_template
+  values = { vm_id = 101 }
+}
+
 mock_provider "talos" {}
 mock_provider "tailscale" {}
 

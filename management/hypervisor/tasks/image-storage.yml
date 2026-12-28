@@ -1,54 +1,96 @@
 ---
-# The image storage takes images to import. Included by hypervisor-prep.yml.
+# The site's own storage for the images its machines are made from. Included
+# by hypervisor-prep.yml.
 #
-# A machine image becomes a disk over SSH today, by an account that is as good
-# as root (section 5 of hypervisor-prep.yml). Proxmox's API can do it, from a
-# storage that may hold content of type `import`, which none does unless told.
-# This is told first, so that building a template that way can be tried before
-# anything depends on it (#741).
+# The hypervisor's API makes a template from an image it downloaded, out of a
+# storage that holds content of type `import` (#741). The old image goes when
+# a new one has come, and in Proxmox the right to delete an image is the right
+# to delete, and to read, everything in its storage: installer images,
+# backups, another site's images. So the converge's token gets that right here,
+# where nothing else is kept, and not on the storage the host's own images
+# are in.
 #
-# It gives no credential a right it lacked. A token that may download to
-# this storage could already download an installer image and start a
-# machine from it. What is new is that the host reads the image itself, as
-# root, and Proxmox refuses one that names another file to read from: that
-# check came with the import type, before anything could be downloaded as
-# one.
-#
-# Setting the content replaces the whole list, so what the storage holds is
-# read first and said again. A list that cannot be read is refused: written
-# over, the storage would stop taking the images it takes now.
-- name: Refuse to change an image storage nobody named
+# A directory beneath that storage's own, so it is on the disks this host
+# keeps images on, whatever those are.
+- name: Refuse to make an image storage without its names
   ansible.builtin.assert:
     that:
-      - machine_images is defined
       - machine_images | default('', true) | length > 0
+      - image_storage | default('UNSET', true) != 'UNSET'
     fail_msg: >-
-      The storage for machine images was not supplied. It comes from the
-      Render phase; run this through the contractor (task
-      configure-hypervisor) and not by hand.
+      The storage for machine images, or the site's own beneath it, was not
+      supplied. They come from the Render phase; run this through the
+      contractor (task configure-hypervisor) and not by hand.
     quiet: true
 
-- name: Read what the image storage may hold
-  ansible.builtin.command: >-
-    pvesh get /storage/{{ machine_images }} --output-format json
-  register: image_storage
+- name: List the storages this host knows, to find the images'
+  ansible.builtin.command: pvesh get /storage --output-format json
+  register: storages_before_images
   changed_when: false
   check_mode: false
+  run_once: true
 
-- name: Refuse an image storage whose content cannot be told
+- name: Refuse a storage for machine images that is not a directory of files
   ansible.builtin.assert:
     that:
-      - "'iso' in image_storage_holds"
+      - images_kept_in | length == 1
+      - images_kept_in[0].path | default('', true) | length > 0
+      - "'iso' in (images_kept_in[0].content | default('') | split(','))"
     fail_msg: >-
-      The storage {{ machine_images }} does not say it holds iso, which is
-      what the estate downloads to it today. Nothing has been changed.
+      This host does not say that {{ machine_images }} is a directory that
+      holds iso, so there is nowhere known to keep the site's images. Nothing
+      has been changed.
     quiet: true
   vars:
-    image_storage_holds: "{{ (image_storage.stdout | from_json).content | default('') | split(',') }}"
+    images_kept_in: "{{ storages_before_images.stdout | from_json | selectattr('storage', 'equalto', machine_images) | list }}"
+  run_once: true
 
-- name: Let the image storage hold images to import
+- name: Register the storage for the site's machine images
   ansible.builtin.command: >-
-    pvesm set {{ machine_images }} --content {{ (image_storage_holds + ['import']) | join(',') }}
-  when: "'import' not in image_storage_holds"
+    pvesm add dir {{ image_storage }}
+    --path {{ images_kept_in.path }}/{{ image_storage }} --content import
+  when: >-
+    image_storage not in
+    (storages_before_images.stdout | from_json | map(attribute='storage') | list)
   vars:
-    image_storage_holds: "{{ (image_storage.stdout | from_json).content | default('') | split(',') }}"
+    images_kept_in: "{{ storages_before_images.stdout | from_json | selectattr('storage', 'equalto', machine_images) | first }}"
+  run_once: true
+
+- name: List the roles this host knows, before the images'
+  ansible.builtin.command: pveum role list --output-format json
+  register: roles_before_images
+  changed_when: false
+  check_mode: false
+  run_once: true
+
+# Added when absent and set when present, so a privilege somebody added by
+# hand is taken away again by the next run.
+- name: Give the role over the site's images exactly its privileges
+  ansible.builtin.command: >-
+    pveum role {{ 'modify' if image_role in
+    (roles_before_images.stdout | from_json | map(attribute='roleid') | list)
+    else 'add' }} {{ image_role }} --privs {{ image_privs }}
+  changed_when: false
+  run_once: true
+
+# A grant on a path replaces what the same holder is granted above it, so this
+# one says everything the token may do here. To the user and its token both,
+# for the reason section 4 gives.
+- name: Grant the converge's token its images, and nothing beside them
+  ansible.builtin.command: >-
+    pveum acl modify /storage/{{ image_storage }} --roles {{ image_role }}
+    --users {{ pve_user }}@{{ pve_realm }}
+    --tokens {{ pve_user }}@{{ pve_realm }}!{{ pve_token_id }}
+  changed_when: false
+  run_once: true
+
+# For a week of 2026-12 the host's own image storage held images to import, so
+# that this could be tried (#1413). Setting what a storage holds replaces the
+# whole list, so the rest is said again.
+- name: Stop the host's own image storage holding images to import
+  ansible.builtin.command: >-
+    pvesm set {{ machine_images }} --content {{ held | reject('equalto', 'import') | join(',') }}
+  when: "'import' in held"
+  vars:
+    held: "{{ (storages_before_images.stdout | from_json | selectattr('storage', 'equalto', machine_images) | first).content | split(',') }}"
+  run_once: true

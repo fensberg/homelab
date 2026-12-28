@@ -308,4 +308,7 @@ func TestTheStorageDriversPoolAndStorageAreTheSitesOwn(t *testing.T) {
 	if a, b := VolumeStorage("site0"), VolumeStorage("site1"); a == b || !strings.HasPrefix(a, "site0") {
 		t.Errorf("two sites' volume storages are %q and %q; each site's driver must be able to delete only its own", a, b)
 	}
+	if a, b := ImageStorage("site0"), ImageStorage("site1"); a == b || !strings.HasPrefix(a, "site0") || a == VolumeStorage("site0") {
+		t.Errorf("two sites' image storages are %q and %q; a site's token must be able to delete only its own images", a, b)
+	}
 }

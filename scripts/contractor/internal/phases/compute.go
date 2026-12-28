@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	urlpkg "net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -21,44 +20,6 @@ import (
 // Compute creates the Talos VMs, then waits for them to answer.
 func Compute(ctx *run.Context) error {
 	run.WritePhase("Compute", "Create the Talos VMs, then wait for them to answer.")
-
-	// Resolved directly with a single op read per value, not through
-	// config/management.rendered.json's whole-template inject. The
-	// Hypervisor phase is what creates this credential (hypervisor-prep.yml
-	// generates it and writes it to 1Password), and that phase runs after
-	// Render - templating it alongside everything else would make Render
-	// depend on a phase that has not run yet on a brand new site. By the
-	// time Compute runs, Hypervisor already has, so this always resolves.
-	// See versions.tf for the provider side.
-	//
-	// The Proxmox API token itself stays in the ordinary rendered config
-	// (versions.tf), not this pattern, even though hypervisor-prep.yml can
-	// also rotate it (deleting and replacing an orphaned token). Unlike the
-	// SSH credential, the token is needed by the Overlay phase too, which
-	// runs before Hypervisor - resolving it here would leave Overlay's own
-	// tofu apply with no credential at all. The token is meant to already
-	// exist before a full run starts; a rotation happening mid-run is a
-	// recovery-path edge case; re-running ignite once picks up the
-	// now-stable value from a fresh Render.
-	run.Info("resolving the disk-import SSH credential")
-	sshUser, err := onepassword.Read(fmt.Sprintf("op://%s/hypervisor/ssh_username", ctx.Site))
-	if err != nil {
-		return fmt.Errorf("resolving disk-import SSH credential (run the Hypervisor phase first): %w", err)
-	}
-	keyRef := fmt.Sprintf("op://%s/hypervisor/ssh_private_key", ctx.Site)
-	sshKey, err := onepassword.Read(keyRef)
-	if err != nil {
-		return fmt.Errorf("resolving disk-import SSH credential (run the Hypervisor phase first): %w", err)
-	}
-	if err := sshKeyUsable(sshKey, keyRef); err != nil {
-		return err
-	}
-	if err := os.Setenv("PROXMOX_VE_SSH_USERNAME", sshUser); err != nil {
-		return err
-	}
-	if err := os.Setenv("PROXMOX_VE_SSH_PRIVATE_KEY", sshKey); err != nil {
-		return err
-	}
 
 	// Every root, here: this is the first phase of every verb that applies
 	// anything, and a build started from it skips Overlay. The platform root
@@ -92,9 +53,10 @@ func Compute(ctx *run.Context) error {
 		}
 	}
 
-	// What vouches for the hypervisor's API. Read here, like the SSH
-	// credential above and for the same reason: the Hypervisor phase is what
-	// puts it in the vault, and on a new site that is after Render.
+	// What vouches for the hypervisor's API. Read here, and not rendered
+	// with everything else, because the Hypervisor phase is what puts it in
+	// the vault, and on a new site that is after Render. The API token is
+	// rendered: the Overlay phase needs it, and runs before Hypervisor.
 	//
 	// Refused when it is not there, and not worked around: without it the
 	// only way to reach the API is to believe whatever answers, which is how
@@ -412,30 +374,4 @@ func datastoreHasVolume(hv config.Hypervisor, node config.Node, volID string) (b
 		}
 	}
 	return false, nil
-}
-
-// sshKeyUsable refuses a private key the Proxmox provider would silently
-// ignore.
-//
-// The provider does not say it cannot parse the key it was given. It falls
-// back to the methods it has left and reports "attempted methods [none
-// password], no supported methods remain" part way through the template
-// apply, after the disk image is downloaded - which reads as a host refusing
-// a key rather than a key nobody offered. That is how the first build after
-// the scope split failed: the key had been pasted into a vault field that
-// kept it on one line. A PEM or OpenSSH key without its line breaks cannot be
-// parsed, so the check is the shape, not the key.
-func sshKeyUsable(key, ref string) error {
-	lines := strings.Split(strings.TrimSpace(key), "\n")
-	if len(lines) >= 3 && strings.HasPrefix(lines[0], "-----BEGIN ") && strings.HasPrefix(lines[len(lines)-1], "-----END ") {
-		return nil
-	}
-	return fmt.Errorf(`the SSH private key at %s is not a key the Proxmox provider can read (%d line(s)).
-
-A private key has a BEGIN line, its body, and an END line. One pasted into a
-vault field often arrives on one line, and the provider then offers no key at
-all and fails part way through Compute blaming the host. Do not re-paste it:
-delete the ssh_username and ssh_private_key fields from the hypervisor item,
-and the Hypervisor phase generates a new key, authorizes it on the host and
-stores it, reading it back to check`, ref, len(lines))
 }

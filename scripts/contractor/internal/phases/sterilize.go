@@ -265,5 +265,5 @@ func vmIDHint(ctx *run.Context) string {
 		return "this site's VMs"
 	}
 	ids := net.ControlPlaneVMIDs
-	return fmt.Sprintf("VMs %d-%d and the template at %d", ids[0], ids[len(ids)-1], net.TemplateVMID)
+	return fmt.Sprintf("VMs %d-%d and what is in the site's templates pool", ids[0], ids[len(ids)-1])
 }

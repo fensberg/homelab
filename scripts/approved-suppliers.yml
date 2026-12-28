@@ -457,7 +457,7 @@ providers:
   - source: bpg/proxmox
     reason: >-
       The hypervisor. Creates and destroys the VMs, and holds the Proxmox API
-      token and the disk-import SSH credential while doing it.
+      token while doing it.
   - source: siderolabs/talos
     reason: >-
       The operating system, from the people who publish it. Generates the

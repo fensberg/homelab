@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_image_schematic
+file: modules/infrastructure/cluster/compute.tf
+find: "  checksum           = module.machine_image.disk_image.sha256\n"
+replace: "  checksum           = \"\"\n"
+mentions: "is downloaded without a SHA-256"
+why: >
+  An image in the place of the one that was ordered would become every
+  machine made from it, and nothing would say. (#741)

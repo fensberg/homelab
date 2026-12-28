@@ -46,57 +46,45 @@ locals {
 # anything. talos.tf's config_patches carry no `machine.install` section any
 # more - there is nothing left for it to do.
 #
-# Image Factory serves this compressed (`.raw.xz`); the provider's own docs
-# are explicit that compressed images cannot use `import_from` - they need
-# `file_id` with `content_type = "iso"`, and Proxmox's zstd decompressor
-# transparently handles the xz stream despite the mismatched name.
-# Orphan adoption (if this file already exists outside Terraform - a prior
-# run's incomplete teardown) happens in Go, in compute.go, before this gets
-# applied - not with a static `import` block here. import blocks always
-# attempt the read and hard-fail if the target genuinely does not exist
-# ("failed reading ..."), which is the normal, common case for this
-# resource; there is no declarative way to make the attempt conditional on
-# the object actually being there first. Confirmed the hard way: an import
-# block here broke a completely ordinary fresh-create run the same day it
-# was added.
+# Talos's `qcow2`, which is not compressed, so the hypervisor's API imports it
+# as a disk. The `.raw.xz` used until 2026-12-28 could only be imported over
+# SSH, by an account as good as root (#741).
+#
+# Held to a hash we recorded when the version was ordered: the hypervisor
+# refuses an image with another one. Talos publishes none without a licence.
+#
+# Into a storage of the site's own (config/facts/storage-names.json), because
+# the right to delete an image is the right to delete everything in its
+# storage.
 resource "proxmox_download_file" "talos_disk_image" {
   for_each = toset(local.all_vm_hypervisors)
 
-  content_type = "iso"
-  datastore_id = local.datastores[each.value].images
-  node_name    = local.hostnames[each.value]
-  url          = "https://factory.talos.dev/image/${local.schematic_id}/${local.talos_version}/${local.image_variant}.raw.xz"
-  # Extension is .iso, not .img, on purpose: the image datastore's content=iso bucket
-  # validates the destination file_name against that content type before
-  # Proxmox even fetches the URL, independent of the actual bytes. This is
-  # the same disk image either way - the extension just has to lie to get
-  # stored where compressed non-ISO images are allowed to live.
-  # The SCHEMATIC is in the name, not just the version.
-  #
-  # This resource is identified by its datastore path, and the path was
-  # `talos-<version>.iso`. So re-minting a schematic - which is how an extension
-  # is added, removed or moved - produced NO PLAN DIFF at all: same name, same
-  # resource, nothing to do. The new image was never fetched, and the
-  # replace_triggered_by on the template below could not fire, because the thing
-  # it triggers on had not changed (#97). Confirmed by a real plan against a
-  # live estate that showed only a tailnet key being replaced.
-  #
-  # A prefix of the id rather than the whole thing: the ids are
-  # content-addressed and 64 characters, and the datastore path is read by a
-  # human at a `qm` prompt more often than by anything else. Eight hex
-  # characters distinguish every schematic this estate will ever mint.
-  file_name               = "talos-${local.talos_version}-${substr(local.schematic_id, 0, 8)}.iso"
-  decompression_algorithm = "zst"
+  content_type       = "import"
+  datastore_id       = local.image_storage
+  node_name          = local.hostnames[each.value]
+  url                = module.machine_image.disk_image.url
+  checksum           = module.machine_image.disk_image.sha256
+  checksum_algorithm = "sha256"
 
-  # Without this, the provider compares the URL's advertised size (the
-  # compressed .raw.xz, ~200MB) against the size actually stored in the
-  # datastore (the decompressed raw disk, ~4.5GB), sees a mismatch every
-  # single plan, and forces a destroy-and-reimport - even on a plan that
-  # otherwise has nothing to do with this resource. size is provider-computed
-  # with nothing configured to compare against, so lifecycle.ignore_changes
-  # cannot suppress this; overwrite=false is the mechanism the provider's own
-  # plan output names for exactly this case.
+  # The version, the schematic and the hash are in the name.
+  #
+  # This resource is identified by its datastore path. When the path said only
+  # the version, re-minting a schematic produced no plan diff at all, so the
+  # new image was never fetched (#97). And the new image is made before the
+  # old one goes, so the two need names of their own whatever it is that
+  # changed. Prefixes, because a person reads them at a prompt.
+  file_name = "talos-${local.talos_version}-${substr(local.schematic_id, 0, 8)}-${substr(module.machine_image.disk_image.sha256, 0, 8)}.qcow2"
+
+  # The size its publisher says is not compared on every plan: what the image
+  # is, its hash says.
   overwrite = false
+  # An image of this name that the state does not know was left by a run that
+  # died. It is downloaded again, and not trusted.
+  overwrite_unmanaged = true
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 # The same Talos release without the overlay extension, for the untrusted zone.
@@ -106,59 +94,44 @@ resource "proxmox_download_file" "talos_disk_image" {
 # every hypervisor hosting a cluster node needs the first, and only a
 # hypervisor hosting an untrusted machine needs this.
 #
-# THE TWO IMAGES ARE NAMED APART AT THE FRONT, NOT THE BACK.
-#
-# The resource above records that the schematic is deliberately absent from the
-# file name, and that this once left a template running old bytes because the
-# datastore path never changed. With one schematic that was a subtlety. With two
-# at the same Talos version it would be a collision: both would want
-# <images>:iso/talos-<version>.iso, and whichever downloaded second would
-# either fail or quietly overwrite the other - putting the overlay-carrying
-# image under the machine whose entire purpose is not to have it, with nothing
-# anywhere reporting the swap.
-#
-# Distinguishing them by prefix rather than by a qualifier on the end is what
-# lets the orphan check in scripts/contractor/internal/phases/compute.go say
-# which image a stored volume is by reading its first characters, instead of
-# testing suffixes that overlap. Two names, two prefixes, no ambiguity.
+# The two images are named apart at the front: the wrong one would put the
+# overlay under the machine whose entire purpose is not to have it.
 resource "proxmox_download_file" "dmz_disk_image" {
   for_each = toset(local.dmz_hypervisors)
 
-  content_type = "iso"
-  datastore_id = local.datastores[each.value].images
-  node_name    = local.hostnames[each.value]
-  url          = "https://factory.talos.dev/image/${local.dmz_schematic_id}/${local.talos_version}/${local.image_variant}.raw.xz"
+  content_type       = "import"
+  datastore_id       = local.image_storage
+  node_name          = local.hostnames[each.value]
+  url                = module.machine_image.dmz_disk_image.url
+  checksum           = module.machine_image.dmz_disk_image.sha256
+  checksum_algorithm = "sha256"
 
-  # Same reason as the image above: without the schematic in the path, a
-  # re-minted schematic is not a change and the untrusted zone's nodes keep the
-  # old bytes (#97).
-  file_name               = "dmz-${local.talos_version}-${substr(local.dmz_schematic_id, 0, 8)}.iso"
-  decompression_algorithm = "zst"
+  # Everything below for the reasons the image above gives.
+  file_name           = "dmz-${local.talos_version}-${substr(local.dmz_schematic_id, 0, 8)}-${substr(module.machine_image.dmz_disk_image.sha256, 0, 8)}.qcow2"
+  overwrite           = false
+  overwrite_unmanaged = true
 
-  # Same reason as the image above: the provider compares the compressed
-  # advertised size against the decompressed stored size and forces a
-  # destroy-and-reimport on every plan without this.
-  overwrite = false
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 # The untrusted zone's own template, and it has to be its own.
 #
 # A template is built from one image, and the whole point of this zone is that
 # its machines run an image without the overlay extension. Cloning the template
-# above would put the overlay-carrying image under the machine whose entire
-# purpose is not to have it - the same swap the two file names exist to prevent,
-# arriving through the clone instead of through the download.
+# below would put the overlay-carrying image under the machine whose entire
+# purpose is not to have it.
 #
 # Built only on hypervisors that host an untrusted machine, so an estate with no
 # untrusted workload has neither the image nor a template for it.
 resource "proxmox_virtual_environment_vm" "dmz_template" {
   for_each = toset(local.dmz_hypervisors)
 
-  name      = "${local.site_name}-dmz-template"
+  name      = "${local.site_name}-dmz-template-${local.talos_version_in_a_name}"
   node_name = local.hostnames[each.value]
-  # The top of the 300 band, above every zone machine that band can hold, the
-  # way 199 sits above the control planes.
-  vm_id = local.net.dmz_template_vm_id
+  pool_id   = proxmox_virtual_environment_pool.templates.pool_id
+  tags      = sort([local.talos_version, "schematic-${substr(local.dmz_schematic_id, 0, 8)}", "untrusted"])
 
   template = true
   started  = false
@@ -183,7 +156,8 @@ resource "proxmox_virtual_environment_vm" "dmz_template" {
     datastore_id = local.datastores[each.value].disks
     file_format  = "raw"
     interface    = "virtio0"
-    file_id      = proxmox_download_file.dmz_disk_image[each.key].id
+    import_from  = proxmox_download_file.dmz_disk_image[each.key].id
+    size         = 8
   }
 
   operating_system { type = "l26" }
@@ -201,36 +175,31 @@ resource "proxmox_virtual_environment_vm" "dmz_template" {
   }
 
   lifecycle {
-    # Same reason as the template above: file_id is a stable string, so
-    # replacing the image behind it changes no attribute here and would leave
-    # this template on the old bytes.
-    replace_triggered_by = [proxmox_download_file.dmz_disk_image[each.key]]
+    create_before_destroy = true
+    replace_triggered_by  = [proxmox_download_file.dmz_disk_image[each.key]]
   }
 }
 
-# One template VM per hypervisor, built once from the downloaded disk image.
-# This is the only place file_id-based disk creation happens - it requires
-# Terraform to SSH into the node and run pvesm/qm commands directly (see
-# versions.tf's ssh block), which bpg/proxmox's own docs frame as an
-# edge-case operation, not the default path. An earlier version of this file
-# ran that same SSH-based import for every control-plane node on every
-# deploy, which turned out to be genuinely unreliable in this environment
-# (a pmxcfs "ipcc_send_rec" IPC error, reproduced even with a single,
-# fully-isolated import - not a concurrency problem, the mechanism itself).
-# Importing once into a template and cloning for every real node is the
-# standard pattern every other Talos-on-Proxmox Terraform example uses:
-# cloning is a native, API-only Proxmox operation with no SSH involved at
-# all, and the provider documents built-in retries for concurrent clones -
-# a resilience feature the file_id path simply has none of.
+# One template per hypervisor for the Talos the site runs, and the one before
+# it only until the new one stands (#741).
+#
+# Made by the hypervisor's API from the image above, and cloned for every
+# machine. Its name and tags say which Talos and which schematic it is. The
+# hypervisor picks its number, so two can stand at once: the new one is made
+# first, and a site whose new template fails to build still has the old one.
+#
+# In its pool from the moment it is made, and not added afterwards: a token
+# limited to the site's pools can only make a machine inside one (#923).
+#
+# A machine that stands ignores which template it came from (below), so a new
+# template changes no machine. One that is made or replaced takes this one.
 resource "proxmox_virtual_environment_vm" "talos_template" {
   for_each = toset(local.all_vm_hypervisors)
 
-  name      = "${local.site_name}-talos-template"
+  name      = "${local.site_name}-talos-template-${local.talos_version_in_a_name}"
   node_name = local.hostnames[each.value]
-  # One offset per octet band, above every real control-plane ID that band
-  # can ever hold: vm_ids end at octet*1000 + 100 + N-1, and N is well
-  # under 99, so the top of the band is free.
-  vm_id = local.net.template_vm_id
+  pool_id   = proxmox_virtual_environment_pool.templates.pool_id
+  tags      = sort([local.talos_version, "schematic-${substr(local.schematic_id, 0, 8)}", "cluster"])
 
   template = true
   started  = false
@@ -255,7 +224,8 @@ resource "proxmox_virtual_environment_vm" "talos_template" {
     datastore_id = local.datastores[each.value].disks
     file_format  = "raw"
     interface    = "virtio0"
-    file_id      = proxmox_download_file.talos_disk_image[each.value].id
+    import_from  = proxmox_download_file.talos_disk_image[each.value].id
+    size         = 8
   }
 
   operating_system { type = "l26" }
@@ -291,25 +261,11 @@ resource "proxmox_virtual_environment_vm" "talos_template" {
   }
 
   lifecycle {
-    # file_id is a stable string ("<images>:iso/talos-<version>-<schematic>.iso")
-    # and this template's OS disk is materialized from it once, so replacing the
-    # image behind that path changes no attribute here.
-    #
-    # The schematic is in the path now (#97). It was not, so the path did not
-    # change when the image bytes did - which meant the download resource itself
-    # never changed and this trigger had nothing to fire on. Both halves are
-    # needed: the identity so the image is re-fetched, and this so the template
-    # is rebuilt from it. Without this, replacing the disk image resource silently
-    # leaves this template's already-materialized OS disk on the old bytes:
-    # confirmed by a real apply that changed the schematic and still showed
-    # "0 to change" here. replace_triggered_by forces the rebuild on any
-    # change to the upstream resource, independent of whether file_id's own
-    # value looks different. [each.key], not [each.value]: OpenTofu only
-    # permits each.key in this specific expression (confirmed by a real
-    # validate error - each.value, identical in value for this set-keyed
-    # for_each, is still rejected syntactically) - and not the bare
-    # resource name either, which would tie every template to every
-    # hypervisor's image instead of just its own.
+    create_before_destroy = true
+    # The provider reads import_from when it makes the disk and ignores a
+    # change to it, so without this a new image would leave the template on
+    # the old bytes. each.key and not each.value: OpenTofu permits no other
+    # here.
     replace_triggered_by = [proxmox_download_file.talos_disk_image[each.key]]
   }
 }
@@ -393,6 +349,13 @@ resource "proxmox_virtual_environment_vm" "talos_cp" {
         gateway = local.node_gateway
       }
     }
+  }
+
+  # Which template it was cloned from matters when it is made, and never
+  # again: a new Talos reaches a machine that stands by the roll. Without
+  # this, every new template would rebuild every machine.
+  lifecycle {
+    ignore_changes = [clone]
   }
 }
 
@@ -522,8 +485,10 @@ resource "proxmox_virtual_environment_vm" "talos_worker" {
   # its old size until the roll replaces it, one at a time (epoch 05, "Worker
   # pools"). Without this, a pool's new size restarted every worker in it at
   # once, which is what took the site down on 2026-10-22 (#799).
+  #
+  # And its template, for the reason the control planes ignore theirs.
   lifecycle {
-    ignore_changes = [cpu, memory]
+    ignore_changes = [clone, cpu, memory]
   }
 }
 
@@ -622,7 +587,11 @@ resource "proxmox_virtual_environment_vm" "dmz" {
   # is configured with, its size included, builds another. It runs what
   # nobody here wrote, so a new configuration starts on a machine that has
   # run nothing.
+  #
+  # A new template alone is not such a change, as for the control planes. The
+  # machine built next is cloned from it.
   lifecycle {
+    ignore_changes       = [clone]
     replace_triggered_by = [terraform_data.dmz_configuration[each.key]]
   }
 }

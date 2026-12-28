@@ -1,0 +1,50 @@
+---
+# The account that brought disks in over SSH goes. Included by
+# hypervisor-prep.yml.
+#
+# Until 2026-12-28 a template could only be built by commands run on the host,
+# so an account stood here whose sudo rules let it run `qm set` with anything
+# after it, which is as good as root, and every converge read its key from the
+# vault (#741). A template is built through the API now, and nothing logs in.
+#
+# These tasks go once every hypervisor has run them.
+- name: See whether the account is still here
+  ansible.builtin.command: getent passwd {{ disk_import_user }}
+  register: disk_import_account
+  changed_when: false
+  failed_when: disk_import_account.rc not in [0, 2]
+  check_mode: false
+
+- name: Take away what the account may run as root
+  ansible.builtin.file:
+    path: "{{ sudo_rules }}/{{ disk_import_user }}"
+    state: absent
+
+- name: Remove the account, with its home and the key it let in
+  ansible.builtin.command: userdel --remove {{ disk_import_user }}
+  register: disk_import_account_removed
+  when: disk_import_account.rc == 0
+
+- name: See whether the vault still holds the account's key
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      set -o pipefail
+      op item get {{ op_item }} --vault {{ site_name }} --format=json | jq -r '.fields[].label'
+  register: hypervisor_fields
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false
+  run_once: true
+
+- name: Take the account's key out of the vault
+  ansible.builtin.command: >-
+    op item edit {{ op_item }} --vault {{ site_name }} {{ gone | map('regex_replace', '$', '[delete]') | join(' ') }}
+  delegate_to: localhost
+  become: false
+  no_log: true
+  when: gone | length > 0
+  vars:
+    gone: "{{ ['ssh_username', 'ssh_private_key'] | intersect(hypervisor_fields.stdout_lines) }}"
+  run_once: true

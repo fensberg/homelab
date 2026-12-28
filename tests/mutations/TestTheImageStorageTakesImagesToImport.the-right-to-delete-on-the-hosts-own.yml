@@ -1,0 +1,9 @@
+guard: TestTheImageStorageTakesImagesToImport
+file: management/hypervisor/tasks/image-storage.yml
+find: "pveum acl modify /storage/{{ image_storage }} --roles"
+replace: "pveum acl modify /storage/{{ machine_images }} --roles"
+mentions: "the host was asked"
+why: >
+  The right to delete an image is the right to delete and to read everything
+  in its storage. On the host's own that is its backups and every other
+  site's images. (#741)

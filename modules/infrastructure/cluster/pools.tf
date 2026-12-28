@@ -47,12 +47,10 @@
 # there rather than in the key means the plan reads:
 #
 #   add  proxmox_pool_membership.control_plane["100"]
-#   add  proxmox_pool_membership.templates["<redacted>"]
 #
 # The control planes and workers are keyed by host octet, which is numeric and
-# survives redaction; the templates are keyed by hypervisor and are correctly
-# redacted, which is the one place a name genuinely is a secret. Repetition is
-# the cost, and it buys a plan somebody can read.
+# survives redaction. Repetition is the cost, and it buys a plan somebody can
+# read.
 
 # --- the pools ---------------------------------------------------------------
 #
@@ -76,6 +74,9 @@ locals {
   # controller's tokens by, written once for these pools and for what the contractor
   # tells the hypervisor to grant.
   storage_names = jsondecode(file("${path.module}/../../../config/facts/storage-names.json"))
+
+  # The storage the hypervisor's playbook makes for this site's machine images.
+  image_storage = "${var.site}${local.storage_names.image_storage_suffix}"
 }
 
 resource "proxmox_virtual_environment_pool" "control_plane" {
@@ -95,12 +96,15 @@ resource "proxmox_virtual_environment_pool" "untrusted" {
 
 resource "proxmox_virtual_environment_pool" "templates" {
   pool_id = "${local.site_name}-templates"
-  comment = "Golden images, one per hypervisor. Clone sources rather than running machines."
+  comment = "Talos templates, one per hypervisor for the version the site runs. Clone sources rather than running machines."
 }
 
 # --- membership --------------------------------------------------------------
 #
 # Membership as its own resource, rather than `pool_id` on each VM.
+#
+# Not for the templates, which are made inside their pool (compute.tf): each is
+# replaced and never changed, so neither reason below is about them.
 #
 # THIS IS WHY THIS CHANGE IS SAFE TO MAKE ON A LIVE ESTATE, and the epoch
 # record's own note about it needed correcting rather than following. That note
@@ -162,13 +166,6 @@ resource "proxmox_pool_membership" "workers" {
   vm_id   = proxmox_virtual_environment_vm.talos_worker[each.key].vm_id
 }
 
-resource "proxmox_pool_membership" "templates" {
-  for_each = toset(local.all_vm_hypervisors)
-
-  pool_id = proxmox_virtual_environment_pool.templates.pool_id
-  vm_id   = proxmox_virtual_environment_vm.talos_template[each.key].vm_id
-}
-
 # The untrusted zones' machines get a pool of their own, and it earns its place
 # rather than following a pattern.
 #
@@ -182,13 +179,4 @@ resource "proxmox_pool_membership" "untrusted" {
 
   pool_id = proxmox_virtual_environment_pool.untrusted.pool_id
   vm_id   = proxmox_virtual_environment_vm.dmz[each.key].vm_id
-}
-
-# The zone's template is a template, so it belongs with the others. What it is
-# an image OF is the interesting part, and that is readable from its name.
-resource "proxmox_pool_membership" "dmz_templates" {
-  for_each = toset(local.dmz_hypervisors)
-
-  pool_id = proxmox_virtual_environment_pool.templates.pool_id
-  vm_id   = proxmox_virtual_environment_vm.dmz_template[each.key].vm_id
 }

@@ -1,0 +1,7 @@
+{
+  "_comment": "GENERATED - do not edit. The SHA-256 of each Talos disk image a site's machines are made from, as it was when it was ordered. Written by task order-deliveries",
+  "sha256": {
+    "https://factory.talos.dev/image/6e810eb45767cfabcdb7a45e389eee803045af7a9467faebde5c91164861883a/v1.14.9/nocloud-amd64.qcow2": "aefb3c9cdbbabce96e74f8891795aa59336937c04b8622ff1c91b9f89d22e043",
+    "https://factory.talos.dev/image/70d243b7e2cbe699e4db5e73356a2add6b4bb8e34eadba9db22c823110e79099/v1.14.9/nocloud-amd64.qcow2": "96b63e64c31ceaceaf42f93f439370c748986c6cfe5be2405db29b1c015d2fe7"
+  }
+}

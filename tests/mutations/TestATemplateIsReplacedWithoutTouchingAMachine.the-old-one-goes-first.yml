@@ -1,0 +1,8 @@
+guard: TestATemplateIsReplacedWithoutTouchingAMachine
+file: modules/infrastructure/cluster/compute.tf
+find: "    create_before_destroy = true\n    # The provider reads import_from"
+replace: "    # The provider reads import_from"
+mentions: "is destroyed before the next one is made"
+why: >
+  The converge of #1407 deleted the site's template and then failed to build
+  the next, and the site had none. (#741)
