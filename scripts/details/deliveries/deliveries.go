@@ -16,11 +16,12 @@ import (
 // Path is the lock, relative to the repository's top.
 const Path = "scripts/deliveries.lock"
 
-// NodePath and NodeLockPath are the Node packages the checks run with, and
-// their lock.
+// NodePath, NodeLockPath and NodeWorkspacePath are the Node packages the
+// checks run with, their lock, and what pnpm is told to take.
 const (
-	NodePath     = "package.json"
-	NodeLockPath = "pnpm-lock.yaml"
+	NodePath          = "package.json"
+	NodeLockPath      = "pnpm-lock.yaml"
+	NodeWorkspacePath = "pnpm-workspace.yaml"
 )
 
 // ImageDigestsVerb is what procurement writes the images a chart ships beside

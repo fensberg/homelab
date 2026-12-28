@@ -636,9 +636,12 @@ runs:
         # And the metadata the fetch read: pnpm holds the lockfile to the
         # release age and trust settings before it installs, from each
         # package's registry entry, and with no network it asks again until
-        # the job times out.
+        # the job times out. A pnpm the change orders may keep that in another
+        # form than the image's, which read it, and so find none (#1333). The
+        # image's has just held this lockfile to those settings, so here it is
+        # trusted, and each package is still held to its hash.
         if [ -d "$OFFLINE/pnpm/store" ]; then
-          fetched+=(-e pnpm_config_store_dir="$OFFLINE/pnpm/store" -e pnpm_config_cache_dir="$OFFLINE/pnpm/cache")
+          fetched+=(-e pnpm_config_store_dir="$OFFLINE/pnpm/store" -e pnpm_config_cache_dir="$OFFLINE/pnpm/cache" -e pnpm_config_trust_lockfile=true)
         fi
         # A tool the change moves is installed first, from what was fetched
         # and with no network, by the script that installs it anywhere.

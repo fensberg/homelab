@@ -1401,7 +1401,11 @@ layer, unverified and with no network.
    the offline action runs `pnpm fetch` on the runner, which fills a store
    from `pnpm-lock.yaml` and its integrity hashes alone, in a copy of the
    three files it reads, and the check's `pnpm install --frozen-lockfile`
-   links them from that store with no network. prettier,
+   links them from that store with no network. Since 2026-12-27 that
+   install trusts the lockfile (#1333): a pnpm the change orders cannot
+   read what the image's kept of its check, and asked the registry until
+   the job timed out. The fetch, with `main`'s pnpm, is where the lockfile
+   is held to our release age and trust settings. prettier,
    markdownlint-cli2 and commitlint are `package.json` devDependencies,
    run as system hooks through `pnpm exec`, so the last three hook
    repositories retire and pre-commit clones nothing; Dependabot keeps

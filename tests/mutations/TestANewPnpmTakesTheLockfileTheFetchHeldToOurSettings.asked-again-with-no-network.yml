@@ -1,0 +1,9 @@
+guard: TestANewPnpmTakesTheLockfileTheFetchHeldToOurSettings
+file: .github/workflows/offline/action.yml
+find: " -e pnpm_config_trust_lockfile=true)"
+replace: ")"
+mentions: "with no network to ask"
+why: >
+  A pnpm of another version finds nothing it can read in what the image's
+  left, and asks the registry until the job times out, so every such update
+  is red for a reason that is not its own (#1333).

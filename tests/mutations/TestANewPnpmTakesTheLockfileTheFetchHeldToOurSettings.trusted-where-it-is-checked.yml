@@ -1,0 +1,9 @@
+guard: TestANewPnpmTakesTheLockfileTheFetchHeldToOurSettings
+file: .github/workflows/offline/action.yml
+find: 'CI=true pnpm_config_store_dir="$OFFLINE/pnpm/store"'
+replace: 'CI=true pnpm_config_trust_lockfile=true pnpm_config_store_dir="$OFFLINE/pnpm/store"'
+mentions: "by a pnpm told to trust nothing"
+why: >
+  The fetch is the one place a lockfile is held to our release age and trust
+  settings before a check installs from it. Told to trust it there too,
+  nothing holds it to them.
