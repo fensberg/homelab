@@ -2,6 +2,7 @@ package phases
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -9,7 +10,9 @@ import (
 	"homelab/contractor/config"
 	"homelab/contractor/internal/run"
 	"homelab/contractor/steps"
+	"homelab/details/asbuilt"
 	"homelab/details/tcp"
+	"homelab/details/tofustate"
 )
 
 // NotFromHereError is a converge that cannot be done from where it is being
@@ -46,35 +49,73 @@ network:
 Nothing has been changed`, strings.Join(e.Templates, ", "), e.Site)
 }
 
-// templatesCanBeBuiltFromHere refuses a converge that has a template to
-// build when the hypervisors' SSH does not answer from this machine.
+// templatesCanBeBuiltFromHere refuses a converge that would build a template
+// when the hypervisors' SSH does not answer from this machine.
 //
-// A template is to be built when the state holds none: a site's own, and an
-// untrusted zone's when the site has a zone. One that is already there is
-// cloned from over the hypervisor's API, which needs no SSH, so a converge
-// with nothing to build is never asked this and runs from anywhere.
-func templatesCanBeBuiltFromHere(ctx *run.Context, cfg *config.Config, zones bool) error {
-	wanted := map[string]string{steps.Template: "the site's"}
+// Where it answers there is nothing to find out. Where it does not, the
+// templates are planned, in a copy of the state, and one the plan makes is
+// one that cannot be made from here: a site's own, or an untrusted zone's.
+//
+// Planned, and not looked up in the state. It used to ask only whether the
+// state held each template, which says nothing of one about to be replaced:
+// the first change of the Talos release found its template there, was let
+// through, and deleted it before failing to build the next (#1407).
+//
+// A template that stands is cloned from over the hypervisor's API, which
+// needs no SSH, so any other converge runs from anywhere.
+//
+// It goes when a template is built without SSH, and so does everything else
+// here: #741 lists it.
+func templatesCanBeBuiltFromHere(ctx *run.Context, cfg *config.Config, zones bool) (err error) {
+	unreachable := false
+	for _, node := range cfg.Sites[ctx.Site].Hypervisor.Nodes {
+		if !awaitTCP(tcp.Addr(node.IP, 22), 5*time.Second, time.Second) {
+			unreachable = true
+			break
+		}
+	}
+	if !unreachable {
+		return nil
+	}
+
+	whose := map[string]string{steps.Template: "the site's"}
+	targets := []string{steps.Template}
 	if zones {
-		wanted[steps.ZoneTemplate] = "an untrusted zone's"
+		whose[steps.ZoneTemplate] = "an untrusted zone's"
+		targets = append(targets, steps.ZoneTemplate)
+	}
+	run.Info("the hypervisor's SSH does not answer from here, so asking whether there is a template to build")
+	defer func() {
+		if rmErr := run.RemoveTreeIfExists(ctx.AsBuiltDir); rmErr != nil && err == nil {
+			err = rmErr
+		}
+	}()
+	dir, err := copyToPlanIn(ctx, asbuilt.Exec, pushState)
+	if err != nil {
+		return err
+	}
+	raw, err := asbuilt.PlanStepAlone(asbuilt.StepsInputs{
+		Dir: dir, Sequence: []asbuilt.PlanStep{{Label: "compute: template", Targets: targets}}, Refresh: true, Say: run.Info,
+	}, asbuilt.Exec)
+	if err != nil {
+		return err
+	}
+	plan, err := tofustate.ParsePlan(raw)
+	run.Wipe(raw)
+	if err != nil {
+		return err
 	}
 	var toBuild []string
-	for address, whose := range wanted {
-		// Not there, or could not be asked: either way it is not known to
-		// be there, and the question below is cheap.
-		listed, err := run.CmdOutputQuiet(ctx.Dir, "tofu", "state", "list", address)
-		if err != nil || strings.TrimSpace(listed) == "" {
-			toBuild = append(toBuild, whose)
+	for address, of := range whose {
+		if slices.ContainsFunc(plan.ResourceChanges, func(c tofustate.ResourceChange) bool {
+			return strings.HasPrefix(c.Address, address+"[") && slices.Contains(c.Change.Actions, "create")
+		}) {
+			toBuild = append(toBuild, of)
 		}
 	}
 	if len(toBuild) == 0 {
 		return nil
 	}
 	sort.Strings(toBuild)
-	for _, node := range cfg.Sites[ctx.Site].Hypervisor.Nodes {
-		if !awaitTCP(tcp.Addr(node.IP, 22), 5*time.Second, time.Second) {
-			return &NotFromHereError{Site: ctx.Site, Templates: toBuild}
-		}
-	}
-	return nil
+	return &NotFromHereError{Site: ctx.Site, Templates: toBuild}
 }

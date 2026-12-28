@@ -549,27 +549,38 @@ func planSteps(ctx *run.Context, tofu asbuilt.Tofu, push func(dir string, state 
 // planRoot plans the steps of the root ctx runs in, against a copy of its
 // state.
 func planRoot(ctx *run.Context, tofu asbuilt.Tofu, push func(dir string, state []byte) error) ([]byte, error) {
-	dir := filepath.Join(ctx.AsBuiltDir, "plan")
-	if err := asbuilt.CopyRoot(ctx.Dir, dir); err != nil {
+	dir, err := copyToPlanIn(ctx, tofu, push)
+	if err != nil {
 		return nil, err
-	}
-	run.Info("copying the estate's state, so planning its steps changes nothing")
-	if _, stderr, err := tofu(dir, nil, "init", "-input=false", "-no-color",
-		asbuilt.PluginDir(ctx.Dir)); err != nil {
-		return nil, fmt.Errorf("initialising the copy:\n%s", asbuilt.ErrorSummary(stderr))
-	}
-	state, _, err := tofu(ctx.Dir, nil, "state", "pull")
-	if err != nil {
-		return nil, fmt.Errorf("pulling the state: %w", err)
-	}
-	err = push(dir, state)
-	run.Wipe(state)
-	if err != nil {
-		return nil, fmt.Errorf("copying the state: %w", err)
 	}
 	return asbuilt.PlanSteps(asbuilt.StepsInputs{
 		Dir: dir, Sequence: steps.Plan(ctx.Name), Refresh: true, Say: run.Info,
 	}, tofu)
+}
+
+// copyToPlanIn makes the copy a plan is made in: the root ctx runs in,
+// initialised, holding a copy of its state. Whoever asks for it removes
+// ctx.AsBuiltDir, which holds it, whether this succeeds or not.
+func copyToPlanIn(ctx *run.Context, tofu asbuilt.Tofu, push func(dir string, state []byte) error) (string, error) {
+	dir := filepath.Join(ctx.AsBuiltDir, "plan")
+	if err := asbuilt.CopyRoot(ctx.Dir, dir); err != nil {
+		return "", err
+	}
+	run.Info("copying the estate's state, so planning its steps changes nothing")
+	if _, stderr, err := tofu(dir, nil, "init", "-input=false", "-no-color",
+		asbuilt.PluginDir(ctx.Dir)); err != nil {
+		return "", fmt.Errorf("initialising the copy:\n%s", asbuilt.ErrorSummary(stderr))
+	}
+	state, _, err := tofu(ctx.Dir, nil, "state", "pull")
+	if err != nil {
+		return "", fmt.Errorf("pulling the state: %w", err)
+	}
+	err = push(dir, state)
+	run.Wipe(state)
+	if err != nil {
+		return "", fmt.Errorf("copying the state: %w", err)
+	}
+	return dir, nil
 }
 
 // pushState writes state into the copy through stdin.
