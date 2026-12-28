@@ -661,6 +661,16 @@ endpoints:
       - timestamp.sigstore.dev:443
       - tuf-repo-cdn.sigstore.dev:443
 
+  - group: machine-images
+    reason: >-
+      Talos's Image Factory, which makes the disk image a site's machines
+      start from, and the host it sends whoever asks to for the file. Talos
+      publishes no checksum of these, so the image is fetched here and its
+      hash written down, and the hypervisor refuses any other (#741).
+    hosts:
+      - assets.factory.talos.dev:443
+      - factory.talos.dev:443
+
   - group: version-lookup
     reason: >-
       Asking what the newest version of something is, where the publisher's own
@@ -1599,17 +1609,20 @@ egress:
     reason: >-
       Renovate (#1098). Its image from ghcr; each publisher's list of versions,
       and of vulnerabilities; which release lines are still supported;
-      and, to order the tools' lock again, the files the new versions are.
+      and, to order the tools' lock and a machine's image again, the files the
+      new versions are.
       Nothing on GitHub's runners holds it to these (#795): what bounds it is
       a token that can propose and not merge.
     hosts:
       - api.github.com:443
       - api.osv.dev:443
+      - assets.factory.talos.dev:443
       - auth.docker.io:443
       - charts.jetstack.io:443
       - cloudnative-pg.github.io:443
       - dl.k8s.io:443
       - endoflife.date:443
+      - factory.talos.dev:443
       - files.pythonhosted.org:443
       - get.helm.sh:443
       - ghcr.io:443
