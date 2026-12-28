@@ -118,19 +118,27 @@ func TestTheImageStorageTakesImagesToImport(t *testing.T) {
 // The account that could run a hypervisor's commands as root goes from the
 // host, and its key from the vault, and a host that never had it is left as it
 // is (#741).
+//
+// The vault's program takes the item it edits from its input when that is not
+// a terminal, so the stand-in refuses an edit that hands it none.
 func TestTheAccountThatImportedDisksGoes(t *testing.T) {
 	heavy(t, "runs ansible-playbook")
 	for name, c := range map[string]struct {
 		account string // what getent exits with
 		fields  string // the labels the vault's item has
+		keeps   bool   // the vault says it was edited, and was not
 		asked   []string
 		fails   bool
 	}{
-		"the account and its key": {"0", `{"fields":[{"label":"token_id"},{"label":"ssh_username"},{"label":"ssh_private_key"}]}`,
+		"the account and its key": {"0", `{"fields":[{"label":"token_id"},{"label":"ssh_username"},{"label":"ssh_private_key"}]}`, false,
 			[]string{"userdel --remove old", "op item edit hv --vault v ssh_username[delete] ssh_private_key[delete]"}, false},
-		"neither":                     {"2", `{"fields":[{"label":"token_id"}]}`, nil, false},
-		"a host that cannot say":      {"1", `{"fields":[]}`, nil, true},
-		"a vault that cannot be read": {"2", `not json`, nil, true},
+		"a key kept in a section": {"2", `{"fields":[{"label":"ssh_private_key","section":{"id":"x","label":"access"}}]}`, false,
+			[]string{"op item edit hv --vault v access.ssh_private_key[delete]"}, false},
+		"a vault that kept the key": {"2", `{"fields":[{"label":"ssh_private_key"}]}`, true,
+			[]string{"op item edit hv --vault v ssh_private_key[delete]"}, true},
+		"neither":                     {"2", `{"fields":[{"label":"token_id"}]}`, false, nil, false},
+		"a host that cannot say":      {"1", `{"fields":[]}`, false, nil, true},
+		"a vault that cannot be read": {"2", `not json`, false, nil, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rules := t.TempDir()
@@ -139,9 +147,15 @@ func TestTheAccountThatImportedDisksGoes(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			edited := filepath.Join(t.TempDir(), "edited")
+			vault := "if [ \"$2\" = get ]; then [ -f " + edited + " ] && echo '{\"fields\":[]}' || echo '" + c.fields + "'; exit 0; fi\n" +
+				"grep -q fields || { echo 'handed no item' >&2; exit 1; }\n"
+			if !c.keeps {
+				vault += "touch " + edited + "\n"
+			}
 			asked, out, err := runHypervisorTasks(t, "management/hypervisor/tasks/disk-import-account.yml",
 				map[string]string{"disk_import_user": "old", "sudo_rules": rules, "op_item": "hv", "site_name": "v"},
-				map[string]string{"getent": "exit " + c.account + "\n", "userdel": "", "op": "[ \"$2\" = get ] && echo '" + c.fields + "'\nexit 0\n"})
+				map[string]string{"getent": "exit " + c.account + "\n", "userdel": "", "op": vault})
 			if strings.Join(asked, "\n") != strings.Join(c.asked, "\n") {
 				t.Errorf("asked\n%s\nwant\n%s\n%s", strings.Join(asked, "\n"), strings.Join(c.asked, "\n"), out)
 			}
