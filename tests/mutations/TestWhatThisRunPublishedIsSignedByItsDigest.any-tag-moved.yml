@@ -1,0 +1,8 @@
+guard: TestWhatThisRunPublishedIsSignedByItsDigest
+file: scripts/tasks/signature/sign.sh
+find: "${BASH_REMATCH[4]:-latest} != latest &&"
+replace: "${BASH_REMATCH[4]:-latest} == none &&"
+mentions: "one with a tag of its own was handed over to be signed"
+why: >
+  Only a site's record is given a tag of its own. If anything could be, a line
+  in a hand-over could move the tag of a release that was already published.

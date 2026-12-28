@@ -5,10 +5,11 @@
 # Reads published/, where each task that publishes writes what it pushed,
 # one a line: <name>@<digest>, as the registry answered its own push, and
 # what it was made from, a fingerprint of its inputs or the commit, and for
-# an image, latest. Signs each by its digest, with what it was made from under
+# an image, latest, or for a site's record, the site. Signs each by its digest, with what it was made from under
 # the signature, and checks the signature the way whatever uses it will. Only
-# then is an image the newest of its name: whoever asks for latest is given
-# one main signed, however long a run takes between the push and here.
+# then is it the newest under that tag: whoever asks for an image's latest or
+# a site's record is given one main signed, however long a run takes between
+# the push and here.
 #
 # For a job of its own, which builds nothing and is handed only digests:
 # whoever can sign is what the signature is worth. It holds no key. GitHub
@@ -31,7 +32,8 @@ fi
 # Every line, before the first is signed.
 mapfile -t lines < <(cat "${files[@]}")
 for line in "${lines[@]}"; do
-	if [[ ! $line =~ ^ghcr\.io/([a-z0-9._/-]+)@sha256:[0-9a-f]{64}" "(fp-[0-9a-f]{16}|[0-9a-f]{40})(" latest")?$ ]] || [[ ${BASH_REMATCH[1]} != "${GITHUB_REPOSITORY,,}"-* ]]; then
+	if [[ ! $line =~ ^ghcr\.io/([a-z0-9._/-]+)@sha256:[0-9a-f]{64}" "(fp-[0-9a-f]{16}|[0-9a-f]{40})(" "([a-z0-9][a-z0-9-]*))?$ ]] || [[ ${BASH_REMATCH[1]} != "${GITHUB_REPOSITORY,,}"-* ]] ||
+		[[ ${BASH_REMATCH[4]:-latest} != latest && ${BASH_REMATCH[1]} != "${GITHUB_REPOSITORY,,}-as-built" ]]; then
 		echo "::error::'${line}' is not one of this repository's packages by its digest and what it was made from, so it is not signed" >&2
 		exit 1
 	fi

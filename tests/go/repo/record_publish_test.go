@@ -15,10 +15,10 @@ import (
 
 // A site's as-built record is published where a pull request's plan takes it
 // with no token (#1055): a package of this repository's, tagged by the site's
-// key, so the tag is always the newest record of that site. It is pushed by
-// oras, linked to the repository so the job's own token may push it again,
-// and a run that took no record pushes nothing and leaves the tag on the one
-// before.
+// key, so the tag is always the newest record of that site main signed. It is
+// pushed by oras, linked to the repository so the job's own token may push it
+// again, and under no tag: the job that signs it is told the site's and gives
+// it that. A run that took no record pushes nothing.
 func TestARecordIsPublishedWhereAPlanTakesItWithNoToken(t *testing.T) {
 	light(t)
 	digest := "sha256:" + strings.Repeat("e", 64)
@@ -48,7 +48,7 @@ if [ "$1" = login ]; then echo "login password $(cat)" >> "` + logs + `/ran"; fi
 	for _, want := range []string{
 		"oras login ghcr.io -u someone --password-stdin",
 		"login password the-token",
-		"oras push ghcr.io/owner/repo-as-built:site0 ",
+		"oras push ghcr.io/owner/repo-as-built --format",
 		"--artifact-type application/vnd.homelab.as-built.record",
 		"--annotation org.opencontainers.image.source=https://github.com/Owner/Repo ",
 		"--annotation org.opencontainers.image.revision=c0ffee ",
@@ -60,7 +60,7 @@ if [ "$1" = login ]; then echo "login password $(cat)" >> "` + logs + `/ran"; fi
 			t.Errorf("publishing did not do %q:\n%s", want, ran)
 		}
 	}
-	if left := root.Script(t, "published/as-built-site0"); strings.TrimSpace(left) != "ghcr.io/owner/repo-as-built@"+digest+" c0ffee" {
+	if left := root.Script(t, "published/as-built-site0"); strings.TrimSpace(left) != "ghcr.io/owner/repo-as-built@"+digest+" c0ffee site0" {
 		t.Errorf("what was pushed is left to be signed as %q", left)
 	}
 	if root.Exists("record.tar") {

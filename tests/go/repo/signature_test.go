@@ -148,6 +148,13 @@ esac`, "oras": `echo "oras $*" >> "` + log + `"`})
 	if _, after, _ := strings.Cut(asked, "verify "+signedPackage+"@"+aDigest); strings.Count(asked, "oras ") != 1 || !strings.Contains(after, tagged) {
 		t.Errorf("the image was to be the newest once its signature was checked, and nothing else was:\n%s", asked)
 	}
+	// A site's record is that site's newest the same way: a pull request's
+	// plan refuses one that is not signed.
+	record := map[string]string{"record": "ghcr.io/owner/repo-as-built@" + aDigest + " " + aCommit + " site0\n"}
+	ok, asked, logs = sign(record, checkedAs(aDigest))
+	if _, after, _ := strings.Cut(asked, "verify ghcr.io/owner/repo-as-built@"+aDigest); !ok || !strings.Contains(after, "oras tag ghcr.io/owner/repo-as-built@"+aDigest+" site0\n") {
+		t.Errorf("the record was to be the site's once its signature was checked: ok=%v\n%s\n%s", ok, asked, logs)
+	}
 	if ok, asked, _ := sign(two, "exit 10"); ok || strings.Contains(asked, "oras ") {
 		t.Errorf("a signature nothing would accept was taken for one:\n%s", asked)
 	}
@@ -166,6 +173,7 @@ esac`, "oras": `echo "oras $*" >> "` + log + `"`})
 		"one with a flag for origin":  signedPackage + "@" + aDigest + " --key=x",
 		"one with more after its own": signedPackage + "@" + aDigest + " " + madeFrom + " --key=x",
 		"one with a tag of its own":   signedPackage + "@" + aDigest + " " + madeFrom + " v1",
+		"a record with no such site":  "ghcr.io/owner/repo-as-built@" + aDigest + " " + madeFrom + " a:b",
 	} {
 		if ok, asked, logs := sign(map[string]string{"a": two["kit"], "b": subject + "\n"}, checkedAs(aDigest)); ok || asked != "" {
 			t.Errorf("%s was handed over to be signed: ok=%v, and cosign was asked %q\n%s", name, ok, asked, logs)

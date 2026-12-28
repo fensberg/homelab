@@ -1,0 +1,9 @@
+guard: TestTheAccountThatImportedDisksGoes
+file: management/hypervisor/tasks/disk-import-account.yml
+find: "      op item get {{ op_item }} --vault {{ site_name }} --format=json |\n        op item edit"
+replace: "        op item edit"
+mentions: "handed no item"
+why: >
+  The first run on a real hypervisor stopped at this edit. op takes the item
+  from its input when that is not a terminal, and it was handed nothing.
+  (#741)
