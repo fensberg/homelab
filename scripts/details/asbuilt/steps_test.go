@@ -101,6 +101,24 @@ func TestASequenceMustEndUntargeted(t *testing.T) {
 	}
 }
 
+// One step planned alone is planned with its own targets and nothing after it,
+// and anything that is not one targeted step is refused: an untargeted one is
+// the whole change, which is PlanSteps' to plan.
+func TestOneStepIsPlannedAlone(t *testing.T) {
+	f := &stepTofu{}
+	if _, err := PlanStepAlone(StepsInputs{Dir: t.TempDir(), Sequence: sequence[:1]}, f.run); err != nil {
+		t.Fatal(err)
+	}
+	if plans := f.plans(); len(plans) != 1 || !slices.Contains(plans[0], "-target="+sequence[0].Targets[0]) {
+		t.Errorf("planned %v, want the one step with its target", plans)
+	}
+	for _, seq := range [][]PlanStep{nil, sequence, sequence[len(sequence)-1:]} {
+		if _, err := PlanStepAlone(StepsInputs{Dir: t.TempDir(), Sequence: seq}, (&stepTofu{}).run); err == nil {
+			t.Errorf("the sequence %v was accepted as one step", seq)
+		}
+	}
+}
+
 // A step the converge would have refused is refused here, by name - the
 // pull request that halted every converge on main for a day would have
 // failed its plan instead.

@@ -1,6 +1,7 @@
 package phases
 
 import (
+	"errors"
 	"fmt"
 	"homelab/details/console"
 	"os"
@@ -142,6 +143,7 @@ case "$1 $2" in
     esac ;;
   "state list") [ -n "$3" ] || printf 'a.tracked\nb.tracked\n' ;;
   "state pull") cat ` + filepath.Join(f.dir, "state") + ` ;;
+  "show -json") cat ` + filepath.Join(f.dir, "shown") + ` ;;
   "init -input=false")
     case "$*" in *-migrate-state*) [ -f backend_pg.tf ] || : > terraform.tfstate ;; esac ;;
 esac
@@ -394,6 +396,46 @@ func TestAConvergeTakesOverBothRootsAndAppliesTheSameSteps(t *testing.T) {
 		if _, err := os.Stat(target); err == nil {
 			t.Errorf("%s survived the run", target)
 		}
+	}
+}
+
+// A converge started by a merge, of a change that replaces a template: the
+// state holds one, so only a plan can tell. It is refused before anything is
+// written, in the state or on the hypervisor. The first one was not, and
+// deleted the template it then could not build (#1407).
+func TestAConvergeThatCannotReplaceATemplateWritesNothing(t *testing.T) {
+	f := newVerbFixture(t)
+	f.ctx.Converge = true
+	mustWriteFile(t, filepath.Join(f.dir, "shown"),
+		`{"format_version": "1.2", "resource_changes": [`+aTemplate(steps.Template, "delete", "create")+`]}`)
+	// A rename to settle, which is the first thing a converge writes.
+	mustWriteFile(t, filepath.Join(f.ctx.Dir, "moved.tf"), "moved {\n  from = a.before\n  to   = a.tracked\n}\n")
+	answers := awaitTCP
+	awaitTCP = func(addr string, limit, pause time.Duration) bool {
+		return !strings.HasSuffix(addr, ":22") && answers(addr, limit, pause)
+	}
+	f.run(t, "take-over")
+	before, _ := f.calls(t)
+
+	var elsewhere *NotFromHereError
+	if err := Run(f.ctx, "compute"); !errors.As(err, &elsewhere) {
+		t.Fatalf("was not refused as a converge for the workstation: %v", err)
+	}
+	after, _ := f.calls(t)
+	planned := false
+	for _, c := range after[len(before):] {
+		if c.root == "plan" {
+			planned = planned || strings.HasPrefix(c.args, "plan ")
+			continue // the copy, which is what may be written
+		}
+		for _, writes := range []string{"apply", "destroy", "import", "state rm", "state mv", "state push"} {
+			if strings.HasPrefix(c.args, writes) {
+				t.Errorf("wrote to the %s root's state before refusing: tofu %s", c.root, c.args)
+			}
+		}
+	}
+	if !planned {
+		t.Error("nothing was planned, so the refusal did not come from what the change does")
 	}
 }
 

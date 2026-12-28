@@ -1093,6 +1093,29 @@ The whole root pinned with its modules is Terragrunt's, when it orders the
 roots ([06](06-consolidation.md), criterion 8). Then nothing of a root is
 read from `main`, and this rule has less to catch.
 
+### A converge that would replace a template is refused before it writes (2026-12-28)
+
+The release that carried Talos 1.14.9 was merged, and its converge failed
+part-way (#1407): the old template was deleted, and the new one could not be
+built, because that needs SSH to the hypervisor and a converge started by a
+merge has none. No running machine was changed.
+
+A check for exactly this stood (#741) and let it through. It asked whether
+the state held a template, and it did: the one about to be replaced. The
+pull request's plan had promised that the converge would stop "having
+changed nothing", which was not true of a replacement.
+
+**Chose** to plan the templates in a copy of the state, before anything is
+written, wherever the hypervisor's SSH does not answer, and to refuse when
+one would be made or replaced. **Over** a whole plan at that point: it reads
+the cluster's health, so it would stop the converge that repairs an unhealthy
+cluster.
+
+- **What it costs:** a converge started by a merge makes one more targeted
+  plan. One from the workstation, where SSH answers, makes none.
+- **What it leaves:** a new Talos version is still converged from the
+  workstation. Building a template without SSH is #741, still open.
+
 ### The estate's cryptography, by what it protects (inventoried 2026-12-14)
 
 What an attacker recording traffic or copying files today could read once a

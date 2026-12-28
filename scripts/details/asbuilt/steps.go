@@ -46,12 +46,30 @@ type StepsInputs struct {
 //
 // Returns the last step's plan in JSON, which is the whole of the change.
 func PlanSteps(in StepsInputs, tofu Tofu) ([]byte, error) {
+	if len(in.Sequence) == 0 || len(in.Sequence[len(in.Sequence)-1].Targets) != 0 {
+		return nil, errors.New("the converge's steps must end with its untargeted apply, or the plan would not show the whole of the change")
+	}
+	return planEach(in, tofu)
+}
+
+// PlanStepAlone plans one targeted step the way PlanSteps does, and returns
+// its plan in JSON: what a converge asks before it writes anything, when the
+// answer is in that step. It is not the whole of the change, and it reads
+// nothing the step does not depend on, so it answers for an estate whose
+// whole plan would not.
+func PlanStepAlone(in StepsInputs, tofu Tofu) ([]byte, error) {
+	if len(in.Sequence) != 1 || len(in.Sequence[0].Targets) == 0 {
+		return nil, errors.New("one step planned alone is one step, with targets of its own")
+	}
+	return planEach(in, tofu)
+}
+
+// planEach settles the pending renames, plans each step in order, and returns
+// the last one's plan.
+func planEach(in StepsInputs, tofu Tofu) ([]byte, error) {
 	say := in.Say
 	if say == nil {
 		say = func(string) {}
-	}
-	if len(in.Sequence) == 0 || len(in.Sequence[len(in.Sequence)-1].Targets) != 0 {
-		return nil, errors.New("the converge's steps must end with its untargeted apply, or the plan would not show the whole of the change")
 	}
 	if err := settleMoves(in, tofu, say); err != nil {
 		return nil, err
