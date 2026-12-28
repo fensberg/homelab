@@ -58,6 +58,6 @@ func waitsForGo(p pinned, ours version, ask asking) (*choiceRule, []string, erro
 	}
 	off := false
 	rule := &choiceRule{Description: "The newest commit of " + p.Name + " left out", Updates: []string{"digest"},
-		Rule: deliveries.Rule{Managers: []string{p.Manager}, Names: []string{p.Name}, On: &off}}
+		Rule: deliveries.Rule{Managers: []string{p.Manager}, Names: []string{p.Name}}, Force: &forced{Rule: deliveries.Rule{On: &off}}}
 	return rule, []string{fmt.Sprintf("Left out until Go moves: the newest commit of %s needs Go %s, and ours is %s", p.Name, needs, ours)}, nil
 }

@@ -63,7 +63,7 @@ func TestOnlyTheCommitIsLeftOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(rule)
-	want := `{"description":"The newest commit of k8s.io/a left out","matchManagers":["gomod"],"matchDepNames":["k8s.io/a"],"enabled":false,"matchUpdateTypes":["digest"]}`
+	want := `{"description":"The newest commit of k8s.io/a left out","matchManagers":["gomod"],"matchDepNames":["k8s.io/a"],"matchUpdateTypes":["digest"],"force":{"enabled":false}}`
 	if string(body) != want {
 		t.Errorf("Renovate is told %s, want %s", body, want)
 	}
@@ -126,7 +126,12 @@ func TestTheGoCommitsHereAreHeldToTheGoWeRun(t *testing.T) {
 	}
 	var names []string
 	for _, r := range rules.Choices {
+		// Renovate reads .github/renovate.json after these, and a rule there
+		// that turns every Go package on turned this one on again (#1254).
 		if r.On != nil {
+			t.Errorf("%q is on or off outside force, so a rule in .github/renovate.json wins over it", r.Description)
+		}
+		if r.Force != nil && r.Force.On != nil && !*r.Force.On {
 			names = append(names, r.Names...)
 		}
 	}

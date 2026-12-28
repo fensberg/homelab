@@ -28,7 +28,8 @@ import (
 )
 
 // choiceRule tells Renovate which versions of a thing are left out, or which
-// older one to go back to.
+// older one to go back to. Renovate reads .github/renovate.json after it, so
+// what a rule there would undo goes in Force.
 type choiceRule struct {
 	Description string `json:"description"`
 	deliveries.Rule
@@ -37,19 +38,20 @@ type choiceRule struct {
 	Updates []string `json:"matchUpdateTypes,omitempty"`
 	// AllowedVersions is not in force, so that a fix wins over it: one of
 	// ours, and one Renovate makes of an alert of GitHub's.
-	AllowedVersions string     `json:"allowedVersions,omitempty"`
-	Notes           []string   `json:"prBodyNotes,omitempty"`
-	Force           *backForce `json:"force,omitempty"`
+	AllowedVersions string   `json:"allowedVersions,omitempty"`
+	Notes           []string `json:"prBodyNotes,omitempty"`
+	Force           *forced  `json:"force,omitempty"`
 }
 
-// backForce is a way back. Renovate takes one only when it does not find the
+// forced is what no rule in .github/renovate.json undoes: that a thing is left
+// out, or a way back. Renovate takes a way back only when it does not find the
 // version we have, so it is shown the one to go back to and no other.
-type backForce struct {
+type forced struct {
 	deliveries.Rule
-	Back      bool     `json:"rollbackPrs"`
-	Shown     string   `json:"extractVersion"`
-	GroupName string   `json:"groupName"`
-	Schedule  []string `json:"schedule"`
+	Back      bool     `json:"rollbackPrs,omitempty"`
+	Shown     string   `json:"extractVersion,omitempty"`
+	GroupName string   `json:"groupName,omitempty"`
+	Schedule  []string `json:"schedule,omitempty"`
 }
 
 // malicious is whether a version was reported as one made to do harm.
@@ -340,7 +342,7 @@ func backTo(p pinned, tag, group string, flaws []flaw) *choiceRule {
 		MatchCurrentVersion: exactly("", strings.TrimPrefix(p.at(), "v")),
 		Notes: []string{fmt.Sprintf("**This goes back to an older version.** No newer one is free of a flaw rated high or critical, and %s is the newest that is. The version left behind is not proposed again until a fix is announced.", plain(tag)),
 			notesOn(fmt.Sprintf("%s %s has %d announced", p.Name, p.at(), len(flaws)), flaws)},
-		Force: &backForce{Rule: deliveries.Rule{On: &on, Slug: "back-" + group}, Back: true, Shown: shown,
+		Force: &forced{Rule: deliveries.Rule{On: &on, Slug: "back-" + group}, Back: true, Shown: shown,
 			GroupName: group + " to an older version", Schedule: []string{"at any time"}},
 	}
 }

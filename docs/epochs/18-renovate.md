@@ -540,6 +540,9 @@ one, and GitHub refused one of them (503).
     later chart is rendered already to see what it runs, so each is rendered
     for our Kubernetes, and one Helm refuses is neither proposed nor taken as
     a fix. A Go package with no releases is asked of Go's own index.
+    Renovate reads `.github/renovate.json` after what a run hands it, so what
+    is left out this way is said in `force`. The first run without that took
+    the package all the same (#1254).
   - **What nobody reads is said in each run,** counted by kind: an image, a
     program from a GitHub release, a provider. Cilium's chart is among them,
     since it is not rendered here at each later version. Only the checks on
