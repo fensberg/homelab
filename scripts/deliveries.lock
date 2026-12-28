@@ -33,7 +33,7 @@
 # [elsewhere: talos-cloud-controller-chart-version TALOS_CLOUD_CONTROLLER_CHART_VERSION=0.5.9]
 # [end]
 
-# [elsewhere: talos-version TALOS_VERSION=v1.14.7]
+# [elsewhere: talos-version TALOS_VERSION=v1.14.9]
 # [end]
 
 # [fetch: actionlint ACTIONLINT_VERSION=1.7.12]
@@ -60,8 +60,8 @@ https://github.com/open-policy-agent/conftest/releases/download/v0.71.1/conftest
 https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64 --hash=sha256:51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe
 # [end]
 
-# [fetch: etcd ETCD_VERSION=3.7.4]
-https://github.com/etcd-io/etcd/releases/download/v3.7.4/etcd-v3.7.4-linux-amd64.tar.gz --hash=sha256:a0d47d07d081c12611fe69dc81a16ae8dd758401c0fe3a83d508823a1dac558e
+# [fetch: etcd ETCD_VERSION=3.7.5]
+https://github.com/etcd-io/etcd/releases/download/v3.7.5/etcd-v3.7.5-linux-amd64.tar.gz --hash=sha256:c94423a71b2fd7ce4f291968ae7d7bc76194ee16b99d2d8a83001f25f64712b4
 # [end]
 
 # [fetch: flux FLUX_VERSION=2.9.4]
@@ -140,8 +140,8 @@ https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.1
 https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_amd64 --hash=sha256:f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41
 # [end]
 
-# [fetch: talosctl TALOSCTL_VERSION=v1.14.7]
-https://github.com/siderolabs/talos/releases/download/v1.14.7/talosctl-linux-amd64 --hash=sha256:823deb86e20d79f08d000b266e63e4bffc772ee80364ce405bad5659bcacfb18
+# [fetch: talosctl TALOSCTL_VERSION=v1.14.9]
+https://github.com/siderolabs/talos/releases/download/v1.14.9/talosctl-linux-amd64 --hash=sha256:08a909d44f01b9e808734cef4d06c8968b98c4518af2a26f98bcbd21c7e112f8
 # [end]
 
 # [fetch: task TASK_VERSION=3.55.0]

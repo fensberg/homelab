@@ -8,9 +8,9 @@
       }
     },
     "TALOS_VERSION": {
-      "at": "v1.14.7",
+      "at": "v1.14.9",
       "carries": {
-        "ETCD_VERSION": "3.7.4"
+        "ETCD_VERSION": "3.7.5"
       },
       "runs": {
         "KUBERNETES_VERSION": {
