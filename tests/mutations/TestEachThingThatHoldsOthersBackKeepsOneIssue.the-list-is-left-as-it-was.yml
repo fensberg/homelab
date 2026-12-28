@@ -1,0 +1,8 @@
+guard: TestEachThingThatHoldsOthersBackKeepsOneIssue
+file: scripts/tasks/update/held-back.sh
+find: '<<<"$had")" != "$body" ]'
+replace: '<<<"$had")" = "$body" ]'
+mentions: "more waits than the open issue says"
+why: >
+  An issue that keeps saying what waited on its first day sends whoever reads
+  it after the wrong thing.

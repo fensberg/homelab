@@ -1,7 +1,7 @@
 guard: TestARunOfRenovateThatHadAProblemFails
 file: scripts/tasks/update/versions.sh
-find: '"$needs")" || unasked=$?'
-replace: '"$needs")" || true'
+find: '-held "$work/held.json")" || unasked=$?'
+replace: '-held "$work/held.json")" || true'
 mentions: "a_place_that_cannot_be_asked"
 why: >
   A publisher's list that is down looks the same as one with nothing in it, so

@@ -1,0 +1,8 @@
+guard: TestEachThingThatHoldsOthersBackKeepsOneIssue
+file: scripts/tasks/update/held-back.sh
+find: 'select(.author.login == "app/github-actions")'
+replace: 'select(.author.login != "")'
+mentions: "was touched"
+why: >
+  Anybody can open an issue here and write the same mark in it. The run would
+  then write over what they said, or close it.

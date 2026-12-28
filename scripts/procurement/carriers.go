@@ -2,8 +2,8 @@
 //
 // A chart's version says nothing of the programs in it, and those are what
 // has the vulnerability. So a chart is rendered with our own values and each
-// image it runs is looked up; the fix is then the first later chart whose
-// images are mended. Flux's install is the same: a version of Flux is a set of
+// image it runs is looked up; the fix is then the latest safe chart from the
+// first whose images are mended. Flux's install is the same: a version of Flux is a set of
 // controllers, each with a version of its own.
 package main
 
@@ -39,7 +39,7 @@ type carrier struct {
 	// holds is the images one version of it runs.
 	holds func(version string) ([]reference, error)
 	// later is every version its publisher has.
-	later func() ([]string, error)
+	later func() ([]published, error)
 }
 
 // ran is each image something rendered runs, at the version it runs it at.
@@ -94,11 +94,11 @@ func standingIn(r helmRelease) map[string]any {
 }
 
 // listsFunc is every version of a chart where it is published.
-type listsFunc func(repository, chart string) ([]string, error)
+type listsFunc func(repository, chart string) ([]published, error)
 
 // chartVersions asks a Helm repository for its index, and a registry for the
-// tags it has.
-func chartVersions(repository, chart string) ([]string, error) {
+// tags it has, which says no days: datedCharts.
+func chartVersions(repository, chart string) ([]published, error) {
 	client := &http.Client{Timeout: time.Minute}
 	if rest, ok := strings.CutPrefix(repository, "oci://"); ok {
 		base, name := registryOf(rest + "/" + chart)
@@ -111,27 +111,29 @@ func chartVersions(repository, chart string) ([]string, error) {
 	return versionsListed(body, chart)
 }
 
-func versionsListed(index, chart string) ([]string, error) {
+func versionsListed(index, chart string) ([]published, error) {
 	docs, err := drafter.Documents([]byte(index))
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out []published
 	for _, doc := range docs {
 		entries, _ := doc["entries"].(map[string]any)
 		versions, _ := entries[chart].([]any)
 		for _, v := range versions {
 			entry, _ := v.(map[string]any)
 			if version, ok := entry["version"].(string); ok {
-				out = append(out, version)
+				// One with no date it can be read from is never taken for old.
+				on, _ := time.Parse(time.RFC3339, fmt.Sprint(entry["created"]))
+				out = append(out, published{Tag: version, On: on})
 			}
 		}
 	}
 	return out, nil
 }
 
-func registryTags(client *http.Client, base, name string) ([]string, error) {
-	var out []string
+func registryTags(client *http.Client, base, name string) ([]published, error) {
+	var out []published
 	for page := base + "/v2/" + name + "/tags/list?n=1000"; page != ""; {
 		answer, err := registryAnswer(client, http.MethodGet, base, page)
 		if err != nil {
@@ -148,7 +150,10 @@ func registryTags(client *http.Client, base, name string) ([]string, error) {
 		if err := json.Unmarshal(body, &said); err != nil {
 			return nil, err
 		}
-		out, page = append(out, said.Tags...), ""
+		for _, tag := range said.Tags {
+			out = append(out, published{Tag: tag})
+		}
+		page = ""
 		if m := nextPage.FindStringSubmatch(answer.Header.Get("Link")); m != nil {
 			page = m[1]
 			if strings.HasPrefix(page, "/") {
@@ -174,7 +179,13 @@ func carriersIn(root string, render renderFunc, lists listsFunc, read readFunc, 
 	of := func(name, file string, r helmRelease) carrier {
 		r.Kubernetes = pins[deliveries.KubernetesVersion]
 		return carrier{Name: name, At: r.Version, File: file, holds: chartHolds(r, render),
-			later: func() ([]string, error) { return lists(r.Repository, r.Chart) }}
+			later: func() ([]published, error) {
+				all, err := lists(r.Repository, r.Chart)
+				if err != nil {
+					return nil, err
+				}
+				return datedCharts(ask, r.Repository, r.Chart, all)
+			}}
 	}
 	var out []carrier
 	err = fs.WalkDir(os.DirFS(root), path.Clean(flux.Core), func(file string, entry fs.DirEntry, err error) error {
@@ -226,7 +237,7 @@ func carriersIn(root string, render renderFunc, lists listsFunc, read readFunc, 
 			install, err := read(fluxPublisher + strings.TrimPrefix(version, "v") + "/install.yaml")
 			return imagesRunBy(install), err
 		},
-		later: func() ([]string, error) { return releasesOf(ask, fluxProject) },
+		later: func() ([]published, error) { return releases(ask, fluxProject) },
 	})
 	if len(out) < 3 {
 		return nil, errors.New("no chart was found, so none was looked into")
@@ -256,11 +267,15 @@ func releasesOf(ask asking, project string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return tagsOf(said), nil
+}
+
+func tagsOf(versions []published) []string {
 	var out []string
-	for _, r := range said {
+	for _, r := range versions {
 		out = append(out, r.Tag)
 	}
-	return out, nil
+	return out
 }
 
 // firstMended is the earliest later version of a carrier with as few flaws as
@@ -278,7 +293,7 @@ func firstMended(c carrier, flaws func(version string) (int, error)) (string, bo
 	}
 	var after []string
 	of := func(text string) version { v, _ := versionOf(text); return v }
-	for _, text := range all {
+	for _, text := range tagsOf(all) {
 		if v, ok := versionOf(text); ok && v.before == "" && v.compare(now) > 0 {
 			after = append(after, text)
 		}

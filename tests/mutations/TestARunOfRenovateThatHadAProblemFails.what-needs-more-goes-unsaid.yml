@@ -1,6 +1,6 @@
 guard: TestARunOfRenovateThatHadAProblemFails
 file: scripts/tasks/update/versions.sh
-find: '| select(parts > ($ours[$name] // "0" | parts))'
+find: '| select(parts > ($ours[$name].at // "0" | parts))'
 replace: "| select(true)"
 mentions: "nothing_newer_needs_more"
 why: >

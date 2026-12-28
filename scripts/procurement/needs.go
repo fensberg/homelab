@@ -37,6 +37,8 @@ type heldTo struct {
 	// By is how a need is compared, where it is not as the package's own
 	// versions are.
 	By map[string]string `json:"constraintsVersioning,omitempty"`
+	// ours is each of them by the name it is said by.
+	ours map[string]string
 }
 
 // called is what each version we are held to is called.
@@ -52,7 +54,7 @@ const goNeeded = "%goMod"
 // heldToWhatWeRun is that rule, and what it holds to in words.
 func heldToWhatWeRun(versions string, settings []byte) (*heldTo, string, error) {
 	pins := envfile.Parse(versions)
-	rule := &heldTo{Description: "Everything is held to what we run", Of: []string{"*"}, To: map[string]string{}}
+	rule := &heldTo{Description: "Everything is held to what we run", Of: []string{"*"}, To: map[string]string{}, ours: map[string]string{}}
 	var ours []string
 	var errs []error
 	for _, key := range slices.Sorted(maps.Keys(called)) {
@@ -62,6 +64,7 @@ func heldToWhatWeRun(versions string, settings []byte) (*heldTo, string, error) 
 			continue
 		}
 		ours = append(ours, called[key]+" "+v.String())
+		rule.ours[called[key]] = v.String()
 		switch key {
 		case deliveries.GoVersion:
 			// As Renovate writes it of a go.mod, and to the patch: a bare
@@ -79,6 +82,7 @@ func heldToWhatWeRun(versions string, settings []byte) (*heldTo, string, error) 
 	err := json.Unmarshal(settings, &written)
 	if v, ok := versionOf(written.To.Python); ok {
 		ours = append(ours, "Python "+v.String())
+		rule.ours["Python"] = v.String()
 	} else {
 		errs = append(errs, cmp.Or(err, fmt.Errorf("which Python everything is held to is not in %s", deliveries.UpdatesPath)))
 	}
@@ -149,14 +153,14 @@ func helmRefuses(render renderFunc) error {
 func runsHere(c carrier, flawed func(string) (inside, error)) carrier {
 	fits := c
 	now, _ := versionOf(c.At)
-	fits.later = func() ([]string, error) {
+	fits.later = func() ([]published, error) {
 		all, err := c.later()
-		return slices.DeleteFunc(slices.Clone(all), func(text string) bool {
-			v, ok := versionOf(text)
+		return slices.DeleteFunc(slices.Clone(all), func(r published) bool {
+			v, ok := versionOf(r.Tag)
 			if !ok || v.before != "" || v.compare(now) <= 0 {
 				return false
 			}
-			_, err := flawed(text)
+			_, err := flawed(r.Tag)
 			return errors.As(err, new(needsOther))
 		}), err
 	}

@@ -335,6 +335,10 @@ one, and GitHub refused one of them (503).
   One with two critical flaws looked the same as one with a single medium. A
   label for every severity was built first and taken out: when everything has
   a label, nothing stands out. How bad the others are is in the description.
+  Renovate leaves its own label out when it finds one of somebody else's, and
+  the one that asks for a rebuild counts as that (#1334). So a run puts back
+  what Renovate meant, after it (`scripts/tasks/update/labels.sh`,
+  2026-12-28).
 
 ### Which versions move
 
@@ -540,6 +544,9 @@ one, and GitHub refused one of them (503).
     later chart is rendered already to see what it runs, so each is rendered
     for our Kubernetes, and one Helm refuses is neither proposed nor taken as
     a fix. A Go package with no releases is asked of Go's own index.
+    Renovate reads `.github/renovate.json` after what a run hands it, so what
+    is left out this way is said in `force`. The first run without that took
+    the package all the same (#1254).
   - **What nobody reads is said in each run,** counted by kind: an image, a
     program from a GitHub release, a provider. Cilium's chart is among them,
     since it is not rendered here at each later version. Only the checks on
@@ -553,6 +560,28 @@ one, and GitHub refused one of them (503).
     of `3.12` on every Go package, and a warning fails a run.
   - A fix for a flaw that needs more than we run is not found, and the run
     fails and names it, so that somebody moves what it waits for.
+
+### What stands in the way of a newer version
+
+**Chose (2026-12-28, the operator):** one issue for each thing that holds
+others back, as tech debt: "Python is holding back newer versions", with each
+that waits for it. A serious flaw with no fix keeps one too. A run opens it,
+writes the list again when it changes, and closes it when nothing waits.
+**Because:** the run's log said it, and nobody reads that, so one old version
+could hold back others with nobody knowing.
+**Rejected:** saying it on a pull request. There is none for what is held back.
+
+- The week every version waits is not said, and neither is a flaw nobody rated.
+- A run that could not ask everybody leaves the issues as they are. It would
+  close one for what it missed.
+- The run that proposes keeps them, as it puts back labels. A job of its own
+  would name hosts of its own, and a new host has to come alone. Renovate is
+  never handed the token that writes an issue.
+- **Talos and Kubernetes keep a pull request for each minor version.** Their
+  publishers support no other way. A roll that walks several by itself was
+  offered and refused: the operator would rather be handed each. Nothing else
+  goes in steps.
+- **The shared pull request keeps its mix,** a new minor version of Go with it.
 
 ### How long a version waits
 
@@ -592,10 +621,20 @@ does not wait, and neither does a fix for a vulnerability.
     Kubernetes, Node and Tailscale each keep. None of them is enough alone:
     OSV has nothing for some Talos and Kubernetes releases that do have
     holes. A chart is looked up by the programs it runs, and its fix is the
-    first chart that carries them mended.
-  - The fix is the smallest in the line we run, and for a platform part
-    the next line's as well. Each says what is wrong, who
-    announced it and when.
+    first chart that carries them mended, or a later one as below.
+  - **The fix is the latest safe version (2026-12-28, the operator),** and not
+    the smallest that mends it: _"I'd want the LATEST, SAFE one that meets all
+    of our criteria."_ It is a week old, on a line still supported, brings no
+    serious flaw the smallest fix is free of, and keeps to the same major
+    version, or for a platform part the same minor. The smallest had Node at
+    24.22.1 with two later security releases out. When no such version is a week
+    old, the smallest fix is proposed at once. Renovate is let every safe
+    version from the fix up and takes the newest that needs no more than we run.
+    Every kind is dated where we take it from: a registry for an image or a
+    chart, npm, PyPI, Go's own index. GitHub's alerts for npm and Go packages
+    are mended by Renovate itself with the smallest version it may take, so it
+    may take the latest safe one alone. For a platform part the next line's fix
+    is named as well. Each says what is wrong, who announced it and when.
   - **Each fix has a pull request of its own (2026-12-26, the operator),** a
     tool's as well as a platform part's, a provider's and a chart's. The tools
     shared one, which never came to be opened, and a fix our checks refused
@@ -648,9 +687,9 @@ does not wait, and neither does a fix for a vulnerability.
     what Talos itself advises. The next comes first when our line is over, or
     when it alone is free of a serious flaw.
   - What it does not see: which line a chart is on, a product endoflife.date
-    does not have (Talos, Helm, Trivy, rclone, semgrep), and an older version
-    of what is listed neither on GitHub nor on PyPI. That one is named only as
-    a flaw with no fix.
+    does not have (Talos, Helm, Trivy, rclone, semgrep), and an older version of
+    Go or of a package in Go's index, which are dated only when newer. That one
+    is named only as a flaw with no fix.
 
 ### The Python packages the tools bring
 
@@ -955,6 +994,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-27 | One rule picks every version (#1299): serious flaws and lines that are over are left out, and a tool with a serious flaw nothing newer mends goes back                         |
 | 2026-12-27 | The Gateway API's definitions come from their own project, because the newest Traefik needs newer ones than its own chart carries (#1339)                                      |
 | 2026-12-27 | Nothing is proposed that needs more than we run, whatever kind of thing it is, after one of four Go packages held up the rest (#1254)                                          |
+| 2026-12-28 | A fix goes to the latest safe version and not the smallest, found when 13 open pull requests were read one by one: Node, pnpm and Cilium were each behind a safer one          |
 
 ## Deferred
 

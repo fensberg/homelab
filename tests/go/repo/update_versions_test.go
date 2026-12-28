@@ -74,6 +74,8 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	// As Renovate writes one: its settings beside what went wrong.
 	const unread = `{"level":40,"msg":"getChangeLogJSON error","branch":"renovate/tools","config":{"mode":"a-setting"},"err":{"message":"external-host-error","err":{"message":"Request failed with status code 504"}}}`
 	const unbuilt = "a pull request that cannot be asked"
+	const unlabelled = "a label that cannot be asked after"
+	const unkept = "an issue that cannot be kept"
 	const noAdvisories = "npm's advisories out of reach"
 	const noPythonAdvisories = "PyPI's advisories out of reach"
 	const noKinds = "a Renovate that reads no need"
@@ -97,6 +99,8 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		"a problem twice": {`{"problems":[],"repositories":{"o/r":{"problems":[` + strings.ReplaceAll(unread+`,`+unread, "getChangeLogJSON error", "a lookup failed") + `],` + read + `}}}`,
 			quiet, "0", false, "a lookup failed (renovate/tools): Request failed with status code 504; external-host-error (2 times)\n", "[]"},
 		unbuilt:               {ran, quiet, "0", false, "so one may be left without", "[]"},
+		unkept:                {ran, quiet, "0", false, "one may say what is no longer so", "[]"},
+		unlabelled:            {ran, quiet, "0", false, "a critical one may look like any other", "[]"},
 		"a package too young": {`{"problems":[],"repositories":{"o/r":{"problems":[` + young("artifactErrors") + `,` + young("errors") + `],` + read + `}}}`, quiet, "0", true, "::notice title=Waiting out the week::renovate/npm: none old enough: ", "[]"},
 		"too young and broken": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors","branch":"renovate/npm","artifactErrors":[` + tooYoung + `,{"stderr":"no such registry"}]}],` + read + `}}}`,
 			quiet, "0", false, "no such registry", "[]"},
@@ -110,7 +114,7 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		"a run that failed itself": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "3", false, "", "[]"},
 		"a commit GitHub refused": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`,
 			quiet + "\n" + `{"level":20,"branchName":"renovate/tools","err":{"message":"a rule says no"},"msg":"Platform-native commit: unknown error"}`, "0", false, "renovate/tools: a rule says no", "[]"},
-		"something that needs more than we run": {strings.Replace(ran, `"depName":"a",`, `"depName":"a","currentVersion":"v1.9.0",`, 1),
+		"something that needs more than we run": {strings.Replace(ran, `"depName":"a",`, `"depName":"a","datasource":"pypi","currentVersion":"v1.9.0",`, 1),
 			`{"level":20,"packageName":"a","msg":"Filtered out 3 non-matching releases out of 9 total for a due to constraintsFiltering=strict: v1.8.0, v1.10.0, 1.11.0b1, v2.0.0-rc.1"}`, "0", true, "Left out for needing more than we run: a v1.10.0\n", "[]"},
 		"nothing newer needs more": {strings.Replace(ran, `"depName":"a",`, `"depName":"a","currentVersion":"v1.9.0",`, 1),
 			`{"level":20,"packageName":"a","msg":"Filtered out 1 non-matching releases out of 9 total for a due to constraintsFiltering=strict: v1.8.0"}`, "0", true, "nothing newer than ours needs more than we run", "[]"},
@@ -154,9 +158,9 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 *" python-let-past"*) printf '%s' "${PAST%%; exit 1}"; [ "${PAST%%; exit 1}" = "$PAST" ] ;;
 *set-aside*) echo '[{"force":{"groupSlug":"parked-a"}}]' ;;
 *" locked-fixes "*) case "$*" in *"$HELD"*) printf '%s' "$MENDS"; [ -n "$MENDS" ] ;; *) exit 1 ;; esac ;;
-*" vulnerabilities "*) printf '%s\n' "$@" >"$GIVEN.asked"; printf '%s' "${FIXES%%; exit 1}"; [ "${FIXES%%; exit 1}" = "$FIXES" ] ;;
+*" vulnerabilities "*) printf '%s\n' "$@" >"$GIVEN.asked"; while [ "$1" != -held ]; do shift; done; printf '%s' "$HELDBACK" >"$2"; printf '%s' "${FIXES%%; exit 1}"; [ "${FIXES%%; exit 1}" = "$FIXES" ] ;;
 esac`,
-				"curl": `case "${!#}" in *pulls*) [ -z "$UNBUILT" ] || [ -z "${RENOVATE_TOKEN:-}" ] || case "$*" in *--config*) exit 22 ;; esac; echo '[]' ;; */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; *) echo '[]' ;; esac`,
+				"curl": `case "${!#}" in *pulls*) [ -z "$UNLABELLED" ] || [ ! -e "$GIVEN" ] || exit 22; [ -z "$UNBUILT" ] || [ -z "${RENOVATE_TOKEN:-}" ] || case "$*" in *--config*) exit 22 ;; esac; echo '[]' ;; */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; *) echo '[]' ;; esac`,
 				"docker": `case "$*" in
 *"--entrypoint grep"*) [ -z "$NOKINDS" ] || exit 1; printf '%s\n' /r/modules/datasource/npm/get.js /r/modules/datasource/go/index.js /r/modules/datasource/go/other.js; exit 0 ;;
 esac
@@ -175,10 +179,12 @@ printf '%s\n' "$SAYS"
 [ -z "$REPORT" ] || printf '%s' "$REPORT" >"$out/report.json"
 [ -z "$LOG" ] || printf '%s' "$LOG" >"$out/log.json"
 exit "$EXIT"`,
+				"gh":   `[ -z "$UNKEPT" ] || exit 1; case "$1 $2" in "issue list") printf '%s' "$HELD" >"$GIVEN.held"; echo '[]' ;; "issue create") echo https://example.invalid/1 ;; esac`,
 				"pnpm": `printf '%s\n' "$@" >"$GIVEN.pnpm"`,
 			})
-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "NOKINDS=" + map[bool]string{true: "1"}[name == noKinds], "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "PAST=" + past, "REAL_HOME=" + os.Getenv("HOME"), "HOME=" + filepath.Dir(home), "HELD=" + held[0], "COMPILER=" + compiler,
-				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "NOKINDS=" + map[bool]string{true: "1"}[name == noKinds], "UNLABELLED=" + map[bool]string{true: "1"}[name == unlabelled], "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "PAST=" + past, "REAL_HOME=" + os.Getenv("HOME"), "HOME=" + filepath.Dir(home), "HELD=" + held[0], "COMPILER=" + compiler,
+				"RENOVATE_TOKEN=" + token, "UNKEPT=" + map[bool]string{true: "1"}[name == unkept],
+				`HELDBACK={"ours":{"Go":"1.2.3","Python":"4.5.6"},"held":[{"by":"","what":"c 1.0: CVE-1"},{"by":"Go","what":"b 2.0"}]}`, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
 			said := string(out) + string(errs)
 			if passed := err == nil; passed != c.passes {
@@ -234,6 +240,15 @@ exit "$EXIT"`,
 			reading, _ := os.ReadFile(given + ".reading")
 			if !strings.Contains(string(reading), "--network\nnone\n") || strings.Contains(string(reading), "TOKEN") {
 				t.Errorf("the reading that finds every version has a network or a token:\n%s", reading)
+			}
+			// What waits for something of ours, by a run that asked everybody.
+			kept, _ := os.ReadFile(given + ".held")
+			waits := `[{"by":"","at":"","waits":["c 1.0: CVE-1"]},{"by":"Go","at":"1.2.3","waits":["b 2.0"]}]`
+			if name == "something that needs more than we run" {
+				waits = strings.TrimSuffix(waits, "]") + `,{"by":"Python","at":"4.5.6","waits":["a 1.10.0"]}]`
+			}
+			if c.passes && string(kept) != waits || strings.HasSuffix(c.fixes, "exit 1") && len(kept) > 0 {
+				t.Errorf("keeps issues by\n%s\nwant\n%s", kept, waits)
 			}
 			if strings.Contains(string(args), token) {
 				t.Errorf("the token is written on docker's command line:\n%s", args)

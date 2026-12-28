@@ -63,7 +63,7 @@ func TestOnlyTheCommitIsLeftOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(rule)
-	want := `{"description":"The newest commit of k8s.io/a left out","matchManagers":["gomod"],"matchDepNames":["k8s.io/a"],"enabled":false,"matchUpdateTypes":["digest"]}`
+	want := `{"description":"The newest commit of k8s.io/a left out","matchManagers":["gomod"],"matchDepNames":["k8s.io/a"],"matchUpdateTypes":["digest"],"force":{"enabled":false}}`
 	if string(body) != want {
 		t.Errorf("Renovate is told %s, want %s", body, want)
 	}
@@ -97,7 +97,7 @@ func goCommits(t *testing.T, ours string) (*told, []string, error) {
 		case goPackages + "k8s.io/fits/@v/v0.0.0-new.mod":
 			return []byte("go 1.26\n"), "", nil
 		}
-		return aLibrary().ask(address, body)
+		return chartsDated(aLibrary().ask)(address, body)
 	}
 	t.Chdir(anEstate(t, map[string]string{"report.json": report,
 		suppliers.Path: "advisories:\n  - of: docker.io/a/front\n    project: o/front\n    why: It is built there.\n"}))
@@ -110,7 +110,7 @@ func goCommits(t *testing.T, ours string) (*told, []string, error) {
 	}
 	still := func(helmRelease) (string, error) { return "image: a/front:1.2.0", nil }
 	return vulnerabilities("report.json", "", []string{"go"}, ask, func(string) (string, error) { return "image: a/front:1.2.0", nil }, still,
-		func(string, string) ([]string, error) { return []string{"2.0.0"}, nil }, today)
+		func(string, string) ([]published, error) { return undated("2.0.0"), nil }, today)
 }
 
 func TestTheGoCommitsHereAreHeldToTheGoWeRun(t *testing.T) {
@@ -126,12 +126,20 @@ func TestTheGoCommitsHereAreHeldToTheGoWeRun(t *testing.T) {
 	}
 	var names []string
 	for _, r := range rules.Choices {
+		// Renovate reads .github/renovate.json after these, and a rule there
+		// that turns every Go package on turned this one on again (#1254).
 		if r.On != nil {
+			t.Errorf("%q is on or off outside force, so a rule in .github/renovate.json wins over it", r.Description)
+		}
+		if r.Force != nil && r.Force.On != nil && !*r.Force.On {
 			names = append(names, r.Names...)
 		}
 	}
 	if got := strings.Join(names, " "); got != "k8s.io/ahead" {
 		t.Errorf("left out %q, and only what needs a newer Go than ours was to be:\n%s", got, strings.Join(notes, "\n"))
+	}
+	if got := fmt.Sprintf("%v %s %s", rules.HeldBack, rules.Ours["Go"], rules.Ours["Talos"]); got != "[{Go the newest commit of k8s.io/ahead}] 1.26.12 1.1.0" {
+		t.Errorf("hands on %s", got)
 	}
 	if !strings.Contains(strings.Join(notes, "\n"), "Left out until Go moves: the newest commit of k8s.io/ahead") {
 		t.Errorf("nobody is told why it is left out:\n%s", strings.Join(notes, "\n"))

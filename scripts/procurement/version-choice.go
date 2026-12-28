@@ -16,19 +16,17 @@
 package main
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	"homelab/details/deliveries"
-	"homelab/details/suppliers"
 )
 
 // choiceRule tells Renovate which versions of a thing are left out, or which
-// older one to go back to.
+// older one to go back to. Renovate reads .github/renovate.json after it, so
+// what a rule there would undo goes in Force.
 type choiceRule struct {
 	Description string `json:"description"`
 	deliveries.Rule
@@ -37,19 +35,23 @@ type choiceRule struct {
 	Updates []string `json:"matchUpdateTypes,omitempty"`
 	// AllowedVersions is not in force, so that a fix wins over it: one of
 	// ours, and one Renovate makes of an alert of GitHub's.
-	AllowedVersions string     `json:"allowedVersions,omitempty"`
-	Notes           []string   `json:"prBodyNotes,omitempty"`
-	Force           *backForce `json:"force,omitempty"`
+	AllowedVersions string   `json:"allowedVersions,omitempty"`
+	Notes           []string `json:"prBodyNotes,omitempty"`
+	Force           *forced  `json:"force,omitempty"`
 }
 
-// backForce is a way back. Renovate takes one only when it does not find the
+// forced is what no rule in .github/renovate.json undoes: that a thing is left
+// out, or a way back. Renovate takes a way back only when it does not find the
 // version we have, so it is shown the one to go back to and no other.
-type backForce struct {
+type forced struct {
 	deliveries.Rule
-	Back      bool     `json:"rollbackPrs"`
-	Shown     string   `json:"extractVersion"`
-	GroupName string   `json:"groupName"`
-	Schedule  []string `json:"schedule"`
+	Back bool `json:"rollbackPrs,omitempty"`
+	// Only is the one version of a package GitHub raises an alert for that
+	// Renovate may take. It mends an alert with the smallest it may.
+	Only      string   `json:"allowedVersions,omitempty"`
+	Shown     string   `json:"extractVersion,omitempty"`
+	GroupName string   `json:"groupName,omitempty"`
+	Schedule  []string `json:"schedule,omitempty"`
 }
 
 // malicious is whether a version was reported as one made to do harm.
@@ -257,54 +259,29 @@ func leftOut(p pinned, rule *choiceRule, bars []bar) string {
 	return fmt.Sprintf("Left out for %s %s, so that only %s is proposed: %s", p.Name, p.at(), rule.AllowedVersions, strings.Join(why, ", "))
 }
 
-// published is one version of a thing, and when it came out.
-type published struct {
-	Tag  string    `json:"tag_name"`
-	On   time.Time `json:"published_at"`
-	Test bool      `json:"prerelease"`
-}
-
-// errNoList is that a thing's versions are listed nowhere this reads.
-var errNoList = errors.New("its versions are listed nowhere that is read here")
-
-// releasesAt is every version of a thing where it is published, or its
-// project's newest hundred.
-func releasesAt(ask asking, place suppliers.Place) ([]published, error) {
-	switch {
-	case place.Project != "":
-		return releases(ask, place.Project)
-	case place.Ecosystem == "PyPI":
-		return onPyPI(ask, place.Names[0])
-	}
-	return nil, errNoList
-}
-
-func onPyPI(ask asking, name string) ([]published, error) {
-	body, _, err := ask(pypiRegistry+name+"/json", "")
-	if err != nil {
-		return nil, fmt.Errorf("the versions of %s: %w", name, err)
-	}
-	var said struct {
-		Releases map[string][]struct {
-			At     time.Time `json:"upload_time_iso_8601"`
-			Yanked bool      `json:"yanked"`
-		} `json:"releases"`
-	}
-	if err := json.Unmarshal(body, &said); err != nil {
-		return nil, fmt.Errorf("the versions of %s: %w", name, err)
-	}
-	var out []published
-	for tag, files := range said.Releases {
-		if len(files) > 0 && !files[0].Yanked {
-			out = append(out, published{Tag: tag, On: files[0].At})
-		}
-	}
-	return out, nil
-}
-
 // clean is whether a version is known to have no serious flaw.
 func clean(v version, serious []flaw) bool {
 	return !slices.ContainsFunc(serious, func(f flaw) bool { in, sure := f.known(v); return in || !sure })
+}
+
+// safeAfter is the versions past a fix that are as good, the newest last: each
+// a week old, no trial, as near to the fix as nearest, and one that fits.
+// There is none when only the fix will do, which then waits for nothing. One
+// nobody dated is not known to be old.
+func safeAfter(fix version, all []published, nearest int, now time.Time, fits func(tag string, at version) bool) []string {
+	var out []string
+	for _, r := range all {
+		at, ok := versionOf(r.Tag)
+		if ok && !r.Test && at.before == "" && !r.On.IsZero() && now.Sub(r.On) >= theWeek && at.near(fix) >= nearest && at.compare(fix) > 0 && fits(r.Tag, at) {
+			out = append(out, r.Tag)
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int {
+		x, _ := versionOf(a)
+		y, _ := versionOf(b)
+		return x.compare(y)
+	})
+	return out
 }
 
 // wayBack is the newest older version to be on: free of every serious flaw,
@@ -320,7 +297,7 @@ func wayBack(v version, all []published, serious []flaw, bars []bar, now time.Ti
 		if at.compare(v) > 0 && !slices.ContainsFunc(serious, func(f flaw) bool { in, _ := f.known(at); return in }) {
 			return "", false
 		}
-		if at.compare(v) < 0 && at.near(v) >= sameMajor && now.Sub(r.On) >= theWeek && clean(at, serious) && (tag == "" || at.compare(best) > 0) {
+		if at.compare(v) < 0 && at.near(v) >= sameMajor && !r.On.IsZero() && now.Sub(r.On) >= theWeek && clean(at, serious) && (tag == "" || at.compare(best) > 0) {
 			best, tag = at, r.Tag
 		}
 	}
@@ -340,7 +317,7 @@ func backTo(p pinned, tag, group string, flaws []flaw) *choiceRule {
 		MatchCurrentVersion: exactly("", strings.TrimPrefix(p.at(), "v")),
 		Notes: []string{fmt.Sprintf("**This goes back to an older version.** No newer one is free of a flaw rated high or critical, and %s is the newest that is. The version left behind is not proposed again until a fix is announced.", plain(tag)),
 			notesOn(fmt.Sprintf("%s %s has %d announced", p.Name, p.at(), len(flaws)), flaws)},
-		Force: &backForce{Rule: deliveries.Rule{On: &on, Slug: "back-" + group}, Back: true, Shown: shown,
+		Force: &forced{Rule: deliveries.Rule{On: &on, Slug: "back-" + group}, Back: true, Shown: shown,
 			GroupName: group + " to an older version", Schedule: []string{"at any time"}},
 	}
 }

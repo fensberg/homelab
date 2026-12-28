@@ -196,6 +196,8 @@ func aLibrary() *library {
 			page(talosProject): "[]", page(kubernetesProject): "[]", page("etcd-io/etcd"): "[]", page(fluxProject): "[]",
 			osvPage: "{}",
 			gitHubAPI + "/repos/o/open/releases?per_page=100":              "[]",
+			gitHubAPI + "/repos/o/tool/releases?per_page=100":              "[]",
+			gitHubAPI + "/repos/o/twice/releases?per_page=100":             "[]",
 			gitHubAPI + "/repos/" + fluxProject + "/releases?per_page=100": "[]",
 			productsPage: `{"result":[{"identifier":"pkg:github/o/none","product":{"name":"none"}}]}`,
 		}),
@@ -247,12 +249,12 @@ func TestWhatACarrierRunsIsLookedUp(t *testing.T) {
 				}
 				return imagesRunBy("image: " + strings.ReplaceAll(runs[v], " ", "\nimage: ")), nil
 			},
-			later: func() ([]string, error) {
+			later: func() ([]published, error) {
 				var out []string
 				for v := range runs {
 					out = append(out, v)
 				}
-				return out, nil
+				return undated(out...), nil
 			}}
 	}
 	for name, c := range map[string]struct {
@@ -298,10 +300,10 @@ func TestAPlaceThatIsDownHoldsUpNoOtherFix(t *testing.T) {
 	render := func(r helmRelease) (string, error) {
 		return "image: a/front:" + map[bool]string{true: "1.2.0", false: "1.0.0"}[r.Version == "2.0.0" || r.Chart != "thing"], nil
 	}
-	lists := func(string, string) ([]string, error) { return []string{"2.0.0"}, nil }
+	lists := func(string, string) ([]published, error) { return undated("2.0.0"), nil }
 	read := func(string) (string, error) { return "image: a/front:1.2.0", nil }
 	t.Chdir(anEstate(t, map[string]string{suppliers.Path: list}))
-	rules, notes, err := vulnerabilities(report("o/tool", "o/tool", "o/down", "o/open"), "", nil, aLibrary().ask, read, render, lists, today)
+	rules, notes, err := vulnerabilities(report("o/tool", "o/tool", "o/down", "o/open"), "", nil, chartsDated(aLibrary().ask), read, render, lists, today)
 	if err == nil || !strings.Contains(err.Error(), "o/down") {
 		t.Errorf("a place that is down: %v", err)
 	}
@@ -315,10 +317,10 @@ func TestAPlaceThatIsDownHoldsUpNoOtherFix(t *testing.T) {
 	if said := strings.Join(notes, "\n"); !strings.Contains(said, "GHSA-open") || !strings.Contains(said, "Looked up 3 versions") {
 		t.Errorf("says %s", said)
 	}
-	if rules, _, err := vulnerabilities(report("o/quiet"), "", nil, aLibrary().ask, read, func(helmRelease) (string, error) { return "image: a/front:1.2.0", nil }, lists, today); err != nil || rules == nil || len(rules.Fixes) != 0 {
+	if rules, _, err := vulnerabilities(report("o/quiet"), "", nil, chartsDated(aLibrary().ask), read, func(helmRelease) (string, error) { return "image: a/front:1.2.0", nil }, lists, today); err != nil || rules == nil || len(rules.Fixes) != 0 {
 		t.Errorf("nothing to fix: %v, %v", rules, err)
 	}
-	if rules, _, err := vulnerabilities(report("homelab/ours"), "", nil, aLibrary().ask, read, render, lists, today); err == nil || rules != nil {
+	if rules, _, err := vulnerabilities(report("homelab/ours"), "", nil, chartsDated(aLibrary().ask), read, render, lists, today); err == nil || rules != nil {
 		t.Errorf("nothing was looked up: %v, %v", rules, err)
 	}
 	if got := vulnerabilitiesVerb([]string{"-versions", "nothing-here.json"}); got == 0 {

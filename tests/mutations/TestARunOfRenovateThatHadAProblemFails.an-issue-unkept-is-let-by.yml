@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'if [ "$unkept" -ne 0 ]'
+replace: "if false"
+mentions: "an_issue_that_cannot_be_kept"
+why: >
+  The issues would go on saying what waited weeks ago, and the run that could
+  not write them would be green.

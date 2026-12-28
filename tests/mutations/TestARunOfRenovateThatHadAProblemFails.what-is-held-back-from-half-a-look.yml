@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'if [ "$unasked" -eq 0 ]; then'
+replace: "if true; then"
+mentions: "keeps issues by"
+why: >
+  A place that could not be asked holds nothing back that the run knows of, so
+  its issue would be closed, and opened again by the next run.

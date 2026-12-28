@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
@@ -84,7 +85,6 @@ func offForm(form issueForm, labels, body string) (wrong []string) {
 // (#991).
 func TestEveryIssueARunOpensIsTheOneItsFormAsksFor(t *testing.T) {
 	light(t)
-	form := formFor(t, "Correctness")
 	bin := t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(strings.Replace(fakeIssues, `"issue list")`, `"issue list"|"run list")`, 1)), 0o755); err != nil {
 		t.Fatal(err)
@@ -92,15 +92,19 @@ func TestEveryIssueARunOpensIsTheOneItsFormAsksFor(t *testing.T) {
 	for name, c := range map[string]struct {
 		task string
 		env  []string
+		kind string
 	}{
-		"a converge that needs the workstation": {"report/converge.sh", []string{"EXACT=workstation"}},
-		"a cluster not at rest":                 {"report/converge.sh", []string{"EXACT=waiting"}},
-		"a converge that may have written":      {"report/converge.sh", []string{"EXACT=false"}},
-		"a roll stopped on a machine":           {stoppedRollTask, []string{"TOUCHED=true", "MACHINE=wk-200", "CORDONED=true"}},
-		"a roll that has not started":           {stoppedRollTask, []string{"TOUCHED=false"}},
-		"a night a mutant survives":             {mutationNightTask, []string{"RESULT=failure"}},
-		"an estate that has drifted":            {estateDriftTask, []string{"RESULT=failure", `DRIFT=["Wikis: not as declared"]`}},
+		"a converge that needs the workstation": {"report/converge.sh", []string{"EXACT=workstation"}, ""},
+		"a cluster not at rest":                 {"report/converge.sh", []string{"EXACT=waiting"}, ""},
+		"a converge that may have written":      {"report/converge.sh", []string{"EXACT=false"}, ""},
+		"a roll stopped on a machine":           {stoppedRollTask, []string{"TOUCHED=true", "MACHINE=wk-200", "CORDONED=true"}, ""},
+		"a roll that has not started":           {stoppedRollTask, []string{"TOUCHED=false"}, ""},
+		"a night a mutant survives":             {mutationNightTask, []string{"RESULT=failure"}, ""},
+		"an estate that has drifted":            {estateDriftTask, []string{"RESULT=failure", `DRIFT=["Wikis: not as declared"]`}, ""},
+		"a version that holds others back":      {heldBackTask, []string{`HELD=[{"by":"Python","at":"1.2.3","waits":["one 4.5"]}]`}, "Tech debt"},
+		"a flaw with no fix":                    {heldBackTask, []string{`HELD=[{"by":"","at":"","waits":["tool 1.0.0: CVE-1"]}]`}, "Tech debt"},
 	} {
+		form := formFor(t, cmp.Or(c.kind, "Correctness"))
 		out := t.TempDir()
 		root := repository(t).CopyOf(t, "scripts/tasks/"+c.task)
 		run := parsed.Run{Bare: true, Env: append([]string{
