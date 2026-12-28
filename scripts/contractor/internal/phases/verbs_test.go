@@ -148,7 +148,7 @@ case "$1 $2" in
     case "$*" in *-migrate-state*) [ -f backend_pg.tf ] || : > terraform.tfstate ;; esac ;;
 esac
 `
-	op := "#!/bin/sh\ncase \"$2\" in *ssh_private_key) printf -- '-----BEGIN KEY-----\\nbody\\n-----END KEY-----\\n' ;; *) echo operator ;; esac\n"
+	op := "#!/bin/sh\necho \"op||no|$*\" >> " + filepath.Join(f.dir, "calls") + "\necho operator\n"
 	// The cluster, as a converge meets it before it applies anything: a state
 	// database with every instance ready and nothing being done to it.
 	kubectl := "#!/bin/sh\necho '{\"items\":[{\"spec\":{\"instances\":3},\"status\":{\"readyInstances\":3,\"phase\":\"" + atRestHealthy + "\"}}]}'\n"
@@ -167,7 +167,7 @@ esac
 	t.Cleanup(func() { restPause = was })
 
 	// What a phase sets in the environment, put back when the test ends.
-	for _, name := range []string{"PROXMOX_VE_SSH_USERNAME", "PROXMOX_VE_SSH_PRIVATE_KEY", "TF_VAR_cluster_access", "TF_VAR_kubeconfig"} {
+	for _, name := range []string{"TF_VAR_cluster_access", "TF_VAR_kubeconfig"} {
 		t.Setenv(name, "")
 	}
 	wasAwait, wasImage := awaitTCP, storedImage
@@ -395,6 +395,36 @@ func TestAConvergeTakesOverBothRootsAndAppliesTheSameSteps(t *testing.T) {
 	for _, target := range sterilizeTargets(f.ctx) {
 		if _, err := os.Stat(target); err == nil {
 			t.Errorf("%s survived the run", target)
+		}
+	}
+}
+
+// Machines are built with the hypervisor's API and nothing that can log in to
+// it: no key is read from the vault, and none is handed to tofu (#741).
+func TestMachinesAreBuiltWithNoKeyToTheHypervisor(t *testing.T) {
+	f := newVerbFixture(t)
+	f.run(t, "overlay", "compute")
+	tofu, others := f.calls(t)
+	if first(tofu, func(c call) bool {
+		return strings.HasPrefix(c.args, "apply") && strings.Contains(c.args, steps.Template)
+	}) < 0 {
+		t.Fatalf("no template was built, so this saw nothing: %v", tofu)
+	}
+	asked := 0
+	for _, line := range others {
+		if strings.HasPrefix(line, "op|") {
+			asked++
+		}
+		if strings.Contains(line, "ssh") {
+			t.Errorf("the vault was asked for a key to the hypervisor: %s", line)
+		}
+	}
+	if asked == 0 {
+		t.Fatal("the vault was asked for nothing, so this saw nothing")
+	}
+	for _, set := range os.Environ() {
+		if strings.HasPrefix(set, "PROXMOX_VE_SSH") {
+			t.Error("tofu is handed an SSH setting for the hypervisor")
 		}
 	}
 }

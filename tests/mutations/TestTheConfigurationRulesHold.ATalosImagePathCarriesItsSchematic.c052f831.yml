@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: plan_image_schematic
 file: modules/infrastructure/cluster/compute.tf
-find: '  file_name               = "talos-${local.talos_version}-${substr(local.schematic_id, 0, 8)}.iso"'
-replace: '  file_name               = "talos-${local.talos_version}.iso"'
+find: 'file_name = "talos-${local.talos_version}-${substr(local.schematic_id, 0, 8)}-'
+replace: 'file_name = "talos-${local.talos_version}-'
 mentions: "does not carry its schematic id"
 why: >
   A schematic id says which extensions are baked into a Talos image, and the

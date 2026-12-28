@@ -1155,6 +1155,32 @@ with the rights a trial on the real hypervisor shows it needs.
 **First step:** the hypervisor playbook lets the image storage hold images to
 import. It changes nothing a converge does.
 
+**Tried on the real hypervisor (2026-12-28).** A token limited to a pool of its
+own downloaded the image, made a template, and cloned a machine that started.
+It saw no other machine. It was refused one thing: deleting the image. The
+rights are on #923. Joining the cluster was not tried.
+
+**An image storage of the site's own (agreed 2026-12-28).** Proxmox lets a
+token delete an image only with the right to delete, and to read, everything
+in that storage. **Chose** a storage that holds the site's images and nothing
+else, made by the hypervisor playbook beneath the host's own. **Over** the
+right on the host's own storage, which opens the backups and other sites'
+images. **Over** never deleting an image, which leaves a broken one for
+somebody to remove by hand. It replaces the first step above.
+
+**Built in two pull requests.** The first builds templates the new way and
+takes the SSH away: the provider's block, the key every converge read, the
+account on the hypervisor and its fields in the vault. The second only removes
+what is then dead: the converge's refusal, its exit status, the templates'
+fixed numbers and our own clean-up of a leftover image, which the provider
+does. They are apart because a guard may only be retired by a change that adds
+nothing (#1135).
+
+**A rule passed what it could not see.** The one that holds every machine to a
+pool looked its number up among those placed. A template has no number until
+it is made, and the look-up then gave no answer, which was read as nothing
+wrong.
+
 ### The estate's cryptography, by what it protects (inventoried 2026-12-14)
 
 What an attacker recording traffic or copying files today could read once a

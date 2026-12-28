@@ -529,6 +529,11 @@ func (n *SiteNetwork) UntrustedPool() string { return n.Name + facts.StorageName
 // right to delete any volume in it.
 func VolumeStorage(site string) string { return site + facts.StorageNamesVolumeStorageSuffix }
 
+// ImageStorage is the hypervisor storage that holds the images a site's
+// machines are made from, and nothing else, for the same reason: the right to
+// delete an image is the right to delete, and to read, all its storage holds.
+func ImageStorage(site string) string { return site + facts.StorageNamesImageStorageSuffix }
+
 var slugInvalid = regexp.MustCompile(`[^A-Za-z0-9]+`)
 
 // canonicalName is a name from the vault stored as the names made from it

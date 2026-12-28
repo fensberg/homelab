@@ -133,6 +133,17 @@ var Follows = map[string]string{
 	KustomizeVersion: KubectlVersion,
 }
 
+// DiskImagesPath is the hash of each Talos disk image a site's machines are
+// made from. In the module that names the image, because a release of the
+// platform holds the modules whole.
+const DiskImagesPath = "modules/infrastructure/machine-image/disk-images.json"
+
+// DiskImages is that file: each image's SHA-256, by its address.
+type DiskImages struct {
+	Comment string            `json:"_comment"`
+	SHA256  map[string]string `json:"sha256"`
+}
+
 // CarriedPath is what each version carries, as its publisher says. The order
 // writes it, and for an image a chart runs, what moves the chart.
 const CarriedPath = "scripts/carried-versions.json"

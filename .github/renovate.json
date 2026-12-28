@@ -160,7 +160,7 @@
   },
   "packageRules": [
     {
-      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, the versions that come with it, and what Cilium, the cloud controllers and Flux render to, with the schemas of their definitions. What the Python tools bring is written into it the same way when uv has made its own lock again",
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, the versions that come with it, and what Cilium, the cloud controllers and Flux render to, with the schemas of their definitions, and the hashes of the Talos images machines are made from. What the Python tools bring is written into it the same way when uv has made its own lock again",
       "matchFileNames": [
         "scripts/versions.env",
         "scripts/python/pyproject.toml"
@@ -181,7 +181,8 @@
           "infrastructure/flux-system/gotk-components.yaml",
           "modules/infrastructure/cluster/cloud-controllers/*.yaml",
           "modules/infrastructure/cluster/cni/cilium.yaml",
-          "modules/infrastructure/cluster/flux/kustomization.yaml"
+          "modules/infrastructure/cluster/flux/kustomization.yaml",
+          "modules/infrastructure/machine-image/disk-images.json"
         ],
         "executionMode": "branch"
       }

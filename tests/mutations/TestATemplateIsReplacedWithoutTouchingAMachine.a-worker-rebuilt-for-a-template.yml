@@ -1,0 +1,9 @@
+guard: TestATemplateIsReplacedWithoutTouchingAMachine
+file: modules/infrastructure/cluster/compute.tf
+find: "ignore_changes = [clone, cpu, memory]"
+replace: "ignore_changes = [cpu, memory]"
+mentions: "does not ignore which template it was cloned from"
+why: >
+  A template's number is another with every Talos, and a machine cloned from
+  another number is another machine: every worker would be destroyed at once.
+  (#741)

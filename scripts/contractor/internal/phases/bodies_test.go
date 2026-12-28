@@ -465,7 +465,6 @@ func TestMachinesAreNotBuiltBeforeTheHypervisorsAuthorityIsInTheVault(t *testing
 	f := newVerbFixture(t)
 	programOnPath(t, "op", `case "$2" in
   */hypervisor/authority) echo "[ERROR] that item has no such field" >&2; exit 1 ;;
-  *ssh_private_key) printf -- '-----BEGIN KEY-----\nbody\n-----END KEY-----\n' ;;
   *) echo operator ;;
 esac
 `)

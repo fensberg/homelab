@@ -69,8 +69,8 @@ func Render(ctx *run.Context) error {
 		// The datastore this node keeps machines' disks in: the storage
 		// for the driver's volumes is made beside it, on the same pool.
 		fmt.Fprintf(&inv, "          machine_disks: %q\n", h.Datastores.Disks)
-		// The storage this node downloads machine images to, which the
-		// playbook lets hold images the API can import (#741).
+		// The storage this node keeps images in, beneath which the playbook
+		// makes the site's own (#741).
 		fmt.Fprintf(&inv, "          machine_images: %q\n", h.Datastores.Images)
 		inv.WriteString("          ansible_user: root\n")
 	}
@@ -81,6 +81,24 @@ func Render(ctx *run.Context) error {
 	// Not a secret, but it lives beside the rendered files and is wiped
 	// with them, so the playbook only ever sees one site's values.
 	run.Info("writing per-site network values for Ansible")
+	siteVars := siteVariables(ctx.Site, net)
+	if err := os.WriteFile(ctx.SiteVars, []byte(siteVars), 0o644); err != nil {
+		return err
+	}
+
+	if err := config.AssertRenderedConfigComplete(ctx.ConfigTpl, ctx.ConfigRendered); err != nil {
+		return err
+	}
+	run.Ok("secrets rendered")
+
+	// And the credential its roots fetch the platform's release with. Here
+	// because Render is the first phase of every verb that runs tofu against
+	// an estate, so no root is ever initialised before it can fetch.
+	return fetchCredential(ctx)
+}
+
+// siteVariables is what the hypervisor's playbook is told of one site.
+func siteVariables(site string, net *config.SiteNetwork) string {
 	// The untrusted zones, as a list Ansible loops over.
 	//
 	// A list rather than a count and a set of scalars, because looping over it
@@ -98,7 +116,7 @@ func Render(ctx *run.Context) error {
 		zoneBlock = "dmz_zones:\n" + zones.String()
 	}
 
-	siteVars := fmt.Sprintf(`---
+	return fmt.Sprintf(`---
 sdn_subnet: %q
 sdn_gateway: %q
 advertise_routes: %q
@@ -110,21 +128,9 @@ control_plane_pool: %q
 worker_pool: %q
 untrusted_pool: %q
 volume_storage: %q
+image_storage: %q
 `, net.NodeCIDR, net.Gateway, net.SiteCIDR, net.ASN, net.VRFVNI, net.VNetVNI, net.VNet,
-		net.ControlPlanePool(), net.WorkerPool(), net.UntrustedPool(), config.VolumeStorage(ctx.Site)) + zoneBlock
-	if err := os.WriteFile(ctx.SiteVars, []byte(siteVars), 0o644); err != nil {
-		return err
-	}
-
-	if err := config.AssertRenderedConfigComplete(ctx.ConfigTpl, ctx.ConfigRendered); err != nil {
-		return err
-	}
-	run.Ok("secrets rendered")
-
-	// And the credential its roots fetch the platform's release with. Here
-	// because Render is the first phase of every verb that runs tofu against
-	// an estate, so no root is ever initialised before it can fetch.
-	return fetchCredential(ctx)
+		net.ControlPlanePool(), net.WorkerPool(), net.UntrustedPool(), config.VolumeStorage(site), config.ImageStorage(site)) + zoneBlock
 }
 
 // EnsureVaultSession makes sure `op` is present and signed in, and that the

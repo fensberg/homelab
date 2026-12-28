@@ -164,12 +164,6 @@ func planAsBuilt(ctx *run.Context, recordDir, released string, tofu asbuilt.Tofu
 	if adopted != merging {
 		summary = fmt.Sprintf("%s\n\n%s\n\n%s", strings.TrimRight(merging, "\n"), onceAdopted(ctx.Site), adopted)
 	}
-	// A change that has a template to build is refused: nothing a merge
-	// starts can deliver it.
-	undeliverable := forTheWorkstation(summary)
-	if undeliverable != "" {
-		summary = "REFUSED: " + undeliverable + "\n\n" + summary
-	}
 	// A change its hypervisor cannot hold leads with that, above the plan:
 	// the plan below is of a converge that would be refused before it
 	// built anything.
@@ -196,44 +190,7 @@ func planAsBuilt(ctx *run.Context, recordDir, released string, tofu asbuilt.Tofu
 	if restarts != "" {
 		return errors.New(restarts)
 	}
-	if undeliverable != "" {
-		return errors.New(undeliverable)
-	}
 	return nil
-}
-
-// forTheWorkstation is why a change that has a template to build is refused,
-// and nothing when it has none.
-//
-// Building a template needs SSH to the hypervisor, which a converge started
-// by a merge does not have (NotFromHereError). The plan can see a template
-// being made, so the pull request is red until a merge can deliver it (#741).
-// It used to be green with a notice, which said the converge would stop having
-// changed nothing; the converge failed part-way instead (#1407).
-func forTheWorkstation(summary string) string {
-	templates := []string{resourceOf(steps.Template), resourceOf(steps.ZoneTemplate)}
-	for _, line := range strings.Split(summary, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 2 || (fields[0] != "add" && fields[0] != "replace") {
-			continue
-		}
-		for _, template := range templates {
-			if strings.HasPrefix(fields[1], template) {
-				return "this change builds a template, which is done over SSH to the hypervisor. A converge started by a merge runs inside the cluster and cannot do that, so nothing the merge starts would deliver this change. It is refused until a site's machines are made without that SSH (#741)"
-			}
-		}
-	}
-	return ""
-}
-
-// resourceOf is a resource's own address, without the module it is in: how
-// a plan's summary names it.
-func resourceOf(address string) string {
-	parts := strings.Split(address, ".")
-	if len(parts) < 2 {
-		return address
-	}
-	return strings.Join(parts[len(parts)-2:], ".")
 }
 
 // heldToTheRecordedHardware holds the site's machines, as this change plans

@@ -1,9 +1,9 @@
 guard: TestTheImageStorageTakesImagesToImport
 file: management/hypervisor/tasks/image-storage.yml
-find: "'iso' in image_storage_holds"
-replace: "image_storage_holds is defined"
+find: "      - \"'iso' in (images_kept_in[0].content | default('') | split(','))\"\n"
+replace: "      - images_kept_in is defined\n"
 mentions: "did not refuse saying"
 why: >
-  A host that does not say what its storage holds reads as one that holds
-  nothing, and the list is then written over with import alone. Refused, it
-  is left as it was. (#741)
+  A host that does not say what its image storage holds is not one this
+  knows, and what the storage holds is written again further down. Refused,
+  it is left as it was. (#741)

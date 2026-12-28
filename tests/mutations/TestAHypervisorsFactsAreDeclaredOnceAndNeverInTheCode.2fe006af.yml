@@ -1,7 +1,7 @@
 guard: TestAHypervisorsFactsAreDeclaredOnceAndNeverInTheCode
 file: modules/infrastructure/cluster/compute.tf
-find: "  datastore_id = local.datastores[each.value].images\n  node_name    = local.hostnames[each.value]\n  url          = \"https://factory.talos.dev/image/${local.schematic_id}"
-replace: "  datastore_id = \"local-iso\"\n  node_name    = local.hostnames[each.value]\n  url          = \"https://factory.talos.dev/image/${local.schematic_id}"
+find: "  datastore_id       = local.image_storage\n  node_name          = local.hostnames[each.value]\n  url                = module.machine_image.disk_image.url"
+replace: "  datastore_id       = \"local-iso\"\n  node_name          = local.hostnames[each.value]\n  url                = module.machine_image.disk_image.url"
 mentions: "a hypervisor fact the config declares"
 why: >
   A storage name written into the code is a host nobody can describe without

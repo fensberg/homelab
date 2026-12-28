@@ -1,0 +1,8 @@
+guard: TestNothingLogsInToAHypervisor
+file: modules/infrastructure/cluster/compute.tf
+find: "    import_from  = proxmox_download_file.talos_disk_image[each.value].id"
+replace: "    file_id      = proxmox_download_file.talos_disk_image[each.value].id"
+mentions: "which the provider imports over SSH"
+why: >
+  A disk named by file_id is imported by commands run on the host, so a
+  converge started by a merge cannot build it. (#741)

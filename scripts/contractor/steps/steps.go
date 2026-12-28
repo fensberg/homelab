@@ -84,10 +84,9 @@ type Step struct {
 // root applies everything in it, which is why the plan of a root's last step
 // is that root's whole plan.
 var Converge = []Step{
-	// Download the image (API only), build one template per hypervisor from
-	// it (the only step needing SSH), then clone from the template - a native
-	// Proxmox operation with the provider's own retries, so all the control
-	// planes together are safe.
+	// Download the image, build one template per hypervisor from it, then
+	// clone from the template - a native Proxmox operation with the provider's
+	// own retries, so all the control planes together are safe.
 	{Root: config.ClusterRoot, Phase: "compute", Label: "compute: disk image", Say: "creating the disk image", Targets: []string{DiskImage}},
 	{Root: config.ClusterRoot, Phase: "compute", Label: "compute: template", Say: "creating the Talos template", Targets: []string{Template}},
 	{Root: config.ClusterRoot, Phase: "compute", Label: "compute: vms", Say: "cloning the control-plane VMs", Targets: []string{ControlPlanes}},

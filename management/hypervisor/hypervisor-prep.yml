@@ -11,7 +11,7 @@
 #   ansible-playbook -i inventory.yml hypervisor-prep.yml --tags sdn
 #   ansible-playbook -i inventory.yml hypervisor-prep.yml -e do_dist_upgrade=true
 #
-# Tags: repos, packages, tailscale, rbac, ssh-import, sdn, routing,
+# Tags: repos, packages, tailscale, rbac, disk-import-account, sdn, routing,
 # machine-images
 # =============================================================================
 - name: Bootstrap Proxmox VE nodes for OpenTofu and mesh networking
@@ -88,19 +88,10 @@
       - Sys.Audit
       - Sys.AccessNetwork
 
-    # A separate, narrower system account for the one thing the Proxmox API
-    # token cannot do: bpg/proxmox needs to SSH into the node itself to turn
-    # a downloaded disk image into an actual VM disk (see compute.tf). This
-    # is not the Talos guest - Talos has no SSH daemon and nothing here
-    # reaches one. Kept as its own account, rather than reusing the API
-    # token's identity or root, so a leaked key's blast radius is the three
-    # sudo rules below and nothing else.
+    # The account that imported disks over SSH, which
+    # tasks/disk-import-account.yml removes, and where its sudo rules are.
     disk_import_user: "svc-terraform"
-    # /var/tmp, not /tmp: /tmp is commonly tmpfs, and community.crypto's
-    # openssh_keypair sets file attributes (chattr) as part of writing the
-    # key, which tmpfs rejects with "Operation not supported". /var/tmp is
-    # meant to survive reboots and is essentially never tmpfs.
-    disk_import_key_path: "/var/tmp/{{ disk_import_user }}_ed25519"
+    sudo_rules: /etc/sudoers.d
 
     # What the host's exporter answers as - the name in its certificate, and
     # the Service the cluster reaches it by - and which field of the vault's
@@ -179,6 +170,12 @@
     # else. Both are the site's own, written by the Render phase.
     worker_pool: "UNSET"
     volume_storage: "UNSET"
+    # The storage that holds the images the site's machines are made from and
+    # nothing else, and what the converge's token may do in it: download one,
+    # read it, and delete it. Named by the Render phase.
+    image_storage: "UNSET"
+    image_role: "MachineImages"
+    image_privs: "Datastore.Allocate,Datastore.AllocateTemplate,Datastore.Audit"
     # The pool of the site's control planes. With the workers' and the
     # untrusted machines', it is every machine of the site, which the cloud
     # controller reads. Written by the Render phase.
@@ -661,11 +658,9 @@
       tags: [rbac]
 
     # A token can exist in Proxmox with no secret anywhere in 1Password if an
-    # earlier run created it and then failed before storing it (the same
-    # class of gap the SSH credential below guards against). Proxmox never
-    # lets an existing token's secret be read back, so "it already exists"
-    # is not recoverable here the way it is for the SSH key - the only way
-    # out is to delete the orphan and mint a replacement.
+    # earlier run created it and then failed before storing it.
+    # Proxmox never lets an existing token's secret be read back, so the only
+    # way out is to delete the orphan and mint a replacement.
     - name: Delete an orphaned token that has no secret stored anywhere
       ansible.builtin.command: >-
         pveum user token remove {{ pve_user }}@{{ pve_realm }} {{ pve_token_id }}
@@ -774,166 +769,12 @@
       tags: [rbac]
 
     # ========================================================================
-    # 5. SSH access for disk-import operations
+    # 5. The account that imported disks over SSH goes
     # ========================================================================
-    # Confirmed directly from the provider's source
-    # (proxmoxtf/resource/vm/disk/disk.go, this pinned tag): creating a VM
-    # disk from a file_id runs exactly three commands over SSH, via sudo if
-    # the connected user is not root - `pvesm path`, `qm disk import`, and
-    # `qm set`. The sudoers rule below grants exactly those three and nothing
-    # more, mirroring how the Proxmox API token above is scoped to a named
-    # role rather than Administrator.
-    - name: Create the dedicated disk-import service user
-      ansible.builtin.user:
-        name: "{{ disk_import_user }}"
-        system: true
-        # Not /usr/sbin/nologin: that shell's entire job is to print "This
-        # account is currently not available." and refuse to run anything,
-        # for ANY command execution over SSH - not just interactive
-        # sessions. bpg/proxmox needs to actually run pvesm/qm commands
-        # through this account's SSH session, which nologin blocks
-        # unconditionally. The sudoers rule above is what actually restricts
-        # this account, not the shell.
-        shell: /bin/bash
-        create_home: true
-      register: disk_import_user_created
-      tags: [ssh-import]
-
-    # Confirmed from the provider's own source (proxmox/ssh/client.go,
-    # probeSudo): before running the real commands, bpg/proxmox checks
-    # whether sudo is usable by running `sudo -n /usr/sbin/pvesm apiinfo`
-    # and, if that fails, `sudo -n /usr/sbin/qm --help`. Neither of those
-    # was in this list - so `sudo -n` failed silently, the provider decided
-    # sudo was not available, and every real command below then ran as the
-    # plain unprivileged user instead of root. That is what produced
-    # "ipcc_send_rec failed" / "Unable to load access control list" - not a
-    # concurrency problem, not a permissions-too-narrow-for-security
-    # problem, just these two read-only probe commands missing from the
-    # allowlist they need to be on for the probe to succeed at all.
-    - name: Grant the service user sudo rights scoped to exactly what bpg/proxmox runs over SSH
-      ansible.builtin.copy:
-        dest: "/etc/sudoers.d/{{ disk_import_user }}"
-        content: |
-          {{ disk_import_user }} ALL=(root) NOPASSWD: /usr/sbin/pvesm path *, /usr/sbin/pvesm apiinfo, /usr/sbin/qm disk import *, /usr/sbin/qm set *, /usr/sbin/qm --help
-        mode: "0440"
-        validate: "visudo -cf %s"
-      tags: [ssh-import]
-
-    # Whether to bootstrap the keypair is decided by whether 1Password
-    # already has it, not by whether the Linux account was just created in
-    # this run - those two can disagree. A run that creates the account but
-    # then fails before storing the key (as an earlier run here did, on a
-    # chattr/tmpfs error) leaves the account present but no credential
-    # anywhere; gating on account-creation would make every later re-run
-    # silently skip the entire rest of this section forever, since the
-    # account already exists. Checking the actual target resource - same
-    # idiom as the role and token existence checks above - avoids that.
-    - name: Check whether the SSH credential already exists in 1Password
-      ansible.builtin.command: >-
-        op read op://{{ site_name }}/{{ op_item }}/ssh_private_key
-      register: existing_ssh_credential
-      delegate_to: localhost
-      become: false
-      changed_when: false
-      failed_when: false
-      tags: [ssh-import]
-
-    # Generated fresh on the control node (this devbox), shown once, then
-    # removed from local disk - the same one-shot pattern as the API token
-    # secret above.
-    - name: Generate an SSH keypair for the service user
-      community.crypto.openssh_keypair:
-        path: "{{ disk_import_key_path }}"
-        type: ed25519
-        comment: "{{ disk_import_user }}@{{ inventory_hostname }} - bpg/proxmox disk import"
-      register: disk_import_keypair
-      delegate_to: localhost
-      become: false
-      when: existing_ssh_credential.rc != 0
-      tags: [ssh-import]
-
-    - name: Authorize the public key for the service user
-      ansible.posix.authorized_key:
-        user: "{{ disk_import_user }}"
-        key: "{{ lookup('file', disk_import_key_path + '.pub') }}"
-        state: present
-      when: existing_ssh_credential.rc != 0
-      tags: [ssh-import]
-
-    # Written directly into 1Password rather than shown for a human to paste
-    # in - see the token-secret task above for why. --rawfile reads the key
-    # straight from the file generated a few tasks up, so the private key
-    # never becomes a command-line argument (a jq --arg would) or an Ansible
-    # variable that might end up in a log; adds ssh_username/ssh_private_key
-    # to the hypervisor item since they don't exist there yet.
-    - name: Store the SSH credential in 1Password
-      ansible.builtin.shell:
-        executable: /bin/bash
-        cmd: |
-          set -o pipefail
-          op item get {{ op_item }} --vault {{ site_name }} --format=json | jq --arg user "{{ disk_import_user }}" --rawfile key {{ disk_import_key_path }} '
-            .fields |= (
-                map(select(.label != "ssh_username" and .label != "ssh_private_key"))
-                + [
-                    {id: "ssh_username", type: "STRING", label: "ssh_username", value: $user},
-                    {id: "ssh_private_key", type: "CONCEALED", label: "ssh_private_key", value: $key}
-                  ]
-              )
-          ' | op item edit {{ op_item }} --vault {{ site_name }}
-      delegate_to: localhost
-      become: false
-      when: existing_ssh_credential.rc != 0
-      tags: [ssh-import]
-
-    # Same reasoning as the token-secret verification above: a successful
-    # write doesn't prove the value is right. This runs before the local key
-    # is deleted on purpose - if the comparison fails, the play stops here
-    # and the only good copy of the key is still on disk to recover from.
-    - name: Read back the stored SSH credential for verification
-      ansible.builtin.shell:
-        executable: /bin/bash
-        cmd: |
-          set -o pipefail
-          op item get {{ op_item }} --vault {{ site_name }} --format=json | jq -c '{
-            ssh_username: ([.fields[] | select(.label=="ssh_username")][0].value),
-            ssh_private_key: ([.fields[] | select(.label=="ssh_private_key")][0].value)
-          }'
-      register: stored_ssh
-      delegate_to: localhost
-      become: false
-      when: existing_ssh_credential.rc != 0
-      changed_when: false
-      tags: [ssh-import]
-
-    - name: Verify the SSH credential round-tripped into 1Password correctly
-      ansible.builtin.assert:
-        that:
-          - >-
-            (stored_ssh.stdout | from_json).ssh_username == disk_import_user
-          - >-
-            (stored_ssh.stdout | from_json).ssh_private_key.rstrip('\n') ==
-            lookup('file', disk_import_key_path).rstrip('\n')
-        fail_msg: >-
-          The SSH private key written to 1Password does not match the key
-          generated and authorized on the host. The local copy at
-          {{ disk_import_key_path }} has deliberately NOT been deleted -
-          check the {{ op_item }} item in the {{ site_name }} vault by hand
-          before re-running this playbook.
-        success_msg: "SSH credential verified in 1Password."
-      when: existing_ssh_credential.rc != 0
-      tags: [ssh-import]
-
-    - name: Remove the private key from local disk
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop:
-        - "{{ disk_import_key_path }}"
-        - "{{ disk_import_key_path }}.pub"
-      delegate_to: localhost
-      become: false
-      when: existing_ssh_credential.rc != 0
-      tags: [ssh-import]
+    # In a file of its own, which says why and is tested whole (#741).
+    - name: Remove the account that imported disks over SSH
+      ansible.builtin.import_tasks: tasks/disk-import-account.yml
+      tags: [disk-import-account]
 
     # ========================================================================
     # 6. SDN
@@ -2722,10 +2563,9 @@
       tags: [cache]
 
     # ========================================================================
-    # 12. The image storage takes images to import
+    # 12. The site's own storage for the images its machines are made from
     # ========================================================================
-    # First step to building machine templates through the API and not over
-    # SSH (#741). In a file of its own, which says why and is tested whole.
-    - name: Let the image storage take images to import
+    # In a file of its own, which says why and is tested whole (#741).
+    - name: Give the site a storage for its machines' images
       ansible.builtin.import_tasks: tasks/image-storage.yml
       tags: [machine-images]

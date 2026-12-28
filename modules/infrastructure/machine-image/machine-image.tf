@@ -11,8 +11,8 @@
 
 locals {
   # --- platform ------------------------------------------------------------
-  # This line, not schematic_id, is what selects extension versions. The image
-  # URL in compute.tf is factory.talos.dev/image/<schematic>/<talos_version>/…,
+  # This line, not schematic_id, is what selects extension versions. The image's
+  # URL is factory.talos.dev/image/<schematic>/<talos_version>/…,
   # and the Factory resolves each extension to the build matching that Talos
   # release. The schematic pins *which* extensions; this pins *their versions*.
   #
@@ -147,6 +147,26 @@ locals {
   # applies to both: an image change reaches a running estate only through a
   # rebuild.
   dmz_schematic_id = "70d243b7e2cbe699e4db5e73356a2add6b4bb8e34eadba9db22c823110e79099"
+
+  # The Talos image variant the Factory is asked for.
+  #
+  # `nocloud` is the platform - it makes Talos read its configuration from a
+  # cloud-init datasource, which is how compute.tf hands each node its address -
+  # and `amd64` is the architecture. Both were correct and undeclared, spelled
+  # into two image URLs where nothing said they were a choice (#360).
+  #
+  # Defensible on x86 Proxmox and not universal: a fork on arm64 hardware, or
+  # one handing configuration to nodes some other way, changes this line. That
+  # it is one line is the point.
+  image_variant = "nocloud-amd64"
+
+  # The SHA-256 of each disk image, by its address. `task order-deliveries`
+  # writes it from the version, the schematics and the variant above
+  # (scripts/procurement/order-images.go), so an image any of the three was
+  # changed for has no hash here until it is ordered.
+  ordered_images = jsondecode(file("${path.module}/disk-images.json")).sha256
+  image_url      = "https://factory.talos.dev/image/${local.schematic_id}/${local.talos_version}/${local.image_variant}.qcow2"
+  dmz_image_url  = "https://factory.talos.dev/image/${local.dmz_schematic_id}/${local.talos_version}/${local.image_variant}.qcow2"
 }
 
 output "talos_version" {
@@ -173,4 +193,22 @@ output "dmz_schematic_id" {
 # the schematic its disk image was built from, at this release.
 output "installer_image" {
   value = "factory.talos.dev/installer/${local.schematic_id}:${local.talos_version}"
+}
+
+# The disk image a trusted machine's template is built from, and the hash the
+# hypervisor holds it to. An image that was not ordered has none, and nothing
+# is planned with it: OpenTofu's refusal quotes the line it stopped at.
+output "disk_image" {
+  value = {
+    url    = local.image_url
+    sha256 = local.ordered_images[local.image_url] # not ordered yet: run task order-deliveries
+  }
+}
+
+# The same for an untrusted machine's.
+output "dmz_disk_image" {
+  value = {
+    url    = local.dmz_image_url
+    sha256 = local.ordered_images[local.dmz_image_url] # not ordered yet: run task order-deliveries
+  }
 }
