@@ -637,6 +637,29 @@ could hold back others with nobody knowing.
   goes in steps.
 - **The shared pull request keeps its mix,** a new minor version of Go with it.
 
+### An update a site runs is red until something has run it
+
+- **Refused until its kind is run (2026-12-28, the operator, #1409).** A
+  chart, an image, Cilium, Talos or Kubernetes at another version was green
+  once it rendered, its settings fitted and it planned. Nothing had started
+  it, or put it over the version the site runs. A green that is not true is
+  worse than a red check, because it hides what is not covered. So
+  `policy/conftest/rules/site_updates_are_run` refuses every such update,
+  security fixes too, and its `run_by` names the check that runs each kind.
+  It is empty today. A check that runs one lands with its line there, and
+  that kind can be green again.
+- **It is asked where the weakening gate is asked.** That one already hands
+  main's rules every file a change touches, before and after, and is
+  required. So there is no new job and no new check to require, and the
+  refusal shows under `scan / weakening`. A job of its own was the other way,
+  and would have read the same files again to say it under a better name.
+- **A version nobody has placed is refused.** Each name in
+  `scripts/versions.env` is something a site runs or a tool the checks run
+  on. A tool's update stays free: the change's own checks are run with it.
+- **What it held when it was made.** Of 17 open updates it refused 10. Three
+  of those had been green: the monitoring chart, Cilium and Kubernetes. Of the
+  last 40 merges it would have refused three, each an update to a site.
+
 ### How long a version waits
 
 **Chose:** seven days, for what a bot proposes. A version we pick ourselves
@@ -1051,6 +1074,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-28 | A fix goes to the latest safe version and not the smallest, found when 13 open pull requests were read one by one: Node, pnpm and Cilium were each behind a safer one          |
 | 2026-12-28 | An update that was set aside stayed in the code of #1234, which no longer named it. A run now decides first, and builds such a pull request from `main` (#1398)                |
 | 2026-12-28 | A new Kubernetes was green, though a site that stands refuses it: nothing had planned it. A change to any file the modules read is planned now (#1402)                         |
+| 2026-12-28 | An update to what a site runs is refused until a check has run it over the version before (#1409): three open ones were green with nothing having started them                 |
 
 ## Deferred
 

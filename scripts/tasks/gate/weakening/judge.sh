@@ -9,7 +9,12 @@
 #   - a Go test file: Semgrep, with the reader beside this script
 #     (go-tests.yml) - each test by name, and its assertions;
 #   - a rule (.rego): OPA's parser - its package, and its rules by name;
-#   - OpenTofu (.tf, .tftest.hcl), YAML, TOML and JSON: Conftest's parsers.
+#   - OpenTofu (.tf, .tftest.hcl), YAML, TOML, JSON and scripts/versions.env:
+#     Conftest's parsers.
+#
+# The same document says which versions the change moves, so the rule that a
+# site takes none that nothing has run is judged from it as well
+# (policy/conftest/rules/site_updates_are_run, #1409).
 #
 # Everything else is handed over unparsed. Which files are which kind, and
 # what counts as a weakening, is the rule's to say and nobody else's.
@@ -110,6 +115,8 @@ go_tests "$scratch/before" >"$scratch/go-before.json"
 go_tests "$scratch/after" >"$scratch/go-after.json"
 
 # parse WHICH PATH: one side of one file, as JSON, or null.
+# --combine is said here and not left to conftest.toml: that one is the
+# change's own, and without it every file parses to a shape read as nothing.
 parse() {
 	local file="$scratch/$1/$2"
 	if [ ! -f "$file" ]; then
@@ -124,8 +131,14 @@ parse() {
 				rules: ([.rules[].head | (.name // .ref[0].value)] | group_by(.) | map({key: .[0], value: length}) | from_entries)}' ||
 			echo null
 		;;
-	*.tf | *.hcl) conftest parse --parser hcl2 "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
-	*.yaml | *.yml | *.toml | *.json) conftest parse "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
+	*.tf | *.hcl) conftest parse --combine --parser hcl2 "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
+	# What a site is given: every object in the file, and not the first alone,
+	# which for a chart is the namespace it goes in.
+	clusters/*.yaml | clusters/*.yml | infrastructure/*.yaml | infrastructure/*.yml | modules/*.yaml | modules/*.yml)
+		conftest parse --combine "$file" 2>/dev/null | jq '[.[].contents]' || echo null
+		;;
+	scripts/versions.env) conftest parse --combine --parser dotenv "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
+	*.yaml | *.yml | *.toml | *.json) conftest parse --combine "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
 	*) echo null ;;
 	esac
 }
@@ -159,5 +172,5 @@ jq -n --slurpfile files "$scratch/files.json" --slurpfile reasons "$scratch/reas
 	'{weakening: {files: $files[0], proof_reasons: $reasons[0]}}' >"$scratch/change.json"
 
 echo "read $(jq length "$scratch/files.json") file(s), from ${before} to ${HEAD}, judged by ${RULES_FROM}"
-conftest test --no-color --combine --namespace rules.weakening \
+conftest test --no-color --combine --namespace rules.weakening --namespace rules.site_updates_are_run \
 	--policy "$scratch/judge/policy/conftest" "$scratch/change.json"

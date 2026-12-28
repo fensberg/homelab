@@ -1,0 +1,9 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: "\tnot name in tools\n"
+replace: "\tname in tools\n"
+mentions: "test_a_version_in_neither_list_is_refused"
+why: >
+  A version nobody placed may be one a site runs. Passed as a tool, a new
+  part of the cluster would move with nothing having run it, and nothing
+  would say so. (#1409)
