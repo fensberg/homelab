@@ -40,4 +40,4 @@ pmOnFail: error
 # micromark-extension-math's ^0.16.0 cannot leave. Goes when that range
 # takes 0.18.2 or later and markdownlint takes that release (#1156).
 overrides:
-  katex: 0.18.2
+  katex: 0.19.1
