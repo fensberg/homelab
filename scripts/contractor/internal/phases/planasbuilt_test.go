@@ -498,8 +498,37 @@ func TestAPlanThatCannotDoTheSumSaysSo(t *testing.T) {
 	}
 }
 
-// A plan that builds a template says, above itself, that the converge is
-// the workstation's; one that builds none says nothing of it.
+// A change that builds a template is refused, with the reason above its plan:
+// the converge its merge starts could not deliver it. Green and a notice was
+// how the Talos release was merged that then failed part-way (#1407).
+func TestAChangeWhoseTemplateAMergeCannotBuildIsRefused(t *testing.T) {
+	for action, refused := range map[string]bool{`"delete", "create"`: true, `"create"`: true, `"update"`: false, `"no-op"`: false} {
+		ctx := recordContext(t)
+		ctx.CommentOut = filepath.Join(t.TempDir(), "comment.md")
+		for _, root := range ctx.Roots() {
+			if err := os.MkdirAll(root.Dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tofu := func(dir string, _ []string, args ...string) ([]byte, []byte, error) {
+			if args[0] != "show" {
+				return nil, nil, nil
+			}
+			return []byte(`{"format_version": "1.2", "resource_changes": [{"address": "` + steps.Template +
+				`[\"node0\"]", "mode": "managed", "type": "` + steps.MachineResource + `", "change": {"actions": [` + action + `]}}]}`), nil, nil
+		}
+		err := planAsBuilt(ctx, savedRecord(t), aRelease, tofu, noModulesOfItsOwn, judgedFine)
+		comment, _ := os.ReadFile(ctx.CommentOut)
+		if (err != nil) != refused {
+			t.Errorf("a template to %s: refused = %v: %v", action, err != nil, err)
+		}
+		if strings.Contains(string(comment), "REFUSED: this change builds a template") != refused {
+			t.Errorf("a template to %s: the comment does not say so, or says it for nothing:\n%s", action, comment)
+		}
+	}
+}
+
+// What the refusal is read from: a plan that builds a template, and no other.
 func TestAPlanThatBuildsATemplateSaysItIsForTheWorkstation(t *testing.T) {
 	for name, c := range map[string]struct {
 		summary string
@@ -511,12 +540,12 @@ func TestAPlanThatBuildsATemplateSaysItIsForTheWorkstation(t *testing.T) {
 		"machines and no template":    {"  add     " + resourceOf(steps.ZoneMachines) + `["<redacted>"]` + "\n", false},
 		"nothing at all":              {"", false},
 	} {
-		got := forTheWorkstation("site0", c.summary)
+		got := forTheWorkstation(c.summary)
 		if (got != "") != c.says {
 			t.Errorf("%s: said %q", name, got)
 		}
-		if c.says && (!strings.Contains(got, "task converge SITE=site0") || !strings.Contains(got, "NEEDS THE WORKSTATION")) {
-			t.Errorf("%s: the notice does not say what to run:\n%s", name, got)
+		if c.says && !strings.Contains(got, "over SSH") {
+			t.Errorf("%s: the refusal does not say why:\n%s", name, got)
 		}
 	}
 	if resourceOf("module.somewhere.a_type.a_name") != "a_type.a_name" || resourceOf("alone") != "alone" {

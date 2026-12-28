@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"homelab/contractor/config"
 	"homelab/contractor/internal/run"
 	"homelab/contractor/steps"
+	"homelab/details/console"
 )
 
 // aTemplate is one template in a plan, and what the plan does to it.
@@ -20,18 +20,19 @@ func aTemplate(address string, actions ...string) string {
 }
 
 // A converge that would build a template, for the first time or in place of
-// one that is there, is refused where the hypervisor's SSH does not answer,
-// says which template and where to run it, and has written nothing. Where SSH
-// answers there is nothing to find out, so nothing is planned.
+// one that is there, is refused in a workflow, says which template and where to
+// run it, and has written nothing. At a workstation there is nothing to find
+// out, so nothing is planned.
+//
+// The hypervisor's SSH port is never asked. It answers from inside the cluster
+// at the address the config gives, and the provider connects to another, which
+// does not: asked that way, no converge was ever refused.
 func TestAConvergeWithATemplateToBuildIsForTheWorkstation(t *testing.T) {
-	cfg := &config.Config{Sites: map[string]config.Site{"site0": {
-		Hypervisor: config.Hypervisor{Nodes: map[string]config.Node{"node0": {IP: "192.0.2.10"}}},
-	}}}
 	for name, c := range map[string]struct {
-		changes []string // what the plan does to the templates
-		zones   bool
-		answers bool
-		refused string
+		changes     []string // what the plan does to the templates
+		zones       bool
+		workstation bool
+		refused     string
 	}{
 		"every template stands":                      {[]string{aTemplate(steps.Template, "no-op"), aTemplate(steps.ZoneTemplate, "no-op")}, true, false, ""},
 		"one changed in place":                       {[]string{aTemplate(steps.Template, "update")}, false, false, ""},
@@ -45,18 +46,17 @@ func TestAConvergeWithATemplateToBuildIsForTheWorkstation(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx, calls := aSiteWhosePlanIs(t, `{"format_version": "1.2", "resource_changes": [`+strings.Join(c.changes, ", ")+`]}`)
 			awaitTCP = func(addr string, _, _ time.Duration) bool {
-				if addr != "192.0.2.10:22" {
-					t.Errorf("asked whether %s answers", addr)
-				}
-				return c.answers
+				t.Errorf("asked whether %s answers, which says nothing", addr)
+				return true
 			}
-			err := templatesCanBeBuiltFromHere(ctx, cfg, c.zones)
+			t.Setenv(console.ActionsVariable, map[bool]string{true: "", false: "true"}[c.workstation])
+			err := templatesCanBeBuiltFromHere(ctx, c.zones)
 
 			ran := calls()
-			if c.answers && ran != "" {
-				t.Errorf("SSH answers, and it planned all the same:\n%s", ran)
+			if c.workstation && ran != "" {
+				t.Errorf("at a workstation, and it planned all the same:\n%s", ran)
 			}
-			if !c.answers {
+			if !c.workstation {
 				if !strings.Contains(ran, "-target="+steps.Template) {
 					t.Errorf("the site's template was not planned:\n%s", ran)
 				}
@@ -87,14 +87,11 @@ func TestAConvergeWithATemplateToBuildIsForTheWorkstation(t *testing.T) {
 
 // A plan that cannot be made or read is not a plan with no template in it.
 func TestATemplateThatCannotBePlannedStopsTheConverge(t *testing.T) {
-	cfg := &config.Config{Sites: map[string]config.Site{"site0": {
-		Hypervisor: config.Hypervisor{Nodes: map[string]config.Node{"node0": {IP: "192.0.2.10"}}},
-	}}}
 	for name, plan := range map[string]string{"refused": "", "not a plan": "not JSON"} {
 		t.Run(name, func(t *testing.T) {
 			ctx, _ := aSiteWhosePlanIs(t, plan)
-			awaitTCP = func(string, time.Duration, time.Duration) bool { return false }
-			err := templatesCanBeBuiltFromHere(ctx, cfg, false)
+			t.Setenv(console.ActionsVariable, "true")
+			err := templatesCanBeBuiltFromHere(ctx, false)
 			var elsewhere *NotFromHereError
 			if err == nil || errors.As(err, &elsewhere) {
 				t.Errorf("want the plan's own failure, got: %v", err)

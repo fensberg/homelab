@@ -410,13 +410,12 @@ func TestAConvergeThatCannotReplaceATemplateWritesNothing(t *testing.T) {
 		`{"format_version": "1.2", "resource_changes": [`+aTemplate(steps.Template, "delete", "create")+`]}`)
 	// A rename to settle, which is the first thing a converge writes.
 	mustWriteFile(t, filepath.Join(f.ctx.Dir, "moved.tf"), "moved {\n  from = a.before\n  to   = a.tracked\n}\n")
-	answers := awaitTCP
-	awaitTCP = func(addr string, limit, pause time.Duration) bool {
-		return !strings.HasSuffix(addr, ":22") && answers(addr, limit, pause)
-	}
 	f.run(t, "take-over")
 	before, _ := f.calls(t)
 
+	// In a workflow, as a merge starts it. The hypervisor's SSH port answers
+	// here, as it does from inside the cluster.
+	t.Setenv(console.ActionsVariable, "true")
 	var elsewhere *NotFromHereError
 	if err := Run(f.ctx, "compute"); !errors.As(err, &elsewhere) {
 		t.Fatalf("was not refused as a converge for the workstation: %v", err)

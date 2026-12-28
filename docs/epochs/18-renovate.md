@@ -116,6 +116,15 @@ follow for the work here. A green one has to be the one best choice, since
 nobody would look. And a red one is mended at its cause, for every update of its
 kind, and never only made green.
 
+**An update is red until the engine can deliver it (2026-12-28, the operator).**
+The open pull requests are the engine's acceptance tests: they wait until it
+builds them, confirms them and accepts them itself. A green one that should
+not be is a gap in what is tested, and worse than a red one, because nobody
+looks at it. So a green one is read as critically as a red one, and turning
+the dishonest greens red comes before what makes them green again. The first
+is Talos, whose plan passed with a notice. For the rest, nothing runs an
+update before the live site does (#1409).
+
 ## Why
 
 Talos 1.14.0 came out on 2026-09-16. Nothing had proposed it three months
