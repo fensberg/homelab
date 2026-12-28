@@ -1,0 +1,10 @@
+guard: TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom
+file: scripts/tasks/gate/sites-to-plan.sh
+find: 'built_from <<<"${read_too}"'
+replace: 'forgotten <<<"${read_too}"'
+mentions: "a change to shared/a-fact.json"
+why: >
+  The modules read files from outside their own directory, and which
+  Kubernetes and which Talos the machines run is in one of them. A change to
+  it alone passes the required plan with nothing planned, and the rules that
+  judge a plan are not asked.

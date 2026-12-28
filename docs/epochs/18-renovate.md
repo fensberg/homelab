@@ -1041,6 +1041,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-27 | Nothing is proposed that needs more than we run, whatever kind of thing it is, after one of four Go packages held up the rest (#1254)                                          |
 | 2026-12-28 | A fix goes to the latest safe version and not the smallest, found when 13 open pull requests were read one by one: Node, pnpm and Cilium were each behind a safer one          |
 | 2026-12-28 | An update that was set aside stayed in the code of #1234, which no longer named it. A run now decides first, and builds such a pull request from `main` (#1398)                |
+| 2026-12-28 | A new Kubernetes was green, though a site that stands refuses it: nothing had planned it. A change to any file the modules read is planned now (#1402)                         |
 
 ## Deferred
 
@@ -1049,7 +1050,8 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
   closed: when GitHub's registry says when a version reached it, or when the
   image is pulled from Docker Hub as well.
 - **Kubernetes' pull requests stay red** until epoch 05's Kubernetes stage
-  exists (2026-12-24).
+  exists (2026-12-24). The first came green, because nothing planned it, and
+  merged it would have stopped every later release of the platform (#1402).
 - **"Merged" is not "fixed" for a machine.** It takes a new version with a
   platform release, which comes later.
 - **Scanning inside the images we run,** for projects that announce nothing.

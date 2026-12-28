@@ -1,0 +1,9 @@
+guard: TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom
+file: scripts/tasks/gate/sites-to-plan.sh
+find: "jq -er "
+replace: "jq -r "
+mentions: "a manifest that holds nothing was answered"
+why: >
+  A manifest that names nothing is one that could not say what the modules
+  read. It is refused in words that name it, and not left to git to stumble
+  on, or to pass as nothing to plan.

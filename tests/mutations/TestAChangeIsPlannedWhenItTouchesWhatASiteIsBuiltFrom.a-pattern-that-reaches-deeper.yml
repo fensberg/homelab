@@ -1,0 +1,9 @@
+guard: TestAChangeIsPlannedWhenItTouchesWhatASiteIsBuiltFrom
+file: scripts/tasks/gate/sites-to-plan.sh
+find: '":(glob)" + .'
+replace: '"" + .'
+mentions: "a change to things/one/deeper/declared.json"
+why: >
+  In the platform's manifest a star stands for one name. Git takes one to
+  reach through directories unless it is told not to, and then plans changes
+  to files no module reads.
