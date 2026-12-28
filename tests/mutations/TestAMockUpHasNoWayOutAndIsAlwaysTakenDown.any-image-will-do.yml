@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "sha256sum --check --quiet"
+replace: "cat"
+mentions: "did not fail saying"
+why: >
+  The machines are the site's only if they are made from the image that was
+  ordered, held to the hash recorded for it. (#1409)

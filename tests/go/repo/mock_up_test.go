@@ -1,0 +1,102 @@
+package repo
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"homelab/tests/parsed"
+)
+
+// A site's mock-up is built with no way out, from what the site's release
+// names and nothing else, and is taken down however it ends (#1409).
+//
+// The programs are stand-ins and the files are this repository's own, read as
+// the release's: a file whose shape the script no longer reads fails here and
+// not on the machine that builds one.
+func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
+	light(t)
+	const image = "the image that was ordered"
+	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(image)))
+	for name, c := range map[string]struct {
+		downloaded string // what the image's address answers with
+		kubectl    string // what kubectl does
+		pulls      string // the images a machine can pull, as a pattern
+		built      bool   // machines were made, so they have to go
+		refused    string // what it says when it fails; empty, it passes
+	}{
+		"it comes up":                       {image, "", "*/pause:3.1[0-9]*", true, ""},
+		"another image than was ordered":    {"another", "", "*", false, "did NOT match"},
+		"what it runs never gets ready":     {image, `case "$*" in *pods*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "timed out waiting"},
+		"its machines reach the internet":   {image, "", "*", true, "reached the internet"},
+		"its machines cannot pull anything": {image, "", "none", true, "could not pull"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			logged := func(program string) string { return "echo \"" + program + " $*\" >>" + calls + "\n" }
+			root := repository(t)
+			path := fakeTools(t, map[string]string{
+				"git": logged("git") + `file="$PWD/${2#*:}"
+case "$file" in
+*disk-images.json) sed -E 's/"[0-9a-f]{64}"/"` + hash + `"/' "$file" ;;
+*) cat "$file" ;;
+esac`,
+				"curl":     logged("curl") + `while [ "$1" != -o ]; do shift; done; printf %s '` + c.downloaded + `' >"$2"`,
+				"qemu-img": logged("qemu-img"),
+				"sudo":     `exec "$@"`,
+				"free":     "",
+				"kubectl":  logged("kubectl") + c.kubectl,
+				"talosctl": logged("talosctl") + `case "$*" in
+"image k8s-bundle"*) echo registry.k8s.io/pause:3.10.2; echo ghcr.io/siderolabs/kubelet:v1 ;;
+"image cache-create"*) cat >` + calls + `.images ;;
+"cluster create"*) mkdir -p "$(sed -E 's/.*--state ([^ ]+).*/\1/' <<<"$*")"; touch "$(sed -E 's/.*--talosconfig ([^ ]+).*/\1/' <<<"$*")" ;;
+*"image pull"*) case "${!#}" in ` + c.pulls + `) ;; *) echo "could not pull ${!#}" >&2; exit 1 ;; esac ;;
+esac`,
+			})
+			stdout, stderr, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "SITE=site0"}}, "bash", "scripts/tasks/mock-up.sh")
+			said := string(stdout) + string(stderr)
+			if c.refused == "" && err != nil {
+				t.Fatalf("it failed: %v\n%s", err, said)
+			}
+			if c.refused != "" && (err == nil || !strings.Contains(said, c.refused)) {
+				t.Errorf("it did not fail saying %q: %v\n%s", c.refused, err, said)
+			}
+
+			body, _ := os.ReadFile(calls)
+			asked := strings.Split(strings.TrimSpace(string(body)), "\n")
+			at := func(start string) int {
+				return slices.IndexFunc(asked, func(line string) bool { return strings.HasPrefix(line, start) })
+			}
+			create, destroy := at("talosctl cluster create"), at("talosctl cluster destroy")
+			if (create >= 0) != c.built || (destroy > create) != c.built {
+				t.Fatalf("machines made at call %d and removed at call %d, want made and removed = %v:\n%s", create, destroy, c.built, body)
+			}
+			if !c.built {
+				return
+			}
+			for _, want := range []string{"--airgapped", "--image-cache-path", "--registry-mirror quay.io=", "--registry-mirror ghcr.io=", "--registry-mirror registry.k8s.io="} {
+				if !strings.Contains(asked[create], want) {
+					t.Errorf("the machines were made without %s:\n%s", want, asked[create])
+				}
+			}
+			for i, line := range asked {
+				if i > create && (strings.HasPrefix(line, "curl ") || strings.Contains(line, "cache-create")) {
+					t.Errorf("something was fetched once the machines ran: %s", line)
+				}
+				if strings.HasPrefix(line, "git ") && !strings.HasPrefix(line, "git show v") {
+					t.Errorf("a file was read from somewhere other than the site's release: %s", line)
+				}
+			}
+			images, _ := os.ReadFile(calls + ".images")
+			for _, want := range []string{"quay.io/cilium/cilium:", "ghcr.io/fluxcd/source-controller@sha256:", "ghcr.io/siderolabs/kubelet:"} {
+				if !strings.Contains(string(images), want) {
+					t.Errorf("%s was not fetched, and a machine with no way out cannot fetch it:\n%s", want, images)
+				}
+			}
+		})
+	}
+}

@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "if pull registry.k8s.io/pause:3.1; then"
+replace: "if false; then"
+mentions: "reached the internet"
+why: >
+  The machines are told to have no way out, and this is what sees whether
+  they have one. (#1409)

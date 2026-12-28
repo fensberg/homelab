@@ -958,6 +958,13 @@ tasks:
       # It builds the contractor and the engineer itself.
       - SITE="{{.SITE}}" bash scripts/tasks/plan/as-built.sh
 
+  mock-up:
+    desc: "Build a small copy of a site with no way out, say what it took, and remove it (SITE=)"
+    requires:
+      vars: [SITE]
+    cmds:
+      - SITE="{{.SITE}}" bash scripts/tasks/mock-up.sh
+
   sites:
     desc: "List the sites the config declares, as sites=<JSON list> (or SITE= alone)"
     cmds:
