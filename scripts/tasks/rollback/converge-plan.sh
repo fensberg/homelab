@@ -28,7 +28,6 @@ out="${GITHUB_OUTPUT:-/dev/stdout}"
 exact=true
 superseded=false
 waiting=false
-elsewhere=false
 detail=""
 for site in $(echo "$SITES" | tr -d '[]"' | tr ',' ' '); do
 	f="verdicts/$site"
@@ -58,15 +57,6 @@ for site in $(echo "$SITES" | tr -d '[]"' | tr ',' ' '); do
 		waiting=true
 		detail="${detail}- ${site}: the cluster was not ready, and nothing was applied\n"
 		;;
-	# A converge for the workstation: it has a template to build,
-	# which needs SSH to the hypervisor, and that does not answer
-	# from inside the cluster. Nothing was applied and the change
-	# is not at fault, so it is neither a revert nor "not known"
-	# (#741).
-	5)
-		elsewhere=true
-		detail="${detail}- ${site}: a converge for the workstation, and nothing was applied\n"
-		;;
 	*)
 		exact=false
 		detail="${detail}- ${site}: failed with exit ${code} - something may have been written\n"
@@ -83,11 +73,6 @@ fi
 # others did, the cluster is the first thing to look at.
 if [ "$exact" = true ] && [ "$waiting" = true ]; then
 	exact=waiting
-fi
-# And one site whose converge is the workstation's holds a revert
-# back the same way: the change is good and is waiting for a person.
-if [ "$exact" = true ] && [ "$elsewhere" = true ]; then
-	exact=workstation
 fi
 # Why, in the converge's own words: from where it halted to its end, for
 # each site that left a log. A revert that is opened leads with this, so

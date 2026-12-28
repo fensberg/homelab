@@ -185,7 +185,6 @@ func TestAFailedConvergesVerdictSaysWhetherMainCanBeReturnedExactly(t *testing.T
 		{"every site failed before applying", map[string]string{"site0": "2", "site1": "0"}, "true", []string{"- site0: failed before anything was applied", "- site1: converged"}},
 		{"main had moved on", map[string]string{"site0": "3", "site1": "2"}, "none", []string{"superseded"}},
 		{"the cluster was not ready", map[string]string{"site0": "4", "site1": "0"}, "waiting", []string{"the cluster was not ready"}},
-		{"a converge only the workstation can run", map[string]string{"site0": "5", "site1": "0"}, "workstation", []string{"- site0: a converge for the workstation, and nothing was applied"}},
 		{"a site that may have written", map[string]string{"site0": "1", "site1": "2"}, "false", []string{"- site0: failed with exit 1"}},
 		{"a site that left no verdict", map[string]string{"site0": "2"}, "false", []string{"- site1: no verdict recorded"}},
 	} {
