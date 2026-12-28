@@ -1132,6 +1132,29 @@ cluster.
 - **What outlasts it:** a converge finds out whether it can finish before it
   writes anything.
 
+### A template for each Talos version, built through the API (agreed 2026-12-28)
+
+**Asked:** the operator, to work backwards from the end state: "Does the
+design get us there?" The end state is Cluster API (#974), whose Proxmox
+provider makes a machine only by cloning a template. The design on #741 at the
+time had no templates, so it led away from that.
+
+**Chose** a template for each Talos version, built through the hypervisor's
+API, the new one before the old one goes. A machine that stands ignores which
+one it came from, and one that is made or replaced takes the current one.
+**Over** no template at all, which Cluster API could not use. **Over** waiting
+for Cluster API: two of the three conditions for adopting it are not met.
+
+**Reviewed for security before anything was built.** It is worth doing for
+what it removes, the SSH key that is as good as root on the hypervisor. So
+that goes in the same pull request as the change, and the image is held to a
+hash of our own, because Talos sells its checksums. The API token still
+reaches the whole host afterwards, so narrowing it (#923) comes right after,
+with the rights a trial on the real hypervisor shows it needs.
+
+**First step:** the hypervisor playbook lets the image storage hold images to
+import. It changes nothing a converge does.
+
 ### The estate's cryptography, by what it protects (inventoried 2026-12-14)
 
 What an attacker recording traffic or copying files today could read once a

@@ -11,7 +11,8 @@
 #   ansible-playbook -i inventory.yml hypervisor-prep.yml --tags sdn
 #   ansible-playbook -i inventory.yml hypervisor-prep.yml -e do_dist_upgrade=true
 #
-# Tags: repos, packages, tailscale, rbac, ssh-import, sdn, routing
+# Tags: repos, packages, tailscale, rbac, ssh-import, sdn, routing,
+# machine-images
 # =============================================================================
 - name: Bootstrap Proxmox VE nodes for OpenTofu and mesh networking
   hosts: hypervisors
@@ -2719,3 +2720,12 @@
         quiet: true
       when: cache_ceiling_setting.stat.exists
       tags: [cache]
+
+    # ========================================================================
+    # 12. The image storage takes images to import
+    # ========================================================================
+    # First step to building machine templates through the API and not over
+    # SSH (#741). In a file of its own, which says why and is tested whole.
+    - name: Let the image storage take images to import
+      ansible.builtin.import_tasks: tasks/image-storage.yml
+      tags: [machine-images]

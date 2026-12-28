@@ -276,7 +276,7 @@ type Datastores struct {
 	// Disks holds the machines' disks and their templates.
 	Disks string `json:"disks"`
 	// Images holds the downloaded Talos images, and must accept content of
-	// type iso.
+	// type iso. The hypervisor playbook has it accept import as well.
 	Images string `json:"images"`
 }
 

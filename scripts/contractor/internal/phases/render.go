@@ -69,6 +69,9 @@ func Render(ctx *run.Context) error {
 		// The datastore this node keeps machines' disks in: the storage
 		// for the driver's volumes is made beside it, on the same pool.
 		fmt.Fprintf(&inv, "          machine_disks: %q\n", h.Datastores.Disks)
+		// The storage this node downloads machine images to, which the
+		// playbook lets hold images the API can import (#741).
+		fmt.Fprintf(&inv, "          machine_images: %q\n", h.Datastores.Images)
 		inv.WriteString("          ansible_user: root\n")
 	}
 	if err := os.WriteFile(ctx.InventoryOut, []byte(inv.String()), 0o644); err != nil {
