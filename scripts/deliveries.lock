@@ -128,8 +128,8 @@ https://github.com/pnpm/pnpm/releases/download/v11.24.0/pnpm-linux-x64.tar.gz --
 https://github.com/rclone/rclone/releases/download/v1.76.1/rclone-v1.76.1-linux-amd64.zip --hash=sha256:76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
 # [end]
 
-# [fetch: regal REGAL_VERSION=0.43.0]
-https://github.com/open-policy-agent/regal/releases/download/v0.43.0/regal_Linux_x86_64 --hash=sha256:5e7d030064e307d54e6ffa3d85b8d9052d3d40b7afa10262c86c886f8a76559d
+# [fetch: regal REGAL_VERSION=0.45.0]
+https://github.com/open-policy-agent/regal/releases/download/v0.45.0/regal_Linux_x86_64 --hash=sha256:1fcefefe6d0e038dfa129914d96a7e3b3341b149c7d33a964b6db4bf1e8ef732
 # [end]
 
 # [fetch: shellcheck SHELLCHECK_VERSION=0.12.0]

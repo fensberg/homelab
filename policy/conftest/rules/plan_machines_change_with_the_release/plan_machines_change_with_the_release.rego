@@ -54,7 +54,6 @@ altered contains $"{c.type}.{c.name}" if {
 	# refuses reading no change. What refuses reading no plan is the deny on
 	# lib.change_plans below,
 	# proved by TestTheConfigurationRulesHold.AMachineChangesWithTheRelease.reads-nothing-through-change-plans
-	# regal ignore:refuses-reading-nothing
 	some [_, c] in lib.plan_changes
 	of_a_machine(c)
 	not c.change.actions in touches_nothing
