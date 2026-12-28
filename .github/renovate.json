@@ -5,6 +5,7 @@
     "One pull request holds every routine update: a run adds to it while it is open, and a new one starts once it is merged. A major version is never in it, and gets a pull request of its own. So does every chart, and an update our checks refused, which a run finds by itself and parts from the rest: scripts/tasks/update/set-aside.sh.",
     "Nothing newer than a week is proposed, and a version whose date cannot be read is not proposed at all. A security fix does not wait: Renovate drops the hold and the group for a version that mends one of GitHub's alerts, and before each run it is told of every other fix announced for a version here (scripts/procurement/vulnerabilities.go).",
     "One kind of dependency at a time moves here from .github/dependabot.yml. What includePaths and enabledManagers do not name is still Dependabot's, or a person's.",
+    "Nothing that needs more than we run is proposed until what we run has moved, whatever kind of thing it is: constraintsFiltering, for everything whose needs Renovate reads. Which Go and Node we run it is told before each run, from scripts/versions.env, and which charts need another Kubernetes (scripts/procurement/needs.go). Which Python is written here, because it is the oldest one the tools' lock is made for (scripts/procurement/order-python.go), and to the patch, because Renovate warns of anything shorter on every Go package.",
     "No dashboard, which is an issue that never closes: a run that had a problem fails. GitHub writes the commits, so they are signed as every commit here is."
   ],
   "extends": ["config:recommended", "group:allNonMajor"],
@@ -16,6 +17,8 @@
   "minimumReleaseAge": "7 days",
   "minimumReleaseAgeBehaviour": "timestamp-required",
   "internalChecksFilter": "strict",
+  "constraints": { "python": "3.12.0" },
+  "constraintsFiltering": "strict",
   "prHourlyLimit": 0,
   "prConcurrentLimit": 0,
   "vulnerabilityAlerts": {
@@ -155,12 +158,6 @@
   },
   "packageRules": [
     {
-      "description": "The tools' lock is made for Python 3.12 and 3.13 alike (scripts/procurement/order-python.go), so a release that needs a newer one than 3.12 cannot be ordered, and is not proposed",
-      "matchDatasources": ["pypi"],
-      "constraints": { "python": "3.12" },
-      "constraintsFiltering": "strict"
-    },
-    {
       "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, the versions that come with it, and what Cilium, the cloud controllers and Flux render to, with the schemas of their definitions. What the Python tools bring is written into it the same way when uv has made its own lock again",
       "matchFileNames": [
         "scripts/versions.env",
@@ -178,6 +175,7 @@
           "scripts/versions.env",
           "scripts/tasks/validate/crds/*.json",
           ".github/*/Dockerfile",
+          "infrastructure/controllers/gateway-api.yaml",
           "infrastructure/flux-system/gotk-components.yaml",
           "modules/infrastructure/cluster/cloud-controllers/*.yaml",
           "modules/infrastructure/cluster/cni/cilium.yaml",
@@ -200,13 +198,9 @@
       "groupSlug": "python-packages"
     },
     {
-      "description": "What comes with another version is pinned with it by the order, from what its publisher says, and does not move by itself: etcd with Talos, kustomize with kubectl, and the Gateway API with the chart its definitions are from (scripts/carried-versions.json)",
+      "description": "What comes with another version is pinned with it by the order, from what its publisher says, and does not move by itself: etcd with Talos, and kustomize with kubectl (scripts/carried-versions.json)",
       "matchFileNames": ["scripts/versions.env"],
-      "matchDepNames": [
-        "etcd-io/etcd",
-        "kubernetes-sigs/gateway-api",
-        "kubernetes-sigs/kustomize"
-      ],
+      "matchDepNames": ["etcd-io/etcd", "kubernetes-sigs/kustomize"],
       "enabled": false
     },
     {
@@ -224,9 +218,9 @@
       "groupSlug": "kubernetes"
     },
     {
-      "description": "The Gateway API's definitions are rendered from this chart, and made again on its pull request (task render-gateway-api), which a run does not do",
+      "description": "The Gateway API has a pull request of its own, with the definitions Flux applies written in it by the order. Our Traefik says which version it needs at least (scripts/carried-versions.json), and one that needs a newer one than is here is refused until this has moved",
       "matchFileNames": ["scripts/versions.env"],
-      "matchDepNames": ["traefik-crds"],
+      "matchDepNames": ["kubernetes-sigs/gateway-api"],
       "groupName": "Gateway API",
       "groupSlug": "gateway-api"
     },
@@ -329,6 +323,7 @@
         ],
         "fileFilters": [
           "infrastructure/**/*.yaml",
+          "scripts/carried-versions.json",
           "scripts/tasks/validate/crds/*.json"
         ],
         "executionMode": "update"
@@ -365,12 +360,7 @@
       "minimumReleaseAge": "7 days"
     },
     {
-      "description": "A release that needs a newer Go than its go.mod says is not proposed until Go itself has moved",
-      "matchManagers": ["gomod"],
-      "constraintsFiltering": "strict"
-    },
-    {
-      "description": "A Go package with no releases is known by its commit, and which Go that needs is not looked at: k8s.io/kube-openapi raised Go itself, and would have held up every other package (2026-12-23). So these have one pull request between them",
+      "description": "A Go package with no releases is known by its commit, and which Go that needs Renovate does not look at: k8s.io/kube-openapi raised Go itself, and would have held up every other package (2026-12-23). So these have one pull request between them, and one that needs a newer Go than ours is left out by scripts/procurement/go-commits.go",
       "matchManagers": ["gomod"],
       "matchUpdateTypes": ["digest"],
       "groupName": "Go packages with no releases",

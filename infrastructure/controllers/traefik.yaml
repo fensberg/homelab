@@ -19,7 +19,8 @@
 # application, and its own ways of being told - its custom objects, and the
 # older Ingress - are switched off so that there is one.
 # The definitions a Gateway and a route are written in are beside this file
-# (gateway-api.yaml), rendered from this proxy's publisher's own chart.
+# (gateway-api.yaml), from the project's own release and never older than
+# this proxy was built for (scripts/carried-versions.json).
 #
 # IT GETS NO CERTIFICATES. It can, and is not let to: that is cert-manager's
 # (cert-manager.yaml). Nothing below names a way of getting one and it is

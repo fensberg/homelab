@@ -117,7 +117,7 @@ func order(args []string) int {
 	if err != nil {
 		return orderRefuses(err.Error())
 	}
-	if err := orderCarried(root, readText, renderChart); err != nil {
+	if err := orderCarried(root, readText); err != nil {
 		return orderRefuses(err.Error())
 	}
 	python := &pythonOrder{root: root, uv: runUV, now: time.Now()}

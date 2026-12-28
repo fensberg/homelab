@@ -1,9 +1,9 @@
 guard: TestEverythingAnOrderWritesIsCommitted
 file: .github/renovate.json
 find: |-
-  "infrastructure/**/*.yaml",
+  "scripts/carried-versions.json",
             "scripts/tasks/validate/crds/*.json"
-replace: '"infrastructure/**/*.yaml"'
+replace: '"scripts/carried-versions.json"'
 mentions: "a chart that moves writes scripts/tasks/validate/crds/"
 why: >
   The schemas of what a chart defines are drawn when the chart moves, and

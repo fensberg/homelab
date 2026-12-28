@@ -14,7 +14,8 @@
 // without a word, so the chart is rendered again with what was written, and
 // refused unless it runs every image by its new digest.
 //
-// The schemas of what the chart defines come with it (chart-schemas.go).
+// The schemas of what the chart defines come with it (chart-schemas.go), and
+// so does what an image of it was built for (order-carried.go).
 package main
 
 import (
@@ -49,6 +50,8 @@ type helmRelease struct {
 	// Definitions asks for what the chart defines too, which Flux installs
 	// unless the release says to skip them.
 	Definitions, SkipsDefinitions bool
+	// Kubernetes is the one it has to run on, where that is asked.
+	Kubernetes string
 }
 
 // chartImage is one image a release's values name. holder is the mapping it is
@@ -112,7 +115,7 @@ func renderImageDigests(args []string) int {
 		if err != nil {
 			return refuses(fmt.Errorf("%s: %w", rel, err))
 		}
-		if err := drawChartSchemas(root, releases, renderChart, ownScripts); err != nil {
+		if err := errors.Join(drawChartSchemas(root, releases, renderChart, ownScripts), orderNeeds(root, releases, readText)); err != nil {
 			return refuses(fmt.Errorf("%s: %w", rel, err))
 		}
 	}
@@ -401,8 +404,14 @@ func renderChart(r helmRelease) (string, error) {
 	if r.Definitions && !r.SkipsDefinitions {
 		cmd.Args = append(cmd.Args, "--include-crds")
 	}
+	if r.Kubernetes != "" {
+		cmd.Args = append(cmd.Args, "--kube-version", r.Kubernetes)
+	}
 	cmd.Dir = repository
 	if said, err := cmd.CombinedOutput(); err != nil {
+		if needs, ok := refusedByHelm(said); ok {
+			return "", fmt.Errorf("rendering %s %s: %w", r.Chart, r.Version, needs)
+		}
 		return "", fmt.Errorf("rendering %s %s: %w\n%s", r.Chart, r.Version, err, bytes.TrimSpace(said))
 	}
 	rendered, err := os.ReadFile(out)

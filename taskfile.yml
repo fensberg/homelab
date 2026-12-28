@@ -559,36 +559,6 @@ tasks:
       # read them. tests/go/repo holds each file to its pinned version.
       - bash scripts/tasks/render/cluster.sh cloud-controllers
 
-  render-gateway-api:
-    desc: "Re-render the committed Gateway API definitions from the pinned chart version"
-    cmds:
-      # The definitions a Gateway and a route are written in, taken from the
-      # front door's own publisher so the two move together, and committed as
-      # manifests Flux applies.
-      #
-      # Not installed as a Helm release. Helm keeps a release, chart and all,
-      # in one Secret, and this chart carries every definition its publisher
-      # has, whichever are asked for: the release is over the megabyte a
-      # Secret may hold and the install is refused (2026-10-12). Rendered, only
-      # what is asked for is here and nothing is kept in a Secret.
-      #
-      # tests/go/repo holds the committed file to the two versions below: the
-      # chart's in its header, and the Gateway API's own on every definition,
-      # which cannot be edited without changing what is applied.
-      - |
-        set -euo pipefail
-        # shellcheck source=scripts/versions.env
-        . ./scripts/versions.env
-        bash scripts/tasks/render/chart.sh render-gateway-api infrastructure/controllers/gateway-api.yaml \
-          gateway-api traefik-crds "${TRAEFIK_CRDS_VERSION}" https://traefik.github.io/charts \
-          --set traefik=false --set gatewayAPI=true <<NOTE
-        carrying: Gateway API ${GATEWAY_API_VERSION}, the standard channel, and nothing else of the chart's
-
-        Committed and not installed as a release: the release is larger than a
-        Secret may be. Re-render with \`task render-gateway-api\` after changing
-        either pinned version.
-        NOTE
-
   render-crds:
     desc: "Re-render the committed schemas of the custom resources the manifests use"
     cmds:

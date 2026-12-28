@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: carried_versions
+file: scripts/carried-versions.json
+find: "\"traefik/traefik\": {\n      \"at\": \"v"
+replace: "\"traefik/traefik\": {\n      \"at\": \"v9"
+mentions: "and no release runs that one"
+why: >
+  What one Traefik was built for says nothing of the next, and the next is
+  the one that needs newer definitions.

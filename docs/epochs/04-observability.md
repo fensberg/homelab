@@ -1664,6 +1664,11 @@ does not have it), each application's listener and certificate are
 written on the platform's Gateway and not in the application's own
 directory. Each such line says so, and is moved the day a release has it.
 
+**Its definitions come from its own project since 2026-12-27.** They came
+through Traefik's second chart, so that the proxy and what it reads would
+move together. They did not: the chart stayed at 1.5.1 while Traefik went on
+to need 1.7.0. Epoch 18 has the reasons and what holds the two together now.
+
 **Reached, 2026-10-12.** Grafana loads at its name over HTTPS from the
 operator's enrolled device, with a certificate of about six days that the
 site got for itself, and does not exist for a device that is not

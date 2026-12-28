@@ -28,14 +28,16 @@ func TestRenovateReadsEveryVersionWithNothingHeldBack(t *testing.T) {
 		"both readings":                   {"nothing", true},
 		"the one with nothing held back":  {"RENOVATE_FORCE", false},
 		"the one as its settings have it": {"as-set", false},
-		"the words for a refused commit":  {"words", false},
+		"the words for a refused commit":  {"refusal", false},
+		"the words for what is left out":  {"unfit", false},
+		"which needs are read":            {"needs", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			scratch := t.TempDir()
 			path := fakeTools(t, map[string]string{
 				"docker": `[ "$1" = run ] || exit 0
 kind=as-set
-case "$*" in *RENOVATE_FORCE=*) kind=RENOVATE_FORCE ;; *"--entrypoint grep"*) kind=words ;; esac
+case "$*" in *RENOVATE_FORCE=*) kind=RENOVATE_FORCE ;; *"--entrypoint grep"*constraintsFiltering*) kind=unfit ;; *"--entrypoint grep"*-rq*) kind=refusal ;; *"--entrypoint grep"*) kind=needs; [ "$FAILS" = needs ] || echo /r/modules/datasource/npm/get.js ;; esac
 printf '%s\n' "$@" >"$GIVEN/$kind"
 for a in "$@"; do case "$a" in *:/out) echo '{}' >"${a%:/out}/report.json" ;; esac; done
 [ "$kind" != "$FAILS" ]`,
@@ -71,8 +73,13 @@ done`,
 					t.Errorf("the reading %s is handed a variable of the job's:\n%s", kind, args)
 				}
 			}
-			if words := handed("words"); !strings.Contains(words, "--network\nnone\n") || !regexp.MustCompile(`(?m)^--\n\S.+\n/`).MatchString(words) {
-				t.Errorf("the image is not asked, with no network, for the words a run looks for:\n%s", words)
+			for _, kind := range []string{"refusal", "unfit"} {
+				if words := handed(kind); !strings.Contains(words, "--network\nnone\n") || !regexp.MustCompile(`(?m)^--\n\S.+\n/`).MatchString(words) {
+					t.Errorf("the image is not asked, with no network, for the words of %s a run looks for:\n%s", kind, words)
+				}
+			}
+			if needs := handed("needs"); !strings.Contains(needs, "--network\nnone\n") {
+				t.Errorf("the image is asked which needs it reads with a network:\n%s", needs)
 			}
 			for _, held := range []string{`"enabledManagers":[]`, `"includePaths":[]`, `"ignorePaths":[]`, `"packageRules":[]`} {
 				if !strings.Contains(handed("RENOVATE_FORCE"), held) {

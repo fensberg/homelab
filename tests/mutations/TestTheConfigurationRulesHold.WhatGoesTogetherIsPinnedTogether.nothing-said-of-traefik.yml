@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: carried_versions
+file: scripts/carried-versions.json
+find: '"needs": {'
+replace: '"need": {'
+mentions: "does not say which Gateway API our Traefik was built for"
+why: >
+  With nothing written, any definitions would do, and the check would go on
+  passing having compared nothing.

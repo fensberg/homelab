@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"homelab/details/capacity"
+	"homelab/details/deliveries"
 
 	corev1 "k8s.io/api/core/v1"
 )
@@ -73,7 +74,7 @@ func TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs(t *testing.T) {
 
 	for _, found := range []struct{ kind, name string }{
 		{capacity.KindPriorityClass, "critical"},
-		{"ValidatingAdmissionPolicy", "uncounted-pods"},
+		{deliveries.AdmissionPolicyKind, "uncounted-pods"},
 		{"MutatingAdmissionPolicy", "volume-helpers-are-counted"},
 	} {
 		path, docs := fluxObject(t, found.kind, found.name)

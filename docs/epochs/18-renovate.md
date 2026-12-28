@@ -109,6 +109,13 @@ tool does it. A tool that moves is in use when its pull request has merged,
 with no second one behind it, and a stranger's server having a bad minute does
 not stop the work.
 
+**Where this leads (2026-12-27, the operator):** to be so sure of a pull
+request of Renovate's that approving and merging it by itself, after some time,
+can be considered as a rule. Nothing of that is decided or built. Two things
+follow for the work here. A green one has to be the one best choice, since
+nobody would look. And a red one is mended at its cause, for every update of its
+kind, and never only made green.
+
 ## Why
 
 Talos 1.14.0 came out on 2026-09-16. Nothing had proposed it three months
@@ -350,9 +357,13 @@ one, and GitHub refused one of them (503).
   them moves.
 - **Go moved here on 2026-12-23,** every package, those taken in through
   another included, with `go mod tidy` run in the same commit. A release
-  that needs a newer Go than a `go.mod` says is not proposed until Go has
-  moved. Four packages have no releases, and Renovate does not look at which
-  Go they need, so they have one pull request between them. When one breaks
+  that needs a newer Go than ours is not proposed until Go has moved. Four
+  packages have no releases, and Renovate does not look at which Go they
+  need, so they have one pull request between them. Since 2026-12-27
+  the step before Renovate looks: a package whose newest commit needs a newer
+  Go than we run is left out until Go has moved, and the others go ahead
+  (#1254, the operator). It stays at the commit it has, because Renovate can
+  propose the newest one and no other. When one breaks
   a check, its whole module is set aside, since what moves is one `go.sum`.
   Dependabot's entries for it left after it, with the rule that held them:
   a retirement comes alone.
@@ -447,11 +458,11 @@ one, and GitHub refused one of them (503).
     `scripts/carried-versions.json`; Renovate is told of them before each
     run, and `policy/conftest/rules/carried_versions` refuses a pair that
     does not fit, whichever of the two moved.
-  - Three versions are nobody's to choose, and the order pins them with the
-    one they come with: etcd with Talos, kustomize with kubectl, and the
-    Gateway API with the chart its definitions are rendered from. Two had
+  - Two versions are nobody's to choose, and the order pins them with the
+    one they come with: etcd with Talos, and kustomize with kubectl. Both had
     been left behind: etcd was 3.6.10 where Talos 1.14.7 runs 3.7.4, and
-    kustomize 5.7.1 where kubectl 1.36.4 has 5.8.1.
+    kustomize 5.7.1 where kubectl 1.36.4 has 5.8.1. The Gateway API was a
+    third until 2026-12-27 (below).
   - **A site that stands keeps its Kubernetes** until epoch 05's Kubernetes
     stage is built, because a converge sends it to every machine at once.
     The plan refuses it on the pull request that moves the pin, and not only
@@ -482,8 +493,26 @@ one, and GitHub refused one of them (503).
     controller, and none of the labels and network policies.
   - A proof that quoted the version it starts from failed on every move. Those
     of Cilium, the cloud controllers and Flux no longer quote one.
-  - The Gateway API's definitions are still rendered by a person
-    (`task render-gateway-api`).
+- **The Gateway API comes from its own project (2026-12-27, the operator).**
+  Its definitions came through a chart of Traefik's, whose newest version
+  still carries 1.5.1. Traefik 3.8 was built for 1.7.0. It watches a kind
+  that 1.5.1 does not define, waits for it without end, and answers that it
+  is well: by its source, and not tried here, every address would have
+  stopped and the rollout read as a success (#1339).
+  - **The project's own file, by its hash,** the standard channel. The order
+    writes what Flux applies from it, on the pull request that moves it, so
+    no person renders anything.
+  - **Its admission policy is left out.** It refuses older definitions and
+    the experimental ones, which our own pull requests do already.
+  - **Never older than our Traefik was built for.** Traefik names the
+    version in its source. It is read when Traefik's chart moves, into
+    `scripts/carried-versions.json`, and
+    `policy/conftest/rules/carried_versions` refuses older definitions. When
+    this was made, 1.5.1 was already older than the 1.6.2 that Traefik
+    3.7.14 names, and nothing had said so.
+  - **The definitions go first,** in a pull request of their own and live
+    before the Traefik that needs them, so that a fault in one is not taken
+    for a fault in the other.
 - **The workflows' actions and GitHub's runner images (2026-12-24, the
   operator: next and not last).** Renovate's App may change a workflow
   file from here on, on its own branches. The vault's credential goes to
@@ -497,6 +526,33 @@ one, and GitHub refused one of them (503).
   6 of the roadmap end that). CodeQL's
   action was pinned to a tag Renovate cannot order, and is pinned to a
   release now.
+
+- **Nothing is proposed that needs more than we run (2026-12-27, the
+  operator).** _"I'd want it to give us the full package update of our current
+  and then if and only if we update to 1.27 then it starts feeding us 1.27
+  updates."_ One rule says it for everything, and names no kind of package.
+  Renovate reads what a version needs for each kind whose publisher says so,
+  and before each run it is told which Go and Node are in
+  `scripts/versions.env`. Python is written in `.github/renovate.json`,
+  because it is the oldest one the tools' lock is made for and none we run.
+  - **Two kinds Renovate does not read, and we do.** A chart says which
+    Kubernetes it needs, and Helm refuses to render it for another. Every
+    later chart is rendered already to see what it runs, so each is rendered
+    for our Kubernetes, and one Helm refuses is neither proposed nor taken as
+    a fix. A Go package with no releases is asked of Go's own index.
+  - **What nobody reads is said in each run,** counted by kind: an image, a
+    program from a GitHub release, a provider. Cilium's chart is among them,
+    since it is not rendered here at each later version. Only the checks on
+    their own pull request can tell. So is what was left out, of what is newer
+    than ours. How many versions said what they need is not known: Renovate
+    writes down only those it left out.
+  - **Why the Go is told as `<=1.26.12`.** That is how Renovate itself writes
+    the Go of a `go.mod`, but only to the minor, so a package that needed a
+    newer patch than ours got through. A bare version lets through everything
+    of the same major. Python is written to the patch, because Renovate warns
+    of `3.12` on every Go package, and a warning fails a run.
+  - A fix for a flaw that needs more than we run is not found, and the run
+    fails and names it, so that somebody moves what it waits for.
 
 ### How long a version waits
 
@@ -897,6 +953,8 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-27 | Seven rules of our own hold what only Checkov held (#1372), and Checkov is taken out, with 61 Python packages only it brought                                                  |
 | 2026-12-27 | Taking Checkov out (#1373) leaves one serious flaw in what the Python tools bring. It is accepted by name, and `uv` goes ahead (#1368)                                         |
 | 2026-12-27 | One rule picks every version (#1299): serious flaws and lines that are over are left out, and a tool with a serious flaw nothing newer mends goes back                         |
+| 2026-12-27 | The Gateway API's definitions come from their own project, because the newest Traefik needs newer ones than its own chart carries (#1339)                                      |
+| 2026-12-27 | Nothing is proposed that needs more than we run, whatever kind of thing it is, after one of four Go packages held up the rest (#1254)                                          |
 
 ## Deferred
 

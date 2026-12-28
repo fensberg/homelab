@@ -16,11 +16,12 @@ import (
 // Path is the lock, relative to the repository's top.
 const Path = "scripts/deliveries.lock"
 
-// NodePath and NodeLockPath are the Node packages the checks run with, and
-// their lock.
+// NodePath, NodeLockPath and NodeWorkspacePath are the Node packages the
+// checks run with, their lock, and what pnpm is told to take.
 const (
-	NodePath     = "package.json"
-	NodeLockPath = "pnpm-lock.yaml"
+	NodePath          = "package.json"
+	NodeLockPath      = "pnpm-lock.yaml"
+	NodeWorkspacePath = "pnpm-workspace.yaml"
 )
 
 // ImageDigestsVerb is what procurement writes the images a chart ships beside
@@ -54,6 +55,7 @@ var Controllers = map[string]string{
 const (
 	WorkstationPath = "scripts/install-dependencies.sh"
 	NodeVersion     = "NODE_VERSION"
+	GoVersion       = "GO_VERSION"
 	NodeSum         = "NODE_SHA256="
 )
 
@@ -101,31 +103,53 @@ const TrustFile = "scripts/tasks/signature/trusted-root.json"
 // pins the second when the first moves, and security's guard counts each as
 // moved with it.
 const (
-	TalosVersion       = "TALOS_VERSION"
-	KubectlVersion     = "KUBECTL_VERSION"
-	GatewayDefinitions = "TRAEFIK_CRDS_VERSION"
-	EtcdVersion        = "ETCD_VERSION"
-	KustomizeVersion   = "KUSTOMIZE_VERSION"
-	GatewayVersion     = "GATEWAY_API_VERSION"
+	TalosVersion     = "TALOS_VERSION"
+	KubectlVersion   = "KUBECTL_VERSION"
+	EtcdVersion      = "ETCD_VERSION"
+	KustomizeVersion = "KUSTOMIZE_VERSION"
 	// KubernetesVersion is carried by nothing: which can run is for Talos.
 	KubernetesVersion = "KUBERNETES_VERSION"
+)
+
+// The Gateway API's definitions: their version, the delivery that is their
+// publisher's file, and the file here that Flux applies, which the order
+// writes from it.
+const (
+	GatewayVersion = "GATEWAY_API_VERSION"
+	Gateway        = "gateway-api"
+	GatewayPath    = "infrastructure/controllers/gateway-api.yaml"
+)
+
+// The kinds of object the project's file holds: definitions, and a policy on
+// what may replace them.
+const (
+	DefinitionKind      = "CustomResourceDefinition"
+	AdmissionPolicyKind = "ValidatingAdmissionPolicy"
 )
 
 // Follows is each version that moves with another, by the one it moves with.
 var Follows = map[string]string{
 	EtcdVersion:      TalosVersion,
 	KustomizeVersion: KubectlVersion,
-	GatewayVersion:   GatewayDefinitions,
 }
 
 // CarriedPath is what each version carries, as its publisher says. The order
-// writes it.
+// writes it, and for an image a chart runs, what moves the chart.
 const CarriedPath = "scripts/carried-versions.json"
 
 // CarriedFile is that file.
 type CarriedFile struct {
 	Comment  string             `json:"_comment"`
 	Versions map[string]Carried `json:"versions"`
+	// Images is what each image a chart runs was built for, by its repository.
+	Images map[string]BuiltFor `json:"images,omitempty"`
+}
+
+// BuiltFor is the versions of something else that one version of an image was
+// built for, each the oldest it can do with.
+type BuiltFor struct {
+	At    string            `json:"at"`
+	Needs map[string]string `json:"needs"`
 }
 
 // Carried is what one version was found to carry: the versions pinned to go

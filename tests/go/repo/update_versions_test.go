@@ -76,6 +76,7 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	const unbuilt = "a pull request that cannot be asked"
 	const noAdvisories = "npm's advisories out of reach"
 	const noPythonAdvisories = "PyPI's advisories out of reach"
+	const noKinds = "a Renovate that reads no need"
 	const noPythonLock = "uv's lock unread"
 	uvs := fmt.Sprintf("%x  -\n", sha256.Sum256([]byte(strings.Join(repository(t).DeliveriesLock(t)["fetch:uv"].Lines, "\n")+"\n")))
 	young := func(under string) string {
@@ -109,6 +110,11 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		"a run that failed itself": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, quiet, "3", false, "", "[]"},
 		"a commit GitHub refused": {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`,
 			quiet + "\n" + `{"level":20,"branchName":"renovate/tools","err":{"message":"a rule says no"},"msg":"Platform-native commit: unknown error"}`, "0", false, "renovate/tools: a rule says no", "[]"},
+		"something that needs more than we run": {strings.Replace(ran, `"depName":"a",`, `"depName":"a","currentVersion":"v1.9.0",`, 1),
+			`{"level":20,"packageName":"a","msg":"Filtered out 3 non-matching releases out of 9 total for a due to constraintsFiltering=strict: v1.8.0, v1.10.0, 1.11.0b1, v2.0.0-rc.1"}`, "0", true, "Left out for needing more than we run: a v1.10.0\n", "[]"},
+		"nothing newer needs more": {strings.Replace(ran, `"depName":"a",`, `"depName":"a","currentVersion":"v1.9.0",`, 1),
+			`{"level":20,"packageName":"a","msg":"Filtered out 1 non-matching releases out of 9 total for a due to constraintsFiltering=strict: v1.8.0"}`, "0", true, "nothing newer than ours needs more than we run", "[]"},
+		noKinds:                        {ran, quiet, "0", false, "Which needs Renovate reads was not found", ""},
 		"a run with no debug log":      {`{"problems":[],"repositories":{"o/r":{"problems":[],` + read + `}}}`, "", "0", false, "wrote no debug log", "[]"},
 		"a fix it proposes":            {ran, quiet, "0", true, "read 2 dependencies", fix("a")},
 		"a fix it does not propose":    {ran, quiet, "0", false, "Renovate did not propose what it was told to for b: b has a hole", fix("b")},
@@ -148,10 +154,13 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 *" python-let-past"*) printf '%s' "${PAST%%; exit 1}"; [ "${PAST%%; exit 1}" = "$PAST" ] ;;
 *set-aside*) echo '[{"force":{"groupSlug":"parked-a"}}]' ;;
 *" locked-fixes "*) case "$*" in *"$HELD"*) printf '%s' "$MENDS"; [ -n "$MENDS" ] ;; *) exit 1 ;; esac ;;
-*" vulnerabilities "*) printf '%s' "${FIXES%%; exit 1}"; [ "${FIXES%%; exit 1}" = "$FIXES" ] ;;
+*" vulnerabilities "*) printf '%s\n' "$@" >"$GIVEN.asked"; printf '%s' "${FIXES%%; exit 1}"; [ "${FIXES%%; exit 1}" = "$FIXES" ] ;;
 esac`,
 				"curl": `case "${!#}" in *pulls*) [ -z "$UNBUILT" ] || [ -z "${RENOVATE_TOKEN:-}" ] || case "$*" in *--config*) exit 22 ;; esac; echo '[]' ;; */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; *) echo '[]' ;; esac`,
-				"docker": `case "$*" in *--dry-run=extract*) printf '%s\n' "$@" >"$GIVEN.reading"; exit 0 ;; esac
+				"docker": `case "$*" in
+*"--entrypoint grep"*) [ -z "$NOKINDS" ] || exit 1; printf '%s\n' /r/modules/datasource/npm/get.js /r/modules/datasource/go/index.js /r/modules/datasource/go/other.js; exit 0 ;;
+esac
+case "$*" in *--dry-run=extract*) printf '%s\n' "$@" >"$GIVEN.reading"; exit 0 ;; esac
 printf '%s\n' "$@" >"$GIVEN"
 printf '%s' "$RENOVATE_PACKAGE_RULES" >"$GIVEN.rules"
 for a in "$@"; do case "$a" in
@@ -168,7 +177,7 @@ printf '%s\n' "$SAYS"
 exit "$EXIT"`,
 				"pnpm": `printf '%s\n' "$@" >"$GIVEN.pnpm"`,
 			})
-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "PAST=" + past, "REAL_HOME=" + os.Getenv("HOME"), "HOME=" + filepath.Dir(home), "HELD=" + held[0], "COMPILER=" + compiler,
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "NOKINDS=" + map[bool]string{true: "1"}[name == noKinds], "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "PAST=" + past, "REAL_HOME=" + os.Getenv("HOME"), "HOME=" + filepath.Dir(home), "HELD=" + held[0], "COMPILER=" + compiler,
 				"RENOVATE_TOKEN=" + token, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
 			said := string(out) + string(errs)
@@ -218,6 +227,9 @@ exit "$EXIT"`,
 			}
 			if c.fixes != "[]" && strings.Index(string(rules), "has a hole") < strings.Index(string(rules), "parked-a") {
 				t.Errorf("a fix is not told of last, where it wins: %q", rules)
+			}
+			if asked, _ := os.ReadFile(given + ".asked"); !strings.Contains(string(asked), "-reads\ngo npm\n") {
+				t.Errorf("what looks the versions up is not told which kinds Renovate reads a need of:\n%s", asked)
 			}
 			reading, _ := os.ReadFile(given + ".reading")
 			if !strings.Contains(string(reading), "--network\nnone\n") || strings.Contains(string(reading), "TOKEN") {
@@ -289,7 +301,7 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 	var settings map[string]any
 	repository(t).JSONInto(t, deliveries.UpdatesPath, &settings)
 	writes := append([]string{deliveries.Path, deliveries.TrustFile, deliveries.WorkstationPath, deliveries.CarriedPath, deliveries.FluxRenderPath, versionPins, deliveries.PythonProjectPath, deliveries.PythonLockPath,
-		deliveries.FluxInstallPath, deliveries.NetworkPath},
+		deliveries.FluxInstallPath, deliveries.GatewayPath, deliveries.NetworkPath},
 		tracked(t, func(rel string) bool { return filepath.Base(rel) == "Dockerfile" })...)
 	for values := range deliveries.Controllers {
 		writes = append(writes, values, deliveries.ControllerRender(values))
@@ -306,10 +318,11 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 		after, _ := rule["postUpgradeTasks"].(map[string]any)
 		commands, _ := after["commands"].([]any)
 		files, _ := after["fileFilters"].([]any)
-		// A chart's own command writes the schemas of what the chart defines.
+		// A chart's own command writes the schemas of what the chart defines,
+		// and what an image of it was built for.
 		if slices.ContainsFunc(commands, func(c any) bool { return strings.Contains(c.(string), " "+deliveries.ImageDigestsVerb+" ") }) {
 			charts++
-			for _, file := range schemas {
+			for _, file := range append([]string{deliveries.CarriedPath}, schemas...) {
 				if !slices.ContainsFunc(files, func(glob any) bool { ok, _ := filepath.Match(glob.(string), file); return ok }) {
 					t.Errorf("a chart that moves writes %s, and %s names no file it matches for Renovate to commit, so it stays as it was", file, deliveries.UpdatesPath)
 				}

@@ -1,0 +1,9 @@
+guard: TestEverythingAnOrderWritesIsCommitted
+file: .github/renovate.json
+find: '"infrastructure/controllers/gateway-api.yaml",'
+replace: '"infrastructure/controllers/gateway-api.yml",'
+mentions: "an order writes infrastructure/controllers/gateway-api.yaml"
+why: >
+  The order writes the Gateway API's definitions when their version moves, and
+  Renovate commits only what a rule names. Left out, the pull request has the
+  version and the definitions of the one before.

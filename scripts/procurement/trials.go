@@ -152,7 +152,7 @@ func takes(l lane, update, lock string, isGo func(string) bool) bool {
 }
 
 // nodeFiles is where Renovate finds a version of a Node package.
-var nodeFiles = []string{deliveries.NodePath, "pnpm-workspace.yaml"}
+var nodeFiles = []string{deliveries.NodePath, deliveries.NodeWorkspacePath}
 
 // toolsOf is the tools an update moves: those the lock orders at its version,
 // or, where only one tool reads the lock, that one: pnpm for the Node

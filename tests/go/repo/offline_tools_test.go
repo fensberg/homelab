@@ -1,11 +1,13 @@
 package repo
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 )
 
@@ -117,5 +119,46 @@ func TestACheckRunsTheToolTheChangeOrders(t *testing.T) {
 				t.Errorf("asked the network %q before it was refused", network)
 			}
 		})
+	}
+}
+
+// A pnpm a change orders keeps what it checked and what the registry said in
+// a form of its own, so it cannot read what the image's pnpm left there, and
+// asks the registry again where there is none until the job times out (#1333).
+// The image's pnpm has held this lockfile to our settings a step before, so
+// the check takes its word. The step with a network is told nothing of it.
+func TestANewPnpmTakesTheLockfileTheFetchHeldToOurSettings(t *testing.T) {
+	light(t)
+	dir := t.TempDir()
+	home, held := filepath.Join(dir, "home"), filepath.Join(dir, "held")
+	taken := filepath.Join(home, ".local/share/deliveries/taken")
+	if err := errors.Join(os.MkdirAll(taken, 0o755), os.WriteFile(filepath.Join(taken, "pnpm"), []byte(sha256Hex([]byte("as the lock orders it\n"))+"  -\n"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	root := repository(t).CopyOf(t, "scripts/retry.sh")
+	root.Write(t, "scripts/deliveries.lock", "# [fetch: pnpm PNPM_VERSION=1]\nas the lock orders it\n# [end]\n")
+	for _, f := range []string{deliveries.NodePath, deliveries.NodeLockPath, deliveries.NodeWorkspacePath} {
+		root.Write(t, f, "a: b\n")
+	}
+	root.Commit(t, "a change")
+	path := fakeTools(t, map[string]string{
+		"sleep": "exit 0\n",
+		"task":  "exit 0\n",
+		"pnpm": `case "$1" in
+fetch) [ "$NETWORK" != none ] && [ -z "${pnpm_config_trust_lockfile:-}" ] || exit 1
+mkdir -p "$pnpm_config_store_dir" && cat pnpm-lock.yaml > "` + held + `" ;;
+install) [ "$NETWORK" = none ] && [ "${pnpm_config_trust_lockfile:-}" = true ] && cmp pnpm-lock.yaml "` + held + `" || exit 1 ;;
+esac
+`,
+		"docker": offlineDocker,
+	})
+	out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "HOME=" + home, "GIT_CONFIG_GLOBAL=/dev/null",
+		"IMAGE=image", "OFFLINE=" + filepath.Join(dir, "offline"), "TOOLS=pnpm", "TAKES=", "RECORD_OF=", "RELEASE_OF=",
+		"COMMAND=pnpm install --frozen-lockfile && echo installed", "WORKING_DIRECTORY=.", "NAMES="}}, "bash", "-c", offlineSteps(t, ""))
+	if _, unheld := os.Stat(held); unheld != nil {
+		t.Fatalf("the lockfile was not held to our settings where there is a network, by a pnpm told to trust nothing:\n%s%s", out, errs)
+	}
+	if err != nil || !strings.Contains(string(out), "installed") {
+		t.Errorf("the check asked again about a lockfile the fetch had just held to our settings, with no network to ask:\n%s%s", out, errs)
 	}
 }

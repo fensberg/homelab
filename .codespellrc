@@ -34,11 +34,11 @@
 # rendered output stops being committed.
 #
 # infrastructure/controllers/gateway-api.yaml is the Gateway
-# API's own definitions, as a chart renders them, committed verbatim - the
+# API's own definitions, as its project publishes them, committed verbatim - the
 # same case again, and the same word: the label-selector operator, in the
 # definitions' own account of a selector. Nothing edits it by hand since
-# `task render-gateway-api` regenerates it. Removed when: the rendered output
-# stops being committed.
+# `task order-deliveries` writes it. Removed when: the definitions stop being
+# committed.
 #
 # scripts/tasks/validate/crds/ is what `task render-crds` writes: the
 # schemas of the definitions the estate installs, with their prose taken out,

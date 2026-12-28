@@ -374,11 +374,10 @@ charts:
       chart is the one they publish for it. The image is the project's own,
       from ghcr.io, pinned by digest at its point of use.
 
-      Its second chart here, traefik-crds, carries the definitions of the
-      Gateway API: the Kubernetes project's standard for how an application
-      says which hostname is its own, published by SIG Network and taken
-      through this chart so that the proxy and the definitions it reads move
-      together. Approved by the operator on 2026-10-12 with the proxy.
+      Approved by the operator on 2026-10-12. The definitions it reads are the
+      Gateway API's, which came through its second chart, traefik-crds, until
+      2026-12-27 and now come from their own project (kubernetes-sigs/gateway-api,
+      under tools).
 
       What it runs with. Every request to a web application passes through
       it in the clear after it has ended the HTTPS, so it reads everything

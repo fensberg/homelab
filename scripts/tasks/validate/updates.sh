@@ -36,12 +36,24 @@ chmod 0755 "$work"
 source scripts/tasks/update/read.sh
 echo "Pulling Renovate, ${image%%@*}"
 docker pull --quiet "$image" >/dev/null
-# Renovate says that GitHub refused a commit in its debug log alone, so a run
-# looks for those words. In other words it would be missed, and the run green.
-refusal="$(sed -n 's/^refusal="\(.*\)"$/\1/p' scripts/tasks/update/versions.sh)"
-if [ -z "$refusal" ] || ! docker run --rm --network none --entrypoint grep "$image" \
-	-rqF --include=*.js -- "$refusal" /usr/local/renovate/dist/modules/platform/github; then
-	echo "::error title=A refused commit would be missed::This Renovate does not say \"${refusal}\" when GitHub refuses its commit. Find what it says now in lib/modules/platform/github/index.ts (pushFiles), and put that in scripts/tasks/update/versions.sh as refusal."
+# Renovate says two things in its debug log alone, and a run looks for the
+# words: that GitHub refused a commit, and what it left out for needing more
+# than we run. In other words each would be missed, and the run green.
+said_in() {
+	local name="$1" where="$2" why="$3" words
+	words="$(sed -n "s/^${name}=\"\(.*\)\"\$/\1/p" scripts/tasks/update/versions.sh)"
+	if [ -z "$words" ] || ! docker run --rm --network none --entrypoint grep "$image" \
+		-rqF --include=*.js -- "$words" "/usr/local/renovate/dist/modules/${where}"; then
+		echo "::error title=${why}::This Renovate does not say \"${words}\". Find what it says now in lib/modules/${where}, and put that in scripts/tasks/update/versions.sh as ${name}."
+		exit 1
+	fi
+}
+said_in refusal platform/github "A refused commit would be missed"
+said_in unfit datasource "What is left out would not be said"
+# And which kinds it reads a need of is found in its code. None found is not
+# none read.
+if [ -z "$(reads_a_need)" ]; then
+	echo "::error title=Which needs are read would not be said::Nothing in this Renovate's lib/modules/datasource names constraints. Find where it reads what a release needs, and look there in scripts/tasks/update/read.sh."
 	exit 1
 fi
 reads_everything everything &

@@ -1,7 +1,7 @@
 guard: TestRenovateReadsEveryVersionWithNothingHeldBack
 file: scripts/tasks/update/read.sh
-find: "docker run --rm --network none"
-replace: "docker run --rm"
+find: "docker run --rm --network none \\\n\t\t--env RENOVATE_REPORT_TYPE=file"
+replace: "docker run --rm \\\n\t\t--env RENOVATE_REPORT_TYPE=file"
 mentions: "has a network"
 why: >
   It reads a pull request's settings, which may name a preset or a manager

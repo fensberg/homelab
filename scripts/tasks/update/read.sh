@@ -23,6 +23,14 @@ reads() {
 		"${image:?}" renovate --platform=local --dry-run=extract
 }
 
+# reads_a_need: the kinds of thing whose needs Renovate reads, which is in
+# its own code and in no list of ours.
+reads_a_need() {
+	docker run --rm --network none --entrypoint grep "${image:?}" \
+		-rl --include=*.js constraints /usr/local/renovate/dist/modules/datasource |
+		sed -n 's#.*/modules/datasource/\([^/]*\)/.*#\1#p' | sort -u | paste -sd ' ' -
+}
+
 # reads_everything INTO: with nothing held back, which finds every version
 # there is: every kind of file, every path, and no rule. pre-commit's is the
 # one kind that is off unless it is asked for.
