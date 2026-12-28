@@ -1,0 +1,196 @@
+# A site takes no version that nothing has run (#1409, decided 2026-12-28).
+#
+# WHY. A new version of what a site runs was green once it rendered and its
+# settings fitted. Nothing had started it, or seen it take over from the
+# version the site runs, so the live site was the first place either
+# happened. Green has to say the update can be delivered, so an update is
+# refused until something runs its kind.
+#
+# WHAT A SITE RUNS. The versions in scripts/versions.env that reach a machine
+# or the cluster, and every chart and image in what Flux or a converge
+# applies. The other versions there are tools, and the checks of the change
+# run on those: they are named here too, so that one named in neither list is
+# refused and not passed as a tool nobody thought about.
+#
+# WHAT IS A MOVE. The same thing at another version, by what it is and not by
+# the file it is in. Something new is no update, and nothing that goes is.
+# Moving a site to a release of the platform is not one either: what the
+# release holds was judged by the change that put it there.
+#
+# TURNING ONE GREEN. run_by names the check that runs each kind, the old
+# version first and the new one over it. A kind it does not name is refused.
+# A change is judged by main's copy, so the check lands before the updates it
+# lets through, and an update cannot name its own.
+#
+# WHAT IT READS. What the weakening gate reads, from the same script: each
+# file the change touches, before and after (lib.weakening). A revert is read
+# from before what it reverts, so going back to what the site ran is no
+# update. Handed the repository's files instead, it says nothing.
+package rules.site_updates_are_run
+
+import data.lib
+import rego.v1
+
+# Each kind of thing a site runs, and the check that runs an update of it.
+run_by := {}
+
+versions_file := "scripts/versions.env"
+
+# The versions a site runs, by the kind each is.
+on_a_site := {
+	"CILIUM_VERSION": "the cluster's network",
+	"CLOUDFLARED_VERSION": "an image",
+	"FLUX_VERSION": "Flux",
+	"GATEWAY_API_VERSION": "the Gateway API",
+	"KUBERNETES_VERSION": "Kubernetes",
+	"PROXMOX_CLOUD_CONTROLLER_CHART_VERSION": "the cloud controllers",
+	"RUNNER_VERSION": "the runners",
+	"TAILSCALE_VERSION": "the hypervisor's overlay",
+	"TALOS_CLOUD_CONTROLLER_CHART_VERSION": "the cloud controllers",
+	"TALOS_VERSION": "Talos",
+}
+
+# The versions of what checks, builds and applies, which a change's own
+# checks run on.
+tools := {
+	"ACTIONLINT_VERSION",
+	"AGE_VERSION",
+	"ANSIBLE_CORE_VERSION",
+	"ANSIBLE_VERSION",
+	"CODESPELL_VERSION",
+	"CONFTEST_VERSION",
+	"COSIGN_VERSION",
+	"ETCD_VERSION",
+	"GITLEAKS_VERSION",
+	"GO_VERSION",
+	"HADOLINT_VERSION",
+	"HELM_VERSION",
+	"KUBECONFORM_VERSION",
+	"KUBECTL_VERSION",
+	"KUSTOMIZE_VERSION",
+	"KWOK_VERSION",
+	"NODE_VERSION",
+	"OPA_VERSION",
+	"ORAS_VERSION",
+	"PNPM_VERSION",
+	"PRE_COMMIT_HOOKS_VERSION",
+	"PRE_COMMIT_VERSION",
+	"PYTHON_KUBERNETES_VERSION",
+	"RCLONE_DEB_VERSION",
+	"REGAL_VERSION",
+	"SEMGREP_VERSION",
+	"SHELLCHECK_VERSION",
+	"SHFMT_VERSION",
+	"SIGSTORE_ROOT_VERSION",
+	"TALOSCTL_VERSION",
+	"TASK_VERSION",
+	"TOFU_VERSION",
+	"TRIVY_VERSION",
+	"TRUFFLEHOG_VERSION",
+	"UV_VERSION",
+	"ZIZMOR_VERSION",
+}
+
+# --- What each side of the change holds ----------------------------------
+
+# A manifest Flux or a converge applies, or the values one is made with.
+applied(path) if {
+	regex.match(`\.ya?ml$`, path)
+	some tree in {"clusters/", "infrastructure/", "modules/applications/", "modules/infrastructure/"}
+	startswith(path, tree)
+}
+
+# The fields that say which version of an image or an artifact runs.
+version_fields := {"digest", "image", "imageName", "newTag", "semver", "sha", "sha256", "tag"}
+
+says_a_version(_, path) if path[count(path) - 1] in version_fields
+
+says_a_version("HelmRelease", ["spec", "chart", "spec", "version"])
+
+# Every version in what is applied, by the side of the change, the thing it is
+# of and the field it is in. Values are no object and have no name: they are
+# known by their file.
+held[side][thing][field] contains value if {
+	some side in {"before", "after"}
+	some f in lib.weakening.files
+	applied(f.path)
+	some manifest in f[side]
+	kind := object.get(manifest, "kind", "values")
+	thing := $"{kind} {object.get(manifest, ["metadata", "name"], f.path)}"
+	walk(manifest, [path, value])
+	is_string(value)
+	says_a_version(kind, path)
+	field := concat(".", [$"{part}" | some part in path])
+}
+
+# scripts/versions.env, as each side has it.
+versions[side][name] := value if {
+	some side in {"before", "after"}
+	some f in lib.weakening.files
+	f.path == versions_file
+	some name, value in f[side]
+}
+
+kind_of(thing) := "a chart" if {
+	regex.match(`^(HelmRelease|OCIRepository) `, thing)
+} else := "an image"
+
+# --- The moves ------------------------------------------------------------
+
+moved contains {"what": thing, "kind": kind_of(thing), "how": concat(", ", fields)} if {
+	some thing, now in held.after
+	fields := sort([field |
+		some field, values in now
+		held.before[thing][field] != values
+	])
+	count(fields) > 0
+}
+
+moved contains {"what": name, "kind": kind, "how": $"{before} to {after}"} if {
+	some name, after in versions.after
+	kind := on_a_site[name]
+	before := versions.before[name]
+	before != after
+}
+
+# --- The refusals ---------------------------------------------------------
+
+deny contains msg if {
+	some move in moved
+	object.get(run_by, move.kind, "") == ""
+	msg := $"{move.what} moves to another version ({move.how}), and no check has run {move.kind} at a new version over the one the site runs. The live site would be the first to run it, so it waits until a check does and run_by in policy/conftest/rules/site_updates_are_run names that check (#1409)"
+}
+
+deny contains msg if {
+	some name, after in versions.after
+	object.get(versions, ["before", name], "") != after
+	not on_a_site[name]
+	not name in tools
+	msg := $"{versions_file} moves {name}, and nothing says whether a site runs it. Name it in policy/conftest/rules/site_updates_are_run, in a change of its own first: this one is judged by main's copy"
+}
+
+# A file that could not be read has not been found to move nothing.
+deny contains msg if {
+	count(unread) > 0
+	msg := $"{concat(", ", sort(unread))} could not be read, so it is not known whether a version a site runs moves"
+}
+
+unread contains $"{f.path} {side} this change" if {
+	some f in lib.weakening.files
+	holds_versions(f.path)
+	some side in sides_there(f.status)
+	not was_read(f, side)
+}
+
+# The reader hands over null for a file it could not read.
+was_read(f, side) if f[side] != null
+
+holds_versions(path) if path == versions_file
+
+holds_versions(path) if applied(path)
+
+sides_there("A") := {"after"}
+
+sides_there("M") := {"before", "after"}
+
+sides_there("D") := {"before"}

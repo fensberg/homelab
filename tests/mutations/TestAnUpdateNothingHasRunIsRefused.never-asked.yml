@@ -1,0 +1,8 @@
+guard: TestAnUpdateNothingHasRunIsRefused
+file: scripts/tasks/gate/weakening/judge.sh
+find: " --namespace rules.site_updates_are_run"
+replace: " --namespace rules.weakening"
+mentions: "an update nothing has run was let through"
+why: >
+  Conftest runs the namespaces it is given. Without this one the rule and its
+  own tests stay green, and no pull request is ever held to it. (#1409)

@@ -1,0 +1,9 @@
+guard: TestAnUpdateNothingHasRunIsRefused
+file: scripts/tasks/gate/weakening/judge.sh
+find: "scripts/versions.env) conftest parse --combine --parser dotenv"
+replace: "scripts/versions.env) conftest parse --parser dotenv"
+mentions: "talos: an update nothing has run was let through"
+why: >
+  Conftest wraps what it parses only when told to, and conftest.toml, which
+  tells it, is the change's own copy. Left to that file, a change that drops
+  the line has every version read as nothing. (#1409)

@@ -1,0 +1,9 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: "was_read(f, side) if f[side] != null\n"
+replace: "was_read(f, side) if f[side]\n"
+mentions: "test_a_file_that_cannot_be_read_is_refused"
+why: >
+  The reader hands over null for a file it cannot read, and null is not
+  undefined, so asking whether the side is there finds that it is. Every
+  unreadable file then passes as one that moves nothing. (#1409)

@@ -648,6 +648,9 @@ lives beside its reader (#962).
   with no network. A ruleset of its own requires it, and the operator alone
   may bypass that one (#1067). A bypass is meant to be rare, and one that
   keeps happening means the rule is wrong.
+  The same job refuses an update to what a site runs until a check has run
+  that kind over the version before
+  (`policy/conftest/rules/site_updates_are_run`, #1409).
 - `integration-tests.yml` — the test tiers that need a real estate, on the
   self-hosted runner: nightly, plus manual dispatch. Not reachable from a
   pull request, deliberately. The nightly run exists mostly for one
