@@ -335,6 +335,10 @@ one, and GitHub refused one of them (503).
   One with two critical flaws looked the same as one with a single medium. A
   label for every severity was built first and taken out: when everything has
   a label, nothing stands out. How bad the others are is in the description.
+  Renovate leaves its own label out when it finds one of somebody else's, and
+  the one that asks for a rebuild counts as that (#1334). So a run puts back
+  what Renovate meant, after it (`scripts/tasks/update/labels.sh`,
+  2026-12-28).
 
 ### Which versions move
 

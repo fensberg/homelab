@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'labels.sh" || unlabelled=1'
+replace: 'labels.sh" || true'
+mentions: "a_label_that_cannot_be_asked_after"
+why: >
+  A pull request nobody could ask about may be a critical one with no label.
+  Green, the run says that every one has its own.

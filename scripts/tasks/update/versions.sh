@@ -163,6 +163,11 @@ docker run --rm \
 	--volume "$work/out:/out" \
 	"$image" | jq --unbuffered -rR "$cause"' . as $line | (fromjson? | objects | "\(.time // "" | .[11:19]) \(told)") // $line' || status="${PIPESTATUS[0]}"
 
+# What each pull request was to be labelled, whatever else went wrong. A
+# failure here is one at the end too.
+unlabelled=0
+bash "$(dirname "$0")/labels.sh" || unlabelled=1
+
 report="$work/out/report.json"
 if [ ! -s "$report" ]; then
 	echo "::error::Renovate exited $status and wrote no report, so nothing says what it looked at."
@@ -249,6 +254,10 @@ fi
 [ "$status" -eq 0 ] || exit "$status"
 if [ "$unbuilt" -ne 0 ]; then
 	echo "::error::Not every pull request could be asked whether its lock was written, as said above, so one may be left without."
+	exit 1
+fi
+if [ "$unlabelled" -ne 0 ]; then
+	echo "::error::Not every pull request could be given the label it was to have, as said above, so a critical one may look like any other."
 	exit 1
 fi
 if [ "$unasked" -ne 0 ]; then

@@ -1,0 +1,8 @@
+guard: TestALabelRenovateMeantIsPutBack
+file: scripts/tasks/update/labels.sh
+find: 'exit "$unread"'
+replace: "exit 0"
+mentions: "want a failure about"
+why: >
+  A newer Renovate may keep its note another way. Green, a critical fix
+  would go without its label and nothing would say so.

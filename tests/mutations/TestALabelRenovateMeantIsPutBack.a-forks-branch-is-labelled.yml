@@ -1,0 +1,8 @@
+guard: TestALabelRenovateMeantIsPutBack
+file: scripts/tasks/update/labels.sh
+find: ".head.repo.full_name == $repo and "
+replace: '.head.repo.full_name != "" and '
+mentions: "put back on"
+why: >
+  A fork names its branches as it likes, and writes its description too. It
+  would choose the labels we give it.

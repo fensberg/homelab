@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -305,5 +306,67 @@ esac`})
 	}
 	if strings.Contains(string(args), token) {
 		t.Errorf("the token is written on a command line:\n%s", args)
+	}
+}
+
+// Every label Renovate meant a pull request to have is on it after a run. It
+// leaves out its own when it finds one of somebody else's there, and notes it
+// as given all the same, so it never comes back to it. A label nobody meant is
+// left where it is, and so is a pull request that is not this repository's or
+// not Renovate's. One that does not say what was meant fails, since a label
+// may be missing from it.
+func TestALabelRenovateMeantIsPutBack(t *testing.T) {
+	light(t)
+	const token = "a-token-of-this-test"
+	const critical = `["severity:critical"]`
+	pull := func(number, repo, ref, meant, has string) string {
+		body, err := json.Marshal("text\n<!--renovate-debug:" + base64.StdEncoding.EncodeToString([]byte(`{"createdInVer":"1","labels":`+meant+`}`)) + "-->\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return `{"number":` + number + `,"body":` + string(body) + `,"labels":[` + has + `],"head":{"ref":"` + ref + `","repo":{"full_name":"` + repo + `"}}}`
+	}
+	path := fakeTools(t, map[string]string{"curl": `printf '%s ' "$@" >>"$GIVEN"; echo >>"$GIVEN"
+case "${!#}" in
+*/pulls?*) printf '%s' "$PULLS" ;;
+*/labels) grep -q "Bearer $RENOVATE_TOKEN" ;;
+*) exit 22 ;;
+esac`})
+	for name, c := range map[string]struct {
+		pulls []string
+		put   []string
+		fails string
+	}{
+		"each kind of pull request": {[]string{
+			pull("1", "o/r", "renovate/a", critical, `{"name":"rebase"}`),
+			pull("2", "o/r", "renovate/b", critical, `{"name":"severity:critical"}`),
+			pull("3", "o/r", "renovate/c", `[]`, `{"name":"rebase"}`),
+			pull("4", "fork/r", "renovate/d", critical, ""),
+			pull("5", "o/r", "feat/e", critical, ""),
+			pull("6", "o/r", "renovate/f", critical, ""),
+		}, []string{"1", "6"}, ""},
+		"one that says nothing": {[]string{`{"number":7,"body":null,"labels":[],"head":{"ref":"renovate/g","repo":{"full_name":"o/r"}}}`}, nil, "#7"},
+		"none open":             {nil, nil, ""},
+	} {
+		given := filepath.Join(t.TempDir(), "given")
+		out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "PULLS=[" + strings.Join(c.pulls, ",") + "]",
+			"RENOVATE_TOKEN=" + token, "GITHUB_TOKEN=reads", "GITHUB_REPOSITORY=o/r"}}, "bash", parsed.Here("scripts/tasks/update/labels.sh"))
+		if (err != nil) != (c.fails != "") || !strings.Contains(string(out)+string(errs), c.fails) {
+			t.Errorf("%s: %v, want a failure about %q:\n%s%s", name, err, c.fails, out, errs)
+		}
+		args, _ := os.ReadFile(given)
+		var put []string
+		for _, line := range strings.Split(string(args), "\n") {
+			if _, after, ok := strings.Cut(line, "/issues/"); ok && strings.Contains(line, `{"labels":`+critical+`}`) {
+				number, _, _ := strings.Cut(after, "/")
+				put = append(put, number)
+			}
+		}
+		if !slices.Equal(put, c.put) {
+			t.Errorf("%s: a label was put back on %q, want %q:\n%s", name, put, c.put, args)
+		}
+		if strings.Contains(string(args), token) {
+			t.Errorf("%s: the token is written on a command line:\n%s", name, args)
+		}
 	}
 }
