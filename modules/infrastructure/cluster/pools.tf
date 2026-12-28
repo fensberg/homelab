@@ -26,31 +26,14 @@
 # remain a control plane throughout. The pool it belongs to should survive all
 # of that, and this one does.
 #
-# WHY THIS IS SIX RESOURCES RATHER THAN TWO OVER A MAP OF FUNCTIONS
+# A POOL FOR EACH FUNCTION, AND NOT ONE RESOURCE OVER A MAP OF THEM
 #
-# The first version was two resources with `for_each` over a map keyed by
-# function, which is tidier HCL and one edit to add a function. The plan comment
-# it produced was nine identical lines:
-#
-#   add  proxmox_pool_membership.by_function["<redacted>"]
-#   add  proxmox_pool_membership.by_function["<redacted>"]
-#   ...
-#
-# because redactKeys strips any `for_each` key that is not purely numeric, and
-# it is right to: a key can be a hypervisor's real hostname, which is a vault
-# value, and nothing downstream can tell a safe key from an unsafe one. So the
-# tidier form produced a plan that told a reviewer nothing about a change whose
-# entire purpose is legibility.
-#
-# A RESOURCE NAME IS PUBLIC BY CONSTRUCTION - it is an HCL identifier, written
-# in this file, and cannot carry a value from the vault. Putting the function
-# there rather than in the key means the plan reads:
-#
-#   add  proxmox_pool_membership.control_plane["100"]
-#
-# The control planes and workers are keyed by host octet, which is numeric and
-# survives redaction. Repetition is the cost, and it buys a plan somebody can
-# read.
+# redactKeys strips any `for_each` key that is not purely numeric, and it is
+# right to: a key can be a hypervisor's real hostname, which is a vault value.
+# So pools keyed by function would each be `<redacted>` in a plan. A resource's
+# name is public by construction - it is written in this file and cannot carry
+# a value from the vault - so the function is there, and a plan says which pool
+# it is about.
 
 # --- the pools ---------------------------------------------------------------
 #
@@ -70,8 +53,8 @@
 # without coming back here to read HCL.
 
 locals {
-  # The names the hypervisor confines the storage driver's and the cloud
-  # controller's tokens by, written once for these pools and for what the contractor
+  # The names the hypervisor confines the converge's, the storage driver's and
+  # the cloud controller's tokens by, written once for these pools and for what the contractor
   # tells the hypervisor to grant.
   storage_names = jsondecode(file("${path.module}/../../../config/facts/storage-names.json"))
 
@@ -95,88 +78,37 @@ resource "proxmox_virtual_environment_pool" "untrusted" {
 }
 
 resource "proxmox_virtual_environment_pool" "templates" {
-  pool_id = "${local.site_name}-templates"
+  pool_id = "${local.site_name}${local.storage_names.template_pool_suffix}"
   comment = "Talos templates, one per hypervisor for the version the site runs. Clone sources rather than running machines."
 }
 
-# --- membership --------------------------------------------------------------
+# --- who is in them ----------------------------------------------------------
 #
-# Membership as its own resource, rather than `pool_id` on each VM.
+# A machine is made inside its pool: compute.tf gives each its `pool_id`. The
+# converge's token may make a machine nowhere else (#923), and a machine made
+# first and added afterwards is for a moment in none.
 #
-# Not for the templates, which are made inside their pool (compute.tf): each is
-# replaced and never changed, so neither reason below is about them.
+# Read off the pool's resource, so that a site taken down loses its machines
+# before their pool, which Proxmox will not delete with a machine in it.
 #
-# THIS IS WHY THIS CHANGE IS SAFE TO MAKE ON A LIVE ESTATE, and the epoch
-# record's own note about it needed correcting rather than following. That note
-# said pools had to be their own change because they "edit every existing VM".
-# With `pool_id` set on the VM resource that is true - every machine gets an
-# in-place update, including the three holding etcd. With a membership resource
-# it is not true at all: no VM resource is touched, and the plan is creates of a
-# new kind of object beside them.
+# A machine that stands is not changed by it. The provider reads the pool a
+# machine is in back from the hypervisor, so one already in its pool has
+# nothing to alter.
 #
-# It is also the only one of the two that is reversible. bpg/proxmox v0.111.1
-# gives `pool_id` a DiffSuppressFunc that ignores the change when the new value
-# is empty and the old one is not - so deleting the attribute from the config
-# does nothing at all, and a machine can be put into a pool declaratively but
-# never taken out of one. A membership resource removed from the config is
-# destroyed, which is what a reader of the diff would expect.
-#
-# `proxmox_pool_membership` rather than the older
-# `proxmox_virtual_environment_pool_membership`: the latter is deprecated in
-# this provider version and is removed in v1.0.
-#
-# All of these need Pool.Allocate on the pool path, which the TerraformProv role
-# did not carry until the same change that added this file - see
-# management/hypervisor/hypervisor-prep.yml, where the reason it could not
-# simply be added to a list is written down.
-#
-# Each iterates the same local its machines' VM resource iterates, so a machine
-# cannot exist without landing in a pool: there is no third list to keep in
-# step, and policy/conftest/rules/plan_pool_membership/plan_pool_membership.rego fails if the plan would
-# make a machine no membership places.
-
-# EVERY ONE OF THESE READS vm_id OFF THE VM RESOURCE, AND MUST.
-#
-# The number is identical either way - the VM resource takes its own vm_id from
-# the same local. What differs is the dependency edge, and the edge is the whole
-# point: OpenTofu reverses the graph on destroy, so the membership comes out
-# first, while the machine still exists to be removed from a pool.
-#
-# Spelled `each.value.vm_id` there is no edge. The two deletes are unordered,
-# Proxmox removes a destroyed VM from its pool as a side effect, and whichever
-# delete loses the race asks the API to remove a VM that is no longer a member.
-# That answers HTTP 500 and fails the teardown - which then stops with state
-# and secrets deliberately left in place, because a half-finished destroy is
-# how machines end up orphaned.
-#
-# It failed exactly that way twice in one session before the edges were added.
-# policy/conftest/rules/plan_pool_destroy_order/plan_pool_destroy_order.rego refuses the shorter spelling now.
-
-resource "proxmox_pool_membership" "control_plane" {
-  for_each = local.control_plane
-
-  pool_id = proxmox_virtual_environment_pool.control_plane.pool_id
-  vm_id   = proxmox_virtual_environment_vm.talos_cp[each.key].vm_id
+# Until 2026-12 a resource of its own put each machine in its pool. Those are
+# forgotten, and not destroyed: destroying one takes a running machine out of
+# its pool, and then the token cannot reach it.
+removed {
+  from = proxmox_pool_membership.control_plane
+  lifecycle { destroy = false }
 }
 
-resource "proxmox_pool_membership" "workers" {
-  for_each = local.workers
-
-  pool_id = proxmox_virtual_environment_pool.workers.pool_id
-  vm_id   = proxmox_virtual_environment_vm.talos_worker[each.key].vm_id
+removed {
+  from = proxmox_pool_membership.workers
+  lifecycle { destroy = false }
 }
 
-# The untrusted zones' machines get a pool of their own, and it earns its place
-# rather than following a pattern.
-#
-# The hypervisor's pools are how an operator tells what a machine is for before
-# touching it. Putting these in with the workers would say they are
-# interchangeable with the machines running CI, and they are the opposite of
-# that: off the overlay, tainted, and running the only code on this estate that
-# arrived from strangers.
-resource "proxmox_pool_membership" "untrusted" {
-  for_each = local.dmz
-
-  pool_id = proxmox_virtual_environment_pool.untrusted.pool_id
-  vm_id   = proxmox_virtual_environment_vm.dmz[each.key].vm_id
+removed {
+  from = proxmox_pool_membership.untrusted
+  lifecycle { destroy = false }
 }

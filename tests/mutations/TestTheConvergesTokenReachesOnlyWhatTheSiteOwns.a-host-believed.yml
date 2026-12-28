@@ -1,0 +1,8 @@
+guard: TestTheConvergesTokenReachesOnlyWhatTheSiteOwns
+file: management/hypervisor/tasks/converge-grants.yml
+find: "- held | difference(converge_needs + [converge_images]) | length == 0"
+replace: "- true"
+mentions: "did not refuse saying"
+why: >
+  A command the host accepts is not a grant that is gone. Whatever is left is
+  asked for, and not assumed. (#923)

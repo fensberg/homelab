@@ -1,0 +1,8 @@
+guard: TestTheConvergesTokenReachesOnlyWhatTheSiteOwns
+file: management/hypervisor/tasks/converge-grants.yml
+find: "ConvergeReadsMachines: VM.Audit"
+replace: "ConvergeReadsMachines: VM.Audit,VM.PowerMgmt"
+mentions: "was not asked to"
+why: >
+  The memory budget has to see every machine on the host. Seeing is all it
+  needs: with one right more, a converge can stop somebody else's. (#923)

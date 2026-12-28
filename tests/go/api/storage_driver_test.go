@@ -38,7 +38,8 @@ import (
 // is what says so first.
 //
 // It makes two scratch machines - never started, one in the worker pool and
-// one in no pool - and removes them, with ids far outside any site's band.
+// one in the control planes', which the driver was not given - and removes
+// them, with ids far outside any site's band.
 // No machine of the site's is touched.
 // covers: api:hypervisor
 func TestTheStorageDriversTokenReachesItsTwoPathsAndNoFurther(t *testing.T) {
@@ -71,19 +72,20 @@ func TestTheStorageDriversTokenReachesItsTwoPathsAndNoFurther(t *testing.T) {
 		for _, id := range []int{inPool, outside} {
 			pve.settle(pve.call(http.MethodDelete, fmt.Sprintf("/nodes/%s/qemu/%d", pve.node, id), provisioner, url.Values{"purge": {"1"}}))
 		}
-		pve.call(http.MethodDelete, fmt.Sprintf("/nodes/%s/storage/%s/content/%s", pve.node, volumes, volid), provisioner, nil)
+		pve.call(http.MethodDelete, fmt.Sprintf("/nodes/%s/storage/%s/content/%s", pve.node, volumes, volid), driver, nil)
 	})
 
 	// Two machines that are never started: one a worker as far as the
-	// hypervisor's access list can tell, one nobody's. The second has a disk
+	// hypervisor's access list can tell, one a control plane: the site's token
+	// may make a machine only in a pool of the site's. The second has a disk
 	// of its own on the machines' datastore, to be what the driver must not
 	// be able to delete.
 	pve.must(http.MethodPost, "/nodes/"+pve.node+"/qemu", provisioner, url.Values{
 		"vmid": {fmt.Sprint(inPool)}, "name": {"storage-driver-trial-in-pool"}, "memory": {"16"}, "pool": {net.WorkerPool()},
 	}, "making the scratch machine in the worker pool")
 	pve.must(http.MethodPost, "/nodes/"+pve.node+"/qemu", provisioner, url.Values{
-		"vmid": {fmt.Sprint(outside)}, "name": {"storage-driver-trial-outside"}, "memory": {"16"}, "virtio0": {machines + ":1"},
-	}, "making the scratch machine outside every pool")
+		"vmid": {fmt.Sprint(outside)}, "name": {"storage-driver-trial-outside"}, "memory": {"16"}, "virtio0": {machines + ":1"}, "pool": {net.ControlPlanePool()},
+	}, "making the scratch machine outside the worker pool")
 
 	t.Run("it makes a volume in its own storage", func(t *testing.T) {
 		pve.t = t

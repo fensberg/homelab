@@ -170,8 +170,7 @@ func TestAConvergeRecordsItsVerdictAndASupersededOneIsNotAFailure(t *testing.T) 
 
 // The verdict across every site of a failed converge says whether main can
 // be returned exactly: only when no site applied anything. A site main moved
-// past, a cluster not ready and a converge for the workstation each say so
-// instead; a site that left no verdict, or failed some other way, may have
+// past and a cluster not ready each say so instead; a site that left no verdict, or failed some other way, may have
 // written something and is never returned automatically. The converge's own
 // words from where it halted are carried, without their colours.
 func TestAFailedConvergesVerdictSaysWhetherMainCanBeReturnedExactly(t *testing.T) {
@@ -309,18 +308,16 @@ func TestAConvergeThatAppliedNothingReturnsOnlyManagement(t *testing.T) {
 }
 
 // What cannot be returned exactly is reported as an issue that says which
-// case it is and what to do: a converge for the workstation, a cluster not
-// at rest, and a converge that may have applied something, which is the
+// case it is and what to do: a cluster not at rest, and a converge that may have applied something, which is the
 // first to read. A converge returned exactly, or superseded, opens none.
 func TestAConvergeThatCannotBeReturnedOpensTheIssueItsVerdictNames(t *testing.T) {
 	light(t)
 	root := repository(t).CopyOf(t, "scripts/tasks/report/converge.sh")
 	for exact, want := range map[string]string{
-		"workstation": "A converge is waiting to be run from the workstation (0123abcd)\n--label\nseverity:high,reach:delivery,priority:P2,epoch:05",
-		"waiting":     "A converge gave up waiting for the cluster, and applied nothing (0123abcd)\n--label\nseverity:high,reach:delivery,priority:P2,epoch:01",
-		"false":       "A converge failed after it may have applied something (0123abcd)\n--label\nseverity:high,reach:site,priority:P1,epoch:01",
-		"true":        "",
-		"none":        "",
+		"waiting": "A converge gave up waiting for the cluster, and applied nothing (0123abcd)\n--label\nseverity:high,reach:delivery,priority:P2,epoch:01",
+		"false":   "A converge failed after it may have applied something (0123abcd)\n--label\nseverity:high,reach:site,priority:P1,epoch:01",
+		"true":    "",
+		"none":    "",
 	} {
 		logs, read := toolLog(t)
 		path := fakeTools(t, map[string]string{"gh": `printf '%s\n' "$@" >> "` + logs + `/gh"`})

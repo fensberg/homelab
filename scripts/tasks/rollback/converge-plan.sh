@@ -18,7 +18,7 @@
 # site's masked log as logs/converge-<site>.log, for why it halted.
 #
 # Prints, for $GITHUB_OUTPUT when it is set and to the terminal otherwise:
-#   exact   true, false, none, waiting or workstation
+#   exact   true, false, none or waiting
 #   detail  one line per site
 #   why     each site's own words, from where it halted
 set -euo pipefail

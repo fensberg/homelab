@@ -5,8 +5,6 @@
 # clears itself: the merge is on main and has not been converged.
 #
 # Reads EXACT, what task rollback:converge:plan decided:
-#   workstation  the converge has a template to build, which needs the
-#                workstation; the change is good and waits for a person
 #   waiting      the cluster was not at rest, and nothing was applied
 #   false        something may have been written, so nothing was reverted:
 #                the loud case
@@ -31,40 +29,6 @@ open_issue() {
 why="${WHY:-The converge left no account of why it halted. Read the failed run.}"
 
 case "${EXACT:-}" in
-workstation)
-	open_issue "A converge is waiting to be run from the workstation (${SHA::8})" \
-		"severity:high,reach:delivery,priority:P2,epoch:05" \
-		"$(
-			cat <<-EOF
-				### What happens
-
-				The converge for \`${SHA::8}\` stopped before its first change: it has a template to build, which needs SSH to the hypervisor, and that does not answer from inside the cluster. **Nothing was reverted, deliberately**: nothing is wrong with the change, and \`main\` says what the site is about to be.
-
-				The converge's own words, from where it halted:
-
-				\`\`\`
-				${why}
-				\`\`\`
-
-				Per site:
-				$DETAIL
-
-				Run: ${RUN_URL}
-
-				---
-
-				### What should happen
-
-				The converge is run from the workstation, as the words above say.
-
-				---
-
-				### When is it resolved
-
-				- [ ] The converge for \`${SHA::8}\`, or a later one, has finished from the workstation.
-			EOF
-		)"
-	;;
 # Lower than the alarm below, because what the estate holds is known: it
 # is as it was.
 waiting)

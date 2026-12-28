@@ -1,0 +1,8 @@
+guard: TestNothingElseGrantsTheConvergesToken
+file: management/hypervisor/hypervisor-prep.yml
+find: "      - Pool.Audit\n"
+replace: "      - Pool.Audit\n      - Datastore.Allocate\n"
+mentions: "which is over neither a machine nor a pool"
+why: >
+  A right over storage given with the pools is one no list of storages shows.
+  (#923)

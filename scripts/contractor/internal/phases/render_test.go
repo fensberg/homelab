@@ -15,7 +15,8 @@ func TestThePlaybookIsToldTheSitesOwnStorages(t *testing.T) {
 	said := siteVariables("site7", net)
 	for _, want := range []string{
 		"\nimage_storage: \"site7-images\"\n", "\nvolume_storage: \"site7-volumes\"\n",
-		"\nworker_pool: \"north-street-workers\"\n", "\ndmz_zones:\n  - name: \"games\"\n    vnet: \"vnetz\"\n",
+		"\nworker_pool: \"north-street-workers\"\n", "\ntemplate_pool: \"north-street-templates\"\n",
+		"\ndmz_zones:\n  - name: \"games\"\n    vnet: \"vnetz\"\n",
 	} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the playbook is not told %q:\n%s", want, said)

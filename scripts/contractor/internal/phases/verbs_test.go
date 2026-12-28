@@ -289,14 +289,11 @@ func TestABuildRunsEachStepInItsRootThenMovesBothStatesAndLeavesNothing(t *testi
 	tofu, others := f.calls(t)
 	checkTheApplies(t, tofu)
 
-	// The orphaned-image check asks the state by the node's key, and finding
-	// nothing tracked, asks the hypervisor once.
-	probe := first(tofu, func(c call) bool { return strings.HasPrefix(c.args, "state list "+steps.DiskImage) })
-	if probe < 0 || !strings.Contains(tofu[probe].args, `["node0"]`) {
-		t.Errorf("the state was not asked for the disk image by its node's key: %v", tofu)
-	}
-	if !slices.Equal(f.imageFor, []string{"node0"}) {
-		t.Errorf("the hypervisor was asked for a stored image for %v, want node0 once", f.imageFor)
+	// Nothing looks for an image a failed run left: that asked the host's own
+	// storage, which the converge's token does not reach (#923). The provider
+	// downloads over one of the same name.
+	if len(f.imageFor) != 0 {
+		t.Errorf("the hypervisor was asked for a stored image for %v, and the converge's token may not ask", f.imageFor)
 	}
 	for _, c := range tofu {
 		if strings.Contains(c.args, "fixture-hv0") {

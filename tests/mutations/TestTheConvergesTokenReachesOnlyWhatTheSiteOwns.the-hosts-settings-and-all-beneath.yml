@@ -1,0 +1,8 @@
+guard: TestTheConvergesTokenReachesOnlyWhatTheSiteOwns
+file: management/hypervisor/tasks/converge-grants.yml
+find: '["/", ConvergeReadsHost, 0]'
+replace: '["/", ConvergeReadsHost, 1]'
+mentions: "want"
+why: >
+  Reading the settings of the host itself is what is needed. Handed down, the
+  same grant reads every storage, network and node beneath it. (#923)

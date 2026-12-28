@@ -1,0 +1,8 @@
+guard: TestTheConvergesTokenReachesOnlyWhatTheSiteOwns
+file: management/hypervisor/tasks/converge-grants.yml
+find: 'regex_escape }}(!.*)?$"'
+replace: 'regex_escape }}$"'
+mentions: "holds"
+why: >
+  A token inherits or holds its own rights. Looking at the user's grants alone
+  leaves its token everything it had. (#923)

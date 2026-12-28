@@ -342,6 +342,11 @@ func summarisePlan(raw []byte) (string, error) {
 			plural(counts["survey"], "data source is", "data sources are"))
 	}
 
+	if counts["forget"] > 0 {
+		fmt.Fprintf(&b, "  %s forgotten: left as built, and no longer in the estate's state.\n",
+			plural(counts["forget"], "resource is", "resources are"))
+	}
+
 	// The one line a reviewer must not skim past. A converge that destroys is
 	// almost always either deliberate and understood, or a mistake nobody
 	// spotted - and the two look identical in a count.
@@ -410,6 +415,9 @@ func classify(actions []string) string {
 		return "change"
 	case slices.Contains(actions, "delete"):
 		return "destroy"
+	// Kept as it stands, and no longer this estate's to change.
+	case slices.Contains(actions, "forget"):
+		return "forget"
 	default:
 		return ""
 	}
