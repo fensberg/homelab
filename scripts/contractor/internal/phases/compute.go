@@ -141,7 +141,7 @@ Nothing has been changed. (%w)`, hypervisorapi.AuthorityRef(ctx.Site), ctx.Site,
 	// And whether this converge can be done from here at all, asked before
 	// anything is written for the same reason.
 	if ctx.TakenOverOK {
-		if err := templatesCanBeBuiltFromHere(ctx, cfg, len(net.DMZIPs) > 0); err != nil {
+		if err := templatesCanBeBuiltFromHere(ctx, len(net.DMZIPs) > 0); err != nil {
 			return err
 		}
 	}

@@ -1106,23 +1106,31 @@ pull request's plan had promised that the converge would stop "having
 changed nothing", which was not true of a replacement.
 
 **Chose** to plan the templates in a copy of the state, before anything is
-written, wherever the hypervisor's SSH does not answer, and to refuse when
-one would be made or replaced. **Over** a whole plan at that point: it reads
+written, in every converge a workflow runs, and to refuse when one would be
+made or replaced. **Over** a whole plan at that point: it reads
 the cluster's health, so it would stop the converge that repairs an unhealthy
 cluster.
 
 - **What it costs:** a converge started by a merge makes one more targeted
-  plan. One from the workstation, where SSH answers, makes none.
-- **What it leaves:** a new Talos version is still converged from the
-  workstation, so an automated upgrade needs #741 first.
+  plan. One from the workstation makes none.
+- **Its first version refused nothing** (#1408), and neither had the check
+  before it. Both asked whether the hypervisor's SSH port answers from where
+  the converge runs. In the first converge with it, the port did answer from
+  inside the cluster, at the address the config gives; the provider connects to
+  another address of the hypervisor, which refuses it. Seen because the
+  converge was green and its log did not hold the line the check prints. It
+  asks now whether it runs in a workflow, and a test fails if it asks a port.
+- **The pull request is refused as well.** Its plan said "NEEDS THE
+  WORKSTATION" and passed. It fails now, since no merge can deliver it
+  ([18](18-renovate.md)).
+- **What it leaves:** a new Talos version cannot be merged until #741.
 - **It is temporary.** It is right for as long as a template is built over
   SSH, and guards nothing after. #741 builds the template through the
   hypervisor's API, and is not resolved until everything there only for the
-  SSH is gone: this refusal, the plan's notice, and the hypervisor's service
+  SSH is gone: this refusal, the plan's, and the hypervisor's service
   account whose key every converge is handed. The list is on the issue.
 - **What outlasts it:** a converge finds out whether it can finish before it
-  writes anything, and a site is never left without a template: the new one is
-  built before the old one goes. The second is not built, and is #741's.
+  writes anything.
 
 ### The estate's cryptography, by what it protects (inventoried 2026-12-14)
 

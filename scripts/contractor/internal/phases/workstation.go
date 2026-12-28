@@ -5,13 +5,11 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 
-	"homelab/contractor/config"
 	"homelab/contractor/internal/run"
 	"homelab/contractor/steps"
 	"homelab/details/asbuilt"
-	"homelab/details/tcp"
+	"homelab/details/console"
 	"homelab/details/tofustate"
 )
 
@@ -20,9 +18,9 @@ import (
 //
 // Building a template is the one step of a converge that needs SSH to the
 // hypervisor, to bring the disk image into the machine. A converge started
-// by a merge runs inside the cluster, where the hypervisor's SSH does not
-// answer; one run from the workstation is on the hypervisor's own network,
-// where it does. The first converge that had a template to build from a
+// by a merge runs inside the cluster, where the provider's connection is
+// refused; one run from the workstation is on the hypervisor's own network,
+// where it is not. The first converge that had a template to build from a
 // merge found that out by downloading the image, making a machine and then
 // failing, which left a machine where a template should be and a state that
 // had been written (#741).
@@ -39,9 +37,8 @@ type NotFromHereError struct {
 func (e *NotFromHereError) Error() string {
 	return fmt.Sprintf(`this converge has a template to build (%s), and it cannot be built from here.
 
-Building a template needs SSH to the hypervisor, which does not answer from
-this machine. A converge started by a merge runs inside the cluster, where
-it never does. Run it from the workstation, which is on the hypervisor's own
+Building a template needs SSH to the hypervisor. A converge started by a
+merge runs inside the cluster, where that is refused. Run it from the workstation, which is on the hypervisor's own
 network:
 
     task converge SITE=%s
@@ -49,12 +46,17 @@ network:
 Nothing has been changed`, strings.Join(e.Templates, ", "), e.Site)
 }
 
-// templatesCanBeBuiltFromHere refuses a converge that would build a template
-// when the hypervisors' SSH does not answer from this machine.
+// templatesCanBeBuiltFromHere refuses a converge in a workflow that would
+// build a template.
 //
-// Where it answers there is nothing to find out. Where it does not, the
-// templates are planned, in a copy of the state, and one the plan makes is
-// one that cannot be made from here: a site's own, or an untrusted zone's.
+// At a workstation there is nothing to find out. In a workflow the templates
+// are planned, in a copy of the state, and one the plan makes is one that
+// cannot be made from here: a site's own, or an untrusted zone's.
+//
+// By where it runs, and not by whether the hypervisor's SSH port answers. It
+// was asked that way until 2026-12-28, and so refused nothing: from inside
+// the cluster the port answers at the address the config gives, while the
+// provider connects to another address of the hypervisor, which refuses it.
 //
 // Planned, and not looked up in the state. It used to ask only whether the
 // state held each template, which says nothing of one about to be replaced:
@@ -66,15 +68,8 @@ Nothing has been changed`, strings.Join(e.Templates, ", "), e.Site)
 //
 // It goes when a template is built without SSH, and so does everything else
 // here: #741 lists it.
-func templatesCanBeBuiltFromHere(ctx *run.Context, cfg *config.Config, zones bool) (err error) {
-	unreachable := false
-	for _, node := range cfg.Sites[ctx.Site].Hypervisor.Nodes {
-		if !awaitTCP(tcp.Addr(node.IP, 22), 5*time.Second, time.Second) {
-			unreachable = true
-			break
-		}
-	}
-	if !unreachable {
+func templatesCanBeBuiltFromHere(ctx *run.Context, zones bool) (err error) {
+	if !console.InActions() {
 		return nil
 	}
 
@@ -84,7 +79,7 @@ func templatesCanBeBuiltFromHere(ctx *run.Context, cfg *config.Config, zones boo
 		whose[steps.ZoneTemplate] = "an untrusted zone's"
 		targets = append(targets, steps.ZoneTemplate)
 	}
-	run.Info("the hypervisor's SSH does not answer from here, so asking whether there is a template to build")
+	run.Info("a template cannot be built from inside the cluster, so asking whether there is one to build")
 	defer func() {
 		if rmErr := run.RemoveTreeIfExists(ctx.AsBuiltDir); rmErr != nil && err == nil {
 			err = rmErr
