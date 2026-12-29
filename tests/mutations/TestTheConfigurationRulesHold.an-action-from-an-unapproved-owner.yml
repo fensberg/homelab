@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: plan_allowed_actions
 file: .github/workflows/setup-go/action.yml
-find: "uses: actions/setup-go@b7ad1dad"
-replace: "uses: someone-else/setup-go@b7ad1dad"
+find: "uses: actions/setup-go@"
+replace: "uses: someone-else/setup-go@"
 mentions: "a workflow uses someone-else/setup-go, which it would refuse"
 why: >
   The rule reads the actions every workflow and composite action names. A
