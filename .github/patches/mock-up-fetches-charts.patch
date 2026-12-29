@@ -1,0 +1,67 @@
+diff --git a/.github/workflows/mock-up.yml b/.github/workflows/mock-up.yml
+index b378c45f..711f57fb 100644
+--- a/.github/workflows/mock-up.yml
++++ b/.github/workflows/mock-up.yml
+@@ -2,8 +2,10 @@
+ # update on (#1409). This one builds it, sees it come up, and removes it. An
+ # update's own pull request moves it to the new versions, once that is built.
+ #
+-# Nothing requires it yet and no update is green because of it. So it runs for
+-# the scripts that build it and for nothing else.
++# Nothing requires it yet and no update is green because of it. It runs for the
++# scripts that build it, and for a change to a chart it knows how to move,
++# which is cert-manager's. GitHub runs a limited number of jobs at once, so a
++# chart is added here when it can be moved and not before.
+ #
+ # IT IS ADMINISTRATOR OF ITS MACHINE, which virtual machines need. So it holds
+ # no secret, reads nothing but this public repository, keeps nothing in the
+@@ -16,6 +18,7 @@ on:
+     paths:
+       - "scripts/tasks/mock-up.sh"
+       - "scripts/tasks/mock-up/**"
++      - "infrastructure/controllers/cert-manager.yaml"
+   workflow_dispatch:
+ 
+ permissions:
+@@ -61,7 +64,7 @@ jobs:
+         with:
+           # What the site runs is read from its release's tag.
+           fetch-depth: 0
+-          deliveries: talosctl kubectl
++          deliveries: talosctl kubectl helm
+ 
+       - name: Build a mock-up of the site
+         env:
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index d601513e..25142cec 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -804,8 +804,9 @@ egress:
+     policy: block
+     reason: >-
+       A small copy of a site, on virtual machines (#1409): QEMU, the disk
+-      image a site's machines are made from, and the images they run. All of
+-      it before a machine starts. The machines themselves reach nothing, which
++      image a site's machines are made from, the images they run, and the
++      charts it moves, with Helm to read them. All of it before a machine
++      starts. The machines themselves reach nothing, which
+       is Talos's own setting and is tried on every run.
+     hosts:
+       - api.github.com:443
+@@ -816,13 +817,16 @@ egress:
+       - cdn01.quay.io:443
+       - cdn02.quay.io:443
+       - cdn03.quay.io:443
++      - charts.jetstack.io:443
+       - dl.k8s.io:443
+       - factory.talos.dev:443
++      - get.helm.sh:443
+       - ghcr.io:443
+       - github.com:443
+       - objects.githubusercontent.com:443
+       - packages.microsoft.com:443
+       - pkg-containers.githubusercontent.com:443
++      - prometheus-community.github.io:443
+       - quay.io:443
+       - registry.k8s.io:443
+       - release-assets.githubusercontent.com:443
