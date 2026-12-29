@@ -1,0 +1,8 @@
+guard: TestAManifestRunsTheVersionThatIsPinned
+file: infrastructure/controllers/cloudflared.yaml
+find: "image: docker.io/cloudflare/cloudflared:"
+replace: "image: cloudflare/cloudflared:"
+mentions: "no manifest under infrastructure/ runs docker.io/cloudflare/cloudflared"
+why: >
+  The order finds the image by its whole name. Written another way it is found
+  nowhere, and the version would move with the site left behind.

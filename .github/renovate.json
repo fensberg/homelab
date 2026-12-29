@@ -161,7 +161,7 @@
   },
   "packageRules": [
     {
-      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the list of authorities it is a version of, the versions that come with it, and what Cilium, the cloud controllers and Flux render to, with the schemas of their definitions, and the hashes of the Talos images machines are made from. What the Python tools bring is written into it the same way when uv has made its own lock again",
+      "description": "The tools' lock moves in the commit that moves a version, the digest of an image a Dockerfile starts from at it, the checksums of Node's files, the digests of the images the cloud controllers and Flux run, the image of the site's connector, the list of authorities it is a version of, the versions that come with it, and what Cilium, the cloud controllers and Flux render to, with the schemas of their definitions, and the hashes of the Talos images machines are made from. What the Python tools bring is written into it the same way when uv has made its own lock again",
       "matchFileNames": [
         "scripts/versions.env",
         "scripts/python/pyproject.toml"
@@ -177,6 +177,7 @@
           "scripts/versions.env",
           "scripts/tasks/validate/crds/*.json",
           ".github/*/Dockerfile",
+          "infrastructure/controllers/cloudflared.yaml",
           "infrastructure/controllers/gateway-api.yaml",
           "infrastructure/flux-system/gotk-components.yaml",
           "modules/infrastructure/cluster/cloud-controllers/*.yaml",
@@ -303,6 +304,12 @@
       "overrideDatasource": "custom.quay",
       "overridePackageName": "{{{replace '^quay.io/' '' depName}}}",
       "versioning": "docker"
+    },
+    {
+      "description": "The site's connector is the version the workstation's is. The order writes its image from the one in versions.env, so it does not move by itself",
+      "matchManagers": ["kubernetes"],
+      "matchDepNames": ["docker.io/cloudflare/cloudflared"],
+      "enabled": false
     },
     {
       "description": "An image on Kubernetes' registry, dated and fingerprinted by its own list",

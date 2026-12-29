@@ -1,0 +1,9 @@
+guard: TestEverythingAnOrderWritesIsCommitted
+file: .github/renovate.json
+find: '"infrastructure/controllers/cloudflared.yaml",'
+replace: '"infrastructure/controllers/cloudflared.yml",'
+mentions: "an order writes infrastructure/controllers/cloudflared.yaml"
+why: >
+  The order writes the image of the site's connector when its version moves,
+  and Renovate commits only what a rule names. Left out, the workstation would
+  move and the site would not.

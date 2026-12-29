@@ -1,0 +1,8 @@
+guard: TestAManifestRunsTheVersionThatIsPinned
+file: infrastructure/controllers/cloudflared.yaml
+find: "image: docker.io/cloudflare/cloudflared:"
+replace: "image: docker.io/cloudflare/cloudflared:0."
+mentions: "and scripts/versions.env pins CLOUDFLARED_VERSION="
+why: >
+  A site would run one version of the tunnel's connector and the workstation
+  another, and an update of the one would read as an update of both.
