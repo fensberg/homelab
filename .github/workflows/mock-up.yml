@@ -2,8 +2,10 @@
 # update on (#1409). This one builds it, sees it come up, and removes it. An
 # update's own pull request moves it to the new versions, once that is built.
 #
-# Nothing requires it yet and no update is green because of it. So it runs for
-# the scripts that build it and for nothing else.
+# Nothing requires it yet and no update is green because of it. It runs for the
+# scripts that build it, and for a change to a chart it knows how to move,
+# which is cert-manager's. GitHub runs a limited number of jobs at once, so a
+# chart is added here when it can be moved and not before.
 #
 # IT IS ADMINISTRATOR OF ITS MACHINE, which virtual machines need. So it holds
 # no secret, reads nothing but this public repository, keeps nothing in the
@@ -16,6 +18,7 @@ on:
     paths:
       - "scripts/tasks/mock-up.sh"
       - "scripts/tasks/mock-up/**"
+      - "infrastructure/controllers/cert-manager.yaml"
   workflow_dispatch:
 
 permissions:
@@ -61,7 +64,7 @@ jobs:
         with:
           # What the site runs is read from its release's tag.
           fetch-depth: 0
-          deliveries: talosctl kubectl
+          deliveries: talosctl kubectl helm
 
       - name: Build a mock-up of the site
         env:
