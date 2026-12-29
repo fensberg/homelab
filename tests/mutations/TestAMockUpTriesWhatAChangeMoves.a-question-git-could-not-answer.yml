@@ -1,0 +1,8 @@
+guard: TestAMockUpTriesWhatAChangeMoves
+file: scripts/tasks/gate/updates-to-try.sh
+find: "	0) return 1 ;;"
+replace: "	*) return 1 ;;"
+mentions: "what was before cannot be read"
+why: >
+  A base that is not there is not a change that moves nothing. Read as one, an
+  update passes with no mock-up built. (#1409)

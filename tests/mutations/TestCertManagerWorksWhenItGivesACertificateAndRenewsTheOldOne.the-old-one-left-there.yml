@@ -1,0 +1,8 @@
+guard: TestCertManagerWorksWhenItGivesACertificateAndRenewsTheOldOne
+file: scripts/tasks/mock-up/works/cert-manager.sh
+find: "kubectl -n asked-before delete secret/asked-for"
+replace: ":"
+mentions: "after an update the old certificate was taken away at call -1"
+why: >
+  The certificate the old version gave is still there after an update. Not
+  taken away first, it is found and passed for one the new version gave. (#1409)

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/contractor/config"
+	"homelab/details/capacity"
 	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 )
@@ -31,32 +33,35 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 	withoutOverlay, _ := repository(t).LocalIn(t, "modules/infrastructure/machine-image", "dmz_schematic_id").Expr.Value(nil)
 	zone := withoutOverlay.AsString()
 
-	// What each file a chart is in says, as kubectl hands it over. Before the
+	// What the cluster's list comes to, as kubectl hands it over. Before the
 	// update cert-manager is at a version of this test's, so there is a move.
 	const main = "v0.0.1"
-	counted, _ := fluxObject(t, deliveries.AdmissionPolicyKind, "uncounted-pods")
-	ofTheSite := []string{"git show origin/main:" + counted}
-	asJSON := func(release, version string) string {
-		file, docs := fluxObject(t, kindHelmRelease, release)
-		ofTheSite = append(ofTheSite, "git show origin/main:"+file)
+	theList := func(side, version string) string {
 		var out strings.Builder
-		for _, doc := range docs {
-			if spec := doc.(map[string]any)["spec"].(map[string]any); spec["chart"] != nil && version != "" {
-				spec["chart"].(map[string]any)["spec"].(map[string]any)["version"] = version
+		for _, object := range [][2]string{
+			{kindHelmRelease, "cert-manager"}, {kindHelmRelease, "kube-prometheus-stack"},
+			{capacity.KindPriorityClass, "critical"}, {deliveries.AdmissionPolicyKind, "uncounted-pods"},
+		} {
+			_, docs := fluxObject(t, object[0], object[1])
+			for _, doc := range docs {
+				spec, _ := doc.(map[string]any)["spec"].(map[string]any)
+				if object[1] == "cert-manager" && spec["chart"] != nil && version != "" {
+					spec["chart"].(map[string]any)["spec"].(map[string]any)["version"] = version
+				}
+				line, err := json.Marshal(doc)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out.Write(append(line, '\n'))
 			}
-			line, err := json.Marshal(doc)
-			if err != nil {
-				t.Fatal(err)
-			}
-			out.Write(append(line, '\n'))
 		}
-		into := filepath.Join(t.TempDir(), release+version+".json")
+		into := filepath.Join(t.TempDir(), side+".json")
 		if err := os.WriteFile(into, []byte(out.String()), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return into
 	}
-	before, after, monitoring := asJSON("cert-manager", main), asJSON("cert-manager", ""), asJSON("kube-prometheus-stack", "")
+	before, after := theList("before", main), theList("after", "")
 
 	for name, c := range map[string]struct {
 		downloaded string // what the image's address answers with
@@ -80,7 +85,8 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 			logged := func(program string) string { return "echo \"" + program + " $*\" >>" + calls + "\n" }
 			root := repository(t)
 			path := fakeTools(t, map[string]string{
-				"git": logged("git") + `file="$PWD/${2#*:}"
+				"git": logged("git") + `[ "$1" != archive ] || exec tar -c "$3"
+file="$PWD/${2#*:}"
 case "$file" in
 *disk-images.json) sed -E 's/"[0-9a-f]{64}"/"` + hash + `"/' "$file" ;;
 *) cat "$file" ;;
@@ -100,7 +106,6 @@ case "$*" in
 "get pods"*) echo "what its pods are doing" ;;
 *--local*/before.yaml*) cat ` + before + ` ;;
 *--local*/after.yaml*) cat ` + after + ` ;;
-*--local*/monitoring.yaml*) cat ` + monitoring + ` ;;
 "apply -f "*.told) jq -r 'select(.kind == "HelmRelease").spec.chart.spec.version' "$3" >"$runs"
 	jq -r 'select(.kind == "HelmRepository").spec.url' "$3" >>` + calls + `.from ;;
 esac
@@ -157,7 +162,7 @@ esac`,
 					return strings.HasPrefix(line, "kubectl apply") && strings.HasSuffix(line, file)
 				})
 			}
-			if classes, flux := applied("/priority-classes.yaml"), applied("/flux.yaml"); classes < 0 || flux < classes {
+			if classes, flux := applied("/priorities.json"), applied("/flux.yaml"); classes < 0 || flux < classes {
 				t.Errorf("the priorities were applied at call %d and Flux at call %d, want the priorities first:\n%s", classes, flux, body)
 			}
 			// The overlay's image never finishes starting without the overlay's key.
@@ -173,7 +178,7 @@ esac`,
 				if i > create && (strings.HasPrefix(line, "curl ") || strings.HasPrefix(line, "apt-get ") || strings.HasPrefix(line, "helm ") || strings.Contains(line, "cache-create")) {
 					t.Errorf("something was fetched once the machines ran: %s", line)
 				}
-				if strings.HasPrefix(line, "git ") && !strings.HasPrefix(line, "git show v") && !slices.Contains(ofTheSite, line) {
+				if strings.HasPrefix(line, "git ") && !strings.HasPrefix(line, "git show v") && line != "git archive origin/main infrastructure" {
 					t.Errorf("a file was read from somewhere other than what the site runs: %s", line)
 				}
 			}
@@ -198,5 +203,129 @@ esac`,
 				}
 			}
 		})
+	}
+}
+
+// The cluster's list is the only list of charts. What is beside it is how to
+// tell that one works, and one that is of no chart a site runs was left behind.
+func TestEveryTestOfAChartIsOfOneASiteRuns(t *testing.T) {
+	light(t)
+	tests := 0
+	for _, rel := range repository(t).Files(t) {
+		if chart, is := strings.CutPrefix(rel, "scripts/tasks/mock-up/works/"); is {
+			tests++
+			if _, err := fluxObjectPath(t, kindHelmRelease, strings.TrimSuffix(chart, ".sh")); err != nil {
+				t.Errorf("%s says how to tell that a chart works, and no site runs one of that name: %v", rel, err)
+			}
+		}
+	}
+	if tests == 0 {
+		t.Error("nothing says how to tell that any chart works, so no update can be tried")
+	}
+}
+
+// What a mock-up tries is what the rule says a change moves, asked of every
+// change that touches where the rule looks, and answered at once for the rest.
+// A change to the mock-up has every chart tried that it can try. What cannot
+// be told is no "nothing to try": that is what lets the merge gate pass a
+// change with no mock-up built.
+func TestAMockUpTriesWhatAChangeMoves(t *testing.T) {
+	light(t)
+	const none = "updates=[]\nsites=[]"
+	says := func(updates string) string { return "updates=" + updates + "\nsites=" + `["site0","site1"]` }
+	fixture := func() *parsed.Tree {
+		root := repository(t).CopyOf(t, "scripts/tasks/gate/updates-to-try.sh")
+		root.Write(t, config.TemplateRel, `{"sites": {"site1": {}, "site0": {}}}`)
+		root.Write(t, "scripts/tasks/mock-up/works/one.sh", "true\n")
+		// The rule, asked of the change's two commits by their full names.
+		root.Write(t, "scripts/tasks/gate/weakening.sh", `[ "$ASK" = updates ] && [ "$BASE" = "$(git rev-parse HEAD~1)" ] && [ "$HEAD" = "$(git rev-parse HEAD)" ] || exit 1
+echo "asked of the rule" >&2
+printf %s "$MOVED"
+exit "${ENDED:-0}"
+`)
+		root.Commit(t, "base")
+		return root
+	}
+	ask := func(root *parsed.Tree, env ...string) (string, string, error) {
+		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{"PATH=" + os.Getenv("PATH"),
+			"GITHUB_OUTPUT=/dev/stdout", "GIT_CONFIG_GLOBAL=/dev/null"}, env...)}, "bash", "scripts/tasks/gate/updates-to-try.sh")
+		return strings.TrimSpace(string(out)), string(errs), err
+	}
+	changed := func(files ...string) *parsed.Tree {
+		root := fixture()
+		for _, file := range files {
+			root.Write(t, file, "changed\n")
+		}
+		root.Commit(t, "the change")
+		return root
+	}
+
+	const rule = "policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego"
+	out, errs, err := repository(t).Invoke(parsed.Run{}, opaProgram, "eval", "--v1-compatible", "--format", "raw", "--data", rule, "data.rules.site_updates_are_run.trees")
+	var trees []string
+	if jerr := json.Unmarshal(out, &trees); err != nil || jerr != nil || len(trees) == 0 {
+		t.Fatalf("where the rule looks could not be read: %v %v\n%s%s", err, jerr, out, errs)
+	}
+	for _, tree := range trees {
+		for moved, want := range map[string]string{`["two"]`: says(`["two"]`), "[]": none} {
+			if got, errs, err := ask(changed(tree+"a/b.yaml"), "MOVED="+moved); err != nil || got != want || !strings.Contains(errs, "asked of the rule") {
+				t.Errorf("a change in %s that moves %s said %q (%v), and was to say %q\n%s", tree, moved, got, err, want, errs)
+			}
+		}
+	}
+
+	if got, errs, err := ask(changed("docs/clusters/x.md"), `MOVED=["two"]`); err != nil || got != none || strings.Contains(errs, "asked of the rule") {
+		t.Errorf("a change to nothing a site is given said %q (%v), and was to be answered at once\n%s", got, err, errs)
+	}
+	for _, file := range []string{"scripts/tasks/mock-up.sh", "scripts/tasks/mock-up/machines.yaml"} {
+		if got, errs, err := ask(changed(file)); err != nil || got != says(`["one"]`) {
+			t.Errorf("a change to the mock-up, in %s, said %q (%v), and was to try all it can\n%s", file, got, err, errs)
+		}
+	}
+	both := changed(fluxCore+"x.yaml", "scripts/tasks/mock-up/works/new.sh")
+	if got, errs, err := ask(both, `MOVED=["one"]`); err != nil || got != says(`["new","one"]`) {
+		t.Errorf("a change that moves a chart and brings a test said %q (%v), and was to try each once\n%s", got, err, errs)
+	}
+
+	for name, moved := range map[string][]string{"fails": {"MOVED=[]", "ENDED=1"}, "says nothing": {"MOVED="}} {
+		if got, _, err := ask(changed(fluxCore+"x.yaml"), moved...); err == nil {
+			t.Errorf("a rule that %s was answered %q, and was to fail", name, got)
+		}
+	}
+	if got, _, err := ask(fixture()); err == nil {
+		t.Errorf("what was before cannot be read, and that was answered %q", got)
+	}
+	siteless := changed(fluxCore + "x.yaml")
+	siteless.Write(t, config.TemplateRel, `{"sites": {}, "organization": {}}`)
+	if got, errs, err := ask(siteless, `MOVED=["one"]`); err == nil || !strings.Contains(errs, "the config declares no site") {
+		t.Errorf("with no site it answered %q (%v), and was to fail saying the config declares no site\n%s", got, err, errs)
+	}
+}
+
+// cert-manager works when it gives a certificate, on either side of an update,
+// and after one when it renews what the version before gave. The old
+// certificate is taken away first: left there, it is found and passed for a
+// new one.
+func TestCertManagerWorksWhenItGivesACertificateAndRenewsTheOldOne(t *testing.T) {
+	light(t)
+	for side, renews := range map[string]bool{"before": false, "after": true} {
+		calls := filepath.Join(t.TempDir(), "calls")
+		path := fakeTools(t, map[string]string{"kubectl": `echo "$*" >>` + calls + "\ncat >/dev/null\n"})
+		out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + path}}, "bash", "scripts/tasks/mock-up/works/cert-manager.sh", side)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s%s", side, err, out, errs)
+		}
+		body, _ := os.ReadFile(calls)
+		asked := strings.Split(string(body), "\n")
+		at := func(start string) int {
+			return slices.IndexFunc(asked, func(line string) bool { return strings.HasPrefix(line, start) })
+		}
+		if at("-n asked-"+side+" wait certificate/") < 0 {
+			t.Errorf("%s an update it is not asked for a certificate:\n%s", side, body)
+		}
+		gone, back := at("-n asked-before delete secret/"), at("-n asked-before wait secret/")
+		if (gone >= 0) != renews || (back > gone) != renews {
+			t.Errorf("%s an update the old certificate was taken away at call %d and awaited at %d, want both, in that order = %v:\n%s", side, gone, back, renews, body)
+		}
 	}
 }

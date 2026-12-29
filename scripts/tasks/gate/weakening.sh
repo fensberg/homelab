@@ -39,6 +39,6 @@ docker pull --quiet "$image" >/dev/null
 
 docker run --rm --network none \
 	-v "$PWD:$PWD:ro" -w "$PWD" \
-	-e BASE -e HEAD -e RULES_FROM="$rules" -e HOME=/tmp \
+	-e BASE -e HEAD -e ASK -e RULES_FROM="$rules" -e HOME=/tmp \
 	-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*' \
 	"$image" bash "$here/judge.sh"

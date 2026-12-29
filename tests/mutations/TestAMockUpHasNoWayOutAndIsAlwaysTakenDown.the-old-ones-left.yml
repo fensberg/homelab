@@ -1,5 +1,5 @@
 guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
-file: scripts/tasks/mock-up.sh
+file: scripts/tasks/mock-up/works/cert-manager.sh
 find: "kubectl -n asked-before wait secret/asked-for"
 replace: "true secret/asked-for"
 mentions: 'did not fail saying "not renewed"'

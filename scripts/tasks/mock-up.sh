@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 #
-# task mock-up SITE=<site>: a small copy of the site, built to be tried on and
-# torn down when the command ends (#1409).
+# task mock-up SITE=<site> [UPDATES="<chart> ..."]: a small copy of the site,
+# built to be tried on and torn down when the command ends (#1409).
 #
 # Real Talos machines, by Talos's own command and the way its own tests build
 # them: the site's own disk image without the overlay, held to the hash we
 # recorded, at the versions of the release the site runs. Then the site's
 # network, and Flux's install.
 #
-# THEN THE UPDATE. cert-manager is put on it as main has it, which is what the
-# site runs, and moved to what this checkout has, by the Flux that would move
-# it on the site. It has to give a certificate before and after.
+# THEN THE UPDATES, one chart after another. Each is put on it as main has it,
+# which is what the site runs, and moved to what this checkout has, by the Flux
+# that would move it on the site. Which charts there are, and all that is known
+# of one, is read from the cluster's own list as Flux reads it, and nothing
+# here names one. mock-up/works/<chart>.sh says how to tell that it works, and
+# is asked before and after. Without UPDATES, every chart that has one is tried.
 #
 # FETCH, THEN BUILD. Everything is downloaded first. The machines start with
 # no way out (--airgapped) and read their images from a copy on this host, so
@@ -29,6 +32,17 @@ network=10.5.0
 host="$network.1" control="$network.2"
 port=5000 charts_port=5001
 here="$PWD/scripts/tasks/mock-up"
+
+if [ -z "${UPDATES:-}" ]; then
+	UPDATES="$(cd "$here/works" && printf '%s\n' *.sh | sed 's/\.sh$//')"
+fi
+read -ra updates <<<"${UPDATES//$'\n'/ }"
+for update in "${updates[@]}"; do
+	if [ ! -f "$here/works/$update.sh" ]; then
+		echo "::error::nothing says how to tell that $update works: scripts/tasks/mock-up/works/$update.sh would" >&2
+		exit 1
+	fi
+done
 
 work="$(mktemp -d)"
 serving=
@@ -71,7 +85,6 @@ schematic="$(of_release modules/infrastructure/machine-image/machine-image.tf |
 of_release modules/infrastructure/cluster/cni/cilium.yaml >"$work/network.yaml"
 of_release infrastructure/flux-system/namespace.yaml >"$work/flux-namespace.yaml"
 of_release infrastructure/flux-system/gotk-components.yaml >"$work/flux.yaml"
-of_release infrastructure/controllers/priority-classes.yaml >"$work/priority-classes.yaml"
 echo "$SITE runs $release: Talos $talos, Kubernetes $kubernetes"
 
 # --- Fetch --------------------------------------------------------------------
@@ -88,48 +101,65 @@ curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$work/machine.qcow2" "$url"
 echo "$hash  $work/machine.qcow2" | sha256sum --check --quiet
 qemu-img convert -O raw "$work/machine.qcow2" "$work/machine.raw"
 
-# The chart a file of infrastructure/controllers installs, as Flux reads it:
-# its namespace, release, chart, version and repository.
-as_json() { kubectl patch --local -f "$1" --type merge -p '{}' -o json; }
+# What the cluster's list puts on a site, on both sides of the change: every
+# object, as Flux builds it.
+clusters_list=infrastructure/controllers
+mkdir -p "$work/main" "$work/charts"
+git archive origin/main infrastructure | tar -x -C "$work/main"
+kubectl kustomize "$work/main/$clusters_list" >"$work/before.yaml"
+kubectl kustomize "$clusters_list" >"$work/after.yaml"
+for side in before after; do
+	kubectl patch --local -f "$work/$side.yaml" --type merge -p '{}' -o json >"$work/$side.json"
+done
+# The objects of one side that jq picks, for kubectl.
+of_the_list() { jq -e "select($2)" "$work/$1.json"; }
+
+# A chart on one side: its release and where that takes it from. Then its
+# namespace, name, version and repository.
 chart_of() {
-	jq -ers '(.[] | select(.kind == "HelmRepository").spec.url) as $from
-		| .[] | select(.kind == "HelmRelease")
-		| [.metadata.namespace, .metadata.name, .spec.chart.spec.chart, .spec.chart.spec.version, $from] | @tsv' "$1"
+	jq -ers --arg name "$2" 'map(select(.kind == "HelmRelease" and .metadata.name == $name))[0] as $release
+		| map(select(.kind == "HelmRepository" and .metadata.name == $release.spec.chart.spec.sourceRef.name))[0] as $from
+		| if $from then $from, $release else error("the cluster'"'"'s list has no chart \($name) from a repository") end' "$work/$1.json"
+}
+facts_of() {
+	jq -ers '[.[1].metadata.namespace, .[1].spec.chart.spec.chart, .[1].spec.chart.spec.version, .[0].spec.url] | @tsv' "$1"
 }
 
-# What moves, on both sides: the chart itself, what it would run, and what the
-# mock-up's Flux is told, which is the site's with the chart taken from here.
-moves=infrastructure/controllers/cert-manager.yaml
-git show "origin/main:$moves" >"$work/before.yaml"
-cp "$moves" "$work/after.yaml"
-mkdir "$work/charts"
-for side in before after; do
-	as_json "$work/$side.yaml" >"$work/$side.json"
-	chart_of "$work/$side.json" >"$work/$side.chart"
-	IFS=$'\t' read -r namespace release chart version from <"$work/$side.chart"
-	helm pull "$chart" --repo "$from" --version "$version" --destination "$work/charts"
-	jq 'select(.kind == "HelmRelease").spec.values' "$work/$side.json" >"$work/$side.values"
-	helm template "$release" "$work/charts/$chart-$version.tgz" --namespace "$namespace" \
-		--values "$work/$side.values" --api-versions monitoring.coreos.com/v1 >"$work/$side.rendered"
-	jq --arg here "http://$host:$charts_port" \
-		'if .kind == "HelmRepository" then .spec.url = $here else . end' "$work/$side.json" >"$work/$side.told"
-	echo "$release $side: $version"
+# The chart itself, what it would run, and what the mock-up's Flux is told:
+# what the site's is, with the chart taken from here.
+for update in "${updates[@]}"; do
+	for side in before after; do
+		it="$work/$update.$side"
+		chart_of "$side" "$update" >"$it.json"
+		facts_of "$it.json" >"$it.facts"
+		IFS=$'\t' read -r namespace chart version from <"$it.facts"
+		helm pull "$chart" --repo "$from" --version "$version" --destination "$work/charts"
+		jq 'select(.kind == "HelmRelease").spec.values' "$it.json" >"$it.values"
+		helm template "$update" "$work/charts/$chart-$version.tgz" --namespace "$namespace" \
+			--values "$it.values" --api-versions monitoring.coreos.com/v1 >"$it.rendered"
+		jq --arg here "http://$host:$charts_port" \
+			'if .kind == "HelmRepository" then .spec.url = $here else . end' "$it.json" >"$it.told"
+		echo "$update $side: $version"
+	done
 done
 helm repo index "$work/charts"
 
-# The kinds its chart makes and does not bring. A site has them from its
+# The kinds a chart makes and does not bring. A site has them from its
 # monitoring.
-git show origin/main:infrastructure/controllers/kube-prometheus-stack.yaml >"$work/monitoring.yaml"
-as_json "$work/monitoring.yaml" >"$work/monitoring.json"
-chart_of "$work/monitoring.json" >"$work/monitoring.chart"
-IFS=$'\t' read -r _ _ chart version from <"$work/monitoring.chart"
+chart_of before kube-prometheus-stack >"$work/monitoring.json"
+facts_of "$work/monitoring.json" >"$work/monitoring.facts"
+IFS=$'\t' read -r _ chart version from <"$work/monitoring.facts"
 helm show crds "$chart" --repo "$from" --version "$version" >"$work/monitoring-kinds.yaml"
-git show origin/main:infrastructure/controllers/uncounted-pods.yaml >"$work/uncounted-pods.yaml"
+
+# What a site holds every pod to: its priorities, and that it says what it
+# needs.
+of_the_list before '.kind == "PriorityClass"' >"$work/priorities.json"
+of_the_list before '.kind | startswith("ValidatingAdmissionPolicy")' >"$work/admission.json"
 
 {
 	talosctl image k8s-bundle --k8s-version "v$kubernetes"
 	sed -nE 's/^ *(- )?image: *"?([^" ]+)"?$/\2/p' "$work/network.yaml" "$work/flux.yaml" \
-		"$work/before.rendered" "$work/after.rendered"
+		"$work"/*.rendered
 } | sort -u >"$work/images"
 talosctl image cache-create --layout flat --cosign-signatures=false \
 	--image-cache-path "$work/images-kept" --images=- <"$work/images"
@@ -165,7 +195,7 @@ kubectl wait nodes --all --for=condition=Ready --timeout=5m
 
 # A site's Flux brings these itself. One of its controllers has one of them,
 # and gets no pod before it exists.
-kubectl apply -f "$work/priority-classes.yaml"
+kubectl apply -f "$work/priorities.json"
 kubectl apply -f "$work/flux-namespace.yaml"
 kubectl apply --server-side -f "$work/flux.yaml"
 kubectl -n flux-system wait deployments --all --for=condition=Available --timeout=5m
@@ -183,39 +213,34 @@ if pull registry.k8s.io/pause:3.1; then
 	exit 1
 fi
 
-# --- The update ---------------------------------------------------------------
+# --- The updates --------------------------------------------------------------
 
 python3 -m http.server --bind "$host" --directory "$work/charts" "$charts_port" &
 serving=$!
 kubectl apply --server-side -f "$work/monitoring-kinds.yaml"
 # A pod a site would refuse is refused here.
-kubectl apply -f "$work/uncounted-pods.yaml"
-kubectl create namespace "$namespace"
+kubectl apply -f "$work/admission.json"
 
-for side in before after; do
-	IFS=$'\t' read -r namespace release _ version _ <"$work/$side.chart"
-	kubectl apply -f "$work/$side.told"
-	kubectl -n "$namespace" wait "helmrelease/$release" --for=condition=Ready --timeout=10m
-	runs="$(kubectl -n "$namespace" get "helmrelease/$release" -o jsonpath='{.status.history[0].chartVersion}')"
-	if [ "$runs" != "$version" ]; then
-		echo "::error::$release says it is ready at ${runs:-no version}, and $version is what was asked for" >&2
-		exit 1
+for update in "${updates[@]}"; do
+	for side in before after; do
+		it="$work/$update.$side"
+		IFS=$'\t' read -r namespace _ version _ <"$it.facts"
+		[ "$side" = after ] || kubectl create namespace "$namespace"
+		kubectl apply -f "$it.told"
+		kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready --timeout=10m
+		runs="$(kubectl -n "$namespace" get "helmrelease/$update" -o jsonpath='{.status.history[0].chartVersion}')"
+		if [ "$runs" != "$version" ]; then
+			echo "::error::$update says it is ready at ${runs:-no version}, and $version is what was asked for" >&2
+			exit 1
+		fi
+		bash "$here/works/$update.sh" "$side"
+	done
+	if cmp -s "$work/$update.before.json" "$work/$update.after.json"; then
+		echo "$update $version works. It is what the site runs, so NOTHING WAS MOVED."
+	else
+		echo "$update was moved from $(cut -f3 "$work/$update.before.facts") to $version, and works."
 	fi
-	# It answers once it has given itself the certificate it is asked with.
-	kubectl wait validatingwebhookconfiguration/cert-manager-webhook \
-		--for=jsonpath='{.webhooks[0].clientConfig.caBundle}' --timeout=2m
-	kubectl create namespace "asked-$side"
-	kubectl -n "asked-$side" apply -f "$here/cert-manager.yaml"
-	kubectl -n "asked-$side" wait certificate/asked-for --for=condition=Ready --timeout=2m
 done
-# What was asked of the version before is this one's to renew.
-kubectl -n asked-before delete secret/asked-for
-kubectl -n asked-before wait secret/asked-for --for=create --timeout=2m
 
-if cmp -s "$work/before.json" "$work/after.json"; then
-	echo "$release $version gives certificates. It is what the site runs, so NOTHING WAS MOVED."
-else
-	echo "$release was moved from $(cut -f4 "$work/before.chart") to $version, and gives certificates."
-fi
 echo "$SITE's mock-up is up and has no way out. This host's memory, with it running:"
 free -m
