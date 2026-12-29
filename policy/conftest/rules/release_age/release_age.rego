@@ -14,6 +14,9 @@ import rego.v1
 
 workspace := lib.at("pnpm-workspace.yaml")
 
+# What uv holds the packages in its lock to.
+uv_project := lib.at("scripts/python/pyproject.toml")
+
 day := 1440
 
 week := 7
@@ -40,6 +43,13 @@ hands_no_wait_to_pnpm contains config if {
 	object.get(config, ["npm", "minimumReleaseAgePackageManagerSync"], false) != true
 }
 
+# The one thing that may lack a date: the Python lock made again, which names
+# no version. Only while uv holds every package in it to the week itself.
+held_by_uv(["pep621", "lockFileMaintenance", "minimumReleaseAgeBehaviour"]) if {
+	some f in uv_project
+	waits_a_week(f.contents.tool.uv["exclude-newer"])
+}
+
 deny contains msg if {
 	count(workspace) != 1
 	msg := $"{count(workspace)} pnpm-workspace.yaml were found, so how long pnpm waits for a new version cannot be read"
@@ -49,6 +59,11 @@ deny contains msg if {
 	some f in workspace
 	object.get(f.contents, "minimumReleaseAge", 0) < day
 	msg := $"{f.path}: minimumReleaseAge is {object.get(f.contents, "minimumReleaseAge", 0)} minutes, want at least {day}: pnpm would take a version published within the day, before a malicious release is usually pulled."
+}
+
+deny contains msg if {
+	count(uv_project) != 1
+	msg := $"{count(uv_project)} scripts/python/pyproject.toml were found, so how long uv waits for a new version cannot be read"
 }
 
 deny contains msg if {
@@ -73,6 +88,7 @@ deny contains msg if {
 	some config in renovate
 	walk(config, [path, behaviour])
 	path[count(path) - 1] == "minimumReleaseAgeBehaviour"
+	not held_by_uv(path)
 	behaviour != "timestamp-required"
 	msg := $"{renovate_file} has a minimumReleaseAgeBehaviour of {json.marshal(behaviour)}: a version whose date cannot be read would be proposed as if it had waited."
 }

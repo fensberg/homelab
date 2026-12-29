@@ -1,0 +1,7 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'if ! [[ $pnpm =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then'
+replace: "if false; then"
+mentions: "an_image_that_does_not_say_which_pnpm_it_has"
+why: >
+  An image whose pnpm is unknown is not one that holds a lock to the week.

@@ -730,6 +730,14 @@ does not wait, and neither does a fix for a vulnerability.
   not by their project's releases, and a package from PyPI or Docker Hub is
   dated by PyPI or Docker Hub: GitHub's date would be the source's, and a
   bad file uploaded today for an old release would not wait.
+- **A lock made again is dated by the tool that makes it (2026-12-29, the
+  operator).** It names no version, so Renovate found no date and said of its
+  pull request that it waits, for ever: #1394 and #1380, whose packages had
+  all waited their week. Renovate goes by pnpm's own hold once it knows which
+  pnpm runs. That is the one in its image and not ours, so each run asks the
+  image. It has no such thing for uv, whose project holds every package to
+  the week, so there alone a date may be missing, and the rule on the wait
+  allows it nowhere else. It takes no version sooner.
 - **Renovate moves its own image (2026-12-24, the operator).** It comes from
   GitHub's registry, which gives no dates, and GitHub's API lists every
   build, hundreds a day, so the seven days could not be held to it. Its

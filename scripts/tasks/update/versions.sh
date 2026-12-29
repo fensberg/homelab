@@ -117,7 +117,19 @@ fixes="$(go run -C scripts/procurement . vulnerabilities \
 	echo "::error::No vulnerability was looked up, so no fix would be proposed."
 	exit 1
 }
-RENOVATE_PACKAGE_RULES="$(jq -cs add <<<"${aside}${fixes}")"
+# A lock made again names no version, so it has no date, and Renovate says of
+# its pull request that it waits, for ever. pnpm holds each package in it to
+# the week, and Renovate goes by that once it knows which pnpm runs: the
+# image's own, so the image is asked. A pnpm that does not hold to it is known
+# to Renovate, and still waits.
+pnpm="$(docker run --rm --network none "$image" pnpm --version)" || pnpm=""
+if ! [[ $pnpm =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+	echo "::error::Renovate's image did not say which pnpm it has, so whether that holds a lock to the week is unknown."
+	exit 1
+fi
+locks="$(jq -cn --arg pnpm "$pnpm" '[{description: "The pnpm that makes the lock again",
+	matchManagers: ["npm"], matchUpdateTypes: ["lockFileMaintenance"], constraints: {pnpm: $pnpm}}]')"
+RENOVATE_PACKAGE_RULES="$(jq -cs add <<<"${locks}${aside}${fixes}")"
 export RENOVATE_PACKAGE_RULES
 echo "On top of its settings: ${RENOVATE_PACKAGE_RULES}"
 

@@ -79,10 +79,11 @@
     }
   },
   "pep621": {
-    "description": "What the Python tools bring moves by having uv make its lock again, looked at in every run. uv holds each package to the week by itself (scripts/python/pyproject.toml), but for what main's lock holds already and what mends a flaw, which scripts/tasks/update/versions.sh tells it",
+    "description": "What the Python tools bring moves by having uv make its lock again, looked at in every run. uv holds each package to the week by itself (scripts/python/pyproject.toml), but for what main's lock holds already and what mends a flaw, which scripts/tasks/update/versions.sh tells it. Its lock made again has no date for Renovate to read, and Renovate knows no way to ask uv, so here alone one may lack it",
     "lockFileMaintenance": {
       "enabled": true,
-      "schedule": ["at any time"]
+      "schedule": ["at any time"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
     }
   },
   "customManagers": [
