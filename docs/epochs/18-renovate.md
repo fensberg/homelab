@@ -736,6 +736,24 @@ could hold back others with nobody knowing.
 - **What cannot run there stays red.** The storage driver, the runners, the
   tunnel, the overlay and the cloud controllers need the hypervisor or a key.
   "Fail closed": each is looked at case by case, and the operator decides.
+- **The charts themselves are kept here (2026-12-29, the operator).** A chart
+  that stops reading a setting of ours says nothing, and its pods lose their
+  size, place or priority. The test for that reads our settings, so it needs
+  a person to read the chart again at every version. The finished pods say it
+  themselves. So the package of each chart we install will be in
+  `tests/charts`, brought by Renovate in the update's own commit, and the test
+  will render it with our settings as they stand and hold every pod to our
+  rules. A generated file of what each pod asks for was proposed first. It
+  would have needed the chart from the network, or a second copy to keep up,
+  whenever one of our settings changed.
+- **Helm runs in the checks for that,** so the five jobs that run the
+  repository's tests may fetch it from its own site when a change moves it. The
+  test itself has no network.
+- **What a scan finds in the charts waits, by name (2026-12-29, the
+  operator).** Trivy will skip the packages, because it reads the publishers'
+  settings and not ours. With ours it finds 36 things, and some are real.
+  Mending them is #1262's work, and taking the skip out (#1453) is a
+  requirement of it. The updates are finished first.
 
 ### How long a version waits
 
@@ -1163,6 +1181,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-28 | An update that was set aside stayed in the code of #1234, which no longer named it. A run now decides first, and builds such a pull request from `main` (#1398)                |
 | 2026-12-28 | A new Kubernetes was green, though a site that stands refuses it: nothing had planned it. A change to any file the modules read is planned now (#1402)                         |
 | 2026-12-28 | An update to what a site runs is refused until a check has run it over the version before (#1409): three open ones were green with nothing having started them                 |
+| 2026-12-29 | The charts we install are kept here, so what they make of our settings is tested and no person has to read each new one (#1409)                                                |
 
 ## Deferred
 

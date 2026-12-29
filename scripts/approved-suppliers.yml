@@ -1211,6 +1211,7 @@ egress:
       - api.github.com:443
       - dl.k8s.io:443
       - files.pythonhosted.org:443
+      - get.helm.sh:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
@@ -1351,6 +1352,7 @@ egress:
       - api.github.com:443
       - dl.k8s.io:443
       - files.pythonhosted.org:443
+      - get.helm.sh:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
@@ -1368,6 +1370,7 @@ egress:
       - api.github.com:443
       - dl.k8s.io:443
       - files.pythonhosted.org:443
+      - get.helm.sh:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
@@ -1399,6 +1402,7 @@ egress:
       - api.github.com:443
       - dl.k8s.io:443
       - files.pythonhosted.org:443
+      - get.helm.sh:443
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
@@ -1669,6 +1673,7 @@ egress:
       - api.github.com:443
       - dl.k8s.io:443
       - files.pythonhosted.org:443
+      - get.helm.sh:443
       - ghcr.io:443
       - github.com:443
       - mirror.gcr.io:443
