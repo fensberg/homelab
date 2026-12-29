@@ -343,7 +343,9 @@ type packageRule struct {
 	Force            map[string]string `json:"force,omitempty"`
 }
 
-var routine = []string{"minor", "patch"}
+// routine is what shares a pull request: a digest is a Go package with no
+// releases, at a newer commit.
+var routine = []string{"minor", "patch", "digest"}
 
 // rulesFor is what Renovate is told on top of its settings: each update set
 // aside has a pull request of its own, for as long as that one is open.

@@ -417,11 +417,16 @@ one, and GitHub refused one of them (503).
   another included, with `go mod tidy` run in the same commit. A release
   that needs a newer Go than ours is not proposed until Go has moved. Four
   packages have no releases, and Renovate does not look at which Go they
-  need, so they have one pull request between them. Since 2026-12-27
+  need, so they had one pull request between them. Since 2026-12-27
   the step before Renovate looks: a package whose newest commit needs a newer
   Go than we run is left out until Go has moved, and the others go ahead
   (#1254, the operator). It stays at the commit it has, because Renovate can
-  propose the newest one and no other. When one breaks
+  propose the newest one and no other. With that, nothing was left to keep
+  them apart for, and they share the pull request of the rest (2026-12-29, the
+  operator): `go.sum` is one sorted list, so two that each move Go packages
+  meet in it, as #1234 and #1254 did. Two lines cannot be kept apart there, as
+  Go's and Node's are in the runner's image, because Go writes the file again
+  at each update and drops what it did not put there. When one breaks
   a check, its whole module is set aside, since what moves is one `go.sum`.
   Dependabot's entries for it left after it, with the rule that held them:
   a retirement comes alone.

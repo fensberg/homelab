@@ -364,11 +364,11 @@
       "minimumReleaseAge": "7 days"
     },
     {
-      "description": "A Go package with no releases is known by its commit, and which Go that needs Renovate does not look at: k8s.io/kube-openapi raised Go itself, and would have held up every other package (2026-12-23). So these have one pull request between them, and one that needs a newer Go than ours is left out by scripts/procurement/go-commits.go",
+      "description": "A Go package with no releases is known by its commit, which Renovate calls a digest and the preset's shared pull request does not take. It goes there all the same, under the preset's own name for it: every Go package writes one go.sum, in order, so two pull requests that each move some are in conflict (#1234, #1254). One that needs a newer Go than ours is left out by scripts/procurement/go-commits.go",
       "matchManagers": ["gomod"],
       "matchUpdateTypes": ["digest"],
-      "groupName": "Go packages with no releases",
-      "groupSlug": "go-no-releases"
+      "groupName": "all non-major dependencies",
+      "groupSlug": "all-minor-patch"
     },
     {
       "description": "A major version of a Go package is another package. Which one is taken in through another is for the package that takes it in to say",
