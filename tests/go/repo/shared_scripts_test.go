@@ -33,8 +33,13 @@ func sharedScripts(t *testing.T) map[string]string {
 	return out
 }
 
+// neverRuns is the condition of a step that is there only for the platform to
+// look up its action, as each step of the list of allowed actions is: a run's
+// first attempt is 1.
+const neverRuns = "github.run_attempt == '0'"
+
 // namedScripts returns every script a workflow or composite action runs through
-// the shared action, with where it is named.
+// the shared action, with where it is named. A step that never runs runs none.
 func namedScripts(t *testing.T) map[string][]string {
 	t.Helper()
 	tree := repository(t)
@@ -58,6 +63,9 @@ func namedScripts(t *testing.T) map[string][]string {
 		}
 		for _, step := range steps {
 			if uses, _ := step["uses"].(string); uses != "$/.github/workflows/github-script" {
+				continue
+			}
+			if step["if"] == neverRuns {
 				continue
 			}
 			with, _ := step["with"].(map[string]any)

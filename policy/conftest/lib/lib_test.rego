@@ -109,26 +109,17 @@ test_an_outside_action_is_named_by_its_repository if {
 	lib.outside_actions == {"actions/fetch", "github/scan/start", "someone/builds", "else/where"} with input as [workflow, composite]
 }
 
-test_what_the_allowed_actions_probe_names_is_not_a_use if {
-	sha := "0123456789012345678901234567890123456789"
-	workflow := {"path": ".github/workflows/w.yml", "contents": {"jobs": {
-		"real": {"steps": [{"uses": $"actions/fetch@{sha}"}]},
-		"probe": {"steps": [{"uses": "$/.github/workflows/every"}]},
-	}}}
-	every_action := {"path": ".github/workflows/every/action.yml", "contents": {"runs": {"using": "composite", "steps": [{"uses": $"else/where@{sha}"}]}}}
+test_the_allowed_actions_probe_is_the_job_the_suppliers_list_names if {
+	workflow := {"path": ".github/workflows/w.yml", "contents": {"jobs": {"probe": {"steps": [{"uses": "$/.github/workflows/every"}]}}}}
 	suppliers := {"path": "scripts/approved-suppliers.yml", "contents": {"actions_probe": "w.yml/probe"}}
 	lib.actions_probe == [".github/workflows/w.yml", "probe"] with input as [workflow, suppliers]
 	lib.actions_probe_list == ".github/workflows/every" with input as [workflow, suppliers]
-	lib.outside_actions == {"actions/fetch"} with input as [workflow, every_action, suppliers]
-	lib.outside_actions == {"actions/fetch", "else/where"} with input as [workflow, every_action]
 }
 
-test_what_a_probe_with_another_step_names_is_a_use if {
-	sha := "0123456789012345678901234567890123456789"
-	workflow := {"path": ".github/workflows/w.yml", "contents": {"jobs": {"probe": {"steps": [{"uses": "$/.github/workflows/every"}, {"uses": $"actions/fetch@{sha}"}]}}}}
-	every_action := {"path": ".github/workflows/every/action.yml", "contents": {"runs": {"using": "composite", "steps": [{"uses": $"else/where@{sha}"}]}}}
+test_a_probe_with_another_step_names_no_list if {
+	workflow := {"path": ".github/workflows/w.yml", "contents": {"jobs": {"probe": {"steps": [{"uses": "$/.github/workflows/every"}, {"run": "echo"}]}}}}
 	suppliers := {"path": "scripts/approved-suppliers.yml", "contents": {"actions_probe": "w.yml/probe"}}
-	lib.outside_actions == {"actions/fetch", "else/where"} with input as [workflow, every_action, suppliers]
+	not lib.actions_probe_list with input as [workflow, suppliers]
 }
 
 test_a_probe_written_in_another_form_is_no_probe if {

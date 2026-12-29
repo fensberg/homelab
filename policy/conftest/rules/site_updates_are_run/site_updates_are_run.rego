@@ -186,11 +186,7 @@ actions[side][f.path][name] contains commit if {
 	[[_, name, commit]] := regex.find_all_string_submatch_n(`^([\w.-]+/[\w.-]+)(?:/[^@]+)?@(.+)$`, uses, 1)
 }
 
-# The list of every action allowed names each in a step that never runs.
-uses_actions(path) if {
-	regex.match(`^\.github/.+\.ya?ml$`, path)
-	path != ".github/actions/allowed-actions/action.yml"
-}
+uses_actions(path) if regex.match(`^\.github/.+\.ya?ml$`, path)
 
 kind_of(thing) := "a chart" if {
 	regex.match(`^(HelmRelease|OCIRepository) `, thing)

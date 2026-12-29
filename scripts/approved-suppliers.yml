@@ -2461,9 +2461,7 @@ actions:
 
 # The job that proves the repository's allowed-actions setting straight after
 # the estate converge applies it (#882), as <workflow file>/<job>. The action
-# of ours it uses names every action above. What that names is a witness that
-# the setting lets an action through, not a use of it, so the rules asking
-# what the workflows use leave it out.
+# of ours it uses reaches every action above.
 actions_probe: converge-estate.yml/probe-allowed-actions
 
 exemptions: []

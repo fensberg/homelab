@@ -1,8 +1,0 @@
-guard: TestEveryConfigurationRuleProvesItself
-file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
-find: "\tpath != \".github/actions/allowed-actions/action.yml\"\n"
-replace: "\tpath != \"\"\n"
-mentions: "test_an_action_moved_where_it_never_runs_is_no_update"
-why: >
-  The list of allowed actions runs none of them, so one that moves there alone
-  brings no version anything uses.

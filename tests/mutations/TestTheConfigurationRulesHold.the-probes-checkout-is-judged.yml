@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: job_checkouts
+file: .github/workflows/checkout/action.yml
+find: "        persist-credentials: false\n"
+replace: "        persist-credentials: true\n"
+mentions: 'job "probe-allowed-actions" checks out without persist-credentials: false'
+why: >
+  The job that proves the allowed actions was passed by, because its own copy
+  of the checkout never ran. It reaches the shared one now and is judged as any
+  other job is.

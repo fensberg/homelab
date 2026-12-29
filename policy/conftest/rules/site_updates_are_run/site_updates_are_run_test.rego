@@ -207,10 +207,10 @@ test_an_action_that_is_new_or_our_own_is_no_update if {
 	count(site_updates_are_run.deny) == 0 with input as change([file(wrapper, "M", step("$/.github/workflows/a"), step("$/.github/workflows/b"))])
 }
 
-# The list of every action allowed runs none of them.
-test_an_action_moved_where_it_never_runs_is_no_update if {
+# The list of every action allowed held commits of its own, and was passed by.
+test_an_action_that_moves_in_any_action_of_ours_is_read if {
 	list := ".github/actions/allowed-actions/action.yml"
-	count(site_updates_are_run.deny) == 0 with input as change([file(list, "M", step("actions/download-artifact@aaa"), step("actions/download-artifact@bbb"))])
+	says(site_updates_are_run.deny, "The action actions/download-artifact moves to another version (aaa to bbb)") with input as change([file(list, "M", step("actions/download-artifact@aaa"), step("actions/download-artifact@bbb"))])
 }
 
 test_a_workflow_that_cannot_be_read_is_refused if {

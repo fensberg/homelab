@@ -1,11 +1,10 @@
 guard: TestTheConfigurationRulesHold
 rule: action_commits
-file: policy/conftest/lib/lib.rego
-find: "\tnot in_actions_probe(file) # exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses\n"
-replace: "\tcount(where) > 1\n"
+file: .github/actions/allowed-actions/action.yml
+find: "uses: $/.github/workflows/checkout"
+replace: "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 mentions: "actions/checkout is written in 2 places"
 why: >
-  The allowed-actions probe names every allowed action as a witness, at a
-  commit of its own. Taken for uses, each would be a second place an
-  action's commit is written, and the rules asking what the workflows use
-  would be answered by a job that runs nothing.
+  The list of every allowed action held a commit of each for itself, passed as
+  a witness and not a use. Three of the ten had moved apart from the one in
+  use. It is held to one place like any other now.

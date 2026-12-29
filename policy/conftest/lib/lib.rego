@@ -394,16 +394,12 @@ runnable[f.path] := f.contents if {
 }
 
 # uses is every action a runnable file names, wherever in it: [file, where, ref].
-# The allowed-actions probe's steps are not among them: what the probe names
-# is a witness that the setting lets an action through, not a use of it, so a
-# rule asking what the workflows run is not answered by the probe.
 uses contains [file, where, ref] if {
 	some file, doc in runnable
 	walk(doc, [where, ref])
 	count(where) > 0
 	where[count(where) - 1] == "uses"
 	is_string(ref)
-	not in_actions_probe(file) # exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses
 }
 
 # actions_probe is the job that proves the repository's allowed-actions
@@ -420,14 +416,12 @@ actions_probe := [$".github/workflows/{parts[0]}", parts[1]] if {
 }
 
 # actions_probe_list is the action of this repository that job uses, which
-# names every allowed action (#1266): the one thing the job does, so a job
+# reaches every allowed action (#1266): the one thing the job does, so a job
 # with another step has none.
 actions_probe_list := dir if {
 	[step] := workflows[actions_probe[0]].jobs[actions_probe[1]].steps
 	dir := same_repo_action(step.uses)
 }
-
-in_actions_probe(file) if file == $"{actions_probe_list}/action.yml"
 
 # outside_actions is every action from another repository a runnable file
 # names, by its whole name without the commit: owner/repository, and the
