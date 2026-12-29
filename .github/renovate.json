@@ -319,7 +319,7 @@
       "sourceUrl": "https://github.com/prometheus-community/json_exporter"
     },
     {
-      "description": "The images a chart ships, and the schemas of what it defines, move in the commit that moves the chart",
+      "description": "The images a chart ships, the schemas of what it defines and its package move in the commit that moves the chart",
       "matchManagers": ["flux"],
       "postUpgradeTasks": {
         "commands": [
@@ -328,7 +328,8 @@
         "fileFilters": [
           "infrastructure/**/*.yaml",
           "scripts/carried-versions.json",
-          "scripts/tasks/validate/crds/*.json"
+          "scripts/tasks/validate/crds/*.json",
+          "tests/charts/*.tgz"
         ],
         "executionMode": "update"
       }

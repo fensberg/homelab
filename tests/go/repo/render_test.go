@@ -74,7 +74,8 @@ func TestEveryManifestIsWrittenAsFluxAppliesIt(t *testing.T) {
 // is from, followed by the task's own note, and written whole or not at
 // all, with no space left at the end of a line, which the format check
 // refuses. A chart in a registry is asked for by its address, one in a Helm
-// repository by name; and the chart itself can be taken, unpacked.
+// repository by name; and the chart itself can be taken, unpacked, or as its
+// publisher packed it, to be kept.
 func TestEveryChartIsRenderedOneWay(t *testing.T) {
 	light(t)
 	logs, read := toolLog(t)
@@ -83,7 +84,8 @@ func TestEveryChartIsRenderedOneWay(t *testing.T) {
 	root.Write(t, "out.yaml", "as it was\n")
 	root.Commit(t, "fixture")
 	path := fakeTools(t, map[string]string{
-		"helm": `echo "$*" >> "` + logs + `/helm"; [ -z "${REFUSE:-}" ] || exit 1; [ "$1" != template ] || printf 'kind: Rendered \t\n  \nspec: {}\n'`,
+		"helm": `echo "$*" >> "` + logs + `/helm"; [ -z "${REFUSE:-}" ] || exit 1; [ "$1" != template ] || printf 'kind: Rendered \t\n  \nspec: {}\n'
+case "$*" in *--destination*) echo packed > "${@: -1}/$2-1.2.3.tgz" ;; esac`,
 	})
 	run := func(stdin string, env []string, args ...string) (string, error) {
 		t.Helper()
@@ -113,8 +115,15 @@ func TestEveryChartIsRenderedOneWay(t *testing.T) {
 	if out, err := run("", nil, "--pull", "unpacked", "chart", "1.2.3", "https://charts.example"); err != nil {
 		t.Fatalf("taking the chart failed: %v\n%s", err, out)
 	}
+	if out, err := run("", nil, "--package", "kept.tgz", "chart", "1.2.3", "https://charts.example"); err != nil {
+		t.Fatalf("taking the chart to keep failed: %v\n%s", err, out)
+	}
+	if got := root.OwnText(t, "kept.tgz"); got != "packed\n" {
+		t.Errorf("the chart kept is %q", got)
+	}
 	helm := read("helm")
 	for _, asked := range []string{
+		"pull chart --repo https://charts.example --version 1.2.3 --destination ",
 		"template release chart --repo https://charts.example --version 1.2.3 --set a=b\n",
 		"template release oci://registry.example/charts/chart --version 1.2.3\n",
 		"pull chart --repo https://charts.example --version 1.2.3 --untar --untardir unpacked\n",
@@ -123,7 +132,7 @@ func TestEveryChartIsRenderedOneWay(t *testing.T) {
 			t.Errorf("helm was not asked %q:\n%s", asked, helm)
 		}
 	}
-	if take := read("take"); strings.Count(take, "helm\n") != 4 {
+	if take := read("take"); strings.Count(take, "helm\n") != 5 {
 		t.Errorf("helm was not taken from the lock before every render:\n%s", take)
 	}
 }

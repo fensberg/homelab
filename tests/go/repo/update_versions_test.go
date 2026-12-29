@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"homelab/details/deliveries"
+	"homelab/details/flux"
 	"homelab/tests/parsed"
 )
 
@@ -390,10 +391,10 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 		commands, _ := after["commands"].([]any)
 		files, _ := after["fileFilters"].([]any)
 		// A chart's own command writes the schemas of what the chart defines,
-		// and what an image of it was built for.
+		// what an image of it was built for, and the chart itself.
 		if slices.ContainsFunc(commands, func(c any) bool { return strings.Contains(c.(string), " "+deliveries.ImageDigestsVerb+" ") }) {
 			charts++
-			for _, file := range append([]string{deliveries.CarriedPath}, schemas...) {
+			for _, file := range append([]string{deliveries.CarriedPath, flux.Chart{Name: "any"}.Package()}, schemas...) {
 				if !slices.ContainsFunc(files, func(glob any) bool { ok, _ := filepath.Match(glob.(string), file); return ok }) {
 					t.Errorf("a chart that moves writes %s, and %s names no file it matches for Renovate to commit, so it stays as it was", file, deliveries.UpdatesPath)
 				}

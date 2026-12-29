@@ -1,0 +1,8 @@
+guard: TestEveryChartIsRenderedOneWay
+file: scripts/tasks/render/chart.sh
+find: 'mv "$tmp"/*.tgz "$package"'
+replace: ":"
+mentions: "kept.tgz"
+why: >-
+  The package is taken into a directory of its own and moved to where it is
+  kept. Without the move the command says it worked and nothing is kept.

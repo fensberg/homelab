@@ -257,9 +257,16 @@ func TestTheVerbWritesTheFileItIsGiven(t *testing.T) {
 		}
 	}
 	// Stands in for bash: it is asked for one script, and writes what a chart
-	// that ships v2 would.
+	// that ships v2 would, or the chart itself.
 	tools := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tools, "packed"), chartAt(t, "2.0.0"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	script := `#!/bin/sh
+if [ "$1 $2 $4 $5" = "./scripts/tasks/render/chart.sh --package thing 2.0.0" ]; then
+	cat "${0%/*}/packed" > "$3"
+	exit
+fi
 [ "$1 $2" = "./scripts/tasks/render/chart.sh ` + deliveries.ImageDigestsVerb + `" ] || exit 1
 [ -f "$1" ] || exit 1
 for last; do :; done
@@ -284,6 +291,9 @@ echo "image: a/b:v2$digest" > "$3"
 	}
 	if got, _ := os.ReadFile(filepath.Join(root, rel)); string(got) != body("v2", newDigest) {
 		t.Errorf("the file is\n%s", got)
+	}
+	if at, err := packedVersion(filepath.Join(root, flux.ChartsPath, "thing.tgz")); at != "2.0.0" {
+		t.Errorf("the chart that moved is kept as %q, %v", at, err)
 	}
 	for _, args := range [][]string{nil, {"../outside.yaml"}, {"infrastructure/none.yaml"}} {
 		if code := renderImageDigests(args); code == 0 {
