@@ -2,7 +2,7 @@ guard: TestAnUpdateNothingHasRunIsRefused
 file: scripts/tasks/gate/weakening/judge.sh
 find: "jq '[.[].contents]'"
 replace: "jq '[.[0].contents]'"
-mentions: "chart: an update nothing has run was let through"
+mentions: "untried: an update nothing has run was let through"
 why: >
   A chart is written behind the namespace it goes in. Read by its first
   object, the file holds a namespace and no version, so every chart's update

@@ -125,7 +125,8 @@ func order(args []string) int {
 	if err != nil {
 		return orderRefuses(err.Error())
 	}
-	if err := errors.Join(orderBases(root, registryDigest), orderTrust(root, trustPublisher), orderNode(root, fetchHash),
+	if err := errors.Join(orderBases(root, registryDigest), orderTrust(root, trustPublisher),
+		orderNode(root, fetchHash),
 		orderControllers(root, renderChart, registryDigest), orderFlux(root, readText, registryDigest),
 		orderImages(root, diskImageHash)); err != nil {
 		return orderRefuses(err.Error())

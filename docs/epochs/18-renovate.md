@@ -727,10 +727,13 @@ could hold back others with nobody knowing.
 - **The job is one of the merge gate's own (2026-12-29).** It was a workflow
   with a list of the files that start it, and nothing waited for it. Now
   `tests passed` does, and takes a mock-up that was skipped as passed only
-  when the question was answered with nothing to try. Until the rule lets
-  updates through, the job tries every chart that has a test, which is
-  cert-manager alone. Naming the charts needs a line in `main-gate`, and that
-  cannot come beside a job's new hosts.
+  when the question was answered with nothing to try. The job tries every
+  chart that has a test, which is cert-manager alone. Naming the ones that
+  moved is worth its line in `main-gate` once there is a second.
+- **A chart that is tried is let through (2026-12-29).** The rule says that
+  main's mock-up tries it, and `tests passed` waits for whether it works, so
+  a run without those jobs is refused. An update that also changes what tries
+  it is refused too: it could say of itself that it works.
 - **Only a chart's update gets a mock-up, and only its own chart (the
   operator).** GitHub runs a limited number of jobs at once.
 - **What cannot run there stays red.** The storage driver, the runners, the

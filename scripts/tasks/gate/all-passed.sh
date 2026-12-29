@@ -38,6 +38,17 @@ if [ "${GATE}" = "success" ] && [ "${IDENTICAL}" = "true" ]; then
 	echo "already tested: nothing was run again"
 	exit 0
 fi
+# Whether there is an update to try, and what became of trying it, are said on
+# every run but main's own. The rule that lets a tried chart through
+# (policy/conftest/rules/site_updates_are_run) counts on this for whether it
+# works, so a run without either job has not said yes (#1409).
+if [ "${EVENT}" != "push" ]; then
+	unsaid="$(jq -r '. as $needs | "updates-to-try", "mock-up" | select($needs[.] == null)' <<<"${NEEDS}")"
+	if [ -n "${unsaid}" ]; then
+		echo "::error::this run has no ${unsaid//$'\n'/ and no }, so nobody said whether an update it brings was tried"
+		exit 1
+	fi
+fi
 # Every need this run owes, and not the comparison, which does not
 # run on a pull request. Main owes only what runs after a merge, and
 # the removal check is owed elsewhere only while main is failing it.

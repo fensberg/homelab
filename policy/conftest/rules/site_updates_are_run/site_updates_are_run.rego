@@ -17,10 +17,14 @@
 # Moving a site to a release of the platform is not one either: what the
 # release holds was judged by the change that put it there.
 #
-# TURNING ONE GREEN. run_by names the check that runs each kind, the old
-# version first and the new one over it. A kind it does not name is refused.
-# A change is judged by main's copy, so the check lands before the updates it
-# lets through, and an update cannot name its own.
+# TURNING ONE GREEN. A chart passes when a mock-up of a site tries it: put on
+# as the site runs it, moved, and asked whether it works (to_try). This only
+# says that it is tried. That it works is the mock-up's own answer, which the
+# merge gate waits for (task gate:all-passed), so both are needed and neither
+# is enough. For anything else, run_by names the check that runs its kind. A
+# kind it does not name is refused. A change is judged by main's copy, so the
+# check lands before the updates it lets through, and an update cannot name
+# its own.
 #
 # WHAT IT READS. What the weakening gate reads, from the same script: each
 # file the change touches, before and after (lib.weakening). A revert is read
@@ -167,10 +171,33 @@ to_try contains release if {
 	release in lib.weakening.tried
 }
 
+is_tried(move) if {
+	some release in to_try
+	move.what == $"HelmRelease {release}"
+}
+
+# What a mock-up is made by. It runs as the change has it, so an update that
+# changes any of these as well could say of itself that it works.
+trial := {".github/", "scripts/take-delivery.sh", "scripts/tasks/mock-up", "taskfile.yml"}
+
+trial_changed contains f.path if {
+	some f in lib.weakening.files
+	some part in trial
+	startswith(f.path, part)
+}
+
 # --- The refusals ---------------------------------------------------------
 
 deny contains msg if {
+	count(trial_changed) > 0
 	some move in moved
+	is_tried(move)
+	msg := $"{move.what} moves to another version ({move.how}), and the change also changes what tries it: {concat(", ", sort(trial_changed))}. An update could then say of itself that it works, so that comes in a change of its own first (#1409)"
+}
+
+deny contains msg if {
+	some move in moved
+	not is_tried(move)
 	object.get(run_by, move.kind, "") == ""
 	msg := $"{move.what} moves to another version ({move.how}), and no check has run {move.kind} at a new version over the one the site runs. The live site would be the first to run it, so it waits until a check does and run_by in policy/conftest/rules/site_updates_are_run names that check (#1409)"
 }

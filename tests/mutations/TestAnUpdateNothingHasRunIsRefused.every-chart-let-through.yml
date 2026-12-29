@@ -1,0 +1,8 @@
+guard: TestAnUpdateNothingHasRunIsRefused
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: "\trelease in lib.weakening.tried\n"
+replace: "\trelease != \"\"\n"
+mentions: "untried"
+why: >-
+  Only a chart something can try is let through. One tried must not carry
+  another past the rule, and one nothing tries stays red.
