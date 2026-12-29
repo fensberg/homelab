@@ -1,6 +1,6 @@
 guard: TestTrialsAreListedOnlyForAFinishedRedPullRequest
 file: scripts/tasks/update/trials.sh
-find: '-- "${ordered[@]}" |'
+find: '-- "${ordered[@]/#/:(exclude,glob)}" |'
 replace: "-- . |"
 mentions: "told the pull request moves"
 why: >

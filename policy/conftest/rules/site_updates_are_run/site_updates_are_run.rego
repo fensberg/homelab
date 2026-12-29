@@ -33,6 +33,11 @@
 # check lands before the updates it lets through, and an update cannot name
 # its own.
 #
+# WHAT IS DONE WITH A REFUSED ONE. The shared pull request of Renovate's holds
+# many updates, and one refused holds up the rest. So its run asks which are
+# (refused) and gives each a pull request of its own (#1446). Every refusal
+# below is of something named there, but a file nobody could read.
+#
 # WHAT IT READS. What the weakening gate reads, from the same script: each
 # file the change touches, before and after (lib.weakening). A revert is read
 # from before what it reverts, so going back to what the site ran is no
@@ -148,11 +153,21 @@ held[side][thing][field] contains value if {
 	applied(f.path)
 	some manifest in f[side]
 	kind := object.get(manifest, "kind", "values")
-	thing := $"{kind} {object.get(manifest, ["metadata", "name"], f.path)}"
+	thing := called(manifest, f.path)
 	walk(manifest, [path, value])
 	is_string(value)
 	says_a_version(kind, path)
 	field := concat(".", [$"{part}" | some part in path])
+}
+
+# What a manifest is, by its kind and name.
+called(manifest, path) := $"{object.get(manifest, "kind", "values")} {object.get(manifest, ["metadata", "name"], path)}"
+
+# The files each thing is in once the change is made.
+files_of[called(manifest, f.path)] contains f.path if {
+	some f in lib.weakening.files
+	applied(f.path)
+	some manifest in f.after
 }
 
 # scripts/versions.env, as each side has it.
@@ -193,8 +208,11 @@ kind_of(thing) := "a chart" if {
 } else := "an image"
 
 # --- The moves ------------------------------------------------------------
+#
+# "by" is what Renovate moves it as: a pin by its name, a provider by its own,
+# and anything else by the file it is in.
 
-moved contains {"what": thing, "kind": kind_of(thing), "how": concat(", ", fields)} if {
+moved contains {"what": thing, "kind": kind_of(thing), "how": concat(", ", fields), "by": files_of[thing]} if {
 	some thing, now in held.after
 	fields := sort([field |
 		some field, values in now
@@ -203,7 +221,7 @@ moved contains {"what": thing, "kind": kind_of(thing), "how": concat(", ", field
 	count(fields) > 0
 }
 
-moved contains {"what": name, "kind": kind, "how": $"{before} to {after}"} if {
+moved contains {"what": name, "kind": kind, "how": $"{before} to {after}", "by": {name}} if {
 	some name, after in versions.after
 	kind := on_a_site[name]
 	before := versions.before[name]
@@ -212,21 +230,21 @@ moved contains {"what": name, "kind": kind, "how": $"{before} to {after}"} if {
 
 # What moves that no check of a pull request uses, and what would be the first
 # to use it.
-unused contains {"what": name, "how": $"{before} to {after}", "first": first} if {
+unused contains {"what": name, "how": $"{before} to {after}", "first": first, "by": {name}} if {
 	some name, after in versions.after
 	first := used_first_by[name]
 	before := versions.before[name]
 	before != after
 }
 
-unused contains {"what": $"The provider {name}", "how": $"{before} to {after}", "first": "The next converge"} if {
+unused contains {"what": $"The provider {name}", "how": $"{before} to {after}", "first": "The next converge", "by": {name}} if {
 	some path, name
 	after := providers.after[path][name]
 	before := providers.before[path][name]
 	before != after
 }
 
-unused contains {"what": $"The action {name}", "how": how, "first": "main"} if {
+unused contains {"what": $"The action {name}", "how": how, "first": "main", "by": {path}} if {
 	some path, name
 	arrived := actions.after[path][name] - actions.before[path][name]
 	count(arrived) > 0
@@ -261,17 +279,44 @@ trial_changed contains f.path if {
 
 # --- The refusals ---------------------------------------------------------
 
-deny contains msg if {
+# What a live site would be the first to run.
+waiting contains move if {
+	some move in moved
+	not is_tried(move)
+	object.get(run_by, move.kind, "") == ""
+}
+
+# What is tried by something the change alters as well.
+self_tried contains move if {
 	count(trial_changed) > 0
 	some move in moved
 	is_tried(move)
+}
+
+# A version in neither list.
+unlisted contains name if {
+	some name, after in versions.after
+	object.get(versions, ["before", name], "") != after
+	not on_a_site[name]
+	not used_first_by[name]
+	not name in tools
+}
+
+# Every update refused, by what Renovate moves it as.
+refused contains by if {
+	some move in ((waiting | self_tried) | unused)
+	some by in move.by
+}
+
+refused contains name if some name in unlisted
+
+deny contains msg if {
+	some move in self_tried
 	msg := $"{move.what} moves to another version ({move.how}), and the change also changes what tries it: {concat(", ", sort(trial_changed))}. An update could then say of itself that it works, so that comes in a change of its own first (#1409)"
 }
 
 deny contains msg if {
-	some move in moved
-	not is_tried(move)
-	object.get(run_by, move.kind, "") == ""
+	some move in waiting
 	msg := $"{move.what} moves to another version ({move.how}), and no check has run {move.kind} at a new version over the one the site runs. The live site would be the first to run it, so it waits until a check does and run_by in policy/conftest/rules/site_updates_are_run names that check (#1409)"
 }
 
@@ -281,11 +326,7 @@ deny contains msg if {
 }
 
 deny contains msg if {
-	some name, after in versions.after
-	object.get(versions, ["before", name], "") != after
-	not on_a_site[name]
-	not used_first_by[name]
-	not name in tools
+	some name in unlisted
 	msg := $"{versions_file} moves {name}, and nothing says whether a site runs it. Name it in policy/conftest/rules/site_updates_are_run, in a change of its own first: this one is judged by main's copy"
 }
 

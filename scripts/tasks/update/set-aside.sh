@@ -8,11 +8,14 @@
 # remembers it, so merging or closing that is all it takes to put the tool
 # back with the rest.
 #
-# Reads GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID, and TRIALS, what
-# this run tried (task update:trials). Writes the rules to stdout, and what
+# Reads GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID, and from task
+# update:trials TRIALS, what this run tried, and REFUSED, each update of the
+# shared pull request that is refused with no trial. Writes the rules to stdout, and what
 # it made of the trials to stderr.
 set -euo pipefail
-: "${GITHUB_RUN_ID:?}"
+# No default for the second: not handed on, nothing would be parted and nothing
+# would say so.
+: "${GITHUB_RUN_ID:?}" "${REFUSED:?}"
 # shellcheck source=scripts/tasks/update/github.sh
 source "$(dirname "$0")/github.sh"
 work="$(mktemp -d)"
@@ -39,4 +42,5 @@ parked="$(jq -r --arg repo "$GITHUB_REPOSITORY" \
 	'[.[].head | select(.repo.full_name == $repo) | .ref | select(startswith("renovate/parked-"))] | join(" ")' "$work/pulls")"
 # Every file an update can be in, for the directories one is known by.
 go run -C scripts/procurement . set-aside -trials "$work/trials" -jobs "$work/jobs" -parked "$parked" \
+	-refused "$(jq -r 'join(" ")' <<<"$REFUSED")" \
 	-files "$(git ls-files -- '*.terraform.lock.hcl' '*go.sum' pnpm-lock.yaml '.github/*' 'infrastructure/*' 'scripts/tasks/*' 'tests/go/integration/*' | xargs)"

@@ -226,12 +226,12 @@ func readText(url string) (string, error) {
 // withinWhatRuns is a rule for each version another one limits: Renovate
 // proposes none outside what the one we have runs. A minor is named and not
 // compared, because that is how Renovate takes a pattern.
-func withinWhatRuns(record deliveries.CarriedFile, known map[string]string) ([]packageRule, error) {
+func withinWhatRuns(record deliveries.CarriedFile, known map[string]deliveries.Rule) ([]packageRule, error) {
 	rules := []packageRule{}
 	for by, carried := range record.Versions {
 		for key, runs := range carried.Runs {
 			oldest, newest := strings.Split(runs.Oldest, "."), strings.Split(runs.Newest, ".")
-			if known[key] == "" || len(oldest) != 2 || len(newest) != 2 || oldest[0] != newest[0] {
+			if len(known[key].Names) != 1 || len(oldest) != 2 || len(newest) != 2 || oldest[0] != newest[0] {
 				return nil, fmt.Errorf("%s: %s runs %s from %q to %q, which is no range of one major version of something %s pins",
 					deliveries.CarriedPath, by, key, runs.Oldest, runs.Newest, versionsPath)
 			}
@@ -246,7 +246,7 @@ func withinWhatRuns(record deliveries.CarriedFile, known map[string]string) ([]p
 			}
 			rules = append(rules, packageRule{
 				Description:     fmt.Sprintf("What %s %s runs, from %s", by, carried.At, deliveries.CarriedPath),
-				Rule:            deliveries.Rule{Files: []string{versionsPath}, Names: []string{known[key]}},
+				Rule:            known[key],
 				AllowedVersions: "/^v?" + oldest[0] + `\.(?:` + strings.Join(minors, "|") + `)\./`,
 			})
 		}

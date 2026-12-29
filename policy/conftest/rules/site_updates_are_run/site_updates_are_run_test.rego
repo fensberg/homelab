@@ -216,3 +216,28 @@ test_an_action_that_moves_in_any_action_of_ours_is_read if {
 test_a_workflow_that_cannot_be_read_is_refused if {
 	says(site_updates_are_run.deny, $"{wrapper} after this change could not be read") with input as change([file(wrapper, "M", step("a/b@aaa"), null)])
 }
+
+# --- What is refused, by what Renovate moves it as -------------------------
+
+# It is asked for as the refusals are made, so a refusal of an update with
+# nothing named would leave that one where it holds up the rest.
+test_each_refused_update_is_named_as_renovate_moves_it if {
+	image := "infrastructure/controllers/t.yaml"
+	moves := [
+		moving,
+		file(image, "M", [pod("t:1")], [pod("t:2")]),
+		env({"TALOS_VERSION": "v1", "AGE_VERSION": "1", "NEW_VERSION": "1", "GO_VERSION": "1"}, {"TALOS_VERSION": "v2", "AGE_VERSION": "2", "NEW_VERSION": "2", "GO_VERSION": "2"}),
+		file(lock, "M", locked("0.29.2", "h1:a"), locked("0.30.0", "h1:b")),
+		file(wrapper, "M", step("actions/download-artifact@aaa"), step("actions/download-artifact@bbb")),
+	]
+	site_updates_are_run.refused == {"TALOS_VERSION", "AGE_VERSION", "NEW_VERSION", "tailscale/tailscale", controller, image, wrapper} with input as change(moves)
+}
+
+test_a_tried_chart_is_refused_only_beside_what_tries_it if {
+	site_updates_are_run.refused == set() with input as tried([moving], ["traefik"])
+	site_updates_are_run.refused == {controller} with input as tried([moving, file("taskfile.yml", "M", {}, {})], ["traefik"])
+}
+
+test_nothing_is_named_when_nothing_is_refused if {
+	site_updates_are_run.refused == set() with input as change([env({"GO_VERSION": "1"}, {"GO_VERSION": "2"}), file(controller, "M", [chart("41", "v3")], [chart("41", "v3")])])
+}

@@ -2,7 +2,7 @@ guard: TestAnUpdateNothingHasRunIsRefused
 file: scripts/tasks/gate/weakening/judge.sh
 find: "tried: $tried[0]"
 replace: "tried: []"
-mentions: "chart: a mock-up is to try"
+mentions: "chart: asked for updates it said"
 why: >
   The gate builds a mock-up for what this says and no more. A chart it does not
   say is one nothing tries. (#1409)

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/details/asbuilt"
 	"homelab/details/deliveries"
 )
 
@@ -145,10 +146,10 @@ func TestTenUpdatesOfWhichSevenAreRefusedArePartedInOneLook(t *testing.T) {
 		t.Fatal(err)
 	}
 	var updates []string
-	known := map[string]string{}
+	known := map[string]deliveries.Rule{}
 	for _, letter := range strings.Split("abcdefghij", "") {
 		updates = append(updates, "modules/"+letter)
-		known["modules/"+letter] = ""
+		known["modules/"+letter] = deliveries.Rule{Files: []string{"modules/" + letter + "/**"}}
 	}
 	run := jobsThat("lint / shell", "failure", "test / policy (1 of 3)", "failure", "all of it", "failure")
 	trials, _ := trialsFor(run, lanes, gates, updates, []string{"SHARD"}, orderedLock, func(string) bool { return true })
@@ -198,8 +199,17 @@ func TestATrialThatBrokeOrSaidNothingFoundNothing(t *testing.T) {
 // a rule that wins over the settings and leaves major versions alone.
 func TestAnOpenPullRequestKeepsItsUpdateSetAside(t *testing.T) {
 	known := movable("# renovate: datasource=github-releases depName=a-maker/a-tool extractVersion=^v(?<version>.+)$\n# why\nHAMMER_VERSION=1\nPLAIN=2\n",
-		[]string{"a/root/.terraform.lock.hcl", "a/module/go.sum", ".github/a-picture/Dockerfile", deliveries.NodeLockPath})
-	if want := map[string]string{"HAMMER_VERSION": "a-maker/a-tool", "a/root": "", "a/module": "", ".github/a-picture": "", "npm": ""}; !reflect.DeepEqual(known, want) {
+		"provider \"registry.opentofu.org/a-maker/a-tool\" {\n  version = \"1\"\n}\n",
+		[]string{"a/root/" + asbuilt.ProviderLock, "a/module/go.sum", ".github/a-picture/Dockerfile", deliveries.NodeLockPath})
+	in := func(files ...string) deliveries.Rule { return deliveries.Rule{Files: files} }
+	if want := map[string]deliveries.Rule{
+		"HAMMER_VERSION": {Files: []string{versionsPath}, Names: []string{"a-maker/a-tool"}},
+		"a-maker/a-tool": {Managers: []string{"terraform"}, Packages: []string{"a-maker/a-tool"}},
+		"a/root":         in("a/root/**"), "a/root/" + asbuilt.ProviderLock: in("a/root/" + asbuilt.ProviderLock),
+		"a/module": in("a/module/**"), "a/module/go.sum": in("a/module/go.sum"),
+		".github/a-picture": in(".github/a-picture/**"), ".github/a-picture/Dockerfile": in(".github/a-picture/Dockerfile"),
+		"npm": in(deliveries.NodePath, deliveries.NodeWorkspacePath),
+	}; !reflect.DeepEqual(known, want) {
 		t.Fatalf("movable is %v, want %v", known, want)
 	}
 	slugs := func(rules []packageRule) (out []string) {
@@ -207,7 +217,7 @@ func TestAnOpenPullRequestKeepsItsUpdateSetAside(t *testing.T) {
 			if !reflect.DeepEqual(r.MatchUpdateTypes, []string{"minor", "patch", "digest"}) {
 				t.Errorf("a rule moves %v, and only routine updates share a pull request", r.MatchUpdateTypes)
 			}
-			out = append(out, r.Force["groupSlug"]+" "+strings.Join(append(r.Files, r.Names...), " ")+" "+r.Force["rebaseWhen"])
+			out = append(out, r.Force["groupSlug"]+" "+strings.Join(slices.Concat(r.Managers, r.Files, r.Names, r.Packages), " ")+" "+r.Force["rebaseWhen"])
 		}
 		return out
 	}
@@ -224,6 +234,9 @@ func TestAnOpenPullRequestKeepsItsUpdateSetAside(t *testing.T) {
 		"a directory":                 {verdict{Refused: []string{"a/root"}}, nil, []string{"parked-a-root a/root/** conflicted"}},
 		"a Go module":                 {verdict{Refused: []string{"a/module"}}, nil, []string{"parked-a-module a/module/** conflicted"}},
 		"an image":                    {verdict{Refused: []string{".github/a-picture"}}, nil, []string{"parked-github-a-picture .github/a-picture/** conflicted"}},
+		"a file":                      {verdict{Refused: []string{"a/module/go.sum"}}, nil, []string{"parked-a-module-go-sum a/module/go.sum conflicted"}},
+		"a provider and not a tool":   {verdict{Refused: []string{"a-maker/a-tool"}}, nil, []string{"parked-a-maker-a-tool terraform a-maker/a-tool conflicted"}},
+		"a provider open since":       {verdict{}, []string{"renovate/parked-a-maker-a-tool"}, []string{"parked-a-maker-a-tool terraform a-maker/a-tool conflicted"}},
 		"the Node packages":           {verdict{Refused: []string{"npm"}}, nil, []string{"parked-npm package.json pnpm-workspace.yaml conflicted"}},
 		"settled, with one set aside": {verdict{Settled: true}, []string{"renovate/parked-hammer-version"}, []string{" ** behind-base-branch", tofu}},
 	} {
@@ -242,6 +255,47 @@ func TestAnOpenPullRequestKeepsItsUpdateSetAside(t *testing.T) {
 	}
 	if _, err := rulesFor(verdict{Refused: []string{"GONE_VERSION"}}, nil, known); err == nil {
 		t.Error("an update Renovate does not propose was set aside")
+	}
+}
+
+// What nothing here has run is set aside with no trial, once, though a trial
+// refused it too. One that main has moved past since the shared pull request
+// was built is said and left, or every run would fail on it before Renovate
+// could build that one again.
+func TestAnUpdateNothingHasRunIsSetAsideWithNoTrial(t *testing.T) {
+	known := map[string]deliveries.Rule{"A": {}, "B": {}}
+	v := verdict{Refused: []string{"A"}}
+	v.takesOut([]string{"A", "B", "GONE"}, known)
+	if !reflect.DeepEqual(v.Refused, []string{"A", "B"}) {
+		t.Errorf("set aside %q, want A and B once each", v.Refused)
+	}
+	if said := strings.Join(v.Notes, "\n"); !strings.Contains(said, "B: nothing here has run it") || !strings.Contains(said, "GONE: nothing here has run it, and it is not set aside") {
+		t.Errorf("said %q, want what became of each", said)
+	}
+}
+
+// Every kind the rule names is one that is known here, over this repository's
+// own pins, locks and files: one it named another way would stay where it is.
+func TestWhatTheRuleNamesIsWhatCanBeSetAside(t *testing.T) {
+	dir := t.TempDir()
+	none, jobs := filepath.Join(dir, "none"), filepath.Join(dir, "jobs")
+	for file, body := range map[string]string{none: "[]", jobs: "{}"} {
+		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const action, lock = ".github/workflows/download-artifact/action.yml", "management/cluster/" + asbuilt.ProviderLock
+	body, err := setAside(none, jobs, []string{"TAILSCALE_VERSION", "tailscale/tailscale", action}, nil, []string{action, lock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"parked-tailscale-version"`, `"parked-tailscale-tailscale"`, `"groupName":"tailscale/tailscale provider"`, `"matchPackageNames":["tailscale/tailscale"]`, `"matchFileNames":["` + action + `"]`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the rules do not hold %s:\n%s", want, body)
+		}
+	}
+	if _, err := setAside(none, jobs, nil, nil, []string{"gone/" + asbuilt.ProviderLock}); err == nil {
+		t.Error("a lock that could not be read was taken as holding no provider")
 	}
 }
 
@@ -276,7 +330,7 @@ func TestAFailedCheckEndsInARuleForTheToolThatBrokeIt(t *testing.T) {
 		t.Fatalf("listed %s (%v), want ShellCheck and main tried against lint:shell", listed, err)
 	}
 	ended := write("ended", asJSON(trialsThat(trials[0].Name, trialRefused, trials[1].Name, trialPassed)))
-	rules, err := setAside(write("trials", listed), ended, nil, nil)
+	rules, err := setAside(write("trials", listed), ended, nil, nil, nil)
 	if err != nil || !strings.Contains(rules, "parked-shellcheck-version") || !strings.Contains(rules, "koalaman/shellcheck") {
 		t.Errorf("rules are %s (%v), want ShellCheck set aside", rules, err)
 	}
@@ -303,7 +357,7 @@ func TestAFailedCheckEndsInARuleForTheToolThatBrokeIt(t *testing.T) {
 	if _, err := listTrials(failed, nil, nil); err == nil {
 		t.Error("a shared pull request that moves nothing was read as one with nothing wrong")
 	}
-	if _, err := setAside(gone, ended, nil, nil); err == nil {
+	if _, err := setAside(gone, ended, nil, nil, nil); err == nil {
 		t.Error("trials that could not be read were taken as none")
 	}
 }

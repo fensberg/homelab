@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: "some move in ((waiting | self_tried) | unused)"
+replace: "some move in waiting | self_tried"
+mentions: "test_each_refused_update_is_named_as_renovate_moves_it"
+why: >
+  An update that is refused and not named stays in the shared pull request,
+  which holds up every other one in it (#1446).

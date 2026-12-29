@@ -142,7 +142,9 @@ func TestATrialRunsThePullRequestsOwnCheck(t *testing.T) {
 // and failed, and could still say something: nothing while they run, and
 // nothing when it conflicts with main, which is found here: GitHub says so
 // only once it has worked it out. What it moves is handed on whole, but for
-// what the order writes, which moves with a pin.
+// what the order writes, which moves with a pin. What nothing has run is asked
+// of the rule whatever the checks say, since no check of theirs refuses it, and
+// a red pull request is never said to have failed none.
 func TestTrialsAreListedOnlyForAFinishedRedPullRequest(t *testing.T) {
 	light(t)
 	const listed = `[{"name":"try A_VERSION against lint / shell"}]`
@@ -156,6 +158,11 @@ func TestTrialsAreListedOnlyForAFinishedRedPullRequest(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			root, git := sharedPullRequest(t, "scripts/tasks/update/trials.sh", "scripts/tasks/update/github.sh", deliveries.UpdatesPath)
+			shared := git("rev-parse", "refs/heads/renovate/all-minor-patch")
+			// It asks for main besides, as the gate does in a job.
+			root.Write(t, "scripts/tasks/gate/weakening.sh", `git fetch --quiet origin HEAD
+[ "$ASK $BASE $HEAD" = "refused $(git rev-parse HEAD) `+shared+`" ] && printf '["A_VERSION", "`+orderedImage+`", "x/x"]\n'
+`)
 			if name == "in conflict" {
 				root.Write(t, "management/a-root/.terraform.lock.hcl", "version 3\n")
 				root.Commit(t, "main moves on")
@@ -170,10 +177,20 @@ func TestTrialsAreListedOnlyForAFinishedRedPullRequest(t *testing.T) {
 esac`,
 				"go": `printf '%s\n' "$@" >"$GIVEN"; echo '` + listed + `'`,
 			})
-			out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "OPEN=" + strings.ReplaceAll(c.open, "HEAD", git("rev-parse", "refs/heads/renovate/all-minor-patch")), "RUN=" + c.run,
+			out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "OPEN=" + strings.ReplaceAll(c.open, "HEAD", shared), "RUN=" + c.run,
 				"GITHUB_TOKEN=reads", "GITHUB_REPOSITORY=o/r", "GITHUB_OUTPUT=/dev/stdout"}}, "bash", "scripts/tasks/update/trials.sh")
 			if err != nil || !strings.Contains(string(out), c.says) {
 				t.Fatalf("got %v and\n%s%s\nwant %s", err, out, errs, c.says)
+			}
+			refused := `refused=["A_VERSION","x/x"]`
+			if name == "none is open" {
+				refused = "refused=[]"
+			}
+			if !strings.Contains(string(out), refused+"\n") {
+				t.Errorf("what nothing has run was not handed on, less what the order writes; want %s in\n%s", refused, out)
+			}
+			if strings.Contains(string(out), "did not fail") {
+				t.Errorf("it says of checks it did not read that they passed:\n%s", out)
 			}
 			if name != "red" {
 				return
@@ -206,7 +223,7 @@ func TestOnlyThisRepositorysPullRequestsSetAnUpdateAside(t *testing.T) {
 			"go":   `printf '%s\n' "$@" >"$GIVEN"; echo '[]'`,
 		})
 		out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "PULLS=" + pulls, "TOTAL=" + total,
-			"GITHUB_TOKEN=reads", "GITHUB_REPOSITORY=o/r", "GITHUB_RUN_ID=5"}}, "bash", "scripts/tasks/update/set-aside.sh")
+			`REFUSED=["A_VERSION","x/x"]`, "GITHUB_TOKEN=reads", "GITHUB_REPOSITORY=o/r", "GITHUB_RUN_ID=5"}}, "bash", "scripts/tasks/update/set-aside.sh")
 		args, _ := os.ReadFile(given)
 		return string(args), string(out) + string(errs), err
 	}
@@ -216,6 +233,9 @@ func TestOnlyThisRepositorysPullRequestsSetAnUpdateAside(t *testing.T) {
 	}
 	if !strings.Contains(args, "-parked\nrenovate/parked-a-version\n") {
 		t.Errorf("want this repository's one update set aside, and it was handed:\n%s", args)
+	}
+	if !strings.Contains(args, "-refused\nA_VERSION x/x\n") {
+		t.Errorf("want what nothing has run set aside with no trial, and it was handed:\n%s", args)
 	}
 	if _, said, err := run("["+strings.TrimSuffix(strings.Repeat(pull("o/r", "x")+",", 100), ",")+"]", "0"); err == nil {
 		t.Errorf("a page that could be missing a pull request was read as every one:\n%s", said)
@@ -242,7 +262,7 @@ func TestWhatATrialSaidIsReadFromItsJob(t *testing.T) {
 esac`,
 		"go": `while [ $# -gt 0 ]; do [ "$1" != -jobs ] || cat "$2" >"$GIVEN"; shift; done; echo '[]'`,
 	})
-	out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, `TRIALS=[{"name":"try A"},{"name":"try B"}]`,
+	out, errs, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, `TRIALS=[{"name":"try A"},{"name":"try B"}]`, "REFUSED=[]",
 		"GITHUB_TOKEN=reads", "GITHUB_REPOSITORY=o/r", "GITHUB_RUN_ID=5"}}, "bash", "scripts/tasks/update/set-aside.sh")
 	if err != nil {
 		t.Fatalf("%v\n%s%s", err, out, errs)

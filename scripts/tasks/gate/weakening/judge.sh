@@ -23,9 +23,10 @@
 # the change's). A change that only reverts one commit is read from before
 # that commit, so returning to what was approved weakens nothing.
 #
-# With ASK=updates it judges nothing and prints, as a JSON list, the charts the
-# change moves that a mock-up of a site can try, by the same rule from the same
-# reading (task gate:updates-to-try).
+# With ASK it judges nothing and prints a JSON list, by the same rule from the
+# same reading. ASK=updates is the charts the change moves that a mock-up of a
+# site can try (task gate:updates-to-try). ASK=refused is each update the rule
+# refuses, by what Renovate moves it as (task update:trials, #1446).
 #
 # RULES_FROM is the commit whose rule and reader judge: main's, so a change
 # cannot loosen the judge that reads it. task gate:weakening sets it.
@@ -34,6 +35,15 @@
 # jq, semgrep, opa and conftest; runs nothing of the change's.
 set -euo pipefail
 : "${BASE:?}" "${HEAD:?}" "${RULES_FROM:?}"
+case "${ASK:-}" in
+"") asked="" ;;
+updates) asked=to_try ;;
+refused) asked=refused ;;
+*)
+	echo "ASK is updates, refused or nothing, and not '$ASK'" >&2
+	exit 1
+	;;
+esac
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
@@ -179,11 +189,11 @@ git ls-tree --name-only "$RULES_FROM" scripts/tasks/mock-up/works/ |
 jq -n --slurpfile files "$scratch/files.json" --slurpfile reasons "$scratch/reasons.json" --slurpfile tried "$scratch/tried.json" \
 	'{weakening: {files: $files[0], proof_reasons: $reasons[0], tried: $tried[0]}}' >"$scratch/change.json"
 
-if [ "${ASK:-}" = updates ]; then
+if [ -n "$asked" ]; then
 	jq '[{path: "change.json", contents: .}]' "$scratch/change.json" >"$scratch/asked.json"
 	opa eval --v1-compatible --format raw --data "$scratch/judge/policy/conftest/lib/lib.rego" \
 		--data "$scratch/judge/policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego" \
-		--input "$scratch/asked.json" 'data.rules.site_updates_are_run.to_try'
+		--input "$scratch/asked.json" "data.rules.site_updates_are_run.$asked"
 	exit 0
 fi
 
