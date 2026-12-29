@@ -150,13 +150,14 @@ for update in "${updates[@]}"; do
 			'if .kind == "HelmRepository" then .spec.url = $here else . end' "$it.json" >"$it.told"
 		echo "$update $side: $version"
 	done
-	# The update with every image under a name nobody has, and told to give up
-	# on it soon: it has nothing to wait for.
+	# The update with every image under a name nobody has. It is given up on
+	# soon, but not before a machine can say why: with no way out, that takes
+	# it a minute, two tries of thirty seconds.
 	sed -nE 's/^ *(- )?image: *"?([^" ]+)"?$/\2/p' "$work/$update.after.rendered" | sort -u |
 		jq -R 'sub("@.*"; "") | sub(":[^/:]*$"; "") | {name: ., newName: "\(.)-that-is-not-there"}' |
 		jq -s 'unique' >"$work/$update.gone"
 	jq --slurpfile gone "$work/$update.gone" 'if .kind == "HelmRelease"
-		then .spec.timeout = "1m" | .spec.postRenderers += [{kustomize: {images: $gone[0]}}] else . end' \
+		then .spec.timeout = "2m" | .spec.postRenderers += [{kustomize: {images: $gone[0]}}] else . end' \
 		"$work/$update.after.told" >"$work/$update.broken.told"
 done
 helm repo index "$work/charts"

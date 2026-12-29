@@ -119,10 +119,12 @@ esac`,
 				"kubectl": logged("kubectl") + `runs=` + calls + `.runs
 case "$*" in
 "get pods"*) echo "what its pods are doing" ;;
-*"get pods -o"*) said=ImagePullBackOff ;;
+# A machine with no way out needs a minute to say that an image is not there.
+*"get pods -o"*) case "$(cat "$runs.given")" in 1m | *[0-9]s) said=ContainerCreating ;; *) said=ImagePullBackOff ;; esac ;;
 *--local*/before.yaml*) cat ` + before + ` ;;
 *--local*/after.yaml*) cat ` + after + ` ;;
 "apply -f "*.told) jq -r 'select(.kind == "HelmRelease").spec.chart.spec.version' "$3" >"$runs"
+	jq -r 'select(.kind == "HelmRelease").spec.timeout' "$3" >"$runs.given"
 	jq -r 'select(.kind == "HelmRepository").spec.url' "$3" >>` + calls + `.from
 	jq -c 'select(.kind == "HelmRelease").spec | [.chart.spec.version, [.postRenderers[]?.kustomize.images[] | "\(.name) \(.newName)"]]' "$3" >>` + calls + `.put ;;
 esac
