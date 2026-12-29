@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -75,43 +74,36 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		}
 	}
 
-	helm, err := exec.LookPath("helm")
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	for name, c := range map[string]struct {
 		downloaded string // what the image's address answers with
 		kubectl    string // what kubectl does
 		pulls      string // the images a machine can pull, as a pattern
 		built      bool   // machines were made, so they have to go
 		refused    string // what it says when it fails; empty, it passes
-		keeps      string // the version of the package the change keeps
 		updates    string // the charts it is told to try
 	}{
-		"it comes up":                           {image, "", "*/pause:3.1[0-9]*", true, "", moved, "cert-manager"},
-		"another image than was ordered":        {"another", "", "*", false, "did NOT match", moved, "cert-manager"},
-		"what it runs never gets ready":         {image, `case "$*" in "wait pods"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "timed out waiting", moved, "cert-manager"},
-		"its machines reach the internet":       {image, "", "*", true, "reached the internet", moved, "cert-manager"},
-		"its machines cannot pull anything":     {image, "", "none", true, "could not pull", moved, "cert-manager"},
-		"the update does not start":             {image, `case "$*" in *"wait helmrelease/"*) [ "$(cat "$runs")" = ` + main + ` ] || { echo "the update is not ready" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "the update is not ready", moved, "cert-manager"},
-		"the update never takes over":           {image, `case "$*" in *"get helmrelease/"*) echo ` + main + ` >"$runs" ;; esac`, "*/pause:3.1[0-9]*", true, "is what was asked for", moved, "cert-manager"},
-		"the update gives no certificate":       {image, `case "$*" in *"asked-after wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "no certificate", moved, "cert-manager"},
-		"the update cannot be taken back":       {image, `case "$*" in *"asked-back wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "and CANNOT BE TAKEN BACK", moved, "cert-manager"},
-		"a broken one is called ready":          {image, `case "$*" in *"condition=Ready=false"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "a version of cert-manager that cannot start was not refused", moved, "cert-manager"},
-		"a broken one fails for another reason": {image, `case "$*" in *"get pods -o"*) echo "CrashLoopBackOff"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "none of its pods waits for an image that is not there", moved, "cert-manager"},
-		"nothing comes back from a broken one":  {image, `case "$*" in *"asked-again wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "does not come back after a version that cannot start", moved, "cert-manager"},
-		"the update renews no certificate":      {image, `case "$*" in *"asked-before wait secret"*) echo "not renewed" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "not renewed", moved, "cert-manager"},
-		"the package is of another version":     {image, "", "*", false, "is what a site is told to run", main, "cert-manager"},
+		"it comes up":                           {image, "", "*/pause:3.1[0-9]*", true, "", "cert-manager"},
+		"another image than was ordered":        {"another", "", "*", false, "did NOT match", "cert-manager"},
+		"what it runs never gets ready":         {image, `case "$*" in "wait pods"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "timed out waiting", "cert-manager"},
+		"its machines reach the internet":       {image, "", "*", true, "reached the internet", "cert-manager"},
+		"its machines cannot pull anything":     {image, "", "none", true, "could not pull", "cert-manager"},
+		"the update does not start":             {image, `case "$*" in *"wait helmrelease/"*) [ "$(cat "$runs")" = ` + main + ` ] || { echo "the update is not ready" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "the update is not ready", "cert-manager"},
+		"the update never takes over":           {image, `case "$*" in *"get helmrelease/"*) echo ` + main + ` >"$runs" ;; esac`, "*/pause:3.1[0-9]*", true, "is what was asked for", "cert-manager"},
+		"the update gives no certificate":       {image, `case "$*" in *"asked-after wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "no certificate", "cert-manager"},
+		"the update cannot be taken back":       {image, `case "$*" in *"asked-back wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "and CANNOT BE TAKEN BACK", "cert-manager"},
+		"a broken one is called ready":          {image, `case "$*" in *"condition=Ready=false"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "a version of cert-manager that cannot start was not refused", "cert-manager"},
+		"a broken one fails for another reason": {image, `case "$*" in *"get pods -o"*) echo "CrashLoopBackOff"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "none of its pods waits for an image that is not there", "cert-manager"},
+		"nothing comes back from a broken one":  {image, `case "$*" in *"asked-again wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "does not come back after a version that cannot start", "cert-manager"},
+		"the update renews no certificate":      {image, `case "$*" in *"asked-before wait secret"*) echo "not renewed" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "not renewed", "cert-manager"},
 		// The list this test hands over has no other chart, and says so.
-		"every chart with a test is tried": {image, "", "*", false, "the cluster's list has no chart traefik", moved, ""},
+		"every chart with a test is tried": {image, "", "*", false, "the cluster's list has no chart traefik", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := filepath.Join(t.TempDir(), "calls")
 			logged := func(program string) string { return "echo \"" + program + " $*\" >>" + calls + "\n" }
 			root := repository(t)
 			path := fakeTools(t, map[string]string{
-				"git": logged("git") + `[ "$1" != archive ] || exec tar -c "${@:3}"
+				"git": logged("git") + `[ "$1" != archive ] || exec tar -c "$3"
 file="$PWD/${2#*:}"
 case "$file" in
 *disk-images.json) sed -E 's/"[0-9a-f]{64}"/"` + hash + `"/' "$file" ;;
@@ -123,13 +115,9 @@ esac`,
 				"sudo":     `exec "$@"`,
 				"free":     "",
 				"python3":  logged("python3") + "exec sleep 2",
-				// cert-manager's package is of the version a side is given here, and
-				// every other is read as it is.
-				"helm": logged("helm") + `case "$1 $2 $3" in
-"show chart "*/main/*/cert-manager.tgz) echo 'version: "` + main + `"' ;;
-"show chart "*/cert-manager.tgz) echo "version: ` + c.keeps + `" ;;
-"show chart "*) exec '` + helm + `' "$@" ;;
-"template "*) echo "image: \"quay.io/jetstack/of-$(basename "$3" .tgz)\"" ;;
+				"helm": logged("helm") + `case "$1" in
+pull) while [ "$1" != --version ]; do shift; done; touch "$4/cert-manager-$2.tgz" ;;
+template) echo "image: \"quay.io/jetstack/of-$(basename "$3" .tgz)\"" ;;
 esac`,
 				"kubectl": logged("kubectl") + `runs=` + calls + `.runs
 case "$*" in
@@ -213,7 +201,7 @@ esac`,
 				if i > create && (strings.HasPrefix(line, "curl ") || strings.HasPrefix(line, "apt-get ") || strings.HasPrefix(line, "helm ") || strings.Contains(line, "cache-create")) {
 					t.Errorf("something was fetched once the machines ran: %s", line)
 				}
-				if strings.HasPrefix(line, "git ") && !strings.HasPrefix(line, "git show v") && line != "git archive origin/main infrastructure tests/charts" {
+				if strings.HasPrefix(line, "git ") && !strings.HasPrefix(line, "git show v") && line != "git archive origin/main infrastructure" {
 					t.Errorf("a file was read from somewhere other than what the site runs: %s", line)
 				}
 			}

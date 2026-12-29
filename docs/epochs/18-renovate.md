@@ -768,12 +768,13 @@ could hold back others with nobody knowing.
     started has rewritten nothing.
   - **On every update,** because whether one can be taken back is different for
     each. One that cannot is red, says so, and waits for the operator.
-- **The charts come from the packages kept here (2026-12-29).** The mock-up
-  fetched each from its publisher, so every chart that joined would have needed
-  a host of its own. An update brings its package with it, so that is what is
-  tried, and one of another version than a site is told to run is refused. Two
-  hosts go from the job. It rests on the package being the publisher's own,
-  which Renovate's run fetches and a check without a network cannot ask again.
+- **The mock-up downloads each chart from its publisher, as a site does
+  (2026-12-29, the operator).** Reading the packages kept in `tests/charts`
+  was tried and taken back. It would have saved two hosts and gone on working
+  with a publisher offline. But nothing asks the publisher again about a package
+  once it is here, so one that was altered would have been tried, and green, in
+  place of what the site installs. The hosts a chart needs are named first, in
+  a change that does nothing else.
 - **Traefik is the second chart that is tried (2026-12-29).** It works when it
   answers over HTTPS for a name, with that name's certificate and what is
   behind it, and still answers for the name it was given before it moved. The
@@ -1248,7 +1249,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-29 | Each action's commit is written once: the list that proves the setting reaches ours, and no rule passes it by any more (#1446)                                                 |
 | 2026-12-29 | An update that nothing here has run leaves the shared pull request at the next run, by the rule that refuses it (#1446)                                                        |
 | 2026-12-29 | The mock-up takes each update back, and has to refuse one that cannot start, so its green says both that it works and that a revert would (#1409)                              |
-| 2026-12-29 | Traefik can be tried, and the mock-up reads the charts kept here in place of fetching them (#1409)                                                                             |
+| 2026-12-29 | Traefik can be tried, the second chart that can. Reading the charts from the packages kept here was tried and taken back (#1409)                                               |
 
 ## Deferred
 
