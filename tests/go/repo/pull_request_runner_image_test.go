@@ -315,3 +315,36 @@ func TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake(t *testing.T) {
 		}
 	}
 }
+
+// runsOn is the delivery each program of Go's and Node's is part of. pnpm is
+// its own, and runs on Node.
+var runsOn = map[string]string{"go": "go", "gofmt": "go", "node": "node", "npm": "node", "npx": "node", "pnpm": "node"}
+
+// An offline check that runs Go or Node says it takes it. One that does not
+// still finds it, in the image, at the version main last ordered: so a change
+// that moves it is checked on the version before, and passes (#1444).
+func TestAnOfflineCheckTakesTheGoAndNodeItRuns(t *testing.T) {
+	light(t)
+	found := map[string]int{}
+	for _, e := range repository(t).Egress(t) {
+		if !runsInTheImage(e) {
+			continue
+		}
+		workflow, id, _ := strings.Cut(e.Job, "/")
+		taken := jobTakes(t, workflow, id)
+		for _, c := range jobCommands(t, workflow)[id] {
+			if len(c.Words) == 0 || runsOn[c.Words[0]] == "" {
+				continue
+			}
+			needs := runsOn[c.Words[0]]
+			found[needs]++
+			if !slices.Contains(taken, needs) {
+				t.Errorf("%s runs %q and does not say it takes %s, so a change that moves %s is checked there on the version before. Add it to the job's tools.",
+					e.Job, strings.Join(c.Words, " "), needs, needs)
+			}
+		}
+	}
+	if found["go"] == 0 || found["node"] == 0 {
+		t.Fatalf("found %v, and the checks run both Go and Node, so this did not read what they run", found)
+	}
+}

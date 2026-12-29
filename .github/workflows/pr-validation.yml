@@ -179,7 +179,7 @@ jobs:
         with:
           run: task lint:format
           working-directory: .
-          tools: pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck pnpm
+          tools: go pre-commit pre-commit-hooks actionlint shfmt gitleaks shellcheck node pnpm
 
   # -----------------------------------------------------------------
   # LANE 2: Shell scripts - the sole owner of ShellCheck. A dedicated lane
@@ -350,7 +350,7 @@ jobs:
           compiles: "true"
           working-directory: .
           image: ${{ needs.shards.outputs.image }}
-          tools: opentofu kustomize kwokctl etcd kube-apiserver kube-scheduler kubectl
+          tools: go opentofu kustomize kwokctl etcd kube-apiserver kube-scheduler kubectl
           env: SHARD ENGINEER_NEEDS_SCHEDULER
         env:
           # Which shard this is: its modules, and in the first the guards'
@@ -390,7 +390,7 @@ jobs:
           run: task lint:vet
           compiles: "true"
           working-directory: .
-          tools: ""
+          tools: go
 
   invariants:
     # Skipped, which the queue reads as passed, when the queue would land
@@ -430,7 +430,7 @@ jobs:
           compiles: "true"
           working-directory: .
           image: ${{ needs.shards.outputs.image }}
-          tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+          tools: go opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           env: SHARD
         env:
           # Which shard this is: each guard's opening skips one dealt to
@@ -466,7 +466,7 @@ jobs:
           run: task test:app-removal
           compiles: "true"
           working-directory: .
-          tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+          tools: go opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
 
   shards:
     # The shards of each sharded lane, each sized to fit ten minutes (epoch
@@ -503,7 +503,7 @@ jobs:
           fetch-depth: 0
 
       # The pull request's own code works out the selection, so it runs
-      # with no network like the shards; it runs no tool, only Go and git.
+      # with no network like the shards; it runs only Go and git.
       - name: Count the shards each lane takes
         id: count
         uses: $/.github/workflows/offline
@@ -511,7 +511,7 @@ jobs:
           run: task test:shards
           compiles: "true"
           working-directory: .
-          tools: ""
+          tools: go
           env: PROOFS_CHANGED_SINCE
         env:
           # What this run compares itself with: the queue's base, or, on a pull
@@ -563,7 +563,7 @@ jobs:
           compiles: "true"
           working-directory: .
           image: ${{ needs.shards.outputs.image }}
-          tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+          tools: go opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           env: PROOFS_CHANGED_SINCE SHARD
         env:
           # What this run compares itself with: the queue's base, or, on a pull
@@ -601,7 +601,7 @@ jobs:
         with:
           run: task test:frontend
           working-directory: .
-          tools: pnpm
+          tools: node pnpm
 
   # The one check a merge is held to from this workflow. It waits on every
   # lane, so a lane can be added, renamed or moved without touching the

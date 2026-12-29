@@ -72,12 +72,12 @@ jobs:
         uses: $/.github/workflows/mobilize
 
       # Compile, do not run: every test binary, and each build-tagged tier as
-      # the Vet lane vets it. The tools are those whose parts are kept.
+      # the Vet lane vets it. The tools are Go, and those whose parts are kept.
       - name: Compile what the checks compile
         uses: $/.github/workflows/offline
         with:
           run: task cache:warm
           working-directory: .
-          tools: opentofu kubeconform conftest
+          tools: go opentofu kubeconform conftest
           compiles: "true"
           keep: "true"
