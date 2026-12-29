@@ -186,6 +186,43 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
 	}
 }
 
+// The mock-up the gate above excuses is one main's gate said there is nothing
+// for. Another gate's sites, or a mock-up built for sites of its own or not
+// built at all, and an update nothing has tried is passed for one that was.
+func TestTheMergeGateBuildsTheMockUpThatIsOwed(t *testing.T) {
+	light(t)
+	var workflow struct {
+		Jobs map[string]struct {
+			Outputs  map[string]string `yaml:"outputs"`
+			Strategy struct {
+				Matrix map[string]any `yaml:"matrix"`
+			} `yaml:"strategy"`
+		} `yaml:"jobs"`
+	}
+	repository(t).YAMLInto(t, workflowPath("pr-validation.yml"), &workflow)
+	jobs := jobsOf(t, "pr-validation.yml")
+
+	asked := ""
+	for _, s := range jobs["updates-to-try"].Steps {
+		if s.Uses == "$/.github/workflows/main-gate" && s.With["run"] == "task gate:updates-to-try" {
+			asked = s.ID
+		}
+	}
+	if said := workflow.Jobs["updates-to-try"].Outputs["sites"]; asked == "" || said != "${{ steps."+asked+".outputs.sites }}" {
+		t.Errorf("the sites that are owed a mock-up are %q, and are to be what main's gate:updates-to-try says", said)
+	}
+	if on := workflow.Jobs["mock-up"].Strategy.Matrix["site"]; on != "${{ fromJSON(needs.updates-to-try.outputs.sites) }}" {
+		t.Errorf("a mock-up is built for %v, and is to be built for the sites that are owed one", on)
+	}
+	built := false
+	for _, s := range jobs["mock-up"].Steps {
+		built = built || (s.Run == "task mock-up" && s.If == "" && s.Env["SITE"] == "${{ matrix.site }}")
+	}
+	if !built {
+		t.Error("the job the merge gate waits for builds no mock-up of its site")
+	}
+}
+
 // Whether the queue is being asked to test what a pull request already
 // passed: the pull request at the queue's head, by the tree its run kept,
 // and only while main is failing nothing.

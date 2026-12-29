@@ -1,7 +1,7 @@
 guard: TestEveryLaneWaitsForTheOrder
 file: .github/workflows/pr-validation.yml
-find: "if: ${{ !cancelled() && needs.main-failing.result == 'success' && needs.already-tested"
-replace: "if: ${{ !cancelled() && needs.already-tested"
+find: "if: ${{ !cancelled() && needs.main-failing.result == 'success' && needs.already-tested.outputs.identical != 'true' && needs.shards"
+replace: "if: ${{ !cancelled() && needs.already-tested.outputs.identical != 'true' && needs.shards"
 mentions: "mutation"
 why: >
   A lane runs unless it was cancelled, so waiting for a job that failed does
