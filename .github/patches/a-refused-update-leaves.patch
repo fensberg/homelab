@@ -1,0 +1,28 @@
+diff --git a/.github/workflows/renovate.yml b/.github/workflows/renovate.yml
+index 0b0b36a9..2e22ae72 100644
+--- a/.github/workflows/renovate.yml
++++ b/.github/workflows/renovate.yml
+@@ -41,7 +41,8 @@ defaults:
+ 
+ jobs:
+   # A red shared pull request is looked into before anything is proposed: one
+-  # update our checks refuse holds up all the rest (#1098).
++  # update our checks refuse holds up all the rest (#1098). What nothing here
++  # has run is refused by a rule, which says so with no trial (#1446).
+   trials:
+     name: "Work out what to try"
+     runs-on: ubuntu-24.04
+@@ -55,6 +56,7 @@ jobs:
+       pull-requests: read
+     outputs:
+       trials: ${{ steps.list.outputs.trials }}
++      refused: ${{ steps.list.outputs.refused }}
+     steps:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+@@ -176,4 +178,5 @@ jobs:
+           RENOVATE_TOKEN: ${{ steps.token.outputs.token }}
+           GITHUB_TOKEN: ${{ github.token }}
+           TRIALS: ${{ needs.trials.outputs.trials }}
++          REFUSED: ${{ needs.trials.outputs.refused }}
+         run: task update:versions
