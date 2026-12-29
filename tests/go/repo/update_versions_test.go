@@ -77,6 +77,10 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	}
 	// As Renovate writes one: its settings beside what went wrong.
 	const unread = `{"level":40,"msg":"getChangeLogJSON error","branch":"renovate/tools","config":{"mode":"a-setting"},"err":{"message":"external-host-error","err":{"message":"Request failed with status code 504"}}}`
+	// Renovate's own words, as run 52446484461 wrote them (2026-12-29).
+	undated := func(branch string) string {
+		return `{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"Some upgrade(s) did not have a releaseTimestamp, but as we're running with minimumReleaseAgeBehaviour=timestamp-optional, proceeding. See debug logs for more information","branch":"` + branch + `"}],` + read + `}}}`
+	}
 	const unbuilt = "a pull request that cannot be asked"
 	const unlabelled = "a label that cannot be asked after"
 	const unkept = "an issue that cannot be kept"
@@ -107,6 +111,8 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		"a problem in the repo": {`{"problems":[],"repositories":{"o/r":{"problems":[{"level":40,"msg":"artifactErrors"}],` + read + `}}}`, quiet, "0", false, "artifactErrors", "[]"},
 		"release notes out of reach": {`{"problems":[],"repositories":{"o/r":{"problems":[` + unread + `,` + unread + `],` + read + `}}}`,
 			quiet, "0", true, "::notice title=Release notes missing::getChangeLogJSON error (renovate/tools): Request failed with status code 504; external-host-error (2 times)\n", "[]"},
+		"a lock with no date":         {undated("renovate/lock-file-maintenance-python-packages"), quiet, "0", true, "read 2 dependencies", "[]"},
+		"another update with no date": {undated("renovate/tools"), quiet, "0", false, "::error::Renovate: Some upgrade(s) did not have a releaseTimestamp", "[]"},
 		"a problem twice": {`{"problems":[],"repositories":{"o/r":{"problems":[` + strings.ReplaceAll(unread+`,`+unread, "getChangeLogJSON error", "a lookup failed") + `],` + read + `}}}`,
 			quiet, "0", false, "a lookup failed (renovate/tools): Request failed with status code 504; external-host-error (2 times)\n", "[]"},
 		unbuilt:               {ran, quiet, "0", false, "so one may be left without", "[]"},
