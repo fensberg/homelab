@@ -873,6 +873,11 @@ tasks:
     cmds:
       - bash scripts/tasks/gate/sites-to-plan.sh
 
+  gate:updates-to-try:
+    desc: "Which charts a change moves that a mock-up of a site tries, as updates= and sites=, [] for none (BASE=, default HEAD^1)"
+    cmds:
+      - bash scripts/tasks/gate/updates-to-try.sh
+
   gate:main-failing:
     desc: "What a run owes before its lanes start: a finished order, and what main is failing"
     cmds:
@@ -959,11 +964,11 @@ tasks:
       - SITE="{{.SITE}}" bash scripts/tasks/plan/as-built.sh
 
   mock-up:
-    desc: "Build a small copy of a site with no way out, say what it took, and remove it (SITE=)"
+    desc: "Build a small copy of a site with no way out, move charts on it to this checkout's versions, and remove it (SITE=, UPDATES= or every chart that can be tried)"
     requires:
       vars: [SITE]
     cmds:
-      - SITE="{{.SITE}}" bash scripts/tasks/mock-up.sh
+      - SITE="{{.SITE}}" UPDATES="{{.UPDATES}}" bash scripts/tasks/mock-up.sh
 
   sites:
     desc: "List the sites the config declares, as sites=<JSON list> (or SITE= alone)"

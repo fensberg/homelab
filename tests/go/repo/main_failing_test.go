@@ -118,6 +118,12 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
 			`"shards":{"result":"`+result+`","outputs":{"mutation":"`+said+`"}}`, 1),
 			`"mutation":{"result":"success"}`, `"mutation":{"result":"`+shards+`"}`, 1)
 	}
+	// The sites an update is owed a mock-up of, whether that could be said,
+	// and what became of the mock-up.
+	owes := func(sites, result, mockUp string) string {
+		return strings.TrimSuffix(passed, "}") + `,"updates-to-try":{"result":"` + result + `","outputs":{"sites":"` + sites +
+			`"}},"mock-up":{"result":"` + mockUp + `"}}`
+	}
 	gate := func(env ...string) (string, error) {
 		t.Helper()
 		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{
@@ -146,6 +152,12 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
 		{"the shards were skipped, and some were counted", "mutation finished as skipped", []string{"NEEDS=" + counted(`[{\"i\":1,\"n\":1}]`, "skipped", "success")}},
 		{"the count failed, and the shards were skipped", "mutation finished as skipped", []string{"NEEDS=" + counted("[]", "skipped", "failure")}},
 		{"the count said none, and a shard failed", "mutation finished as failure", []string{"NEEDS=" + counted("[]", "failure", "success")}},
+		{"the change has no update to try", "", []string{"NEEDS=" + owes("[]", "success", "skipped")}},
+		{"an update was tried and works", "", []string{"NEEDS=" + owes(`[\"site0\"]`, "success", "success")}},
+		{"an update was tried and does not work", "mock-up finished as failure", []string{"NEEDS=" + owes(`[\"site0\"]`, "success", "failure")}},
+		{"an update was owed a mock-up and got none", "mock-up finished as skipped", []string{"NEEDS=" + owes(`[\"site0\"]`, "success", "skipped")}},
+		{"nobody said whether there is an update to try", "mock-up finished as skipped", []string{"NEEDS=" + owes("", "success", "skipped")}},
+		{"it could not be told whether there is an update to try", "mock-up finished as skipped", []string{"NEEDS=" + owes("[]", "failure", "skipped")}},
 		{"an update set aside owes the mutation lane to the queue", "", []string{"HEAD_BRANCH=renovate/parked-a-version", "NEEDS=" + failing("mutation", "skipped")}},
 		{"an update set aside, with a lane that failed", "unit finished as failure", []string{"HEAD_BRANCH=renovate/parked-a-version", "NEEDS=" + failing("unit", "failure")}},
 		{"the queue, where that update owes it", "mutation finished as skipped", []string{"EVENT=merge_group", "HEAD_BRANCH=renovate/parked-a-version", "NEEDS=" + failing("mutation", "skipped")}},

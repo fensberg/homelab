@@ -93,10 +93,14 @@ tools := {
 
 # --- What each side of the change holds ----------------------------------
 
+# Where what Flux or a converge applies is. task gate:updates-to-try asks this
+# rule only of a change that touches one of them, and a test holds it to these.
+trees := {"clusters/", "infrastructure/", "modules/applications/", "modules/infrastructure/"}
+
 # A manifest Flux or a converge applies, or the values one is made with.
 applied(path) if {
 	regex.match(`\.ya?ml$`, path)
-	some tree in {"clusters/", "infrastructure/", "modules/applications/", "modules/infrastructure/"}
+	some tree in trees
 	startswith(path, tree)
 }
 
@@ -151,6 +155,16 @@ moved contains {"what": name, "kind": kind, "how": $"{before} to {after}"} if {
 	kind := on_a_site[name]
 	before := versions.before[name]
 	before != after
+}
+
+# The charts the change moves that a mock-up of a site can try: something says
+# how to tell that each works (scripts/tasks/mock-up/works), as main has it.
+# task gate:updates-to-try hands them on.
+to_try contains release if {
+	some move in moved
+	startswith(move.what, "HelmRelease ")
+	release := trim_prefix(move.what, "HelmRelease ")
+	release in lib.weakening.tried
 }
 
 # --- The refusals ---------------------------------------------------------

@@ -1,6 +1,6 @@
 guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
 file: scripts/tasks/mock-up.sh
-find: 'kubectl apply -f "$work/priority-classes.yaml"'
+find: 'kubectl apply -f "$work/priorities.json"'
 replace: ":"
 mentions: "want the priorities first"
 why: >

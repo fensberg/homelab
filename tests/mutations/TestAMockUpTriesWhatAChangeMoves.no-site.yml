@@ -1,0 +1,7 @@
+guard: TestAMockUpTriesWhatAChangeMoves
+file: scripts/tasks/gate/updates-to-try.sh
+find: 'if [ "$sites" = "[]" ]; then'
+replace: "if false; then"
+mentions: "the config declares no site"
+why: >
+  No site to try an update on is not no update to try. (#1409)

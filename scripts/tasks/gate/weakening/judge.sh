@@ -23,6 +23,10 @@
 # the change's). A change that only reverts one commit is read from before
 # that commit, so returning to what was approved weakens nothing.
 #
+# With ASK=updates it judges nothing and prints, as a JSON list, the charts the
+# change moves that a mock-up of a site can try, by the same rule from the same
+# reading (task gate:updates-to-try).
+#
 # RULES_FROM is the commit whose rule and reader judge: main's, so a change
 # cannot loosen the judge that reads it. task gate:weakening sets it.
 #
@@ -57,7 +61,7 @@ for commit in "${commits[@]}"; do
 done
 if [ -n "$reverted" ]; then
 	before="$reverted^"
-	echo "a revert of $reverted: read against the commit before it"
+	echo "a revert of $reverted: read against the commit before it" >&2
 fi
 
 # The judge, as RULES_FROM has it.
@@ -168,8 +172,20 @@ git log --format='%(trailers:key=Removes-proof,valueonly,separator=%x0A)' "$fork
 	sed -n 's/^\([^:[:space:]]*\):[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1\t\2/p' |
 	jq -R 'split("\t") | {key: .[0], value: .[1]}' | jq -s 'from_entries' >"$scratch/reasons.json"
 
-jq -n --slurpfile files "$scratch/files.json" --slurpfile reasons "$scratch/reasons.json" \
-	'{weakening: {files: $files[0], proof_reasons: $reasons[0]}}' >"$scratch/change.json"
+# The charts something says how to tell they work, as RULES_FROM has it.
+git ls-tree --name-only "$RULES_FROM" scripts/tasks/mock-up/works/ |
+	jq -R 'split("/") | last | rtrimstr(".sh")' | jq -s . >"$scratch/tried.json"
+
+jq -n --slurpfile files "$scratch/files.json" --slurpfile reasons "$scratch/reasons.json" --slurpfile tried "$scratch/tried.json" \
+	'{weakening: {files: $files[0], proof_reasons: $reasons[0], tried: $tried[0]}}' >"$scratch/change.json"
+
+if [ "${ASK:-}" = updates ]; then
+	jq '[{path: "change.json", contents: .}]' "$scratch/change.json" >"$scratch/asked.json"
+	opa eval --v1-compatible --format raw --data "$scratch/judge/policy/conftest/lib/lib.rego" \
+		--data "$scratch/judge/policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego" \
+		--input "$scratch/asked.json" 'data.rules.site_updates_are_run.to_try'
+	exit 0
+fi
 
 echo "read $(jq length "$scratch/files.json") file(s), from ${before} to ${HEAD}, judged by ${RULES_FROM}"
 conftest test --no-color --combine --namespace rules.weakening --namespace rules.site_updates_are_run \

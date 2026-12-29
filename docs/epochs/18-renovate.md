@@ -680,15 +680,28 @@ could hold back others with nobody knowing.
   does not hold, so none of the three ever did. It is the same Talos, and the
   image the untrusted zone is made from. So a mock-up that comes up says
   nothing about the overlay, which stays red with the others below.
-- **cert-manager is the first chart moved (2026-12-29).** Flux puts it on as
-  `main` has it, which is what a site runs, and moves it to what the change
-  has. Ready is not enough, because it can be said of the old version: the
-  new one has to be the one that runs, give a certificate, and renew one the
-  old version gave. No update is green by it before the merge gate asks for
-  it.
+- **The cluster's list is the only list (2026-12-29, the operator).** Which
+  charts there are, their versions and their settings are read from
+  `infrastructure/controllers` as Flux reads it. A first version had the
+  charts it could move in a list of its own, and in the job's trigger, so
+  the same thing had to be said twice. What the list cannot say is how to
+  tell that a chart works, and that is all a chart brings:
+  `scripts/tasks/mock-up/works/<chart>.sh`. A chart without one is not tried,
+  and stays refused. One left behind by a chart that went fails a test.
+- **What it does with one.** Flux puts it on as `main` has it, which is what
+  a site runs, and moves it to what the change has. Ready is not enough,
+  because it can be said of the old version: the new one has to be the one
+  that runs, and then its test is asked. cert-manager, the first, has to give
+  a certificate and renew one the old version gave.
+- **The rule that refuses an update also says which are tried.** The merge
+  gate asks it of every change (`task gate:updates-to-try`), from the one
+  reading of the change, so the two cannot disagree. Most changes touch
+  nothing a site is given, and are answered at once with no mock-up built. A
+  change to the mock-up itself has it tried too. It comes in three steps,
+  because a change is judged by main's copy: the question, then the job that
+  asks it and is required, then the rule that lets through what was tried.
 - **Only a chart's update gets a mock-up, and only its own chart (the
-  operator).** GitHub runs a limited number of jobs at once. Each kind joins
-  with a test of what it is for.
+  operator).** GitHub runs a limited number of jobs at once.
 - **What cannot run there stays red.** The storage driver, the runners, the
   tunnel, the overlay and the cloud controllers need the hypervisor or a key.
   "Fail closed": each is looked at case by case, and the operator decides.

@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+#
+# task gate:updates-to-try: which charts a change moves, for a mock-up of each
+# site to try (scripts/tasks/mock-up.sh). updates=<JSON list> of charts, and
+# sites=<JSON list> of the sites to copy. Both are [] when there is nothing to
+# try, which is what lets the required check pass with no mock-up built.
+#
+# What an update is comes from the rule that refuses one nothing has run
+# (policy/conftest/rules/site_updates_are_run), asked of the same reading of
+# the change, so the two cannot disagree. No list here names a chart.
+#
+# A change to the mock-up itself has it tried too, on every chart it can try,
+# or it would be the next update that finds it broken.
+#
+# A gate, so it runs as main has it and never as the change does
+# (.github/workflows/main-gate). The change is BASE..HEAD, and BASE defaults
+# to the commit's first parent, as for sites-to-plan.sh.
+set -euo pipefail
+base="${BASE:-HEAD^1}"
+here="$(dirname "$0")"
+
+# touches PATH...: 0 when the change does, 1 when not. Anything else is a
+# question git could not answer, which is not "nothing to try".
+touches() {
+	local code=0
+	git diff --quiet "$base" HEAD -- "$@" || code=$?
+	case "$code" in
+	0) return 1 ;;
+	1) return 0 ;;
+	esac
+	echo "::error::git could not say what this change touches, so it is not known whether it has an update to try" >&2
+	exit 1
+}
+
+updates="[]"
+if touches scripts/tasks/mock-up.sh scripts/tasks/mock-up/; then
+	updates="$(git ls-tree --name-only HEAD scripts/tasks/mock-up/works/ | jq -R 'split("/") | last | rtrimstr(".sh")' | jq -cs .)"
+fi
+# What Flux and a converge apply, which is where the rule looks. Asked first
+# because reading the change takes a minute, and few changes touch any of it.
+if touches clusters/ infrastructure/ modules/applications/ modules/infrastructure/; then
+	moved="$(ASK=updates BASE="$(git rev-parse "$base")" HEAD="$(git rev-parse HEAD)" bash "$here/weakening.sh")"
+	updates="$(jq -ce --argjson moved "$moved" '. + $moved | unique' <<<"$updates")"
+fi
+
+sites="[]"
+if [ "$updates" != "[]" ]; then
+	sites="$(jq -c '.sites | keys' config/management.tpl.json)"
+	if [ "$sites" = "[]" ]; then
+		echo "::error::the config declares no site, so there is none to try this change's updates on" >&2
+		exit 1
+	fi
+fi
+printf '%s\n' "updates=$updates" "sites=$sites" >>"${GITHUB_OUTPUT:-/dev/stdout}"
+echo "to try: $updates, on a mock-up of: $sites" >&2

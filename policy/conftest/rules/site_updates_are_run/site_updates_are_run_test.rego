@@ -105,3 +105,20 @@ test_an_image_in_a_charts_values_is_refused if {
 	denied := site_updates_are_run.deny with input as change([file(values, "M", [{"image": {"tag": "v1"}}], [{"image": {"tag": "v2"}}])])
 	says(denied, $"values {values} moves to another version (image.tag), and no check has run an image")
 }
+
+# What a mock-up can try is a chart that moves and that something says how to
+# tell the works of. It is handed on, and is refused all the same until the
+# merge gate asks for the mock-up.
+test_only_a_chart_that_moves_and_has_a_test_is_tried if {
+	moves := [
+		file(controller, "M", [chart("41", "v3")], [chart("43", "v3")]),
+		file("infrastructure/controllers/t.yaml", "M", [pod("t:1")], [pod("t:2")]),
+	]
+	site_updates_are_run.to_try == {"traefik"} with input as tried(moves, ["traefik", "tunnel", "cert-manager"])
+	site_updates_are_run.to_try == set() with input as tried(moves, ["cert-manager"])
+	stays := [file(controller, "M", [chart("41", "v3")], [chart("41", "v3")])]
+	site_updates_are_run.to_try == set() with input as tried(stays, ["traefik"])
+	says(site_updates_are_run.deny, "HelmRelease traefik moves") with input as tried(moves, ["traefik"])
+}
+
+tried(files, names) := [{"path": "change.json", "contents": {"weakening": {"files": files, "proof_reasons": {}, "tried": names}}}]

@@ -1,0 +1,9 @@
+guard: TestTheGatePassesOnlyWhatEveryOwedLaneSays
+file: scripts/tasks/gate/all-passed.sh
+find: 'and ."updates-to-try".outputs.sites == "[]" and'
+replace: "and"
+mentions: "an update was owed a mock-up and got none: the gate passed it"
+why: >
+  The mock-up is skipped, and passed, only when it was said that the change has
+  no update to try. Any skip taken as passed lets one nothing has run merge.
+  (#1409)

@@ -1,0 +1,8 @@
+guard: TestEveryTestOfAChartIsOfOneASiteRuns
+file: infrastructure/controllers/cert-manager.yaml
+find: "kind: HelmRelease"
+replace: "kind: HelmReleaseThatWent"
+mentions: "cert-manager"
+why: >
+  The list of charts is the cluster's own. A test left behind by a chart that
+  went would be a second one, and every try of all of them would fail. (#1409)

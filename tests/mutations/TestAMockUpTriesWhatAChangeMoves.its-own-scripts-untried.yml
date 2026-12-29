@@ -1,0 +1,8 @@
+guard: TestAMockUpTriesWhatAChangeMoves
+file: scripts/tasks/gate/updates-to-try.sh
+find: "if touches scripts/tasks/mock-up.sh scripts/tasks/mock-up/; then"
+replace: "if false; then"
+mentions: "a change to the mock-up"
+why: >
+  A mock-up broken by a change to it would be found by the next update, which
+  is not what broke it. (#1409)
