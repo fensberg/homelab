@@ -7,6 +7,10 @@
 // those trials ended and writes the rules that give a refused update a pull
 // request of its own.
 //
+// An update that nothing here has run needs no trial: the rule that refuses it
+// says which it is (policy/conftest/rules/site_updates_are_run, asked by
+// scripts/tasks/update/trials.sh), and it is set aside the same way (#1446).
+//
 // Nothing remembers which updates are set aside but the pull requests
 // themselves: one that is open keeps its update out of the shared one, and
 // once it merges the update's tool is back with the rest.
@@ -25,6 +29,7 @@ import (
 	"sort"
 	"strings"
 
+	"homelab/details/asbuilt"
 	"homelab/details/deliveries"
 	"homelab/details/drafter"
 )
@@ -305,6 +310,22 @@ func judge(trials []trial, run workflowJobs) verdict {
 	return v
 }
 
+// takesOut adds what is refused because nothing here has run it. One main no
+// longer has is left: the shared pull request is older than main, and what
+// Renovate makes of it next will not hold it.
+func (v *verdict) takesOut(refused []string, known map[string]deliveries.Rule) {
+	for _, u := range refused {
+		if _, ok := known[u]; !ok {
+			v.Notes = append(v.Notes, u+": nothing here has run it, and it is not set aside because main has nothing by that name")
+			continue
+		}
+		v.Notes = append(v.Notes, u+": nothing here has run it")
+		if !slices.Contains(v.Refused, u) {
+			v.Refused = append(v.Refused, u)
+		}
+	}
+}
+
 var notInABranch = regexp.MustCompile(`[^a-z0-9]+`)
 
 // parkedSlug names the branch of an update that was set aside.
@@ -314,21 +335,30 @@ func parkedSlug(update string) string {
 
 var annotated = regexp.MustCompile(`(?m)^# renovate: datasource=\S+ depName=(\S+).*\n(?:#.*\n)*([A-Z][A-Z0-9_]*)=`)
 
-// movable is every update Renovate can propose here, with what it calls it: a
-// pin in versions.env, or a directory with a file it moves: a root's
-// providers, a Go module's packages, an action or an image. The Node packages
-// have theirs at the top.
-func movable(versions string, files []string) map[string]string {
-	out := map[string]string{}
-	for _, m := range annotated.FindAllStringSubmatch(versions, -1) {
-		out[m[2]] = m[1]
-	}
+var lockedProvider = regexp.MustCompile(`(?m)^provider "registry\.opentofu\.org/([^"]+)" \{`)
+
+// movable is every update Renovate can propose here, and what picks it out of
+// all it proposes: a pin in versions.env by what Renovate calls it; a provider
+// that locks, the roots' locks, hold, by its own name; and a file it moves
+// something in, or the directory of one: a root's providers, a Go module's
+// packages, an action or an image. The Node packages have theirs at the top.
+func movable(versions, locks string, files []string) map[string]deliveries.Rule {
+	out := map[string]deliveries.Rule{}
 	for _, file := range files {
 		if file == deliveries.NodeLockPath {
-			out[nodePackages] = ""
+			out[nodePackages] = deliveries.Rule{Files: nodeFiles}
 			continue
 		}
-		out[filepath.ToSlash(filepath.Dir(file))] = ""
+		dir := filepath.ToSlash(filepath.Dir(file))
+		out[file] = deliveries.Rule{Files: []string{file}}
+		out[dir] = deliveries.Rule{Files: []string{dir + "/**"}}
+	}
+	// In OpenTofu's files alone: a tool can be a package of the same name.
+	for _, m := range lockedProvider.FindAllStringSubmatch(locks, -1) {
+		out[m[1]] = deliveries.Rule{Managers: []string{"terraform"}, Packages: []string{m[1]}}
+	}
+	for _, m := range annotated.FindAllStringSubmatch(versions, -1) {
+		out[m[2]] = deliveries.Rule{Files: []string{versionsPath}, Names: []string{m[1]}}
 	}
 	return out
 }
@@ -349,7 +379,7 @@ var routine = []string{"minor", "patch", "digest"}
 
 // rulesFor is what Renovate is told on top of its settings: each update set
 // aside has a pull request of its own, for as long as that one is open.
-func rulesFor(v verdict, parkedBranches []string, known map[string]string) ([]packageRule, error) {
+func rulesFor(v verdict, parkedBranches []string, known map[string]deliveries.Rule) ([]packageRule, error) {
 	aside := map[string]bool{}
 	for _, u := range v.Refused {
 		if _, ok := known[u]; !ok {
@@ -383,23 +413,19 @@ func rulesFor(v verdict, parkedBranches []string, known map[string]string) ([]pa
 	}
 	sort.Strings(names)
 	for _, u := range names {
-		r := packageRule{
+		called := u
+		if is := known[u]; len(is.Names) == 1 {
+			called = is.Names[0]
+		} else if len(is.Packages) == 1 {
+			// A tool can go by the same name, and have one beside it.
+			called = u + " provider"
+		}
+		rules = append(rules, packageRule{
 			Description:      "Refused by our checks, so apart from the rest until its pull request is merged",
-			Rule:             deliveries.Rule{Files: []string{versionsPath}},
+			Rule:             known[u],
 			MatchUpdateTypes: routine,
-			Force:            map[string]string{"groupName": known[u], "groupSlug": parkedSlug(u), "rebaseWhen": "conflicted"},
-		}
-		switch {
-		case u == nodePackages:
-			r.Files = nodeFiles
-			r.Force["groupName"] = u
-		case known[u] == "":
-			r.Files = []string{u + "/**"}
-			r.Force["groupName"] = u
-		default:
-			r.Names = []string{known[u]}
-		}
-		rules = append(rules, r)
+			Force:            map[string]string{"groupName": called, "groupSlug": parkedSlug(u), "rebaseWhen": "conflicted"},
+		})
 	}
 	return rules, nil
 }
@@ -475,12 +501,13 @@ func setAsideVerb(args []string) int {
 	fs := flag.NewFlagSet("set-aside", flag.ContinueOnError)
 	trials := fs.String("trials", "", "what was tried, as trials listed it")
 	jobs := fs.String("jobs", "", "what GitHub says of the jobs that tried it")
+	refused := fs.String("refused", "", "each update refused with no trial, because nothing here has run it, separated by spaces")
 	parked := fs.String("parked", "", "the branches of the open pull requests of updates set aside, separated by spaces")
 	files := fs.String("files", "", "every file Renovate can move beside the tools' pins, separated by spaces")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	out, err := setAside(*trials, *jobs, strings.Fields(*parked), strings.Fields(*files))
+	out, err := setAside(*trials, *jobs, strings.Fields(*refused), strings.Fields(*parked), strings.Fields(*files))
 	if err != nil {
 		return refuses("set-aside", err)
 	}
@@ -488,7 +515,7 @@ func setAsideVerb(args []string) int {
 	return 0
 }
 
-func setAside(trialsFile, jobsFile string, parked, files []string) (string, error) {
+func setAside(trialsFile, jobsFile string, refused, parked, files []string) (string, error) {
 	root, err := repositoryRoot()
 	if err != nil {
 		return "", err
@@ -502,9 +529,21 @@ func setAside(trialsFile, jobsFile string, parked, files []string) (string, erro
 	if err != nil {
 		return "", err
 	}
+	var locks strings.Builder
+	for _, file := range files {
+		if filepath.Base(file) != asbuilt.ProviderLock {
+			continue
+		}
+		lock, err := os.ReadFile(filepath.Join(root, file))
+		if err != nil {
+			return "", err
+		}
+		locks.Write(lock)
+	}
+	known := movable(string(versions), locks.String(), files)
 	v := judge(tried, run)
+	v.takesOut(refused, known)
 	say(v.Notes)
-	known := movable(string(versions), files)
 	rules, err := rulesFor(v, parked, known)
 	if err != nil {
 		return "", err

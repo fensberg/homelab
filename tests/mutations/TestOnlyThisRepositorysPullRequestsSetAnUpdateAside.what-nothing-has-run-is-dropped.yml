@@ -1,0 +1,8 @@
+guard: TestOnlyThisRepositorysPullRequestsSetAnUpdateAside
+file: scripts/tasks/update/set-aside.sh
+find: '<<<"$REFUSED"'
+replace: "<<<'[]'"
+mentions: "want what nothing has run set aside with no trial"
+why: >
+  An update nothing here can run stays refused for months. In the shared pull
+  request it holds up every other for as long (#1446).

@@ -85,6 +85,7 @@ type Rule struct {
 	Datasources []string `json:"matchDatasources,omitempty"`
 	Kinds       []string `json:"matchDepTypes,omitempty"`
 	Names       []string `json:"matchDepNames,omitempty"`
+	Packages    []string `json:"matchPackageNames,omitempty"`
 	Files       []string `json:"matchFileNames,omitempty"`
 	On          *bool    `json:"enabled,omitempty"`
 	Slug        string   `json:"groupSlug,omitempty"`

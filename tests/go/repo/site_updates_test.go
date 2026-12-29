@@ -18,7 +18,7 @@ import (
 // terminal. The rule's own tests hold what it refuses; this holds that it is
 // asked, and is handed the versions as the files have them.
 func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
-	heavy(t, "runs Semgrep, OPA and Conftest over seven changes, twice each, seconds a time")
+	heavy(t, "runs Semgrep, OPA and Conftest over seven changes, three times each, seconds a time")
 	// covers: shell:scripts/tasks/gate/weakening/judge.sh
 	root := repository(t).CopyOf(t,
 		"scripts/tasks/gate/weakening.sh",
@@ -65,14 +65,15 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 		name, path, body string
 		refused          string
 		tried            string // what a mock-up is to try, by the same reading
+		by               string // what is refused, as Renovate moves it
 	}{
-		{"chart", chart, at("2.0.0"), "", `["x"]`},
-		{"untried", untried, strings.ReplaceAll(at("2.0.0"), "name: x", "name: other"), "HelmRelease other moves to another version", "[]"},
-		{"talos", versions, "GO_VERSION=1.0.0\nTALOS_VERSION=v2.0.0\n", "TALOS_VERSION moves to another version (v1.0.0 to v2.0.0)", "[]"},
-		{"unreadable", chart, "kind: [\n", chart + " after this change could not be read", "[]"},
-		{"provider", lock, provider("2.0.0"), "The provider x/x moves to another version (1.0.0 to 2.0.0)", "[]"},
-		{"action", wrapper, action("bbb"), "The action x/fetch moves to another version (aaa to bbb)", "[]"},
-		{"tool", versions, "GO_VERSION=2.0.0\nTALOS_VERSION=v1.0.0\n", "", "[]"},
+		{"chart", chart, at("2.0.0"), "", `["x"]`, "[]"},
+		{"untried", untried, strings.ReplaceAll(at("2.0.0"), "name: x", "name: other"), "HelmRelease other moves to another version", "[]", `["` + untried + `"]`},
+		{"talos", versions, "GO_VERSION=1.0.0\nTALOS_VERSION=v2.0.0\n", "TALOS_VERSION moves to another version (v1.0.0 to v2.0.0)", "[]", `["TALOS_VERSION"]`},
+		{"unreadable", chart, "kind: [\n", chart + " after this change could not be read", "[]", "[]"},
+		{"provider", lock, provider("2.0.0"), "The provider x/x moves to another version (1.0.0 to 2.0.0)", "[]", `["x/x"]`},
+		{"action", wrapper, action("bbb"), "The action x/fetch moves to another version (aaa to bbb)", "[]", `["` + wrapper + `"]`},
+		{"tool", versions, "GO_VERSION=2.0.0\nTALOS_VERSION=v1.0.0\n", "", "[]", "[]"},
 	} {
 		git("checkout", "-q", "-b", c.name, main)
 		root.Write(t, c.path, c.body)
@@ -83,10 +84,12 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 				"BASE=" + main, "HEAD=" + git("rev-parse", "HEAD"), "RULES_FROM=" + main,
 			}, env...), Bare: true}, "bash", "scripts/tasks/gate/weakening.sh")
 		}
-		var toTry bytes.Buffer
-		said, errs, err := judge("ASK=updates")
-		if cerr := json.Compact(&toTry, said); err != nil || cerr != nil || toTry.String() != c.tried {
-			t.Errorf("%s: a mock-up is to try %s (%v), and was to try %s\n%s", c.name, said, err, c.tried, errs)
+		for ask, want := range map[string]string{"updates": c.tried, "refused": c.by} {
+			var answer bytes.Buffer
+			said, errs, err := judge("ASK=" + ask)
+			if cerr := json.Compact(&answer, said); err != nil || cerr != nil || answer.String() != want {
+				t.Errorf("%s: asked for %s it said %s (%v), and was to say %s\n%s", c.name, ask, said, err, want, errs)
+			}
 		}
 		stdout, stderr, err := judge()
 		out := string(stdout) + string(stderr)

@@ -1,0 +1,8 @@
+guard: TestTrialsAreListedOnlyForAFinishedRedPullRequest
+file: scripts/tasks/update/trials.sh
+find: "'. - $written'"
+replace: "'.'"
+mentions: "less what the order writes"
+why: >
+  The site's cloudflared image moves with its pin. Set aside as well, it would
+  have a rule of its own that Renovate finds nothing for.

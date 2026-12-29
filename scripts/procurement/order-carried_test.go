@@ -160,9 +160,9 @@ func TestRenovateProposesOnlyWhatOurTalosRuns(t *testing.T) {
 		return deliveries.CarriedFile{Versions: map[string]deliveries.Carried{deliveries.TalosVersion: {At: aTalos,
 			Runs: map[string]deliveries.Range{deliveries.KubernetesVersion: {Oldest: oldest, Newest: newest}}}}}
 	}
-	known := map[string]string{deliveries.KubernetesVersion: name}
+	known := map[string]deliveries.Rule{deliveries.KubernetesVersion: {Files: []string{versionsPath}, Names: []string{name}}}
 	rules, err := withinWhatRuns(record("1.8", "1.10"), known)
-	if err != nil || len(rules) != 1 || rules[0].Names[0] != name {
+	if err != nil || len(rules) != 1 || rules[0].Names[0] != name || rules[0].Files[0] != versionsPath {
 		t.Fatalf("rules are %+v (%v)", rules, err)
 	}
 	pattern := regexp.MustCompile(strings.Trim(rules[0].AllowedVersions, "/"))
@@ -178,7 +178,7 @@ func TestRenovateProposesOnlyWhatOurTalosRuns(t *testing.T) {
 	}
 	for _, c := range []struct {
 		record deliveries.CarriedFile
-		known  map[string]string
+		known  map[string]deliveries.Rule
 	}{
 		{record("1.8", "2.1"), known}, {record("1.8", "1"), known}, {record("1.8", "1.x"), known}, {record("1.10", "1.8"), known}, {record("1.8", "1.10"), nil},
 	} {
@@ -198,7 +198,7 @@ func TestTheBoundReachesRenovate(t *testing.T) {
 	if err := errors.Join(os.WriteFile(trials, []byte("[]"), 0o644), os.WriteFile(jobs, []byte("{}"), 0o644)); err != nil {
 		t.Fatal(err)
 	}
-	rules, err := setAside(trials, jobs, nil, nil)
+	rules, err := setAside(trials, jobs, nil, nil, nil)
 	if err != nil || !strings.Contains(rules, `"allowedVersions"`) || !strings.Contains(rules, "kubernetes/kubernetes") {
 		t.Errorf("rules are %s (%v), want Kubernetes held to what our Talos runs", rules, err)
 	}

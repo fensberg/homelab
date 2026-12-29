@@ -1112,7 +1112,7 @@ tasks:
       - bash scripts/tasks/update/due.sh
 
   update:trials:
-    desc: "List which update to try alone against each check the shared pull request failed (GITHUB_TOKEN, GITHUB_REPOSITORY)"
+    desc: "List what the shared pull request holds that nothing has run, and which update to try alone against each check it failed (GITHUB_TOKEN, GITHUB_REPOSITORY)"
     cmds:
       - bash scripts/tasks/update/trials.sh
 

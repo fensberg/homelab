@@ -1,0 +1,8 @@
+guard: TestTrialsAreListedOnlyForAFinishedRedPullRequest
+file: scripts/tasks/update/trials.sh
+find: "no check of #${number} that an update can be tried against failed"
+replace: "the checks of #${number} did not fail"
+mentions: "it says of checks it did not read that they passed"
+why: >
+  It reads one workflow. The shared pull request was red on another, and a run
+  said that its checks did not fail (2026-12-29, #1446).

@@ -305,6 +305,20 @@ is a sign of this being built, not of normal running.
     scripted steps takes from the plan which steps there are, and
     from the `.tf` files what runs each.
 
+- **An update that nothing here has run leaves without a trial (2026-12-29,
+  the operator, #1446).** It is refused by a rule and by no check that a trial
+  can run, so the shared pull request stayed red and a run said nothing had
+  failed. The run now asks the rule itself which updates it refuses there, and
+  gives each a pull request of its own. It asks whatever the checks say, and
+  as `main` has the rule.
+  - **At the next run, and not before it gets in.** The rule judges what a
+    change does to the files, and before the shared pull request is built there
+    is no change to judge. Earlier would take a second copy of the rule.
+  - **By name:** a pin by its own, a provider by its own, and anything else by
+    the one file it is in. A directory was the plan, and can hold several.
+  - **The job that asks can only read.** The one after it holds the token that
+    writes, and is handed the names.
+
 ### An update that leaves is out of the code
 
 **Chose (2026-12-28, the operator):** a pull request cannot hold an update it
@@ -1211,6 +1225,8 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-29 | An update of a provider, an action or a tool that no check of a pull request uses is refused, and tests hold the lists to the workflows (#1449, #1466)                         |
 | 2026-12-29 | Each version is to be written in one place, agreed with the operator. cloudflared is the first: the order writes the site's image from its pin (#1446)                         |
 | 2026-12-29 | An exact version written in more than one file is refused, a tool and its image read as one thing (#1446)                                                                      |
+| 2026-12-29 | Each action's commit is written once: the list that proves the setting reaches ours, and no rule passes it by any more (#1446)                                                 |
+| 2026-12-29 | An update that nothing here has run leaves the shared pull request at the next run, by the rule that refuses it (#1446)                                                        |
 
 ## Deferred
 
