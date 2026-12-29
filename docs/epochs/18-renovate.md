@@ -656,6 +656,14 @@ could hold back others with nobody knowing.
 - **A version nobody has placed is refused.** Each name in
   `scripts/versions.env` is something a site runs or a tool the checks run
   on. A tool's update stays free: the change's own checks are run with it.
+- **That was not so of Go and Node (2026-12-29, #1444).** A pull request is
+  checked in the image `main` built last, with each tool it moves installed over
+  it from the lock. Go and Node were not in the lock, so #1337 was green on the
+  Node before it. They become deliveries like any other: approved first, as a
+  new supplier comes alone, and then ordered and installed the same way. Go's
+  is the archive its own command downloads, from the module proxy every check
+  reaches already. Node's needs one new host, for the two checks that run Node
+  and the one that tries an update again.
 - **What it held when it was made.** Of 17 open updates it refused 10. Three
   of those had been green: the monitoring chart, Cilium and Kubernetes. Of the
   last 40 merges it would have refused three, each an update to a site.
