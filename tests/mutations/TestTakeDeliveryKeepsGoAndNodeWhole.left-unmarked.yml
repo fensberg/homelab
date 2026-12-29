@@ -1,0 +1,8 @@
+guard: TestTakeDeliveryKeepsGoAndNodeWhole
+file: scripts/take-delivery.sh
+find: 'find "$whole/bin" "$whole/pkg/tool" -type f -exec chmod 0755 {} +'
+replace: "true"
+mentions: "go does not run as it was delivered"
+why: >
+  Go's archive is a module's, which marks no file as a program. Unpacked and
+  left as it is, go cannot be started, nor can the compiler it starts.

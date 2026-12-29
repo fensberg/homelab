@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	trustKey       = "SIGSTORE_ROOT_VERSION"
+	trustKey       = deliveries.TrustVersion
 	trustPublisher = "https://github.com/sigstore/root-signing"
 	trustPublished = "targets/trusted_root.json"
 	trustDay       = "2006.1.2"

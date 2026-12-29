@@ -20,7 +20,9 @@
 #          with each named tool's own commands linked into ~/.local/bin and
 #          the environment's Python there as `delivered-python`
 #   fetch  ~/.local/bin/<name>; an archive gives up the one file named <name>
-#          (opentofu's is tofu, and so is the command)
+#          (opentofu's is tofu, and so is the command); go, node and pnpm
+#          are kept whole in ~/.local/share/deliveries/whole/<name>, with
+#          their commands in ~/.local/bin
 #   library the same environment as pypi, for the tools in it to import; it
 #          puts no command on PATH, because it has none
 #   schema ~/.local/share/deliveries/schemas/<name>/, each file under the last
@@ -247,6 +249,34 @@ for name in "${fetches[@]}"; do
 			rm -f "$bin/$name"
 			printf '#!/bin/sh\nexec node "%s" "$@"\n' "$keep/dist/$name.mjs" >"$bin/$name"
 			chmod 0755 "$bin/$name"
+			echo "took delivery of $name $version"
+			continue
+			;;
+		go | node)
+			# Its programs find the rest of it beside them, so all of what
+			# holds bin/ is kept, whatever the archive calls it.
+			found="$(find "$work/$name.d" -type f -path "*/bin/$name")"
+			if [ -z "$found" ] || [ "$(printf '%s\n' "$found" | wc -l)" -ne 1 ]; then
+				echo "refusing $name: its archive does not hold exactly one bin/$name" >&2
+				exit 1
+			fi
+			whole="${found%"/bin/$name"}"
+			if [ "$name" = go ]; then
+				# A Go module holds no go.mod but its own and no file that can
+				# be run, so the archive carries each as _go.mod and unmarked.
+				# This is what the go command does with one it downloads.
+				find "$whole/bin" "$whole/pkg/tool" -type f -exec chmod 0755 {} +
+				find "$whole/lib" -type f -name 'go_?*_?*_exec' -exec chmod 0755 {} +
+				find "$whole" -type f -name _go.mod -execdir cp _go.mod go.mod \;
+			fi
+			chmod -R a+rX,go-w "$whole"
+			keep="${HOME}/.local/share/deliveries/whole/$name"
+			rm -rf "$keep"
+			mkdir -p "$(dirname "$keep")"
+			mv "$whole" "$keep"
+			for program in "$keep"/bin/*; do
+				ln -sf "$program" "$bin/${program##*/}"
+			done
 			echo "took delivery of $name $version"
 			continue
 			;;

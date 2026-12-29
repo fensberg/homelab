@@ -1,0 +1,8 @@
+guard: TestTakeDeliveryKeepsGoAndNodeWhole
+file: scripts/take-delivery.sh
+find: 'for program in "$keep"/bin/*; do'
+replace: 'for program in "$keep/bin/$name"; do'
+mentions: "npm does not run as it was delivered"
+why: >
+  Node brings npm beside it and Go brings gofmt. Linked alone, node is here
+  and the hook that formats Go finds the version before, or none.

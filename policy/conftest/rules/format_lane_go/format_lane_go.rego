@@ -37,9 +37,10 @@ reads_the_pin(job) if {
 	v == "${{ env.GO_VERSION }}"
 }
 
-# Or with no network, in the checks image (#877): its Go is the one the image
-# was built with, which the image's own build holds to GO_VERSION, so long as
-# the check runs that Go and does not choose a toolchain of its own.
+# Or with no network, in the checks image (#877): its Go is the one the lock
+# orders at GO_VERSION, which the image holds or a change that moves it
+# installs over that one (#1444), so long as the check runs that Go and does
+# not choose a toolchain of its own.
 reads_the_pin(job) if {
 	some step in job.steps
 	lib.same_repo_action(object.get(step, "uses", "")) == ".github/workflows/offline"

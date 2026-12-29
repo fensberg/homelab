@@ -1,0 +1,9 @@
+guard: TestTakeDeliveryKeepsGoAndNodeWhole
+file: scripts/take-delivery.sh
+find: "-execdir cp _go.mod go.mod"
+replace: "-execdir true"
+mentions: "go has no src/go.mod"
+why: >
+  A module may hold no go.mod but its own, so the archive names the others
+  _go.mod. Left so, Go cannot build the programs of its own that it builds
+  when it first needs them, and a test run with coverage fails.

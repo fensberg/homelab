@@ -69,9 +69,9 @@ belt=(
 	# rclone of its own, years older: R2 answers some of what it asks with 501,
 	# and its own retry can turn that into a success nobody reads.
 	age age-keygen ansible ansible-core kubernetes opentofu rclone talosctl
-	# The Node packages' manager, and what locks the Python tools' packages
-	# when an order is made.
-	pnpm uv
+	# Node, the Node packages' manager that runs on it, and what locks the
+	# Python tools' packages when an order is made.
+	node pnpm uv
 )
 
 # toolbelt brings Go, Node, every tool in the belt and the Node packages to

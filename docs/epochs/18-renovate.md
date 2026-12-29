@@ -659,11 +659,22 @@ could hold back others with nobody knowing.
 - **That was not so of Go and Node (2026-12-29, #1444).** A pull request is
   checked in the image `main` built last, with each tool it moves installed over
   it from the lock. Go and Node were not in the lock, so #1337 was green on the
-  Node before it. They become deliveries like any other: approved first, as a
+  Node before it. They are deliveries like any other now: approved first, as a
   new supplier comes alone, and then ordered and installed the same way. Go's
   is the archive its own command downloads, from the module proxy every check
   reaches already. Node's needs one new host, for the two checks that run Node
   and the one that tries an update again.
+- **The lock is the one place that says which Go and Node (2026-12-29).** The
+  image took them from their publishers' images, by digests of its own, and a
+  workstation held Node to checksums of its own. Both take them from the lock
+  now, and the workstation's checksums go next, alone, because taking a guard
+  out comes by itself. A workstation's Go still comes by the `go` command,
+  which holds it to Go's own checksum database.
+- **A check says it takes Go or Node when it runs them,** and a guard refuses
+  one that does not. Another holds every version let through as a tool to one
+  the lock can hand a check. A change that raises the `go` line of a `go.mod`
+  past the Go in the image still comes after the change that moves Go: the
+  half that downloads runs only what the image holds.
 - **What it held when it was made.** Of 17 open updates it refused 10. Three
   of those had been green: the monitoring chart, Cilium and Kubernetes. Of the
   last 40 merges it would have refused three, each an update to a site.
