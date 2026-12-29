@@ -44,6 +44,8 @@ Explicitly out of scope (and which epoch owns it instead):
 - Inspecting web traffic at the house's gate (#731): Epoch 09, and not the
   vendor's at all.
 - The settings of the estate's source control: Epoch 09 (#729).
+- The network a site's machines are plugged into, its router included:
+  [Epoch 20](20-site-network.md).
 
 ## Decisions
 

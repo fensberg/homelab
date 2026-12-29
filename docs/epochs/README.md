@@ -131,6 +131,7 @@ release, and comes before any client's estate (11).
 | 17  | Assurance              | `tests/`, `policy/`, `scripts/`, `.github/workflows/`  | Proposed    | [17-assurance.md](17-assurance.md)                         |
 | 18  | Renovate               | `.github/`, `scripts/`, `infrastructure/`              | In progress | [18-renovate.md](18-renovate.md)                           |
 | 19  | Least Privilege        | `infrastructure/`, `modules/`, `policy/`               | Not started | [19-least-privilege.md](19-least-privilege.md)             |
+| 20  | Site Network           | each site's own scope                                  | Proposed    | [20-site-network.md](20-site-network.md)                   |
 
 ## Working an epoch
 
