@@ -89,7 +89,7 @@ This does not wait for the list above.
 
 | What                                                                                  | Where                               |
 | ------------------------------------------------------------------------------------- | ----------------------------------- |
-| What each chart makes is committed and scanned. Chart updates wait for it             | #1262, up next                      |
+| What each chart makes is committed and scanned. Chart updates wait for it             | [19](19-least-privilege.md) (#1262) |
 | Pick the version to be on by one rule: supported, a week old, no serious flaw. Done   | #1299                               |
 | Remove a tool whose project is over, and look hard at one that has gone quiet         | #1367                               |
 | One writer to the Actions cache, checked before it saves. The sweeper clears it. Done | #1304                               |
@@ -1193,6 +1193,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-28 | A new Kubernetes was green, though a site that stands refuses it: nothing had planned it. A change to any file the modules read is planned now (#1402)                         |
 | 2026-12-28 | An update to what a site runs is refused until a check has run it over the version before (#1409): three open ones were green with nothing having started them                 |
 | 2026-12-29 | The charts we install are kept here, so what they make of our settings is tested and no person has to read each new one (#1409)                                                |
+| 2026-12-29 | A run that had no problem ended red: it could not take its own cache away, which is its image's user's. The image takes it away now (#1400)                                    |
 
 ## Deferred
 

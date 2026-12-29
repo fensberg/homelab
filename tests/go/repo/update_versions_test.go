@@ -190,11 +190,13 @@ if [ -e "$GIVEN" ] && [ -z "$UNPARTED" ]; then echo '[{"author":{"login":"renova
 				"docker": `case "$*" in
 *" pnpm --version") case "$*" in *"--network none "*) printf '%s\n' "$PNPM" ;; *) exit 1 ;; esac; exit 0 ;;
 *"--entrypoint grep"*) [ -z "$NOKINDS" ] || exit 1; printf '%s\n' /r/modules/datasource/npm/get.js /r/modules/datasource/go/index.js /r/modules/datasource/go/other.js; exit 0 ;;
+*"--network none --user root --entrypoint find "*"/cache -mindepth 1 -delete")
+	for a in "$@"; do case "$a" in *:/cache) chmod -R u+w "${a%:/cache}"; rm -rf "${a%:/cache}"/*; touch "$GIVEN.cleared" ;; esac; done; exit 0 ;;
 esac
 case "$*" in *--dry-run=extract*) printf '%s\n' "$@" >"$GIVEN.reading"; exit 0 ;; esac
 case "$*" in *RENOVATE_DRY_RUN=lookup*)
 	printf '%s\n' "$@" >"$GIVEN.decided"
-	for a in "$@"; do case "$a" in *:/out) out="${a%:/out}" ;; esac; done
+	for a in "$@"; do case "$a" in *:/out) out="${a%:/out}" ;; *:/cache) mkdir "${a%:/cache}/go"; touch "${a%:/cache}/go/a.mod"; chmod 0555 "${a%:/cache}/go" ;; esac; done
 	[ -n "$UNDECIDED" ] || printf '%s' "${REPORT:-"{}"}" >"$out/report.json"
 	exit "$EXIT" ;;
 esac
@@ -229,6 +231,12 @@ exit "$EXIT"`,
 			}
 			if !strings.Contains(said, c.says) {
 				t.Errorf("does not say %q:\n%s", c.says, said)
+			}
+			// Its cache is its own user's, and partly read-only: left to rm, a
+			// run with nothing wrong failed at its very end (2026-12-29).
+			_, uncleared := os.Stat(given + ".cleared")
+			if _, err := os.Stat(given + ".decided"); err == nil && uncleared != nil {
+				t.Errorf("what Renovate kept is not taken away by its image, and nobody else here may:\n%s", said)
 			}
 			args, err := os.ReadFile(given)
 			if c.fixes == "" || name == noPythonLock || name == noPnpm {
