@@ -1,0 +1,7 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready=false'
+replace: 'true "helmrelease/$update"'
+mentions: "that cannot start was not refused"
+why: >
+  A mock-up that calls everything ready is green for every update. (#1409)

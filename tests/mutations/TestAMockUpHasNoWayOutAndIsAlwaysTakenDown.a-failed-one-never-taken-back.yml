@@ -1,0 +1,7 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "put again before"
+replace: "true"
+mentions: "does not come back after a version that cannot start"
+why: >
+  The revert a site needs is the one after an update that failed. (#1409)

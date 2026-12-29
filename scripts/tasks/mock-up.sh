@@ -13,7 +13,13 @@
 # that would move it on the site. Which charts there are, and all that is known
 # of one, is read from the cluster's own list as Flux reads it, and nothing
 # here names one. mock-up/works/<chart>.sh says how to tell that it works, and
-# is asked before and after. Without UPDATES, every chart that has one is tried.
+# is asked at every step. Without UPDATES, every chart that has one is tried.
+#
+# AND BACK. An update that breaks a site is reverted, so that is done here as
+# well: once from the update when it works, because one that has run may have
+# rewritten what the version before it reads, and once from an update that
+# cannot start. That one is the same chart with images that are not there, and
+# it has to be refused: were it called ready, "works" would mean nothing here.
 #
 # FETCH, THEN BUILD. Everything is downloaded first. The machines start with
 # no way out (--airgapped) and read their images from a copy on this host, so
@@ -46,6 +52,8 @@ done
 
 work="$(mktemp -d)"
 serving=
+# What it means when the step that is being taken fails.
+failing=
 cluster() {
 	sudo env "HOME=$HOME" "$(command -v talosctl)" cluster "$@" --name "$name" --state "$work/state"
 }
@@ -54,6 +62,7 @@ finish() {
 	[ -z "$serving" ] || kill "$serving" || true
 	if [ -d "$work/state" ]; then
 		if [ "$ended" != 0 ]; then
+			[ -z "$failing" ] || echo "::error::$failing"
 			if [ -f "$work/kubeconfig" ]; then
 				echo "What its pods are doing, and what Kubernetes warned of:"
 				kubectl get pods --all-namespaces --output wide || true
@@ -141,6 +150,15 @@ for update in "${updates[@]}"; do
 			'if .kind == "HelmRepository" then .spec.url = $here else . end' "$it.json" >"$it.told"
 		echo "$update $side: $version"
 	done
+	# The update with every image under a name nobody has. It is given up on
+	# soon, but not before a machine can say why: with no way out, that takes
+	# it a minute, two tries of thirty seconds.
+	sed -nE 's/^ *(- )?image: *"?([^" ]+)"?$/\2/p' "$work/$update.after.rendered" | sort -u |
+		jq -R 'sub("@.*"; "") | sub(":[^/:]*$"; "") | {name: ., newName: "\(.)-that-is-not-there"}' |
+		jq -s 'unique' >"$work/$update.gone"
+	jq --slurpfile gone "$work/$update.gone" 'if .kind == "HelmRelease"
+		then .spec.timeout = "2m" | .spec.postRenderers += [{kustomize: {images: $gone[0]}}] else . end' \
+		"$work/$update.after.told" >"$work/$update.broken.told"
 done
 helm repo index "$work/charts"
 
@@ -221,24 +239,52 @@ kubectl apply --server-side -f "$work/monitoring-kinds.yaml"
 # A pod a site would refuse is refused here.
 kubectl apply -f "$work/admission.json"
 
+# put STEP SIDE: the update's chart as that side has it, which has to work.
+put() {
+	local it="$work/$update.$2" runs
+	IFS=$'\t' read -r namespace _ version _ <"$it.facts"
+	[ "$1" != before ] || kubectl create namespace "$namespace"
+	kubectl apply -f "$it.told"
+	kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready --timeout=10m
+	runs="$(kubectl -n "$namespace" get "helmrelease/$update" -o jsonpath='{.status.history[0].chartVersion}')"
+	if [ "$runs" != "$version" ]; then
+		echo "::error::$update says it is ready at ${runs:-no version}, and $version is what was asked for" >&2
+		exit 1
+	fi
+	bash "$here/works/$update.sh" "$1"
+}
+
 for update in "${updates[@]}"; do
-	for side in before after; do
-		it="$work/$update.$side"
-		IFS=$'\t' read -r namespace _ version _ <"$it.facts"
-		[ "$side" = after ] || kubectl create namespace "$namespace"
-		kubectl apply -f "$it.told"
-		kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready --timeout=10m
-		runs="$(kubectl -n "$namespace" get "helmrelease/$update" -o jsonpath='{.status.history[0].chartVersion}')"
-		if [ "$runs" != "$version" ]; then
-			echo "::error::$update says it is ready at ${runs:-no version}, and $version is what was asked for" >&2
-			exit 1
-		fi
-		bash "$here/works/$update.sh" "$side"
-	done
+	failing="$update as the site runs it does not work in the mock-up, so nothing was learned of the update"
+	put before before
+	failing="$update does not work once it is updated"
+	put after after
+
+	failing="$update works at $version and CANNOT BE TAKEN BACK: what the site runs does not work after it, so a revert would not mend a site"
+	put back before
+
+	failing="a version of $update that cannot start was not refused, so nothing this says of an update can be believed"
+	kubectl apply -f "$work/$update.broken.told"
+	kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready=false --timeout=5m
+	# For that, and not for something else that is wrong with how it was asked.
+	waits="$(kubectl -n "$namespace" get pods -o \
+		jsonpath='{.items[*].status.initContainerStatuses[*].state.waiting.reason} {.items[*].status.containerStatuses[*].state.waiting.reason}')"
+	case "$waits" in
+	*ImagePull*) echo "$update with images that are not there was refused, as it should be" ;;
+	*)
+		failing="a version of $update that cannot start was refused, and none of its pods waits for an image that is not there (${waits:-none waits}), so it was refused for something else"
+		exit 1
+		;;
+	esac
+	failing="$update does not come back after a version that cannot start: a revert would not mend a site"
+	put again before
+	failing=
+
+	IFS=$'\t' read -r _ _ version _ <"$work/$update.after.facts"
 	if cmp -s "$work/$update.before.json" "$work/$update.after.json"; then
 		echo "$update $version works. It is what the site runs, so NOTHING WAS MOVED."
 	else
-		echo "$update was moved from $(cut -f3 "$work/$update.before.facts") to $version, and works."
+		echo "$update was moved from $(cut -f3 "$work/$update.before.facts") to $version, and works. It was taken back, and that works too."
 	fi
 done
 
