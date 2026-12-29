@@ -81,11 +81,8 @@ belt=(
 # everything lands under ~/.local, ahead of an older copy elsewhere on PATH.
 toolbelt() {
 	local scripts root
-	local whole
 	scripts="$(cd "$(dirname "$0")" && pwd)"
 	root="$(dirname "$scripts")"
-	whole="$HOME/.local/share/deliveries/whole"
-	mkdir -p "$whole"
 	mkdir -p "$HOME/.local/share/deliveries"
 
 	# One at a time: two checkouts may commit at once, and both would write
@@ -101,29 +98,6 @@ toolbelt() {
 		info "updating go to ${GO_VERSION}"
 		(cd "$root" && GOTOOLCHAIN="go${GO_VERSION}" go version >/dev/null)
 		go env -w "GOTOOLCHAIN=go${GO_VERSION}+auto"
-	fi
-
-	# From the official archive, by the checksum recorded here: one read from
-	# beside the download would prove only that it arrived whole. `task
-	# order-deliveries` writes them when the version moves.
-	local NODE_ARCH NODE_SHA256
-	case "$GOARCH" in
-	amd64) NODE_ARCH=x64 NODE_SHA256=14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647 ;;
-	arm64) NODE_ARCH=arm64 NODE_SHA256=01443c1e1a29e531ccad5a46fefa6df490d2189c49f7955904aecdbb0fe86fdc ;;
-	esac
-	if [ "$(node --version 2>/dev/null)" != "v${NODE_VERSION}" ]; then
-		info "updating node to ${NODE_VERSION}"
-		curl -fsSL -o "$TMP/node.tar.xz" \
-			"https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"
-		echo "${NODE_SHA256}  $TMP/node.tar.xz" | sha256sum -c --quiet -
-		mkdir "$TMP/node"
-		tar -C "$TMP/node" --strip-components=1 -xJf "$TMP/node.tar.xz"
-		rm -rf "$whole/node"
-		mv "$TMP/node" "$whole/node"
-		mkdir -p "$HOME/.local/bin"
-		for bin in node npm npx corepack; do
-			ln -sf "$whole/node/bin/${bin}" "$HOME/.local/bin/${bin}"
-		done
 	fi
 
 	# Each by hash, and one the lock orders as it is here is not fetched.

@@ -296,8 +296,8 @@ is a sign of this being built, not of normal running.
   - **Mutation tests** are not run on the pull request of an update that
     was set aside; the merge queue runs them before it lands. They are tried
     only when nothing else failed, since they fail with any test that does.
-  - **Charts have one each from the start.** `workload_placement_test.go`
-    refuses every chart's new version until somebody has read it.
+  - **Charts have one each from the start.** Each is judged by the pods the
+    new chart makes, and stays refused until it has been tried.
   - **OpenTofu is the first.** From 1.13 a plan no longer says what a
     scripted step runs under, and the rule that reads it refuses a plan that
     does not say.

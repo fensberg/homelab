@@ -164,8 +164,9 @@ func scratchRepo(t *testing.T) *parsed.Tree {
 // PLANTS a file writes something the index has never seen, so a guard
 // enumerating tracked files would not find it and would pass - reporting that
 // the planted violation is fine. That is the precise failure the ledger exists
-// to catch, and it caught it here: TestEveryHelmReleaseSaysWhereItsPodSpecLives
-// went green against an undescribed chart the moment its enumeration changed.
+// to catch, and it caught it here: a guard that asks for every chart to be
+// described went green against an undescribed one the moment its enumeration
+// changed.
 //
 // -f because a tracked file is tracked even if .gitignore matches it, and
 // dropping one would quietly shrink the universe under test.

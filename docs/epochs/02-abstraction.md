@@ -3890,12 +3890,11 @@ written issue was already recommending. The general form is worth stating
 plainly: **a knob existing in `values.yaml` is not evidence that the chart reads
 it.** The only proof is the template that consumes it.
 
-The guard is `TestEveryWorkloadRequiresItsSecurityPropertiesRatherThanInheritingThem`
-in `tests/go/repo/workload_placement_test.go`, sharing the table that already
-records which chart version each path was checked against. A chart bump reopens
-the question rather than carrying the old answer forward, and a workload that
-asserts nothing must say in prose why - because an omission and a considered
-exemption are otherwise the same silence.
+The guard was a test that read each path from a table, which recorded the chart
+version the path had been checked against. It is gone (2026-12-29): the charts
+are kept in the repository, and `TestEveryPodAChartMakesKeepsOurRules` reads the
+pods each one makes with our settings. A setting the chart does not read
+reaches no pod, and the pod without it is refused with nobody checking a path.
 
 ### The talosconfig named one endpoint and no nodes
 

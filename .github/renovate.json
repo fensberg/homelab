@@ -171,7 +171,6 @@
         "fileFilters": [
           "scripts/carried-versions.json",
           "scripts/deliveries.lock",
-          "scripts/install-dependencies.sh",
           "scripts/python/pyproject.toml",
           "scripts/python/uv.lock",
           "scripts/tasks/signature/trusted-root.json",
@@ -335,7 +334,6 @@
       }
     },
     {
-      "description": "Every chart has a pull request of its own, refused until somebody has read the new chart: tests/go/repo/workload_placement_test.go holds each to the version its values were checked against",
       "matchManagers": ["flux"],
       "groupName": "{{{replace '^.*/' '' depName}}}",
       "groupSlug": "{{{replace '^.*/' '' depName}}}"
