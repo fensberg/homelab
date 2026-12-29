@@ -238,8 +238,13 @@ jq -r "$waits"' [.problems[]?, .repositories[]?.problems[]?] | .[] | select(wait
 # (lib/workers/repository/update/pr/changelog/index.ts).
 count='group_by(.) | .[] | "\(.[0])\(if length > 1 then " (\(length) times)" else "" end)"'
 notes='def notes: .msg == "getChangeLogJSON error";'
+# And its words for a lock made again, which has no date (.github/renovate.json;
+# lib/workers/repository/update/branch/status-checks.ts). Of a lock alone: any
+# other update let by without its date is a problem.
+undated='def undated: (.msg // "" | contains("minimumReleaseAgeBehaviour=timestamp-optional, proceeding"))
+	and (.branch // "" | startswith("renovate/lock-file-maintenance"));'
 jq -r "$cause$notes"' [.problems[]?, .repositories[]?.problems[]? | select(notes) | "::notice title=Release notes missing::\(told)"] | '"$count" "$report"
-problems="$(jq -r "$cause$notes$waits"' [.problems[]?, .repositories[]?.problems[]? | select((waits or notes) | not) | told] | '"$count" "$report")"
+problems="$(jq -r "$cause$notes$undated$waits"' [.problems[]?, .repositories[]?.problems[]? | select((waits or notes or undated) | not) | told] | '"$count" "$report")"
 unfound="$(jq -r '.repositories[]?.packageFiles[]?[]? | .packageFile as $file | .deps[]? | .depName as $name | .warnings[]? | "\($file): \($name): \(.message)"' "$report" | sort -u)"
 problems="${problems}${problems:+${unfound:+$'\n'}}${unfound}"
 if [ -n "$problems" ]; then

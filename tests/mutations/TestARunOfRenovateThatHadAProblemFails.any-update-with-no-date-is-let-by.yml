@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: 'startswith("renovate/lock-file-maintenance")'
+replace: 'startswith("renovate/")'
+mentions: "another_update_with_no_date"
+why: >
+  Only a lock is let by without a date, because the tool that made it held each
+  package in it to an age. Any other update without one was held to nothing.

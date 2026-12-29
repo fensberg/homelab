@@ -738,6 +738,9 @@ does not wait, and neither does a fix for a vulnerability.
   image. It has no such thing for uv, whose project holds every package to
   the week, so there alone a date may be missing, and the rule on the wait
   allows it nowhere else. It takes no version sooner.
+  The first run after it did both, and ended red: Renovate says a warning of
+  each date it goes without, and a run fails on any warning. That one is now
+  no problem for a lock made again, and still one for any other update.
 - **Renovate moves its own image (2026-12-24, the operator).** It comes from
   GitHub's registry, which gives no dates, and GitHub's API lists every
   build, hundreds a day, so the seven days could not be held to it. Its

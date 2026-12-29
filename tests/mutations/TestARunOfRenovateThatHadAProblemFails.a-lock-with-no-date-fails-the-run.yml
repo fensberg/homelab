@@ -1,0 +1,9 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "(waits or notes or undated)"
+replace: "(waits or notes)"
+mentions: "a_lock_with_no_date"
+why: >
+  A lock made again never has a date, and Renovate says so of each one it lets
+  by. Read as a problem, that ended the first run after it in red, before it
+  had looked for a fix nobody proposed (2026-12-29).
