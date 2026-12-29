@@ -1268,6 +1268,7 @@ egress:
       - files.pythonhosted.org:443
       - ghcr.io:443
       - github.com:443
+      - nodejs.org:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
@@ -1415,6 +1416,7 @@ egress:
       - api.github.com:443
       - ghcr.io:443
       - github.com:443
+      - nodejs.org:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
@@ -1670,6 +1672,7 @@ egress:
       - ghcr.io:443
       - github.com:443
       - mirror.gcr.io:443
+      - nodejs.org:443
       - objects.githubusercontent.com:443
       - pkg-containers.githubusercontent.com:443
       - proxy.golang.org:443
@@ -2233,6 +2236,25 @@ tools:
       matches the lock. versions.env is its one pin: package.json names no
       packageManager, and pnpm-workspace.yaml's pmOnFail refuses one named
       later rather than letting pnpm download it.
+  - source: golang/go
+    version: GO_VERSION
+    fetch: https://proxy.golang.org/golang.org/toolchain/@v/v0.0.1-go{version}.linux-amd64.zip
+    reason: >-
+      Compiles and tests every Go program here. Already taken from this
+      publisher in the runners' images, by setup-go and on a workstation, and
+      recorded now because the checks of a pull request that moves it ran on
+      the version before (#1444). The archive is the one the go command itself
+      downloads when it is asked for another version, from the module proxy
+      every check already reaches, and is held to its SHA256 in the lock.
+  - source: nodejs/node
+    version: NODE_VERSION
+    fetch: https://nodejs.org/dist/v{version}/node-v{version}-linux-x64.tar.xz
+    reason: >-
+      Runs pnpm, prettier, commitlint and the frontend's tests. Already taken
+      from this publisher in the runners' images and on a workstation, and
+      recorded now for the reason Go is (#1444). The publisher's own archive,
+      held to its SHA256 in the lock. Only a check that runs Node reaches its
+      host, and only when the change moves it.
 
 # Where a version's vulnerabilities are announced, for a thing whose name does
 # not say so.
