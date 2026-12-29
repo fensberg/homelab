@@ -1,0 +1,8 @@
+guard: TestAnOfflineCheckTakesTheGoAndNodeItRuns
+file: .github/workflows/pr-validation.yml
+find: "tools: node pnpm\n"
+replace: "tools: pnpm\n"
+mentions: "does not say it takes node"
+why: >
+  pnpm and everything it starts run on Node, which the job then finds at the
+  version before: how #1337 was green on a Node nothing had run (#1444).

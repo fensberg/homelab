@@ -12,12 +12,6 @@
 # Install from it with scripts/take-delivery.sh, which refuses any file whose
 # hash is not listed here.
 
-# [elsewhere: go-version GO_VERSION=1.26.12]
-# [end]
-
-# [elsewhere: node-version NODE_VERSION=24.19.0]
-# [end]
-
 # [elsewhere: proxmox-cloud-controller-chart-version PROXMOX_CLOUD_CONTROLLER_CHART_VERSION=0.2.32]
 # [end]
 
@@ -72,6 +66,10 @@ https://github.com/fluxcd/flux2/releases/download/v2.9.4/flux_2.9.4_linux_amd64.
 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz --hash=sha256:551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 # [end]
 
+# [fetch: go GO_VERSION=1.26.12]
+https://proxy.golang.org/golang.org/toolchain/@v/v0.0.1-go1.26.12.linux-amd64.zip --hash=sha256:b4dfe500903d8957b1fe31e1aafe907dca15443ade3e95219005614fda43c386
+# [end]
+
 # [fetch: hadolint HADOLINT_VERSION=2.16.1]
 https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64 --hash=sha256:a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244
 # [end]
@@ -102,6 +100,10 @@ https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.8.
 
 # [fetch: kwokctl KWOK_VERSION=0.8.0]
 https://github.com/kubernetes-sigs/kwok/releases/download/v0.8.0/kwokctl-linux-amd64 --hash=sha256:d5743166c657283d6e827c7c4c20cacfd9009fd94830f06718ca7b2c7099461f
+# [end]
+
+# [fetch: node NODE_VERSION=24.19.0]
+https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz --hash=sha256:14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647
 # [end]
 
 # [fetch: opa OPA_VERSION=1.23.3]

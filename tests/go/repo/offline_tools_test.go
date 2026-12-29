@@ -89,6 +89,13 @@ func TestACheckRunsTheToolTheChangeOrders(t *testing.T) {
 	if ok, network, said := movedTools(t, old, moved, "tool", `"$HOME/.local/bin/tool"`, served); !ok || network != "curl "+at+"tool-2\n" || !strings.Contains(said, "the tool is 2\n") {
 		t.Errorf("the check did not run the version the change orders, or more was fetched for it than that (%q):\n%s", network, said)
 	}
+	// Go and Node from where each is published, as the checks used to run the
+	// version before (#1444).
+	for _, from := range []string{"https://proxy.golang.org/golang.org/toolchain/@v/", "https://nodejs.org/dist/v2/"} {
+		if ok, network, said := movedTools(t, old, fetch(from+"tool-2", "2"), "tool", `"$HOME/.local/bin/tool"`, served); !ok || network != "curl "+from+"tool-2\n" || !strings.Contains(said, "the tool is 2\n") {
+			t.Errorf("what %s publishes was not taken (%q):\n%s", from, network, said)
+		}
+	}
 	ok, network, said := movedTools(t, old+python("alpha==1"+hash), old+python("alpha==2"+hash), "tool alpha", "echo checked", served)
 	fetched, installed, _ := strings.Cut(network, "\n")
 	for _, want := range []string{" --isolated download ", " --index-url https://pypi.org/simple ", " --only-binary :all: ", " --require-hashes "} {
@@ -102,6 +109,7 @@ func TestACheckRunsTheToolTheChangeOrders(t *testing.T) {
 
 	for name, c := range map[string]struct{ ordered, tool, says string }{
 		"another publisher":      {fetch("https://example.com/tool-2", "2"), "tool", "from a publisher"},
+		"another Go module":      {fetch("https://proxy.golang.org/example.com/a/@v/tool-2", "2"), "tool", "from a publisher"},
 		"a publisher's name in":  {fetch("https://github.com.example.com/tool-2", "2"), "tool", "from a publisher"},
 		"another file":           {strings.Replace(moved, "tool-2", "tool-1", 1), "tool", "is not the file scripts/deliveries.lock was ordered with"},
 		"ordered twice":          {moved + moved, "tool", "does not order it once"},

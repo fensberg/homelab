@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"homelab/details/deliveries"
 	"homelab/tests/parsed"
 )
 
@@ -79,6 +80,37 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 		}
 		if c.refused != "" && (err == nil || !strings.Contains(out, c.refused)) {
 			t.Errorf("%s: an update nothing has run was let through, or refused without saying %q: %v\n%s", c.name, c.refused, err, out)
+		}
+	}
+}
+
+// What the rule lets through as a tool is a version a change's own checks run
+// on, so it is one they can be given: a file or a package the lock orders,
+// which is installed over what the image holds. One the lock only notes as
+// ordered elsewhere is run as main last had it, and an update of it passes
+// with nothing having run it, as Go's and Node's did (#1444).
+func TestAToolLetThroughIsOneTheChecksCanBeGiven(t *testing.T) {
+	light(t)
+	const rule = "policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego"
+	out, errs, err := repository(t).Invoke(parsed.Run{}, opaProgram, "eval", "--v1-compatible", "--format", "raw", "--data", rule, "data.rules.site_updates_are_run.tools")
+	var tools []string
+	if jerr := json.Unmarshal(out, &tools); err != nil || jerr != nil || len(tools) == 0 {
+		t.Fatalf("what the rule lets through could not be read: %v %v\n%s%s", err, jerr, out, errs)
+	}
+	given := map[string]bool{}
+	for _, s := range repository(t).DeliveriesLock(t) {
+		given[s.VersionKey] = given[s.VersionKey] || len(s.Lines) > 0
+	}
+	// Sigstore's list of authorities is a file of this repository, which the
+	// order writes. A change to a version is planned, and the plan takes the
+	// record and the release it reads only as main signed them, by the list
+	// in the change's own checkout.
+	if repository(t).Exists(deliveries.TrustFile) {
+		given[deliveries.TrustVersion] = true
+	}
+	for _, tool := range tools {
+		if !given[tool] {
+			t.Errorf("%s lets an update of %s through as a tool the checks run on, and %s orders nothing at it: they run the one before", rule, tool, deliveries.Path)
 		}
 	}
 }

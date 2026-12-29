@@ -59,7 +59,7 @@ jobs:
           run: task test:mutation
           compiles: "true"
           working-directory: .
-          tools: opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+          tools: go opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           env: TIMEOUT
         env:
           # Go's bound on the whole night, inside the job's own.

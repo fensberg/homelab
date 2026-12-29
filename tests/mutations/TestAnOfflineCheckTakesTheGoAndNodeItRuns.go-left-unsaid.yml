@@ -1,0 +1,8 @@
+guard: TestAnOfflineCheckTakesTheGoAndNodeItRuns
+file: .github/workflows/pr-validation.yml
+find: "tools: go opentofu kustomize kwokctl etcd kube-apiserver kube-scheduler kubectl"
+replace: "tools: opentofu kustomize kwokctl etcd kube-apiserver kube-scheduler kubectl"
+mentions: "does not say it takes go"
+why: >
+  The image holds the Go main last ordered, so a job that does not name it
+  runs that one, passes, and says nothing of the Go a change brings (#1444).

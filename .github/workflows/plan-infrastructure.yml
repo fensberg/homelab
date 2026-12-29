@@ -150,7 +150,7 @@ jobs:
           run: task plan:as-built
           compiles: "true"
           working-directory: .
-          tools: opentofu conftest kwokctl etcd kube-apiserver kube-scheduler kustomize kubectl oras
+          tools: go opentofu conftest kwokctl etcd kube-apiserver kube-scheduler kustomize kubectl oras
           env: SITE GITHUB_REPOSITORY
           onto: ${{ github.event.pull_request.base.ref }}
           record: ${{ matrix.site }}

@@ -146,6 +146,26 @@ func tarGz(t *testing.T, files map[string]string) []byte {
 	return []byte(buf.String())
 }
 
+// zipOf is a zip of files, none of them marked as one that can be run.
+func zipOf(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for name, body := range files {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
 type stringWriter struct{ b *strings.Builder }
 
 func (w *stringWriter) Write(p []byte) (int, error) { return w.b.Write(p) }
@@ -273,24 +293,11 @@ func TestTakeDeliveryTakesTheNamedFileOutOfAnArchive(t *testing.T) {
 // installed as the tool (#1321).
 func TestTakeDeliveryTakesTheNamedFileOutOfAZip(t *testing.T) {
 	light(t)
-	var buf bytes.Buffer
-	zw := zip.NewWriter(&buf)
-	for name, body := range map[string]string{"tool-v2.0-linux-amd64/README.txt": "text", "tool-v2.0-linux-amd64/tool": "#!/bin/sh\necho from the zip\n"} {
-		w, err := zw.Create(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := w.Write([]byte(body)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := zw.Close(); err != nil {
-		t.Fatal(err)
-	}
+	archive := zipOf(t, map[string]string{"tool-v2.0-linux-amd64/README.txt": "text", "tool-v2.0-linux-amd64/tool": "#!/bin/sh\necho from the zip\n"})
 	lock := "# [fetch: tool TOOL_VERSION=2.0]\n" +
-		"https://example.com/v2.0/tool-v2.0-linux-amd64.zip --hash=sha256:" + sha256Hex(buf.Bytes()) + "\n# [end]\n"
+		"https://example.com/v2.0/tool-v2.0-linux-amd64.zip --hash=sha256:" + sha256Hex(archive) + "\n# [end]\n"
 	f := newDeliveryFixture(t, lock)
-	f.serveFile(t, "tool-v2.0-linux-amd64.zip", buf.Bytes())
+	f.serveFile(t, "tool-v2.0-linux-amd64.zip", archive)
 	if out, err := f.run(t, "tool"); err != nil {
 		t.Fatalf("take-delivery.sh could not take the tool out of its zip: %v\n%s", err, out)
 	}
@@ -448,6 +455,78 @@ func TestTakeDeliveryInstallsOpenTofuAsTofu(t *testing.T) {
 // the directory DELIVERED_TOOLS names, and is held to the lock like anything
 // else: a file that is not the one ordered, or is not there, is refused, and
 // nothing is asked of the network for it.
+// Go and Node are each a tree their programs read, so it is kept whole and
+// every program of it linked, wherever in the archive it lies. Go's comes as
+// the module the go command itself downloads: nothing in it can be run, and
+// each go.mod in it goes by another name.
+func TestTakeDeliveryKeepsGoAndNodeWhole(t *testing.T) {
+	light(t)
+	const node, module = "node-v2.0-linux-x64/", "golang.org/toolchain@v0.0.1-go2.0.linux-amd64/"
+	for _, c := range []struct {
+		name, file string
+		archive    []byte
+		runs       []string
+		holds      []string
+	}{
+		{"node", "node-v2.0-linux-x64.tar.gz", tarGz(t, map[string]string{
+			node + "bin/node": "#!/bin/sh\necho it is node\n", node + "bin/npm": "#!/bin/sh\necho it is npm\n",
+			node + "lib/node_modules/npm/a.js": "beside it",
+		}), []string{"node", "npm"}, []string{"lib/node_modules/npm/a.js"}},
+		{"go", "v0.0.1-go2.0.linux-amd64.zip", zipOf(t, map[string]string{
+			module + "bin/go": "#!/bin/sh\necho it is go\n", module + "bin/gofmt": "#!/bin/sh\necho it is gofmt\n",
+			module + "pkg/tool/linux_amd64/vet": "#!/bin/sh\n", module + "lib/wasm/go_js_wasm_exec": "#!/bin/sh\n",
+			module + "src/_go.mod": "module std\n", module + "src/cmd/_go.mod": "module cmd\n",
+		}), []string{"go", "gofmt"}, []string{"src/go.mod", "src/cmd/go.mod"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			lockOf := func(archive []byte) string {
+				return "# [fetch: " + c.name + " A_VERSION=2.0]\nhttps://example.com/" + c.file + " --hash=sha256:" + sha256Hex(archive) + "\n# [end]\n"
+			}
+			f := newDeliveryFixture(t, lockOf(c.archive))
+			f.serveFile(t, c.file, c.archive)
+			kept := filepath.Join(f.home, ".local/share/deliveries/whole", c.name)
+			if err := errors.Join(os.MkdirAll(kept, 0o755), os.WriteFile(filepath.Join(kept, "left-over"), nil, 0o644)); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := f.run(t, c.name); err != nil || !strings.Contains(out, "took delivery of "+c.name+" 2.0") {
+				t.Fatalf("take-delivery.sh could not take %s: %v\n%s", c.name, err, out)
+			}
+			for _, program := range c.runs {
+				out, errs, err := f.root.InvokeBinary(parsed.Run{Env: f.env, Bare: true, Outside: true}, filepath.Join(f.home, ".local/bin", program))
+				if err != nil || string(out) != "it is "+program+"\n" {
+					t.Errorf("%s does not run as it was delivered: %v %q\n%s", program, err, out, errs)
+				}
+			}
+			for _, file := range c.holds {
+				if _, err := os.Stat(filepath.Join(kept, file)); err != nil {
+					t.Errorf("%s has no %s, which it needs: %v", c.name, file, err)
+				}
+			}
+			if c.name == "go" {
+				for _, program := range []string{"pkg/tool/linux_amd64/vet", "lib/wasm/go_js_wasm_exec"} {
+					if info, err := os.Stat(filepath.Join(kept, program)); err != nil || info.Mode().Perm()&0o111 != 0o111 {
+						t.Errorf("go runs %s, which cannot be run: %v", program, err)
+					}
+				}
+			}
+			if _, err := os.Stat(filepath.Join(kept, "left-over")); err == nil {
+				t.Error("what an older order kept was left beside the new one")
+			}
+
+			// An archive with no such program in it takes nothing's place.
+			other := tarGz(t, map[string]string{"README": "nothing to run"})
+			f.root.Write(t, "scripts/deliveries.lock", strings.Replace(lockOf(other), c.file, "other.tar.gz", 1))
+			f.serveFile(t, "other.tar.gz", other)
+			if out, err := f.run(t, c.name); err == nil || !strings.Contains(out, "does not hold exactly one bin/"+c.name) {
+				t.Errorf("an archive without %s was taken for it: %v\n%s", c.name, err, out)
+			}
+			if _, err := os.Stat(filepath.Join(kept, "bin", c.name)); err != nil {
+				t.Errorf("the %s that was here is gone: %v", c.name, err)
+			}
+		})
+	}
+}
+
 func TestTakeDeliveryInstallsWhatWasDownloadedAlready(t *testing.T) {
 	light(t)
 	tool := []byte("#!/bin/sh\necho the tool\n")

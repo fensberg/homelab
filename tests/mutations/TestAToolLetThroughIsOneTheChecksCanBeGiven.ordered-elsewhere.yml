@@ -1,0 +1,8 @@
+guard: TestAToolLetThroughIsOneTheChecksCanBeGiven
+file: scripts/deliveries.lock
+find: "# [fetch: node NODE_VERSION="
+replace: "# [fetch: node NOTED_VERSION="
+mentions: "an update of NODE_VERSION through"
+why: >
+  A version the lock orders nothing at is one no check can be given: they run
+  what the image holds, and an update of it passes untried (#1444).

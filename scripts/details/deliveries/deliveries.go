@@ -99,6 +99,9 @@ func ControllerRender(values string) string {
 // kept here: the order writes it and every check of a signature reads it.
 const TrustFile = "scripts/tasks/signature/trusted-root.json"
 
+// TrustVersion is the version that list is ordered at.
+const TrustVersion = "SIGSTORE_ROOT_VERSION"
+
 // The versions that carry another with them, and those they carry. The order
 // pins the second when the first moves, and security's guard counts each as
 // moved with it.

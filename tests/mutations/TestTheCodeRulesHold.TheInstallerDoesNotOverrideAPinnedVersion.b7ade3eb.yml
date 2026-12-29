@@ -1,8 +1,8 @@
 guard: TestTheCodeRulesHold
 rule: the-installer-does-not-override-a-pinned-version
 file: scripts/install-dependencies.sh
-find: "\t\tinfo \"updating node to ${NODE_VERSION}\""
-replace: "\t\tNODE_VERSION=\"$(curl -fsSL https://example.com/stable.txt)\"\n\t\tinfo \"updating node to ${NODE_VERSION}\""
+find: "\t\tinfo \"updating go to ${GO_VERSION}\""
+replace: "\t\tGO_VERSION=\"$(curl -fsSL https://example.com/stable.txt)\"\n\t\tinfo \"updating go to ${GO_VERSION}\""
 mentions: "overriding the pin"
 why: >
   Sourcing versions.env and then overwriting the value is worse than not

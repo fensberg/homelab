@@ -40,7 +40,7 @@
 # come from PyPI alone, by hash, as wheels, which nothing builds, so none of
 # it runs while there is a network. There, scripts/take-delivery.sh installs
 # them with none, against the same hashes, so the check runs the version it is
-# checking. The lock is read as data, and says which file: which publishers it
+# checking: Go and Node like any other (#1444). The lock is read as data, and says which file: which publishers it
 # may name is said here, in a file the change's author cannot push alone. What
 # this half runs is still the image's own.
 #
@@ -395,7 +395,7 @@ runs:
         # ordered URL HASH FILE downloads a file the lock names, from a
         # publisher this names, and refuses any but the one it was ordered as.
         ordered() {
-          if [[ ! "$1" =~ ^https://(dl\.k8s\.io|github\.com|raw\.githubusercontent\.com)/[^[:space:]]+$ ]] || [[ ! "$2" =~ ^--hash=sha256:[0-9a-f]{64}$ ]]; then
+          if [[ ! "$1" =~ ^https://(dl\.k8s\.io|github\.com|nodejs\.org|proxy\.golang\.org/golang\.org/toolchain|raw\.githubusercontent\.com)/[^[:space:]]+$ ]] || [[ ! "$2" =~ ^--hash=sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::offline will not fetch '$1': it is not a file, by its hash, from a publisher .github/workflows/offline/action.yml fetches from"
             exit 1
           fi
