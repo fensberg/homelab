@@ -373,6 +373,47 @@ func TestEveryCommandRenovateIsToldToRunIsOneItMay(t *testing.T) {
 	}
 }
 
+// imageInAManifest is a manifest that runs an image the order writes, and the tag
+// it has there.
+type imageInAManifest struct{ file, image, tag string }
+
+// imagesInManifests is each of those, one at least for every image: a manifest
+// that is gone, or that names it in a way the order does not read, would leave
+// nothing to compare.
+func imagesInManifests(t *testing.T) []imageInAManifest {
+	t.Helper()
+	var all []imageInAManifest
+	manifests := tracked(t, func(rel string) bool {
+		return strings.HasPrefix(rel, flux.Core) && path.Ext(rel) == ".yaml"
+	})
+	for image := range deliveries.Images {
+		before := len(all)
+		for _, rel := range manifests {
+			for _, runs := range scalarsAt(repository(t).YAMLDocuments(t, rel), "image") {
+				if m := deliveries.ImageAt(image).FindStringSubmatch("image: " + runs); m != nil {
+					all = append(all, imageInAManifest{rel, image, m[2]})
+				}
+			}
+		}
+		if len(all) == before {
+			t.Errorf("no manifest under %s runs %s with its digest beside it, so its version in %s says nothing of what a site runs", flux.Core, image, versionPins)
+		}
+	}
+	return all
+}
+
+// A version is written once. Where a manifest has to say it again, it says
+// what versions.env does, or a site and a workstation run different ones and
+// an update of the one is taken for an update of both.
+func TestAManifestRunsTheVersionThatIsPinned(t *testing.T) {
+	light(t)
+	for _, at := range imagesInManifests(t) {
+		if key := deliveries.Images[at.image]; at.tag != pinned(t, key) {
+			t.Errorf("%s runs %s at %s, and %s pins %s=%s.\n\nWrite it with `task order-deliveries`.", at.file, at.image, at.tag, versionPins, key, pinned(t, key))
+		}
+	}
+}
+
 // Renovate commits only the files a rule names of those a command wrote. One
 // the order writes and no name covers stays as it was, with nothing said: the
 // version moves and its fingerprint does not.
@@ -385,6 +426,9 @@ func TestEverythingAnOrderWritesIsCommitted(t *testing.T) {
 		tracked(t, func(rel string) bool { return filepath.Base(rel) == "Dockerfile" })...)
 	for values := range deliveries.Controllers {
 		writes = append(writes, values, deliveries.ControllerRender(values))
+	}
+	for _, at := range imagesInManifests(t) {
+		writes = append(writes, at.file)
 	}
 	schemas := tracked(t, func(rel string) bool { return path.Dir(rel) == deliveries.SchemasPath })
 	writes = append(writes, schemas...)

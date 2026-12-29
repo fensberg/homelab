@@ -3,6 +3,7 @@ package deliveries
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -53,5 +54,27 @@ func TestAPinNoDeliveryNamesHasASectionOfItsOwn(t *testing.T) {
 func TestAControllerIsRenderedBesideItsValues(t *testing.T) {
 	if got := ControllerRender("somewhere/machines-values.yaml"); got != "somewhere/machines.yaml" {
 		t.Errorf("got %s", got)
+	}
+}
+
+// A line that runs an image is found by the image's whole name with a digest
+// beside it, and a comment runs nothing.
+func TestALineThatRunsAnImageIsRead(t *testing.T) {
+	at := "@sha256:" + strings.Repeat("a", 64)
+	for line, tag := range map[string]string{
+		"          image: r.test/runs/this:1.2" + at: "1.2",
+		"- image: r.test/runs/this:1.2" + at + " #":  "1.2",
+		"# image: r.test/runs/this:1.2" + at:         "",
+		"image: r.test/runs/this-more:1.2" + at:      "",
+		"image: rxtest/runs/this:1.2" + at:           "",
+		"image: r.test/runs/this:1.2":                "",
+	} {
+		got := ""
+		if m := ImageAt("r.test/runs/this").FindStringSubmatch(line); m != nil {
+			got = m[2]
+		}
+		if got != tag {
+			t.Errorf("%q runs it at %q, want %q", line, got, tag)
+		}
 	}
 }

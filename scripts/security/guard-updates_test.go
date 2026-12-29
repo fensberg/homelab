@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"homelab/details/deliveries"
+	"homelab/details/flux"
 	"homelab/details/suppliers"
 )
 
@@ -160,6 +161,61 @@ func TestABaseMovesWithTheVersionItIsAt(t *testing.T) {
 				t.Errorf("lists %q, want a gap: %v", got, c.gap)
 			}
 		})
+	}
+}
+
+// An image our manifests run at a version of versions.env is written by the
+// order, tag and fingerprint, so Renovate leaves it there. Moved in both
+// places it would be two updates of one thing.
+func TestAnImageOfOursMovesWithItsVersion(t *testing.T) {
+	var image, key string
+	for image, key = range deliveries.Images {
+	}
+	const orders = `{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`
+	versions := "# renovate: datasource=x depName=tool\n" + key + "=1\n"
+	manifest, tool := flux.Core+"a.yaml", from("regex", versionsPath, dependency{Name: "tool", Version: "1", Datasource: "x"})
+	itself := from("kubernetes", manifest, dependency{Name: image, Version: "1", Datasource: "docker", Digest: "sha256:" + oneHash})
+	for name, c := range map[string]struct {
+		rules, file, image, says string
+		moved                    reading
+	}{
+		"moved, and ordered":           {orders, manifest, image, "", reading{tool}},
+		"moved, and nothing orders it": {`{"matchManagers":["flux"]}`, manifest, image, "does not move", reading{tool}},
+		"its version left out":         {orders, manifest, image, "does not move", nil},
+		"another image":                {orders, manifest, image + "-more", "does not move", reading{tool}},
+		"in a file nothing orders":     {orders, "a.yaml", image, "does not move", reading{tool}},
+		"switched off by itself":       {orders + `,{"matchManagers":["kubernetes"],"matchDepNames":["` + image + `"],"enabled":false}`, manifest, image, "", reading{tool, itself}},
+		"moved by itself as well":      {orders, manifest, image, "as well", reading{tool, itself}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rules, err := rulesIn([]byte(`{"packageRules":[` + c.rules + `]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := []fingerprint{{c.file, "3", oneHash, "- image: " + c.image + ":1@sha256:" + oneHash}}
+			got := immovable(nil, c.moved, rules, at, "r/ours/runner:latest", func(string) string { return versions })
+			if c.says == "" && len(got) != 0 || c.says != "" && (len(got) != 1 || !strings.Contains(got[0], c.says)) {
+				t.Errorf("lists %q, want one saying %q", got, c.says)
+			}
+		})
+	}
+	for rule, passes := range map[string]bool{
+		`{"matchManagers":["kubernetes"],"matchDepNames":["` + image + `"]}`:                              true,
+		`{"matchManagers":["kubernetes"],"matchDepNames":["` + image + `","r/another"]}`:                  false,
+		`{"matchManagers":["kubernetes"]}`:                                                                false,
+		`{"matchDepNames":["` + image + `"]}`:                                                             false,
+		`{"matchManagers":["kubernetes"],"matchDepNames":["` + image + `"],"matchUpdateTypes":["major"]}`: false,
+	} {
+		var read map[string]any
+		if err := json.Unmarshal([]byte(rule), &read); err != nil {
+			t.Fatal(err)
+		}
+		if got := movesWithItsPin(read, map[string]bool{key: true}); got != passes {
+			t.Errorf("%s: may be switched off is %v, want %v", rule, got, passes)
+		}
+		if movesWithItsPin(read, map[string]bool{key: false}) {
+			t.Errorf("%s: may be switched off while its version is held too", rule)
+		}
 	}
 }
 

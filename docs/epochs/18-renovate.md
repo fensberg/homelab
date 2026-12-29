@@ -1209,6 +1209,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-29 | The charts we install are kept here, so what they make of our settings is tested and no person has to read each new one (#1409)                                                |
 | 2026-12-29 | A run that had no problem ended red: it could not take its own cache away, which is its image's user's. The image takes it away now (#1400)                                    |
 | 2026-12-29 | An update of a provider, an action or a tool that no check of a pull request uses is refused, and tests hold the lists to the workflows (#1449, #1466)                         |
+| 2026-12-29 | Each version is to be written in one place, agreed with the operator. cloudflared is the first: the order writes the site's image from its pin (#1446)                         |
 
 ## Deferred
 

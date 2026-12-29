@@ -49,6 +49,20 @@ var Controllers = map[string]string{
 	"modules/infrastructure/cluster/cloud-controllers/machines-values.yaml":     MachinesChart,
 }
 
+// Images is each image that a manifest of ours runs at a version of
+// versions.env, by the name the manifest calls it. The order writes the tag
+// and the digest wherever one is named, and security's guard counts both as
+// moved with that version.
+var Images = map[string]string{
+	"docker.io/cloudflare/cloudflared": "CLOUDFLARED_VERSION",
+}
+
+// ImageAt is a line of one that runs an image: what is before its tag, the
+// tag, and its digest.
+func ImageAt(image string) *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^(\s*(?:- )?image: ` + regexp.QuoteMeta(image) + `:)([^\s@]+)@(sha256:[0-9a-f]{64})`)
+}
+
 const (
 	NodeVersion = "NODE_VERSION"
 	GoVersion   = "GO_VERSION"

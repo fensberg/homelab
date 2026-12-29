@@ -16,6 +16,7 @@ import (
 
 	"homelab/details/deliveries"
 	"homelab/details/facts"
+	"homelab/details/flux"
 	"homelab/details/suppliers"
 )
 
@@ -184,7 +185,7 @@ var atAVersion = regexp.MustCompile(`:\$\{([A-Z0-9_]+)\}[^\s@]*@sha256:`)
 // orderedWith is the keys of versions.env whose version Renovate moves and
 // then has procurement order: that writes the fingerprint of every image a
 // Dockerfile starts from at one, of Node's files, of the image a cloud
-// controller runs, and of Flux's controllers.
+// controller runs, of Flux's controllers, and of an image our manifests run.
 func orderedWith(rules []rule, moved reading, versions string) map[string]bool {
 	keys := map[string]bool{}
 	for _, m := range sourced.FindAllStringSubmatch(versions, -1) {
@@ -366,6 +367,14 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, sig
 		if f.file == deliveries.FluxRenderPath && besideAnImage.MatchString(f.text) && ordered[deliveries.FluxVersion] {
 			continue
 		}
+		if image := orderedImage(f, ordered); image != "" {
+			if slices.ContainsFunc(moved, func(d dependency) bool {
+				return d.identity() == [2]string{f.file, image} && !d.left() && !heldStill(rules, d)
+			}) {
+				gaps = append(gaps, fmt.Sprintf("%s:%s: the order writes %s at its version in %s, and Renovate moves it by itself as well: switch that off in .github/renovate.json", f.file, f.line, image, versionsPath))
+			}
+			continue
+		}
 		if !hashes[[2]string{f.file, f.hash}] && !(brings[f.file] && besideAnImage.MatchString(f.text)) {
 			gaps = append(gaps, fmt.Sprintf("%s:%s: Renovate does not move this fingerprint: %.110s", f.file, f.line, f.text))
 		}
@@ -462,6 +471,37 @@ func movesWithAnother(rule map[string]any, ordered map[string]bool, versions str
 	}
 	return !slices.ContainsFunc(names, func(name any) bool {
 		return len(keys[name]) == 0 || slices.ContainsFunc(keys[name], func(key string) bool { return !ordered[deliveries.Follows[key]] })
+	})
+}
+
+// orderedImage is the image a fingerprint is of, where the order writes it
+// into a manifest at its version in versions.env, or nothing.
+func orderedImage(f fingerprint, ordered map[string]bool) string {
+	if !strings.HasPrefix(f.file, flux.Core) || path.Ext(f.file) != ".yaml" {
+		return ""
+	}
+	for image, key := range deliveries.Images {
+		if ordered[key] && deliveries.ImageAt(image).MatchString(f.text) {
+			return image
+		}
+	}
+	return ""
+}
+
+// movesWithItsPin is whether what a rule switches off is images the order
+// writes into our manifests, each when its version in versions.env moves.
+// That one has to be moved and ordered: held still too, it would leave both
+// behind.
+func movesWithItsPin(rule map[string]any, ordered map[string]bool) bool {
+	for key := range rule {
+		if strings.HasPrefix(key, "match") && key != "matchManagers" && key != "matchDepNames" {
+			return false
+		}
+	}
+	names, _ := rule["matchDepNames"].([]any)
+	return reflect.DeepEqual(rule["matchManagers"], []any{"kubernetes"}) && len(names) > 0 && !slices.ContainsFunc(names, func(name any) bool {
+		image, _ := name.(string)
+		return !ordered[deliveries.Images[image]]
 	})
 }
 
@@ -645,7 +685,7 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, signed string) (
 	ordered := orderedWith(rules, moved, text(versionsPath))
 	again := locksPythonAgain(settings, rules)
 	harmless := func(rule map[string]any) bool {
-		return holdsNothing(rule, everything) || movesWithAnother(rule, ordered, text(versionsPath)) ||
+		return holdsNothing(rule, everything) || movesWithAnother(rule, ordered, text(versionsPath)) || movesWithItsPin(rule, ordered) ||
 			movesWithItsChart(rule, rules, moved, signed, text) || movesWithUVsLock(rule, again)
 	}
 	entries, err := suppliers.Announcements([]byte(text(suppliers.Path)))
