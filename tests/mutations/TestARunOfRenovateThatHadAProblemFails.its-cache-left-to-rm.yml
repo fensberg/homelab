@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: "trap clear_away EXIT"
+replace: 'trap ''rm -rf "$work"'' EXIT'
+mentions: "is not taken away by its image"
+why: >
+  Renovate's cache is its image's user's, and part of it read-only. rm fails on
+  it after everything else is done, and a run that had no problem is red.

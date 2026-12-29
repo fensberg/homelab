@@ -26,7 +26,15 @@ set -euo pipefail
 image="ghcr.io/renovatebot/renovate:45.49.3-full@sha256:6d3c511ed507bafd236e2386c4ebe26a0cdd3e0b116dfe0f2b5b66532621e298"
 
 work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+# What Renovate keeps between its two runs belongs to its image's user, and
+# part of it is read-only, so the image takes it away again. rm could not, and
+# failed a run that had no problem (2026-12-29).
+clear_away() {
+	[ -z "$(ls -A "$work/cache" 2>/dev/null)" ] ||
+		docker run --rm --network none --user root --entrypoint find --volume "$work/cache:/cache" "$image" /cache -mindepth 1 -delete
+	rm -rf "$work"
+}
+trap clear_away EXIT
 mkdir "$work/bin" "$work/cache"
 chmod 0755 "$work" "$work/bin"
 # Renovate's user in its image is not the one running this.
