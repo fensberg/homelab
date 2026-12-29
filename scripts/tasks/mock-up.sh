@@ -4,7 +4,7 @@
 # torn down when the command ends (#1409).
 #
 # Real Talos machines, by Talos's own command and the way its own tests build
-# them: the disk image the site's machines are made from, held to the hash we
+# them: the site's own disk image without the overlay, held to the hash we
 # recorded, at the versions of the release the site runs. Then the site's
 # network, and Flux's install.
 #
@@ -33,6 +33,10 @@ cluster() {
 finish() {
 	local ended=$?
 	if [ -d "$work/state" ]; then
+		if [ "$ended" != 0 ]; then
+			echo "What each machine said last:"
+			sudo tail -n 60 "$work/state/$name"/*.log || true
+		fi
 		cluster destroy --force || echo "the mock-up's machines were not removed" >&2
 	fi
 	sudo rm -rf "$work"
@@ -47,8 +51,11 @@ of_release() { git show "$release:$1"; }
 pinned() { of_release scripts/versions.env | sed -n "s/^$1=//p" | grep .; }
 talos="$(pinned TALOS_VERSION)"
 kubernetes="$(pinned KUBERNETES_VERSION)"
+# The release's image without the overlay, which its untrusted zone is made
+# from. A machine has started when all its services have, and the overlay's
+# waits for a key that is not here.
 schematic="$(of_release modules/infrastructure/machine-image/machine-image.tf |
-	sed -nE 's/^  schematic_id = "([0-9a-f]{64})"$/\1/p' | grep .)"
+	sed -nE 's/^  dmz_schematic_id = "([0-9a-f]{64})"$/\1/p' | grep .)"
 of_release modules/infrastructure/cluster/cni/cilium.yaml >"$work/network.yaml"
 of_release infrastructure/flux-system/namespace.yaml >"$work/flux-namespace.yaml"
 of_release infrastructure/flux-system/gotk-components.yaml >"$work/flux.yaml"

@@ -22,6 +22,8 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 	light(t)
 	const image = "the image that was ordered"
 	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(image)))
+	withoutOverlay, _ := repository(t).LocalIn(t, "modules/infrastructure/machine-image", "dmz_schematic_id").Expr.Value(nil)
+	zone := withoutOverlay.AsString()
 	for name, c := range map[string]struct {
 		downloaded string // what the image's address answers with
 		kubectl    string // what kubectl does
@@ -54,7 +56,7 @@ esac`,
 				"talosctl": logged("talosctl") + `case "$*" in
 "image k8s-bundle"*) echo registry.k8s.io/pause:3.10.2; echo ghcr.io/siderolabs/kubelet:v1 ;;
 "image cache-create"*) cat >` + calls + `.images ;;
-"cluster create"*) mkdir -p "$(sed -E 's/.*--state ([^ ]+).*/\1/' <<<"$*")"; touch "$(sed -E 's/.*--talosconfig ([^ ]+).*/\1/' <<<"$*")" ;;
+"cluster create"*) state="$(sed -E 's/.*--state ([^ ]+).*/\1/' <<<"$*")/mock-up"; mkdir -p "$state"; echo "what the machine said last" >"$state/mock-up-worker-1.log"; touch "$(sed -E 's/.*--talosconfig ([^ ]+).*/\1/' <<<"$*")" ;;
 *"image pull"*) case "${!#}" in ` + c.pulls + `) ;; *) echo "could not pull ${!#}" >&2; exit 1 ;; esac ;;
 esac`,
 			})
@@ -88,6 +90,14 @@ esac`,
 			}
 			if !c.built {
 				return
+			}
+			// The machines are gone once it ends, and why with them.
+			if told := strings.Contains(said, "what the machine said last"); told != (c.refused != "") {
+				t.Errorf("it printed what its machines said = %v, want it when it fails and only then:\n%s", told, said)
+			}
+			// The overlay's image never finishes starting without the overlay's key.
+			if fetched := at("curl "); fetched < 0 || !strings.Contains(asked[fetched], "/"+zone+"/") {
+				t.Errorf("the machines are not made from the image without the overlay (%s):\n%s", zone, body)
 			}
 			for _, want := range []string{"--airgapped", "--image-cache-path", "--registry-mirror quay.io=", "--registry-mirror ghcr.io=", "--registry-mirror registry.k8s.io="} {
 				if !strings.Contains(asked[create], want) {

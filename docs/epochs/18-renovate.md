@@ -673,8 +673,13 @@ could hold back others with nobody knowing.
   we hold by its hash. We would have written those ourselves.
 - **QEMU goes on the job's own machine, from Ubuntu's archive.** It is what
   runs the virtual machines there, as Proxmox does at a site. The QEMU guest
-  agent is something else, and stays out as epoch 01 decided: the mock-up's
-  machines start from the site's own disk image, which has none.
+  agent is something else, and stays out as epoch 01 decided.
+- **Its machines are made from the release's image without the overlay
+  (2026-12-29).** The first run showed why: Talos counts a machine as started
+  when all its services have, and the overlay's waits for a key the mock-up
+  does not hold, so none of the three ever did. It is the same Talos, and the
+  image the untrusted zone is made from. So a mock-up that comes up says
+  nothing about the overlay, which stays red with the others below.
 - **What cannot run there stays red.** The storage driver, the runners, the
   tunnel, the overlay and the cloud controllers need the hypervisor or a key.
   "Fail closed": each is looked at case by case, and the operator decides.
