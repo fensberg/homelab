@@ -179,8 +179,8 @@ control plane.
 The likely cause is a Helm values path that no longer exists. A value at a path
 the chart does not read is accepted in silence, so the manifest still says
 worker while the pod is not on one. Check the path against the pinned chart's
-own values.yaml; tests/go/repo/workload_placement_test.go records which version
-each was read from.`,
+own values.yaml. The pods as the pinned chart makes them are held to the same
+rules before a merge, by tests/go/repo/chart_pods_test.go.`,
 		len(trespassers), strings.Join(trespassers, "\n  "))
 }
 

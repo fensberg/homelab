@@ -86,8 +86,6 @@ spec:
     # `resources`, `affinity` and `priorityClassName` are top-level keys read
     # by templates/deployment.yaml. A Helm value at a path the chart does not
     # read is silently ignored, so these paths are checked rather than assumed
-    # - tests/go/repo/workload_placement_test.go holds the version they were
-    # checked against, and goes red if the chart moves.
     resources:
       requests:
         cpu: 50m

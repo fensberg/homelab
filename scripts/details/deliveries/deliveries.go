@@ -49,14 +49,6 @@ var Controllers = map[string]string{
 	"modules/infrastructure/cluster/cloud-controllers/machines-values.yaml":     MachinesChart,
 }
 
-// WorkstationPath installs what a workstation needs, Node among it, with the
-// checksum of each of Node's files written in it. The order writes those, and
-// security's guard counts them as moved with NodeVersion.
-const (
-	WorkstationPath = "scripts/install-dependencies.sh"
-	NodeSum         = "NODE_SHA256="
-)
-
 const (
 	NodeVersion = "NODE_VERSION"
 	GoVersion   = "GO_VERSION"

@@ -366,9 +366,6 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, sig
 		if f.file == deliveries.FluxRenderPath && besideAnImage.MatchString(f.text) && ordered[deliveries.FluxVersion] {
 			continue
 		}
-		if f.file == deliveries.WorkstationPath && strings.Contains(f.text, deliveries.NodeSum+f.hash) && ordered[deliveries.NodeVersion] {
-			continue
-		}
 		if !hashes[[2]string{f.file, f.hash}] && !(brings[f.file] && besideAnImage.MatchString(f.text)) {
 			gaps = append(gaps, fmt.Sprintf("%s:%s: Renovate does not move this fingerprint: %.110s", f.file, f.line, f.text))
 		}
