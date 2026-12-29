@@ -1,6 +1,6 @@
 guard: TestACheckRunsTheToolTheChangeOrders
 file: .github/workflows/offline/action.yml
-find: '^https://(dl\.k8s\.io|github\.com|nodejs\.org|proxy\.golang\.org/golang\.org/toolchain|raw\.githubusercontent\.com)/'
+find: '^https://(dl\.k8s\.io|get\.helm\.sh|github\.com|nodejs\.org|proxy\.golang\.org/golang\.org/toolchain|raw\.githubusercontent\.com)/'
 replace: "^https://"
 mentions: "another_publisher"
 why: >

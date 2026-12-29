@@ -1,0 +1,9 @@
+guard: TestEveryPodAChartMakesKeepsOurRules
+file: infrastructure/controllers/openebs.yaml
+find: "      localpv:"
+replace: "      localpvv:"
+mentions: "asks for processor and memory in every container"
+why: >
+  Helm accepts a value at a path no template reads without an error, a warning
+  or an event. The manifest says the provisioner has requests and is off the
+  control plane, and the pod has neither.

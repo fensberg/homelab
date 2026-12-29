@@ -1,0 +1,8 @@
+guard: TestEveryChartWeInstallIsKeptAtItsVersion
+file: infrastructure/controllers/openebs.yaml
+find: "      chart: openebs\n"
+replace: "      chart: something-else\n"
+mentions: "is a chart no HelmRelease installs"
+why: >-
+  A package left behind by a chart that went is moved by nothing and read by
+  nothing, and stays for good.

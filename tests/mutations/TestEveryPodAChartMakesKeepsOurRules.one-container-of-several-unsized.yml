@@ -1,0 +1,8 @@
+guard: TestEveryPodAChartMakesKeepsOurRules
+file: infrastructure/controllers/kube-prometheus-stack.yaml
+find: "            cpu: 10m\n            memory: 128Mi"
+replace: "            memory: 128Mi"
+mentions: "grafana-sc-dashboard requests no cpu"
+why: >
+  Grafana's pod has three containers, and the list this replaced looked at
+  one. Its two sidecars asked for no processor time and nothing said so.

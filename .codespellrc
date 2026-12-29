@@ -11,6 +11,11 @@
 #          epoch record because that command is what diagnosed the VRF routing
 #          fault, and it will appear again in any nftables or policy-routing
 #          note. Removed when: never.
+#   NotIn - one of Kubernetes' operators for choosing a machine by its label,
+#          which codespell reads as two words run together. Charts write it,
+#          and the test that reads their pods has to know it. The word is
+#          accepted and not the folder the charts are in (the operator, #1262).
+#          Removed when: never.
 #
 # The skip list below was Super-Linter's FILTER_REGEX_EXCLUDE until #365 took
 # that aggregate out. It lives here now for the reason the split was made at
@@ -70,6 +75,6 @@
 # flagged the comment instead of the file it was excluding.
 [codespell]
 # proved by TestAWordCodespellAcceptsIsOnlyEverWrittenAsCode
-ignore-words-list = iif
+ignore-words-list = iif,NotIn
 # proved by TestAnExcludedPathHoldsNothingTheToolWasMeantToRead
 skip = ./.git,./.unreleased,./coverage,./node_modules,./infrastructure/flux-system/gotk-components.yaml,./modules/infrastructure/cluster/cni/cilium.yaml,./infrastructure/controllers/gateway-api.yaml,./scripts/tasks/validate/crds,./pnpm-lock.yaml,*/go.sum,*/node_modules

@@ -395,7 +395,7 @@ runs:
         # ordered URL HASH FILE downloads a file the lock names, from a
         # publisher this names, and refuses any but the one it was ordered as.
         ordered() {
-          if [[ ! "$1" =~ ^https://(dl\.k8s\.io|github\.com|nodejs\.org|proxy\.golang\.org/golang\.org/toolchain|raw\.githubusercontent\.com)/[^[:space:]]+$ ]] || [[ ! "$2" =~ ^--hash=sha256:[0-9a-f]{64}$ ]]; then
+          if [[ ! "$1" =~ ^https://(dl\.k8s\.io|get\.helm\.sh|github\.com|nodejs\.org|proxy\.golang\.org/golang\.org/toolchain|raw\.githubusercontent\.com)/[^[:space:]]+$ ]] || [[ ! "$2" =~ ^--hash=sha256:[0-9a-f]{64}$ ]]; then
             echo "::error::offline will not fetch '$1': it is not a file, by its hash, from a publisher .github/workflows/offline/action.yml fetches from"
             exit 1
           fi

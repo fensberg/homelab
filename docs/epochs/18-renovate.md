@@ -739,7 +739,8 @@ could hold back others with nobody knowing.
   pod that does not is named with the container and the reason, and an excuse
   no longer needed is refused. So is a kind of object nobody has said makes a
   pod or not. The first run found Grafana's two sidecars asking for no
-  processor time, which the list of settings could not see.
+  processor time, which the list of settings could not see. The spelling
+  check accepts one more word for it, Kubernetes' operator `NotIn`.
 - **What cannot run there stays red.** The storage driver, the runners, the
   tunnel, the overlay and the cloud controllers need the hypervisor or a key.
   "Fail closed": each is looked at case by case, and the operator decides.
