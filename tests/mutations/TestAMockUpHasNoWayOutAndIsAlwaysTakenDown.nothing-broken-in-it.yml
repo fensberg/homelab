@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "{images: $gone[0]}"
+replace: "{images: []}"
+mentions: "put on, one after another"
+why: >
+  With its images there, the version that is to fail is the update itself.
+  (#1409)

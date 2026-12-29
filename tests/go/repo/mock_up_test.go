@@ -21,7 +21,10 @@ import (
 //
 // An update is put over the version main has, by the site's Flux, and is not
 // passed for having started: it has to be the version that runs, and to do
-// what it is for.
+// what it is for. Then it is taken back, as a revert would take it, and the
+// site's version has to work again: once after the update worked, and once
+// after one that could not start. That last one has to be refused for that and
+// for nothing else, or the green of a mock-up says nothing.
 //
 // The programs are stand-ins and the files are this repository's own, read as
 // the release's: a file whose shape the script no longer reads fails here and
@@ -62,6 +65,14 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		return into
 	}
 	before, after := theList("before", main), theList("after", "")
+	var moved string
+	_, docs := fluxObject(t, kindHelmRelease, "cert-manager")
+	for _, doc := range docs {
+		spec, _ := doc.(map[string]any)["spec"].(map[string]any)
+		for _, version := range scalarsAt(spec["chart"], "version") {
+			moved = version
+		}
+	}
 
 	for name, c := range map[string]struct {
 		downloaded string // what the image's address answers with
@@ -70,15 +81,19 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		built      bool   // machines were made, so they have to go
 		refused    string // what it says when it fails; empty, it passes
 	}{
-		"it comes up":                       {image, "", "*/pause:3.1[0-9]*", true, ""},
-		"another image than was ordered":    {"another", "", "*", false, "did NOT match"},
-		"what it runs never gets ready":     {image, `case "$*" in "wait pods"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "timed out waiting"},
-		"its machines reach the internet":   {image, "", "*", true, "reached the internet"},
-		"its machines cannot pull anything": {image, "", "none", true, "could not pull"},
-		"the update does not start":         {image, `case "$*" in *"wait helmrelease/"*) [ "$(cat "$runs")" = ` + main + ` ] || { echo "the update is not ready" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "the update is not ready"},
-		"the update never takes over":       {image, `case "$*" in *"get helmrelease/"*) echo ` + main + ` >"$runs" ;; esac`, "*/pause:3.1[0-9]*", true, "is what was asked for"},
-		"the update gives no certificate":   {image, `case "$*" in *"asked-after wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "no certificate"},
-		"the update renews no certificate":  {image, `case "$*" in *"asked-before wait secret"*) echo "not renewed" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "not renewed"},
+		"it comes up":                           {image, "", "*/pause:3.1[0-9]*", true, ""},
+		"another image than was ordered":        {"another", "", "*", false, "did NOT match"},
+		"what it runs never gets ready":         {image, `case "$*" in "wait pods"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "timed out waiting"},
+		"its machines reach the internet":       {image, "", "*", true, "reached the internet"},
+		"its machines cannot pull anything":     {image, "", "none", true, "could not pull"},
+		"the update does not start":             {image, `case "$*" in *"wait helmrelease/"*) [ "$(cat "$runs")" = ` + main + ` ] || { echo "the update is not ready" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "the update is not ready"},
+		"the update never takes over":           {image, `case "$*" in *"get helmrelease/"*) echo ` + main + ` >"$runs" ;; esac`, "*/pause:3.1[0-9]*", true, "is what was asked for"},
+		"the update gives no certificate":       {image, `case "$*" in *"asked-after wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "no certificate"},
+		"the update cannot be taken back":       {image, `case "$*" in *"asked-back wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "and CANNOT BE TAKEN BACK"},
+		"a broken one is called ready":          {image, `case "$*" in *"condition=Ready=false"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "a version of cert-manager that cannot start was not refused"},
+		"a broken one fails for another reason": {image, `case "$*" in *"get pods -o"*) echo "CrashLoopBackOff"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "none of its pods waits for an image that is not there"},
+		"nothing comes back from a broken one":  {image, `case "$*" in *"asked-again wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "does not come back after a version that cannot start"},
+		"the update renews no certificate":      {image, `case "$*" in *"asked-before wait secret"*) echo "not renewed" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "not renewed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := filepath.Join(t.TempDir(), "calls")
@@ -104,12 +119,15 @@ esac`,
 				"kubectl": logged("kubectl") + `runs=` + calls + `.runs
 case "$*" in
 "get pods"*) echo "what its pods are doing" ;;
+*"get pods -o"*) said=ImagePullBackOff ;;
 *--local*/before.yaml*) cat ` + before + ` ;;
 *--local*/after.yaml*) cat ` + after + ` ;;
 "apply -f "*.told) jq -r 'select(.kind == "HelmRelease").spec.chart.spec.version' "$3" >"$runs"
-	jq -r 'select(.kind == "HelmRepository").spec.url' "$3" >>` + calls + `.from ;;
+	jq -r 'select(.kind == "HelmRepository").spec.url' "$3" >>` + calls + `.from
+	jq -c 'select(.kind == "HelmRelease").spec | [.chart.spec.version, [.postRenderers[]?.kustomize.images[] | "\(.name) \(.newName)"]]' "$3" >>` + calls + `.put ;;
 esac
 ` + c.kubectl + `
+[ -z "${said:-}" ] || echo "$said"
 case "$*" in *"get helmrelease/"*) cat "$runs" ;; esac`,
 				"talosctl": logged("talosctl") + `case "$*" in
 "image k8s-bundle"*) echo registry.k8s.io/pause:3.10.2; echo ghcr.io/siderolabs/kubelet:v1 ;;
@@ -194,6 +212,18 @@ esac`,
 			for _, repository := range strings.Fields(string(from)) {
 				if repository != "http://10.5.0.1:5001" {
 					t.Errorf("Flux is told to take the chart from %s, which the machines cannot reach", repository)
+				}
+			}
+			// Each step over the one before it, and only the broken one is broken.
+			if c.refused == "" {
+				put, _ := os.ReadFile(calls + ".put")
+				ours := `["` + main + `",[]]`
+				theirs := `["` + moved + `",`
+				steps := strings.Fields(strings.ReplaceAll(string(put), " ", "_"))
+				want := []string{ours, theirs + "[]]", ours,
+					theirs + `["quay.io/jetstack/of-cert-manager-` + moved + `_quay.io/jetstack/of-cert-manager-` + moved + `-that-is-not-there"]]`, ours}
+				if !slices.Equal(steps, want) {
+					t.Errorf("put on, one after another:\n%s\nwant\n%s", strings.Join(steps, "\n"), strings.Join(want, "\n"))
 				}
 			}
 			images, _ := os.ReadFile(calls + ".images")
@@ -302,13 +332,13 @@ exit "${ENDED:-0}"
 	}
 }
 
-// cert-manager works when it gives a certificate, on either side of an update,
-// and after one when it renews what the version before gave. The old
+// cert-manager works when it gives a certificate, at every step a mock-up
+// takes, and after the first when it renews what was given then. The old
 // certificate is taken away first: left there, it is found and passed for a
 // new one.
 func TestCertManagerWorksWhenItGivesACertificateAndRenewsTheOldOne(t *testing.T) {
 	light(t)
-	for side, renews := range map[string]bool{"before": false, "after": true} {
+	for side, renews := range map[string]bool{"before": false, "after": true, "back": true, "again": true} {
 		calls := filepath.Join(t.TempDir(), "calls")
 		path := fakeTools(t, map[string]string{"kubectl": `echo "$*" >>` + calls + "\ncat >/dev/null\n"})
 		out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + path}}, "bash", "scripts/tasks/mock-up/works/cert-manager.sh", side)

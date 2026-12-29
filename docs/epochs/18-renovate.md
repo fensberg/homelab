@@ -758,6 +758,16 @@ could hold back others with nobody knowing.
   when the question was answered with nothing to try. The job tries every
   chart that has a test, which is cert-manager alone. Naming the ones that
   moved is worth its line in `main-gate` once there is a second.
+- **An update is taken back as well (2026-12-29, the operator).** What mends a
+  site after a bad update is its revert, so the mock-up does that too. In order:
+  the version the site runs; the update; the site's version again; the same
+  update with images that are not there; and the site's version once more. Each
+  has to work but the fourth, which has to be refused, and for that reason.
+  - **Taken back from one that worked,** and not only from one that failed. An
+    update that rewrites its own data does so once it runs, and one that never
+    started has rewritten nothing.
+  - **On every update,** because whether one can be taken back is different for
+    each. One that cannot is red, says so, and waits for the operator.
 - **A chart that is tried is let through (2026-12-29).** The rule says that
   main's mock-up tries it, and `tests passed` waits for whether it works, so
   a run without those jobs is refused. An update that also changes what tries
@@ -1227,6 +1237,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-29 | An exact version written in more than one file is refused, a tool and its image read as one thing (#1446)                                                                      |
 | 2026-12-29 | Each action's commit is written once: the list that proves the setting reaches ours, and no rule passes it by any more (#1446)                                                 |
 | 2026-12-29 | An update that nothing here has run leaves the shared pull request at the next run, by the rule that refuses it (#1446)                                                        |
+| 2026-12-29 | The mock-up takes each update back, and has to refuse one that cannot start, so its green says both that it works and that a revert would (#1409)                              |
 
 ## Deferred
 

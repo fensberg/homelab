@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "*ImagePull*)"
+replace: "*)"
+mentions: "waits for an image that is not there"
+why: >
+  Refused for a mistake in how it was asked, it says nothing of a version that
+  cannot start. (#1409)

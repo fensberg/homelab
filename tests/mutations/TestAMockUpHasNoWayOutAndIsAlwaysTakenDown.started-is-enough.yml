@@ -1,6 +1,6 @@
 guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
 file: scripts/tasks/mock-up/works/cert-manager.sh
-find: 'kubectl -n "asked-$side" wait certificate/asked-for'
+find: 'kubectl -n "asked-$step" wait certificate/asked-for'
 replace: "true certificate/asked-for"
 mentions: 'did not fail saying "no certificate"'
 why: >

@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "put back before"
+replace: "true"
+mentions: "CANNOT BE TAKEN BACK"
+why: >
+  An update that has run may have rewritten what the version before it reads.
+  Merged, it is there for good, and nobody was told. (#1409)
