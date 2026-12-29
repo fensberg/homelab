@@ -756,8 +756,8 @@ could hold back others with nobody knowing.
   with a list of the files that start it, and nothing waited for it. Now
   `tests passed` does, and takes a mock-up that was skipped as passed only
   when the question was answered with nothing to try. The job tries every
-  chart that has a test, which is cert-manager alone. Naming the ones that
-  moved is worth its line in `main-gate` once there is a second.
+  chart that has a test. Naming the ones that moved is worth its line in
+  `main-gate` once the job takes too long.
 - **An update is taken back as well (2026-12-29, the operator).** What mends a
   site after a bad update is its revert, so the mock-up does that too. In order:
   the version the site runs; the update; the site's version again; the same
@@ -768,6 +768,16 @@ could hold back others with nobody knowing.
     started has rewritten nothing.
   - **On every update,** because whether one can be taken back is different for
     each. One that cannot is red, says so, and waits for the operator.
+- **The charts come from the packages kept here (2026-12-29).** The mock-up
+  fetched each from its publisher, so every chart that joined would have needed
+  a host of its own. An update brings its package with it, so that is what is
+  tried, and one of another version than a site is told to run is refused. Two
+  hosts go from the job. It rests on the package being the publisher's own,
+  which Renovate's run fetches and a check without a network cannot ask again.
+- **Traefik is the second chart that is tried (2026-12-29).** It works when it
+  answers over HTTPS for a name, with that name's certificate and what is
+  behind it, and still answers for the name it was given before it moved. The
+  newest pod is asked, because the one before it may still answer.
 - **A chart that is tried is let through (2026-12-29).** The rule says that
   main's mock-up tries it, and `tests passed` waits for whether it works, so
   a run without those jobs is refused. An update that also changes what tries
@@ -1238,6 +1248,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-29 | Each action's commit is written once: the list that proves the setting reaches ours, and no rule passes it by any more (#1446)                                                 |
 | 2026-12-29 | An update that nothing here has run leaves the shared pull request at the next run, by the rule that refuses it (#1446)                                                        |
 | 2026-12-29 | The mock-up takes each update back, and has to refuse one that cannot start, so its green says both that it works and that a revert would (#1409)                              |
+| 2026-12-29 | Traefik can be tried, and the mock-up reads the charts kept here in place of fetching them (#1409)                                                                             |
 
 ## Deferred
 

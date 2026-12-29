@@ -1,0 +1,8 @@
+guard: TestTraefikWorksWhenItAnswersForANameAndStillForTheOldOne
+file: scripts/tasks/mock-up/works/traefik.sh
+find: "|| ask before.example.com"
+replace: "|| true"
+mentions: "it was asked"
+why: >
+  An update that drops what it was told before it moved works for everything
+  but what a site already has. (#1409)

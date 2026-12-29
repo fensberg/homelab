@@ -1,0 +1,8 @@
+guard: TestTraefikWorksWhenItAnswersForANameAndStillForTheOldOne
+file: scripts/tasks/mock-up/works/traefik.sh
+find: "tail -n 1"
+replace: "head -n 1"
+mentions: "is not the newest"
+why: >
+  The old version still answers while it goes, and would be passed for the new
+  one. (#1409)

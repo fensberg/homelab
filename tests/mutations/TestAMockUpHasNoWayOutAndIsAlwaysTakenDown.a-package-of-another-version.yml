@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'if [ "$holds" != "$3" ]; then'
+replace: "if false; then"
+mentions: "is what a site is told to run"
+why: >
+  A package left at the old version is tried in place of the update, and what
+  is said of it is of the wrong one. (#1409)

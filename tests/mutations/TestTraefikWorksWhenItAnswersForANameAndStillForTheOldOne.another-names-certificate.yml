@@ -1,0 +1,8 @@
+guard: TestTraefikWorksWhenItAnswersForANameAndStillForTheOldOne
+file: scripts/tasks/mock-up/works/traefik.sh
+find: '"asked-${1%%.*}"'
+replace: '"asked-$step"'
+mentions: "it was asked"
+why: >
+  Each name has a certificate of its own, and only that one is right for it.
+  (#1409)

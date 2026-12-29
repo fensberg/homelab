@@ -1444,10 +1444,10 @@ egress:
     policy: block
     reason: >-
       A small copy of a site, on virtual machines (#1409): QEMU, the disk
-      image a site's machines are made from, the images they run, and the
-      charts it moves, with Helm to read them. All of it before a machine
-      starts. The machines themselves reach nothing, which
-      is Talos's own setting and is tried on every run.
+      image a site's machines are made from, the images they run, and Helm to
+      read the charts, which are kept here. All of it before a machine starts.
+      The machines themselves reach nothing, which is Talos's own setting and
+      is tried on every run.
     hosts:
       - api.github.com:443
       - archive.ubuntu.com:443
@@ -1457,7 +1457,6 @@ egress:
       - cdn01.quay.io:443
       - cdn02.quay.io:443
       - cdn03.quay.io:443
-      - charts.jetstack.io:443
       - dl.k8s.io:443
       - factory.talos.dev:443
       - get.helm.sh:443
@@ -1466,7 +1465,6 @@ egress:
       - objects.githubusercontent.com:443
       - packages.microsoft.com:443
       - pkg-containers.githubusercontent.com:443
-      - prometheus-community.github.io:443
       - quay.io:443
       - registry.k8s.io:443
       - release-assets.githubusercontent.com:443

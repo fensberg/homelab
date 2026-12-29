@@ -114,7 +114,7 @@ qemu-img convert -O raw "$work/machine.qcow2" "$work/machine.raw"
 # object, as Flux builds it.
 clusters_list=infrastructure/controllers
 mkdir -p "$work/main" "$work/charts"
-git archive origin/main infrastructure | tar -x -C "$work/main"
+git archive origin/main infrastructure tests/charts | tar -x -C "$work/main"
 kubectl kustomize "$work/main/$clusters_list" >"$work/before.yaml"
 kubectl kustomize "$clusters_list" >"$work/after.yaml"
 for side in before after; do
@@ -124,14 +124,27 @@ done
 of_the_list() { jq -e "select($2)" "$work/$1.json"; }
 
 # A chart on one side: its release and where that takes it from. Then its
-# namespace, name, version and repository.
+# namespace, name and version.
 chart_of() {
 	jq -ers --arg name "$2" 'map(select(.kind == "HelmRelease" and .metadata.name == $name))[0] as $release
 		| map(select(.kind == "HelmRepository" and .metadata.name == $release.spec.chart.spec.sourceRef.name))[0] as $from
 		| if $from then $from, $release else error("the cluster'"'"'s list has no chart \($name) from a repository") end' "$work/$1.json"
 }
 facts_of() {
-	jq -ers '[.[1].metadata.namespace, .[1].spec.chart.spec.chart, .[1].spec.chart.spec.version, .[0].spec.url] | @tsv' "$1"
+	jq -ers '[.[1].metadata.namespace, .[1].spec.chart.spec.chart, .[1].spec.chart.spec.version] | @tsv' "$1"
+}
+
+# The package of a chart as one side keeps it (tests/charts), which an update
+# brings with it. So no chart is fetched here.
+package_of() {
+	local kept="tests/charts/$2.tgz" holds
+	[ "$1" != before ] || kept="$work/main/$kept"
+	holds="$(helm show chart "$kept" | sed -n 's/^version: *//p' | tr -d "\"'")"
+	if [ "$holds" != "$3" ]; then
+		echo "::error::the package of $2 that is kept is ${holds:-of no version}, and $3 is what a site is told to run" >&2
+		exit 1
+	fi
+	echo "$kept"
 }
 
 # The chart itself, what it would run, and what the mock-up's Flux is told:
@@ -141,8 +154,9 @@ for update in "${updates[@]}"; do
 		it="$work/$update.$side"
 		chart_of "$side" "$update" >"$it.json"
 		facts_of "$it.json" >"$it.facts"
-		IFS=$'\t' read -r namespace chart version from <"$it.facts"
-		helm pull "$chart" --repo "$from" --version "$version" --destination "$work/charts"
+		IFS=$'\t' read -r namespace chart version <"$it.facts"
+		package="$(package_of "$side" "$chart" "$version")"
+		cp "$package" "$work/charts/$chart-$version.tgz"
 		jq 'select(.kind == "HelmRelease").spec.values' "$it.json" >"$it.values"
 		helm template "$update" "$work/charts/$chart-$version.tgz" --namespace "$namespace" \
 			--values "$it.values" --api-versions monitoring.coreos.com/v1 >"$it.rendered"
@@ -166,8 +180,11 @@ helm repo index "$work/charts"
 # monitoring.
 chart_of before kube-prometheus-stack >"$work/monitoring.json"
 facts_of "$work/monitoring.json" >"$work/monitoring.facts"
-IFS=$'\t' read -r _ chart version from <"$work/monitoring.facts"
-helm show crds "$chart" --repo "$from" --version "$version" >"$work/monitoring-kinds.yaml"
+IFS=$'\t' read -r _ chart version <"$work/monitoring.facts"
+package="$(package_of before "$chart" "$version")"
+helm show crds "$package" >"$work/monitoring-kinds.yaml"
+# And those the list brings for no chart of its own, as the Gateway API's are.
+of_the_list before '.kind == "CustomResourceDefinition"' >"$work/kinds.json"
 
 # What a site holds every pod to: its priorities, and that it says what it
 # needs.
@@ -236,13 +253,14 @@ fi
 python3 -m http.server --bind "$host" --directory "$work/charts" "$charts_port" &
 serving=$!
 kubectl apply --server-side -f "$work/monitoring-kinds.yaml"
+kubectl apply --server-side -f "$work/kinds.json"
 # A pod a site would refuse is refused here.
 kubectl apply -f "$work/admission.json"
 
 # put STEP SIDE: the update's chart as that side has it, which has to work.
 put() {
 	local it="$work/$update.$2" runs
-	IFS=$'\t' read -r namespace _ version _ <"$it.facts"
+	IFS=$'\t' read -r namespace _ version <"$it.facts"
 	[ "$1" != before ] || kubectl create namespace "$namespace"
 	kubectl apply -f "$it.told"
 	kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready --timeout=10m
@@ -280,7 +298,7 @@ for update in "${updates[@]}"; do
 	put again before
 	failing=
 
-	IFS=$'\t' read -r _ _ version _ <"$work/$update.after.facts"
+	IFS=$'\t' read -r _ _ version <"$work/$update.after.facts"
 	if cmp -s "$work/$update.before.json" "$work/$update.after.json"; then
 		echo "$update $version works. It is what the site runs, so NOTHING WAS MOVED."
 	else
