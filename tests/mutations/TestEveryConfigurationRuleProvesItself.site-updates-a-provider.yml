@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: 'locks_providers(path) if endswith(path, ".terraform.lock.hcl")'
+replace: 'locks_providers(path) if endswith(path, ".terraform.lock")'
+mentions: "test_a_provider_that_moves_is_refused"
+why: >
+  A provider first meets the real estate in a converge, and the plan and the
+  module tests of a pull request reach nothing of it (#1466).

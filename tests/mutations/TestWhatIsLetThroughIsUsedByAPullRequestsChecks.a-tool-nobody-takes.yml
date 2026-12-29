@@ -1,0 +1,8 @@
+guard: TestWhatIsLetThroughIsUsedByAPullRequestsChecks
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: "\t\"ACTIONLINT_VERSION\",\n"
+replace: "\t\"ACTIONLINT_VERSION\",\n\t\"RCLONE_DEB_VERSION\",\n"
+mentions: "lets an update of RCLONE_DEB_VERSION through"
+why: >
+  A tool the rule lets through and no check takes is green with nothing having
+  run it: the next backup of a site would be the first (#1449).

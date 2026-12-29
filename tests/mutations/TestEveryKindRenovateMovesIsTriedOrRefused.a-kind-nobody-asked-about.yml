@@ -1,0 +1,8 @@
+guard: TestEveryKindRenovateMovesIsTriedOrRefused
+file: .github/renovate.json
+find: '"pep621",'
+replace: '"pep621", "cargo",'
+mentions: "moves versions in cargo files"
+why: >
+  A kind added to Renovate moves versions the rule never reads, and they are
+  green with nothing having used them, as providers were (#1466).
