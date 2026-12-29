@@ -12,6 +12,13 @@
 # run on those: they are named here too, so that one named in neither list is
 # refused and not passed as a tool nobody thought about.
 #
+# WHAT NOTHING HERE USES. Some versions are no part of a site and are used by
+# no check of a pull request either: a provider meets the real estate in a
+# converge, and main alone runs the fabricator (#1449, #1466, 2026-12-29).
+# main or a live site would be the first to use a new one, so they are refused
+# the same way. An action is told from its name alone, so one that nobody
+# listed is refused too.
+#
 # WHAT IS A MOVE. The same thing at another version, by what it is and not by
 # the file it is in. Something new is no update, and nothing that goes is.
 # Moving a site to a release of the platform is not one either: what the
@@ -58,7 +65,6 @@ on_a_site := {
 # checks run on.
 tools := {
 	"ACTIONLINT_VERSION",
-	"AGE_VERSION",
 	"ANSIBLE_CORE_VERSION",
 	"ANSIBLE_VERSION",
 	"CODESPELL_VERSION",
@@ -80,19 +86,37 @@ tools := {
 	"PRE_COMMIT_HOOKS_VERSION",
 	"PRE_COMMIT_VERSION",
 	"PYTHON_KUBERNETES_VERSION",
-	"RCLONE_DEB_VERSION",
 	"REGAL_VERSION",
 	"SEMGREP_VERSION",
 	"SHELLCHECK_VERSION",
 	"SHFMT_VERSION",
 	"SIGSTORE_ROOT_VERSION",
-	"TALOSCTL_VERSION",
 	"TASK_VERSION",
 	"TOFU_VERSION",
 	"TRIVY_VERSION",
 	"TRUFFLEHOG_VERSION",
-	"UV_VERSION",
 	"ZIZMOR_VERSION",
+}
+
+# The tools no check of a pull request uses, and what would be the first to use
+# a new one. One a check comes to use moves to tools, above.
+used_first_by := {
+	"AGE_VERSION": "The next backup of a site's state",
+	"RCLONE_DEB_VERSION": "The next backup of a site's state",
+	"TALOSCTL_VERSION": "The next converge of a site",
+	"UV_VERSION": "The next run of Renovate",
+}
+
+# The actions of others that a check of a pull request uses, by repository: one
+# commit of it holds all its parts. A test holds these to the workflows.
+actions_checks_use := {
+	"actions/cache",
+	"actions/checkout",
+	"actions/dependency-review-action",
+	"actions/github-script",
+	"actions/setup-go",
+	"actions/upload-artifact",
+	"github/codeql-action",
 }
 
 # --- What each side of the change holds ----------------------------------
@@ -139,6 +163,35 @@ versions[side][name] := value if {
 	some name, value in f[side]
 }
 
+# A provider's version, as OpenTofu locks it.
+providers[side][f.path][name] := locked.version if {
+	some side in {"before", "after"}
+	some f in lib.weakening.files
+	locks_providers(f.path)
+	some address, blocks in f[side].provider
+	some locked in blocks
+	name := trim_prefix(address, "registry.opentofu.org/")
+}
+
+locks_providers(path) if endswith(path, ".terraform.lock.hcl")
+
+# The commits an action of others is used at, by the file that uses it.
+actions[side][f.path][name] contains commit if {
+	some side in {"before", "after"}
+	some f in lib.weakening.files
+	uses_actions(f.path)
+	walk(f[side], [path, uses])
+	path[count(path) - 1] == "uses"
+	is_string(uses)
+	[[_, name, commit]] := regex.find_all_string_submatch_n(`^([\w.-]+/[\w.-]+)(?:/[^@]+)?@(.+)$`, uses, 1)
+}
+
+# The list of every action allowed names each in a step that never runs.
+uses_actions(path) if {
+	regex.match(`^\.github/.+\.ya?ml$`, path)
+	path != ".github/actions/allowed-actions/action.yml"
+}
+
 kind_of(thing) := "a chart" if {
 	regex.match(`^(HelmRelease|OCIRepository) `, thing)
 } else := "an image"
@@ -159,6 +212,30 @@ moved contains {"what": name, "kind": kind, "how": $"{before} to {after}"} if {
 	kind := on_a_site[name]
 	before := versions.before[name]
 	before != after
+}
+
+# What moves that no check of a pull request uses, and what would be the first
+# to use it.
+unused contains {"what": name, "how": $"{before} to {after}", "first": first} if {
+	some name, after in versions.after
+	first := used_first_by[name]
+	before := versions.before[name]
+	before != after
+}
+
+unused contains {"what": $"The provider {name}", "how": $"{before} to {after}", "first": "The next converge"} if {
+	some path, name
+	after := providers.after[path][name]
+	before := providers.before[path][name]
+	before != after
+}
+
+unused contains {"what": $"The action {name}", "how": how, "first": "main"} if {
+	some path, name
+	arrived := actions.after[path][name] - actions.before[path][name]
+	count(arrived) > 0
+	not name in actions_checks_use
+	how := $"{concat(", ", sort(actions.before[path][name]))} to {concat(", ", sort(arrived))}"
 }
 
 # The charts the change moves that a mock-up of a site can try: something says
@@ -203,9 +280,15 @@ deny contains msg if {
 }
 
 deny contains msg if {
+	some move in unused
+	msg := $"{move.what} moves to another version ({move.how}), and no check of a pull request uses it. {move.first} would be the first to use the new one, so it waits until a check does and policy/conftest/rules/site_updates_are_run says so (#1449, #1466)"
+}
+
+deny contains msg if {
 	some name, after in versions.after
 	object.get(versions, ["before", name], "") != after
 	not on_a_site[name]
+	not used_first_by[name]
 	not name in tools
 	msg := $"{versions_file} moves {name}, and nothing says whether a site runs it. Name it in policy/conftest/rules/site_updates_are_run, in a change of its own first: this one is judged by main's copy"
 }
@@ -229,6 +312,10 @@ was_read(f, side) if f[side] != null
 holds_versions(path) if path == versions_file
 
 holds_versions(path) if applied(path)
+
+holds_versions(path) if locks_providers(path)
+
+holds_versions(path) if uses_actions(path)
 
 sides_there("A") := {"after"}
 

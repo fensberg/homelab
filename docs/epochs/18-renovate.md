@@ -680,6 +680,20 @@ could hold back others with nobody knowing.
   the lock can hand a check. A change that raises the `go` line of a `go.mod`
   past the Go in the image still comes after the change that moves Go: the
   half that downloads runs only what the image holds.
+- **Nor of what the rule never looked at (2026-12-29, the operator, #1449 and
+  #1466).** Every open update was read for a green it had not earned. None that
+  was wholly green had one, and the red of #1234 hid two: a provider, which a
+  pull request only plans with no network, and an action that `main` alone uses.
+  `age`, `rclone`, `uv` and `talosctl` were listed as tools and taken by no
+  check. All are refused now, and an action by its name, so one nobody placed is
+  refused too. Two tests hold the lists: one to what the workflows of a pull
+  request take and use, in both directions, and one to the kinds of file
+  Renovate moves versions in.
+- **They stay refused until a check uses them.** For `age`, `rclone` and `uv`
+  that can be a test that runs the real program. What counts as having tried a
+  provider is not decided: a pull request holds no credential, and is not to
+  get one. It comes before #1446, which takes refused updates out of the shared
+  pull request, and with them the red that hid these.
 - **What it held when it was made.** Of 17 open updates it refused 10. Three
   of those had been green: the monitoring chart, Cilium and Kubernetes. Of the
   last 40 merges it would have refused three, each an update to a site.
@@ -1194,6 +1208,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-28 | An update to what a site runs is refused until a check has run it over the version before (#1409): three open ones were green with nothing having started them                 |
 | 2026-12-29 | The charts we install are kept here, so what they make of our settings is tested and no person has to read each new one (#1409)                                                |
 | 2026-12-29 | A run that had no problem ended red: it could not take its own cache away, which is its image's user's. The image takes it away now (#1400)                                    |
+| 2026-12-29 | An update of a provider, an action or a tool that no check of a pull request uses is refused, and tests hold the lists to the workflows (#1449, #1466)                         |
 
 ## Deferred
 

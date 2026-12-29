@@ -150,10 +150,69 @@ test_a_change_to_what_tries_it_is_not_let_through_with_it if {
 		"scripts/tasks/mock-up/works/traefik.sh",
 		"taskfile.yml",
 	] {
-		denied := site_updates_are_run.deny with input as tried([moving, file(path, "M", null, null)], ["traefik"])
+		denied := site_updates_are_run.deny with input as tried([moving, file(path, "M", {}, {})], ["traefik"])
 		count(denied) == 1
 		says(denied, $"also changes what tries it: {path}")
 	}
 }
 
 tried(files, names) := [{"path": "change.json", "contents": {"weakening": {"files": files, "proof_reasons": {}, "tried": names}}}]
+
+test_every_tool_no_check_uses_is_refused_when_it_moves if {
+	every name, first in site_updates_are_run.used_first_by {
+		denied := site_updates_are_run.deny with input as change([env({name: "1.0", "GO_VERSION": "1"}, {name: "1.1", "GO_VERSION": "1"})])
+		count(denied) == 1
+		says(denied, $"{name} moves to another version (1.0 to 1.1), and no check of a pull request uses it. {first} would be the first")
+	}
+}
+
+lock := "management/cluster/.terraform.lock.hcl"
+
+locked(version, hash) := {"provider": {"registry.opentofu.org/tailscale/tailscale": [{"version": version, "hashes": [hash]}]}}
+
+test_a_provider_that_moves_is_refused if {
+	denied := site_updates_are_run.deny with input as change([file(lock, "M", locked("0.29.2", "h1:a"), locked("0.30.0", "h1:b"))])
+	count(denied) == 1
+	says(denied, "The provider tailscale/tailscale moves to another version (0.29.2 to 0.30.0)")
+}
+
+test_a_provider_that_stays_or_is_new_or_goes_is_no_update if {
+	count(site_updates_are_run.deny) == 0 with input as change([file(lock, "M", locked("0.29.2", "h1:a"), locked("0.29.2", "h1:b"))])
+	count(site_updates_are_run.deny) == 0 with input as change([file(lock, "A", null, locked("0.29.2", "h1:a"))])
+	count(site_updates_are_run.deny) == 0 with input as change([file(lock, "M", locked("0.29.2", "h1:a"), {})])
+}
+
+test_a_provider_lock_that_cannot_be_read_is_refused if {
+	says(site_updates_are_run.deny, $"{lock} after this change could not be read") with input as change([file(lock, "M", locked("0.29.2", "h1:a"), null)])
+}
+
+wrapper := ".github/workflows/download-artifact/action.yml"
+
+step(uses) := {"runs": {"steps": [{"name": "it", "uses": uses}]}}
+
+test_an_action_only_main_uses_is_refused_when_it_moves if {
+	denied := site_updates_are_run.deny with input as change([file(wrapper, "M", step("actions/download-artifact@aaa"), step("actions/download-artifact@bbb"))])
+	count(denied) == 1
+	says(denied, "The action actions/download-artifact moves to another version (aaa to bbb)")
+}
+
+test_an_action_a_check_uses_moves_freely if {
+	every action in site_updates_are_run.actions_checks_use {
+		count(site_updates_are_run.deny) == 0 with input as change([file(wrapper, "M", step($"{action}/part@aaa"), step($"{action}/part@bbb"))])
+	}
+}
+
+test_an_action_that_is_new_or_our_own_is_no_update if {
+	count(site_updates_are_run.deny) == 0 with input as change([file(wrapper, "M", step("$/.github/workflows/mobilize"), step("actions/download-artifact@bbb"))])
+	count(site_updates_are_run.deny) == 0 with input as change([file(wrapper, "M", step("$/.github/workflows/a"), step("$/.github/workflows/b"))])
+}
+
+# The list of every action allowed runs none of them.
+test_an_action_moved_where_it_never_runs_is_no_update if {
+	list := ".github/actions/allowed-actions/action.yml"
+	count(site_updates_are_run.deny) == 0 with input as change([file(list, "M", step("actions/download-artifact@aaa"), step("actions/download-artifact@bbb"))])
+}
+
+test_a_workflow_that_cannot_be_read_is_refused if {
+	says(site_updates_are_run.deny, $"{wrapper} after this change could not be read") with input as change([file(wrapper, "M", step("a/b@aaa"), null)])
+}

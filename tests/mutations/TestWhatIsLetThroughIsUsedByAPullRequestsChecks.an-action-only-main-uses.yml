@@ -1,0 +1,7 @@
+guard: TestWhatIsLetThroughIsUsedByAPullRequestsChecks
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: "\t\"actions/checkout\",\n"
+replace: "\t\"actions/checkout\",\n\t\"actions/download-artifact\",\n"
+mentions: "lets an update of the action actions/download-artifact through"
+why: >
+  Only the fabricator and the deploy use it, and both run on main (#1466).
