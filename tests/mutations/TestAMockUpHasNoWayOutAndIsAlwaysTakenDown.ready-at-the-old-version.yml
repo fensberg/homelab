@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'if [ "$runs" != "$version" ]; then'
+replace: "if false; then"
+mentions: 'did not fail saying "is what was asked for"'
+why: >
+  Ready at the version the site has is no update, and would be passed for one.
+  (#1409)

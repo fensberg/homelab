@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'kubectl -n "asked-$side" wait certificate/asked-for'
+replace: "true certificate/asked-for"
+mentions: 'did not fail saying "no certificate"'
+why: >
+  An update whose pods start and which gives no certificate is not delivered.
+  (#1409)

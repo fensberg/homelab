@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "then .spec.url = $here else . end"
+replace: "then . else . end"
+mentions: "which the machines cannot reach"
+why: >
+  The machines have no way out, so a chart that is not served to them is never
+  installed. (#1409)
