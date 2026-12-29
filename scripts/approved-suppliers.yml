@@ -589,11 +589,16 @@ endpoints:
     reason: >-
       Where quay.io, already a registry above, sends whoever pulls an image
       for its files. For the copies of a site's images that its mock-up runs.
+      The same of docker.io, a registry above too: the host that serves it, and
+      the one it sends whoever pulls to. Grafana's image and the volume
+      provisioner's come from there.
     hosts:
       - cdn.quay.io:443
       - cdn01.quay.io:443
       - cdn02.quay.io:443
       - cdn03.quay.io:443
+      - production.cloudfront.docker.com:443
+      - registry-1.docker.io:443
 
   - group: container-mirrors
     reason: Pulling the analysis images the pull request lanes run in.
@@ -1452,6 +1457,7 @@ egress:
       - api.github.com:443
       - archive.ubuntu.com:443
       - assets.factory.talos.dev:443
+      - auth.docker.io:443
       - azure.archive.ubuntu.com:80
       - cdn.quay.io:443
       - cdn01.quay.io:443
@@ -1464,13 +1470,17 @@ egress:
       - ghcr.io:443
       - github.com:443
       - objects.githubusercontent.com:443
+      - openebs.github.io:443
       - packages.microsoft.com:443
       - pkg-containers.githubusercontent.com:443
+      - production.cloudfront.docker.com:443
       - prometheus-community.github.io:443
       - quay.io:443
+      - registry-1.docker.io:443
       - registry.k8s.io:443
       - release-assets.githubusercontent.com:443
       - security.ubuntu.com:443
+      - traefik.github.io:443
       - us-central1-docker.pkg.dev:443
       - us-east1-docker.pkg.dev:443
       - us-east4-docker.pkg.dev:443
