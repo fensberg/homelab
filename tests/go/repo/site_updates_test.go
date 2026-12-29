@@ -16,7 +16,7 @@ import (
 // terminal. The rule's own tests hold what it refuses; this holds that it is
 // asked, and is handed the versions as the files have them.
 func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
-	heavy(t, "runs Semgrep, OPA and Conftest over four changes, twice each, seconds a time")
+	heavy(t, "runs Semgrep, OPA and Conftest over five changes, twice each, seconds a time")
 	// covers: shell:scripts/tasks/gate/weakening/judge.sh
 	root := repository(t).CopyOf(t,
 		"scripts/tasks/gate/weakening.sh",
@@ -36,15 +36,16 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 	}
 	// A chart as this repository writes one: behind the namespace it goes
 	// in, so the first object of the file is not the one that moves.
-	const chart, versions = "modules/infrastructure/x.yaml", "scripts/versions.env"
+	const chart, untried, versions = "modules/infrastructure/x.yaml", "modules/infrastructure/other.yaml", "scripts/versions.env"
 	at := func(version string) string {
 		return "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: x\n---\n" +
 			"apiVersion: helm.toolkit.fluxcd.io/v2\nkind: HelmRelease\nmetadata:\n  name: x\n" +
 			"spec:\n  chart:\n    spec:\n      version: " + version + "\n"
 	}
 	root.Write(t, chart, at("1.0.0"))
+	root.Write(t, untried, strings.ReplaceAll(at("1.0.0"), "name: x", "name: other"))
 	root.Write(t, versions, "# what is pinned\nGO_VERSION=1.0.0\nTALOS_VERSION=v1.0.0\n")
-	// Something says how to tell that chart x works.
+	// Something says how to tell that chart x works, and nothing that the other does.
 	root.Write(t, "scripts/tasks/mock-up/works/x.sh", "true\n")
 	root.Commit(t, "main")
 	main := git("rev-parse", "HEAD")
@@ -54,7 +55,8 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 		refused          string
 		tried            string // what a mock-up is to try, by the same reading
 	}{
-		{"chart", chart, at("2.0.0"), "HelmRelease x moves to another version", `["x"]`},
+		{"chart", chart, at("2.0.0"), "", `["x"]`},
+		{"untried", untried, strings.ReplaceAll(at("2.0.0"), "name: x", "name: other"), "HelmRelease other moves to another version", "[]"},
 		{"talos", versions, "GO_VERSION=1.0.0\nTALOS_VERSION=v2.0.0\n", "TALOS_VERSION moves to another version (v1.0.0 to v2.0.0)", "[]"},
 		{"unreadable", chart, "kind: [\n", chart + " after this change could not be read", "[]"},
 		{"tool", versions, "GO_VERSION=2.0.0\nTALOS_VERSION=v1.0.0\n", "", "[]"},
@@ -76,7 +78,7 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 		stdout, stderr, err := judge()
 		out := string(stdout) + string(stderr)
 		if c.refused == "" && err != nil {
-			t.Errorf("%s: a tool's update was refused: %v\n%s", c.name, err, out)
+			t.Errorf("%s: an update that a check runs was refused: %v\n%s", c.name, err, out)
 		}
 		if c.refused != "" && (err == nil || !strings.Contains(out, c.refused)) {
 			t.Errorf("%s: an update nothing has run was let through, or refused without saying %q: %v\n%s", c.name, c.refused, err, out)

@@ -1,0 +1,9 @@
+guard: TestTheGatePassesOnlyWhatEveryOwedLaneSays
+file: scripts/tasks/gate/all-passed.sh
+find: 'if [ -n "${unsaid}" ]; then'
+replace: "if false; then"
+mentions: "the run has no mock-up"
+why: >-
+  The rule lets a chart through because a mock-up tries it, and leaves whether
+  it works to this gate. A run with no such job would then be green with
+  nothing having run the update.

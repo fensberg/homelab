@@ -107,7 +107,7 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
 	root := repository(t).CopyOf(t, "scripts/tasks/gate/all-passed.sh")
 	root.Write(t, "scripts/tasks/gate/main-failing.sh", `printf '%s\n' "removal=${NOW_REMOVAL:-false}"`+"\n")
 	root.Commit(t, "base")
-	const passed = `{"already-tested":{"result":"success"},"main-failing":{"result":"success"},"unit":{"result":"success"},"shards":{"result":"success","outputs":{"mutation":"[{\"i\":1,\"n\":1}]"}},"mutation":{"result":"success"},"removal":{"result":"success"}}`
+	const passed = `{"already-tested":{"result":"success"},"main-failing":{"result":"success"},"unit":{"result":"success"},"shards":{"result":"success","outputs":{"mutation":"[{\"i\":1,\"n\":1}]"}},"mutation":{"result":"success"},"removal":{"result":"success"},"updates-to-try":{"result":"success","outputs":{"sites":"[]"}},"mock-up":{"result":"skipped"}}`
 	failing := func(lane, result string) string {
 		return strings.Replace(passed, `"`+lane+`":{"result":"success"}`, `"`+lane+`":{"result":"`+result+`"}`, 1)
 	}
@@ -121,9 +121,10 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
 	// The sites an update is owed a mock-up of, whether that could be said,
 	// and what became of the mock-up.
 	owes := func(sites, result, mockUp string) string {
-		return strings.TrimSuffix(passed, "}") + `,"updates-to-try":{"result":"` + result + `","outputs":{"sites":"` + sites +
-			`"}},"mock-up":{"result":"` + mockUp + `"}}`
+		return strings.Replace(passed, `"updates-to-try":{"result":"success","outputs":{"sites":"[]"}},"mock-up":{"result":"skipped"}`,
+			`"updates-to-try":{"result":"`+result+`","outputs":{"sites":"`+sites+`"}},"mock-up":{"result":"`+mockUp+`"}`, 1)
 	}
+	without := func(job string) string { return strings.Replace(passed, `"`+job+`":`, `"another":`, 1) }
 	gate := func(env ...string) (string, error) {
 		t.Helper()
 		out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: append([]string{
@@ -158,6 +159,9 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
 		{"an update was owed a mock-up and got none", "mock-up finished as skipped", []string{"NEEDS=" + owes(`[\"site0\"]`, "success", "skipped")}},
 		{"nobody said whether there is an update to try", "mock-up finished as skipped", []string{"NEEDS=" + owes("", "success", "skipped")}},
 		{"it could not be told whether there is an update to try", "mock-up finished as skipped", []string{"NEEDS=" + owes("[]", "failure", "skipped")}},
+		{"the run has no mock-up", "this run has no mock-up, so nobody said", []string{"NEEDS=" + without("mock-up")}},
+		{"the run does not ask for updates", "this run has no updates-to-try, so nobody said", []string{"NEEDS=" + without("updates-to-try")}},
+		{"on main, no update is tried", "", []string{"EVENT=push", "NEEDS=" + without("mock-up")}},
 		{"an update set aside owes the mutation lane to the queue", "", []string{"HEAD_BRANCH=renovate/parked-a-version", "NEEDS=" + failing("mutation", "skipped")}},
 		{"an update set aside, with a lane that failed", "unit finished as failure", []string{"HEAD_BRANCH=renovate/parked-a-version", "NEEDS=" + failing("unit", "failure")}},
 		{"the queue, where that update owes it", "mutation finished as skipped", []string{"EVENT=merge_group", "HEAD_BRANCH=renovate/parked-a-version", "NEEDS=" + failing("mutation", "skipped")}},

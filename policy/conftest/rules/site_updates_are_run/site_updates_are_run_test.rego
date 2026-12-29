@@ -107,8 +107,7 @@ test_an_image_in_a_charts_values_is_refused if {
 }
 
 # What a mock-up can try is a chart that moves and that something says how to
-# tell the works of. It is handed on, and is refused all the same until the
-# merge gate asks for the mock-up.
+# tell the works of. It is handed on.
 test_only_a_chart_that_moves_and_has_a_test_is_tried if {
 	moves := [
 		file(controller, "M", [chart("41", "v3")], [chart("43", "v3")]),
@@ -118,7 +117,43 @@ test_only_a_chart_that_moves_and_has_a_test_is_tried if {
 	site_updates_are_run.to_try == set() with input as tried(moves, ["cert-manager"])
 	stays := [file(controller, "M", [chart("41", "v3")], [chart("41", "v3")])]
 	site_updates_are_run.to_try == set() with input as tried(stays, ["traefik"])
-	says(site_updates_are_run.deny, "HelmRelease traefik moves") with input as tried(moves, ["traefik"])
+}
+
+moving := file(controller, "M", [chart("41", "v3")], [chart("43", "v4")])
+
+test_a_chart_a_mock_up_tries_is_let_through if {
+	count(site_updates_are_run.deny) == 0 with input as tried([moving, file("tests/charts/traefik.tgz", "M", null, null)], ["traefik"])
+	says(site_updates_are_run.deny, "HelmRelease traefik moves") with input as tried([moving], ["cert-manager"])
+}
+
+test_what_moves_beside_a_tried_chart_is_still_refused if {
+	other := file("infrastructure/controllers/t.yaml", "M", [pod("t:1")], [pod("t:2")])
+	denied := site_updates_are_run.deny with input as tried([moving, other, env({"TALOS_VERSION": "v1"}, {"TALOS_VERSION": "v2"})], ["traefik", "tunnel"])
+	count(denied) == 2
+	says(denied, "Deployment tunnel moves")
+	says(denied, "TALOS_VERSION moves")
+}
+
+test_a_chart_taken_from_a_source_of_its_own_is_still_refused if {
+	source := {"kind": "OCIRepository", "metadata": {"name": "traefik"}, "spec": {"ref": {"tag": "1"}}}
+	moved := json.patch(source, [{"op": "replace", "path": "/spec/ref/tag", "value": "2"}])
+	says(site_updates_are_run.deny, "OCIRepository traefik moves") with input as tried([file(controller, "M", [source], [moved])], ["traefik"])
+}
+
+# The mock-up is run as the change has it, so a change to it could say that
+# anything works.
+test_a_change_to_what_tries_it_is_not_let_through_with_it if {
+	every path in [
+		".github/workflows/pr-validation.yml",
+		"scripts/take-delivery.sh",
+		"scripts/tasks/mock-up.sh",
+		"scripts/tasks/mock-up/works/traefik.sh",
+		"taskfile.yml",
+	] {
+		denied := site_updates_are_run.deny with input as tried([moving, file(path, "M", null, null)], ["traefik"])
+		count(denied) == 1
+		says(denied, $"also changes what tries it: {path}")
+	}
 }
 
 tried(files, names) := [{"path": "change.json", "contents": {"weakening": {"files": files, "proof_reasons": {}, "tried": names}}}]

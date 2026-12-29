@@ -80,11 +80,13 @@ belt=(
 # it changes, changes nothing that is right already, and needs no root:
 # everything lands under ~/.local, ahead of an older copy elsewhere on PATH.
 toolbelt() {
-	local scripts root whole
+	local scripts root
+	local whole
 	scripts="$(cd "$(dirname "$0")" && pwd)"
 	root="$(dirname "$scripts")"
 	whole="$HOME/.local/share/deliveries/whole"
 	mkdir -p "$whole"
+	mkdir -p "$HOME/.local/share/deliveries"
 
 	# One at a time: two checkouts may commit at once, and both would write
 	# the same files.

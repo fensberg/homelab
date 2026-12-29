@@ -54,9 +54,12 @@ var Controllers = map[string]string{
 // security's guard counts them as moved with NodeVersion.
 const (
 	WorkstationPath = "scripts/install-dependencies.sh"
-	NodeVersion     = "NODE_VERSION"
-	GoVersion       = "GO_VERSION"
 	NodeSum         = "NODE_SHA256="
+)
+
+const (
+	NodeVersion = "NODE_VERSION"
+	GoVersion   = "GO_VERSION"
 )
 
 // FluxRenderPath is what Flux's install is rendered from, with the digest of
