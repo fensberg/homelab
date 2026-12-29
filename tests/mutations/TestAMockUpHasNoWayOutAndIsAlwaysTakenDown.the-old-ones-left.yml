@@ -1,0 +1,7 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "kubectl -n asked-before wait secret/asked-for"
+replace: "true secret/asked-for"
+mentions: 'did not fail saying "not renewed"'
+why: >
+  What a site has from the version before is the new one's to keep going. (#1409)

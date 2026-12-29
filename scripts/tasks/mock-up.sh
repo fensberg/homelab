@@ -8,6 +8,10 @@
 # recorded, at the versions of the release the site runs. Then the site's
 # network, and Flux's install.
 #
+# THEN THE UPDATE. cert-manager is put on it as main has it, which is what the
+# site runs, and moved to what this checkout has, by the Flux that would move
+# it on the site. It has to give a certificate before and after.
+#
 # FETCH, THEN BUILD. Everything is downloaded first. The machines start with
 # no way out (--airgapped) and read their images from a copy on this host, so
 # nothing they run can reach anybody.
@@ -23,20 +27,23 @@ set -euo pipefail
 name=mock-up
 network=10.5.0
 host="$network.1" control="$network.2"
-port=5000
+port=5000 charts_port=5001
 here="$PWD/scripts/tasks/mock-up"
 
 work="$(mktemp -d)"
+serving=
 cluster() {
 	sudo env "HOME=$HOME" "$(command -v talosctl)" cluster "$@" --name "$name" --state "$work/state"
 }
 finish() {
 	local ended=$?
+	[ -z "$serving" ] || kill "$serving" || true
 	if [ -d "$work/state" ]; then
 		if [ "$ended" != 0 ]; then
 			if [ -f "$work/kubeconfig" ]; then
 				echo "What its pods are doing, and what Kubernetes warned of:"
 				kubectl get pods --all-namespaces --output wide || true
+				kubectl get helmreleases --all-namespaces || true
 				kubectl get events --all-namespaces --field-selector type=Warning || true
 			fi
 			echo "What each machine said last:"
@@ -81,9 +88,48 @@ curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$work/machine.qcow2" "$url"
 echo "$hash  $work/machine.qcow2" | sha256sum --check --quiet
 qemu-img convert -O raw "$work/machine.qcow2" "$work/machine.raw"
 
+# The chart a file of infrastructure/controllers installs, as Flux reads it:
+# its namespace, release, chart, version and repository.
+as_json() { kubectl patch --local -f "$1" --type merge -p '{}' -o json; }
+chart_of() {
+	jq -ers '(.[] | select(.kind == "HelmRepository").spec.url) as $from
+		| .[] | select(.kind == "HelmRelease")
+		| [.metadata.namespace, .metadata.name, .spec.chart.spec.chart, .spec.chart.spec.version, $from] | @tsv' "$1"
+}
+
+# What moves, on both sides: the chart itself, what it would run, and what the
+# mock-up's Flux is told, which is the site's with the chart taken from here.
+moves=infrastructure/controllers/cert-manager.yaml
+git show "origin/main:$moves" >"$work/before.yaml"
+cp "$moves" "$work/after.yaml"
+mkdir "$work/charts"
+for side in before after; do
+	as_json "$work/$side.yaml" >"$work/$side.json"
+	chart_of "$work/$side.json" >"$work/$side.chart"
+	IFS=$'\t' read -r namespace release chart version from <"$work/$side.chart"
+	helm pull "$chart" --repo "$from" --version "$version" --destination "$work/charts"
+	jq 'select(.kind == "HelmRelease").spec.values' "$work/$side.json" >"$work/$side.values"
+	helm template "$release" "$work/charts/$chart-$version.tgz" --namespace "$namespace" \
+		--values "$work/$side.values" --api-versions monitoring.coreos.com/v1 >"$work/$side.rendered"
+	jq --arg here "http://$host:$charts_port" \
+		'if .kind == "HelmRepository" then .spec.url = $here else . end' "$work/$side.json" >"$work/$side.told"
+	echo "$release $side: $version"
+done
+helm repo index "$work/charts"
+
+# The kinds its chart makes and does not bring. A site has them from its
+# monitoring.
+git show origin/main:infrastructure/controllers/kube-prometheus-stack.yaml >"$work/monitoring.yaml"
+as_json "$work/monitoring.yaml" >"$work/monitoring.json"
+chart_of "$work/monitoring.json" >"$work/monitoring.chart"
+IFS=$'\t' read -r _ _ chart version from <"$work/monitoring.chart"
+helm show crds "$chart" --repo "$from" --version "$version" >"$work/monitoring-kinds.yaml"
+git show origin/main:infrastructure/controllers/uncounted-pods.yaml >"$work/uncounted-pods.yaml"
+
 {
 	talosctl image k8s-bundle --k8s-version "v$kubernetes"
-	sed -nE 's/^ *(- )?image: *"?([^" ]+)"?$/\2/p' "$work/network.yaml" "$work/flux.yaml"
+	sed -nE 's/^ *(- )?image: *"?([^" ]+)"?$/\2/p' "$work/network.yaml" "$work/flux.yaml" \
+		"$work/before.rendered" "$work/after.rendered"
 } | sort -u >"$work/images"
 talosctl image cache-create --layout flat --cosign-signatures=false \
 	--image-cache-path "$work/images-kept" --images=- <"$work/images"
@@ -137,5 +183,39 @@ if pull registry.k8s.io/pause:3.1; then
 	exit 1
 fi
 
+# --- The update ---------------------------------------------------------------
+
+python3 -m http.server --bind "$host" --directory "$work/charts" "$charts_port" &
+serving=$!
+kubectl apply --server-side -f "$work/monitoring-kinds.yaml"
+# A pod a site would refuse is refused here.
+kubectl apply -f "$work/uncounted-pods.yaml"
+kubectl create namespace "$namespace"
+
+for side in before after; do
+	IFS=$'\t' read -r namespace release _ version _ <"$work/$side.chart"
+	kubectl apply -f "$work/$side.told"
+	kubectl -n "$namespace" wait "helmrelease/$release" --for=condition=Ready --timeout=10m
+	runs="$(kubectl -n "$namespace" get "helmrelease/$release" -o jsonpath='{.status.history[0].chartVersion}')"
+	if [ "$runs" != "$version" ]; then
+		echo "::error::$release says it is ready at ${runs:-no version}, and $version is what was asked for" >&2
+		exit 1
+	fi
+	# It answers once it has given itself the certificate it is asked with.
+	kubectl wait validatingwebhookconfiguration/cert-manager-webhook \
+		--for=jsonpath='{.webhooks[0].clientConfig.caBundle}' --timeout=2m
+	kubectl create namespace "asked-$side"
+	kubectl -n "asked-$side" apply -f "$here/cert-manager.yaml"
+	kubectl -n "asked-$side" wait certificate/asked-for --for=condition=Ready --timeout=2m
+done
+# What was asked of the version before is this one's to renew.
+kubectl -n asked-before delete secret/asked-for
+kubectl -n asked-before wait secret/asked-for --for=create --timeout=2m
+
+if cmp -s "$work/before.json" "$work/after.json"; then
+	echo "$release $version gives certificates. It is what the site runs, so NOTHING WAS MOVED."
+else
+	echo "$release was moved from $(cut -f4 "$work/before.chart") to $version, and gives certificates."
+fi
 echo "$SITE's mock-up is up and has no way out. This host's memory, with it running:"
 free -m
