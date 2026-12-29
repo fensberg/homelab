@@ -53,7 +53,7 @@ jobs:
       - name: Mobilize
         uses: $/.github/workflows/mobilize
       - name: "Dependency Review"
-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        uses: $/.github/workflows/dependency-review
         with:
           # The bar, and what is accepted by name.
           config-file: ./.github/dependency-review.yml

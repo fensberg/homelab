@@ -1,9 +1,9 @@
 guard: TestTheConfigurationRulesHold
 rule: allowed_actions_probe
 file: .github/actions/allowed-actions/action.yml
-find: "uses: actions/download-artifact@"
-replace: "uses: actions/download-artifact@v"
-mentions: "does not reference an action at a full commit. Each step of the probe only references an action"
+find: "uses: $/.github/workflows/download-artifact"
+replace: "uses: actions/download-artifact@v8"
+mentions: "does not reach an action through one of ours. Each step of the probe only names the action under .github/workflows"
 why: >
-  The setting allows actions by commit. A probe step on a tag proves the
-  tag, which is not what any job runs.
+  A probe step that names an action itself proves a version of its own, which
+  is not the one any job runs and is one more to move.

@@ -17,10 +17,10 @@
 #   - the job names no action but ours, and only that one. An action a
 #     workflow names itself is checked before any of its jobs start, so one
 #     just added to the list would stop the converge that allows it (#1266);
-#   - ours references every action the setting allows, and nothing else, each
-#     at a full commit. Any commit of an action proves it, as the setting
-#     allows the action at every commit, so the probe's commits are witnesses
-#     and need not move when a workflow's do;
+#   - ours reaches every action the setting allows, and nothing else, each
+#     through the action of ours that holds its commit. Any commit of an action
+#     proves it, as the setting allows the action at every commit, so the one
+#     the workflows use does, and it is written once (action_commits);
 #   - it runs nothing: every step only references an action, under the one
 #     condition that is never true - github.run_attempt == '0', as a run's
 #     first attempt is 1 - worked out when the job runs, so the platform
@@ -64,12 +64,15 @@ steps contains [where, i, step] if {
 	some i, step in lib.steps_of(where)
 }
 
-witnessed contains split(step.uses, "@")[0] if {
-	some [_, _, step] in steps
-	is_string(step.uses)
-}
+# ours is where the action of ours a step names is, and nowhere for any other.
+ours(step) := trim_prefix(object.get(step, "uses", ""), "$/")
 
-pinned := `^[^@]+@[0-9a-f]{40}$`
+witnessed contains split(inner.uses, "@")[0] if {
+	some [_, _, step] in steps
+	some inner in lib.steps_of(ours(step))
+	is_string(inner.uses)
+	not startswith(inner.uses, "$/")
+}
 
 # never is the one condition a probe's step has: a run's first attempt is 1.
 never := "github.run_attempt == '0'"
@@ -105,7 +108,7 @@ deny contains msg if {
 	count(probe) > 0
 	some name in allowed
 	not name in witnessed
-	msg := $"the allowed-actions probe does not reference {name}, so a setting that refuses it would pass the probe. Give it a step using {name} at any commit of it."
+	msg := $"the allowed-actions probe does not reference {name}, so a setting that refuses it would pass the probe. Give it a step using the action of ours under .github/workflows that holds the commit of {name}."
 }
 
 deny contains msg if {
@@ -116,8 +119,8 @@ deny contains msg if {
 
 deny contains msg if {
 	some [where, i, step] in steps
-	not regex.match(pinned, object.get(step, "uses", ""))
-	msg := $"{where}: step {i} does not reference an action at a full commit. Each step of the probe only references an action, as owner/repository[/path]@<40-hex commit>."
+	not lib.steps_of(ours(step))
+	msg := $"{where}: step {i} does not reach an action through one of ours. Each step of the probe only names the action under .github/workflows that holds an allowed action's commit, as $/.github/workflows/<name>."
 }
 
 deny contains msg if {

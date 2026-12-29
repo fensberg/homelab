@@ -1,0 +1,20 @@
+# The one place the actions/dependency-review-action commit is written.
+#
+# .github/workflows/dependency-review.yml runs it, and
+# .github/actions/allowed-actions reaches it to prove that the repository
+# allows it.
+name: "Dependency Review"
+description: Refuse a pull request that brings in a dependency with a known vulnerability.
+
+inputs:
+  config-file:
+    description: The bar, and what is accepted by name.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Dependency Review
+      uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      with:
+        config-file: ${{ inputs.config-file }}

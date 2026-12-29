@@ -1,0 +1,21 @@
+# The one place the ossf/scorecard-action commit is written.
+#
+# .github/workflows/scorecard.yml runs it, and .github/actions/allowed-actions
+# reaches it to prove that the repository allows it.
+name: "Scorecard"
+description: Grade the repository with the OpenSSF Scorecard.
+
+inputs:
+  results_file:
+    description: Where the findings are written, as SARIF.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Run OpenSSF Scorecard
+      uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+      with:
+        results_file: ${{ inputs.results_file }}
+        results_format: sarif
+        publish_results: true

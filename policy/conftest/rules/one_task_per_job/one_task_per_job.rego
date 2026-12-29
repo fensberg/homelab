@@ -17,7 +17,7 @@
 #     wrap that a person would run. Followed by a task that reads what it
 #     found, as CodeQL's pull-request run is (#1104), its actions are that
 #     job's setup, and the job is held to its one task like any other.
-#   - The allowed-actions probe references every allowed action and runs
+#   - The allowed-actions probe reaches every allowed action and runs
 #     none (allowed_actions_probe); a task would be one more thing it ran.
 #   - A job that checks nothing out runs none of the change's code, on
 #     purpose: it holds the token that writes on the pull request, or it is
@@ -42,9 +42,9 @@ setup := {
 # Ours, that run the command they are handed.
 wrappers := {".github/workflows/masked", ".github/workflows/offline", ".github/workflows/main-gate"}
 
-githubs_own := {"github/codeql-action", "ossf/scorecard-action", "actions/dependency-review-action"}
-
-repository_of(uses) := concat("/", array.slice(split(split(uses, "@")[0], "/"), 0, 2))
+# GitHub's analysis, as GitHub ships it, each held in one place of ours
+# (action_commits).
+githubs_own := {".github/workflows/codeql", ".github/workflows/dependency-review", ".github/workflows/scorecard"}
 
 is_setup(step) if lib.same_repo_action(object.get(step, "uses", "")) in setup
 
@@ -56,11 +56,7 @@ is_command(step) if is_string(step.run)
 
 is_command(step) if lib.same_repo_action(object.get(step, "uses", "")) in wrappers
 
-githubs_own_step(step) if repository_of(object.get(step, "uses", "")) in githubs_own
-
-# CodeQL's init and analyze, held in one place for the two jobs that run them
-# (action_commits): still GitHub's analysis, as GitHub ships it.
-githubs_own_step(step) if lib.same_repo_action(object.get(step, "uses", "")) == ".github/workflows/codeql"
+githubs_own_step(step) if lib.same_repo_action(object.get(step, "uses", "")) in githubs_own
 
 analysis_or_setup(step) if githubs_own_step(step)
 

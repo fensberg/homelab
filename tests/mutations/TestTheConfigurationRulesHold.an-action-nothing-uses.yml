@@ -1,6 +1,6 @@
 guard: TestTheConfigurationRulesHold
 rule: supplier_actions
-file: .github/workflows/scorecard.yml
+file: .github/workflows/scorecard/action.yml
 find: "uses: ossf/scorecard-action@"
 replace: "uses: ossf/scorecard-actions@"
 mentions: "names ossf/scorecard-action, which no workflow uses"

@@ -1,0 +1,9 @@
+guard: TestEverySharedScriptIsNamedAndEveryNameIsAScript
+file: .github/actions/allowed-actions/action.yml
+find: "      if: github.run_attempt == '0'\n      uses: $/.github/workflows/github-script\n"
+replace: "      if: github.run_attempt != '0'\n      uses: $/.github/workflows/github-script\n"
+mentions: 'names the shared script ""'
+why: >
+  A step that never runs names no script, and only the condition that is never
+  true makes it one. Under any other the step can run, and it stops there
+  without the name of a script.
