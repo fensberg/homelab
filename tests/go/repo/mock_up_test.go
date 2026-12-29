@@ -33,7 +33,7 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 	}{
 		"it comes up":                       {image, "", "*/pause:3.1[0-9]*", true, ""},
 		"another image than was ordered":    {"another", "", "*", false, "did NOT match"},
-		"what it runs never gets ready":     {image, `case "$*" in *pods*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "timed out waiting"},
+		"what it runs never gets ready":     {image, `case "$*" in "wait pods"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "timed out waiting"},
 		"its machines reach the internet":   {image, "", "*", true, "reached the internet"},
 		"its machines cannot pull anything": {image, "", "none", true, "could not pull"},
 	} {
@@ -52,11 +52,12 @@ esac`,
 				"qemu-img": logged("qemu-img"),
 				"sudo":     `exec "$@"`,
 				"free":     "",
-				"kubectl":  logged("kubectl") + c.kubectl,
+				"kubectl":  logged("kubectl") + `case "$*" in "get pods"*) echo "what its pods are doing" ;; esac` + "\n" + c.kubectl,
 				"talosctl": logged("talosctl") + `case "$*" in
 "image k8s-bundle"*) echo registry.k8s.io/pause:3.10.2; echo ghcr.io/siderolabs/kubelet:v1 ;;
 "image cache-create"*) cat >` + calls + `.images ;;
 "cluster create"*) state="$(sed -E 's/.*--state ([^ ]+).*/\1/' <<<"$*")/mock-up"; mkdir -p "$state"; echo "what the machine said last" >"$state/mock-up-worker-1.log"; touch "$(sed -E 's/.*--talosconfig ([^ ]+).*/\1/' <<<"$*")" ;;
+*" kubeconfig "*) touch "${!#}" ;;
 *"image pull"*) case "${!#}" in ` + c.pulls + `) ;; *) echo "could not pull ${!#}" >&2; exit 1 ;; esac ;;
 esac`,
 			})
@@ -92,8 +93,19 @@ esac`,
 				return
 			}
 			// The machines are gone once it ends, and why with them.
-			if told := strings.Contains(said, "what the machine said last"); told != (c.refused != "") {
-				t.Errorf("it printed what its machines said = %v, want it when it fails and only then:\n%s", told, said)
+			for _, reason := range []string{"what the machine said last", "what its pods are doing"} {
+				if told := strings.Contains(said, reason); told != (c.refused != "") {
+					t.Errorf("it printed %q = %v, want it when it fails and only then:\n%s", reason, told, said)
+				}
+			}
+			// One of Flux's controllers has a priority of ours, and no pod without it.
+			applied := func(file string) int {
+				return slices.IndexFunc(asked, func(line string) bool {
+					return strings.HasPrefix(line, "kubectl apply") && strings.HasSuffix(line, file)
+				})
+			}
+			if classes, flux := applied("/priority-classes.yaml"), applied("/flux.yaml"); classes < 0 || flux < classes {
+				t.Errorf("the priorities were applied at call %d and Flux at call %d, want the priorities first:\n%s", classes, flux, body)
 			}
 			// The overlay's image never finishes starting without the overlay's key.
 			if fetched := at("curl "); fetched < 0 || !strings.Contains(asked[fetched], "/"+zone+"/") {

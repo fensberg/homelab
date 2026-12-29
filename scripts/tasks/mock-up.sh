@@ -34,8 +34,13 @@ finish() {
 	local ended=$?
 	if [ -d "$work/state" ]; then
 		if [ "$ended" != 0 ]; then
+			if [ -f "$work/kubeconfig" ]; then
+				echo "What its pods are doing, and what Kubernetes warned of:"
+				kubectl get pods --all-namespaces --output wide || true
+				kubectl get events --all-namespaces --field-selector type=Warning || true
+			fi
 			echo "What each machine said last:"
-			sudo tail -n 60 "$work/state/$name"/*.log || true
+			sudo tail -n 60 "$work/state/$name/$name"-*.log || true
 		fi
 		cluster destroy --force || echo "the mock-up's machines were not removed" >&2
 	fi
@@ -59,6 +64,7 @@ schematic="$(of_release modules/infrastructure/machine-image/machine-image.tf |
 of_release modules/infrastructure/cluster/cni/cilium.yaml >"$work/network.yaml"
 of_release infrastructure/flux-system/namespace.yaml >"$work/flux-namespace.yaml"
 of_release infrastructure/flux-system/gotk-components.yaml >"$work/flux.yaml"
+of_release infrastructure/controllers/priority-classes.yaml >"$work/priority-classes.yaml"
 echo "$SITE runs $release: Talos $talos, Kubernetes $kubernetes"
 
 # --- Fetch --------------------------------------------------------------------
@@ -111,6 +117,9 @@ kubectl apply -f "$work/network.yaml"
 kubectl -n kube-system rollout status daemonset/cilium --timeout=5m
 kubectl wait nodes --all --for=condition=Ready --timeout=5m
 
+# A site's Flux brings these itself. One of its controllers has one of them,
+# and gets no pod before it exists.
+kubectl apply -f "$work/priority-classes.yaml"
 kubectl apply -f "$work/flux-namespace.yaml"
 kubectl apply --server-side -f "$work/flux.yaml"
 kubectl -n flux-system wait deployments --all --for=condition=Available --timeout=5m

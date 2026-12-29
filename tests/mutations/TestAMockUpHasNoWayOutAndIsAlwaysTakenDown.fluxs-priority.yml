@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'kubectl apply -f "$work/priority-classes.yaml"'
+replace: ":"
+mentions: "want the priorities first"
+why: >
+  Flux's notification controller has a priority of ours. Without it Kubernetes
+  makes no pod for it, and the mock-up never comes up. (#1409)
