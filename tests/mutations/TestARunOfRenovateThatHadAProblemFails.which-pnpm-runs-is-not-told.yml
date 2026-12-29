@@ -1,0 +1,8 @@
+guard: TestARunOfRenovateThatHadAProblemFails
+file: scripts/tasks/update/versions.sh
+find: '"${locks}${aside}${fixes}"'
+replace: '"${aside}${fixes}"'
+mentions: "not told which pnpm makes the lock again"
+why: >
+  Renovate then says of every lock made again that it waits, for ever, though
+  pnpm held each package in it to the week.

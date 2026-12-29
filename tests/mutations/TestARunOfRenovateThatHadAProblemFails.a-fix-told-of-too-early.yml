@@ -1,6 +1,6 @@
 guard: TestARunOfRenovateThatHadAProblemFails
 file: scripts/tasks/update/versions.sh
-find: '<<<"${aside}${fixes}"'
+find: '<<<"${locks}${aside}${fixes}"'
 replace: '<<<"${fixes}${aside}"'
 mentions: "a fix is not told of last"
 why: >

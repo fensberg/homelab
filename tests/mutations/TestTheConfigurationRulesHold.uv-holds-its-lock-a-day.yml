@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: release_age
+file: scripts/python/pyproject.toml
+find: 'exclude-newer = "7 days"'
+replace: 'exclude-newer = "1 day"'
+mentions: "a version whose date cannot be read would be proposed"
+why: >
+  Renovate is told the Python lock made again may lack a date, because uv holds
+  what is in it to the week. When uv does not, nothing does.

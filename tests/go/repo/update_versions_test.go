@@ -41,6 +41,10 @@ import (
 // run. So does a place that could not be asked, though not before Renovate has
 // run on what the others said.
 //
+// It is told which pnpm its image has, for the lock made again and nothing
+// else, or it says for ever that such a lock waits. An image that does not say
+// is not taken for one that holds to the week.
+//
 // The program it lets Renovate run reads YAML by running scripts/drafter from
 // the source it was built beside, so that has to be in the image where it is
 // here, and not to be written.
@@ -86,6 +90,7 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 	const noPythonAdvisories = "PyPI's advisories out of reach"
 	const noKinds = "a Renovate that reads no need"
 	const noPythonLock = "uv's lock unread"
+	const noPnpm = "an image that does not say which pnpm it has"
 	uvs := fmt.Sprintf("%x  -\n", sha256.Sum256([]byte(strings.Join(repository(t).DeliveriesLock(t)["fetch:uv"].Lines, "\n")+"\n")))
 	young := func(under string) string {
 		return `{"level":40,"msg":"a lock was not written","branch":"renovate/npm","` + under + `":[` + tooYoung + `]}`
@@ -139,6 +144,7 @@ func TestARunOfRenovateThatHadAProblemFails(t *testing.T) {
 		"a place that cannot be asked": {ran, quiet, "0", false, "Not every place", fix("a") + "; exit 1"},
 		noAdvisories:                   {ran, quiet, "0", false, "Not every place", "[]"},
 		noPythonAdvisories:             {ran, quiet, "0", false, "Not every place", "[]"},
+		noPnpm:                         {ran, quiet, "0", false, "did not say which pnpm it has", "[]"},
 		noPythonLock:                   {ran, quiet, "0", false, "uv would move back what it holds", "[]"},
 		"no vulnerability looked up":   {ran, quiet, "0", false, "No vulnerability was looked up", ""},
 	} {
@@ -175,6 +181,7 @@ esac`,
 if [ -e "$GIVEN" ] && [ -z "$UNPARTED" ]; then echo '[{"author":{"login":"renovate"},"commit":{"message":"x\n\n- b 2 in f"}}]'; else echo '[{"author":{"login":"renovate"},"commit":{"message":"x\n\n- a 2 in f\n- b 2 in f"}}]'; fi ;;
 *pulls*) [ -z "$UNLABELLED" ] || [ ! -e "$GIVEN" ] || exit 22; [ -z "$UNBUILT" ] || [ -z "${RENOVATE_TOKEN:-}" ] || case "$*" in *--config*) exit 22 ;; esac; printf '%s' "$PULLS" ;; */jobs?*) echo '{"total_count":0,"jobs":[]}' ;; */status) echo '{"statuses":[]}' ;; *) echo '[]' ;; esac`,
 				"docker": `case "$*" in
+*" pnpm --version") case "$*" in *"--network none "*) printf '%s\n' "$PNPM" ;; *) exit 1 ;; esac; exit 0 ;;
 *"--entrypoint grep"*) [ -z "$NOKINDS" ] || exit 1; printf '%s\n' /r/modules/datasource/npm/get.js /r/modules/datasource/go/index.js /r/modules/datasource/go/other.js; exit 0 ;;
 esac
 case "$*" in *--dry-run=extract*) printf '%s\n' "$@" >"$GIVEN.reading"; exit 0 ;; esac
@@ -205,7 +212,7 @@ exit "$EXIT"`,
 			if name == parted || name == unparted || name == unasked || name == unaskedAfter {
 				pulls = `[{"number":7,"body":"<!--renovate-debug:eyJsYWJlbHMiOltdfQ==-->","labels":[],"user":{"login":"renovate"},"head":{"ref":"renovate/tools","sha":"abc","repo":{"full_name":"o/r"}}}]`
 			}
-			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "NOKINDS=" + map[bool]string{true: "1"}[name == noKinds], "UNLABELLED=" + map[bool]string{true: "1"}[name == unlabelled], "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "PAST=" + past, "REAL_HOME=" + os.Getenv("HOME"), "HOME=" + filepath.Dir(home), "HELD=" + held[0], "COMPILER=" + compiler,
+			run := parsed.Run{Env: []string{"PATH=" + path, "GIVEN=" + given, "REPORT=" + c.report, "LOG=" + c.log, "SAYS=" + strings.Replace(unread, "{", `{"time":"2026-12-26T21:43:15.1Z",`, 1), "PNPM=" + map[bool]string{true: "no such program", false: "12.3.4"}[name == noPnpm], "NOKINDS=" + map[bool]string{true: "1"}[name == noKinds], "UNLABELLED=" + map[bool]string{true: "1"}[name == unlabelled], "UNBUILT=" + map[bool]string{true: "1"}[name == unbuilt], "EXIT=" + c.exit, "FIXES=" + c.fixes, "MENDS=" + mends, "PAST=" + past, "REAL_HOME=" + os.Getenv("HOME"), "HOME=" + filepath.Dir(home), "HELD=" + held[0], "COMPILER=" + compiler,
 				"RENOVATE_TOKEN=" + token, "UNKEPT=" + map[bool]string{true: "1"}[name == unkept], "UNPARTED=" + map[bool]string{true: "1"}[name == unparted], "UNASKED=" + map[bool]string{true: "1"}[name == unasked], "UNASKEDAFTER=" + map[bool]string{true: "1"}[name == unaskedAfter], "UNDECIDED=" + map[bool]string{true: "1"}[name == undecided], "PULLS=" + pulls,
 				`HELDBACK={"ours":{"Go":"1.2.3","Python":"4.5.6"},"held":[{"by":"","what":"c 1.0: CVE-1"},{"by":"Go","what":"b 2.0"}]}`, "GITHUB_REPOSITORY=o/r", "GITHUB_TOKEN=reads", "GITHUB_RUN_ID=1"}}
 			out, errs, err := repository(t).Invoke(run, "bash", parsed.Here("scripts/tasks/update/versions.sh"))
@@ -217,7 +224,7 @@ exit "$EXIT"`,
 				t.Errorf("does not say %q:\n%s", c.says, said)
 			}
 			args, err := os.ReadFile(given)
-			if c.fixes == "" || name == noPythonLock {
+			if c.fixes == "" || name == noPythonLock || name == noPnpm {
 				if err == nil {
 					t.Error("Renovate ran, told of nothing because nothing was looked up")
 				}
@@ -259,6 +266,9 @@ exit "$EXIT"`,
 			rules, _ := os.ReadFile(given + ".rules")
 			if !strings.Contains(string(args), "RENOVATE_PACKAGE_RULES\n") || !strings.Contains(string(rules), "parked-a") {
 				t.Errorf("Renovate is not told which updates are set aside: it was handed %q", rules)
+			}
+			if of := `"matchManagers":["npm"],"matchUpdateTypes":["lockFileMaintenance"],"constraints":{"pnpm":"12.3.4"}}`; !strings.Contains(string(rules), of) {
+				t.Errorf("Renovate is not told which pnpm makes the lock again, so it says for ever that the lock waits: %q", rules)
 			}
 			if c.fixes != "[]" && strings.Index(string(rules), "has a hole") < strings.Index(string(rules), "parked-a") {
 				t.Errorf("a fix is not told of last, where it wins: %q", rules)
