@@ -567,6 +567,50 @@ func nowhere(everything reading, entries []suppliers.Announced, signed string, t
 	return slices.Compact(gaps)
 }
 
+// exact is a version that names one release, and not a range or the newest.
+var exact = regexp.MustCompile(`^v?\d+(\.\d+)+([-+][0-9A-Za-z.+-]+)?$`)
+
+// writtenTwice lists each thing whose exact version is written in more than
+// one file. They move apart, or an update of one is taken for an update of
+// both (#1446). A tool and its image are one thing where they are of one
+// project and have one name: a project's other images are not.
+//
+// One that Renovate is told to leave still is written by what moves the other,
+// which switchedOff holds it to. An action is held to one place by
+// policy/conftest/rules/action_commits, which reads each of its parts, and
+// each Go module says for itself what it needs.
+func writtenTwice(everything reading, rules []rule, entries []suppliers.Announced, signed string, text func(string) string) []string {
+	files, called := map[string][]string{}, map[string]string{}
+	for _, d := range everything {
+		if !exact.MatchString(d.Version) || d.Manager == deliveries.ReadsActions || d.Manager == "gomod" ||
+			noVersion(d, everything, signed, text) || heldStill(rules, d) {
+			continue
+		}
+		name := d.Package
+		if name == "" {
+			name = d.Name
+		}
+		thing := d.Datasource + " " + name
+		if place, _ := suppliers.PlaceOf(d.Datasource, name, entries); place.Project != "" {
+			thing = place.Project + " " + path.Base(name)
+		}
+		if called[thing] == "" {
+			called[thing] = name
+		}
+		if !slices.Contains(files[thing], d.File) {
+			files[thing] = append(files[thing], d.File)
+		}
+	}
+	var gaps []string
+	for thing, in := range files {
+		if len(in) > 1 {
+			gaps = append(gaps, fmt.Sprintf("%s is written in %s. Keep its version in one of them, and have the order write the other", called[thing], strings.Join(in, " and ")))
+		}
+	}
+	slices.Sort(gaps)
+	return gaps
+}
+
 // touching lists each two fingerprints of different things on lines that
 // touch. Each thing moves in a pull request of its own, git reads lines that
 // touch as one change, and so whichever is merged second is in conflict and
@@ -627,7 +671,7 @@ func guardUpdates(args []string) int {
 		return refusesUpdates(err)
 	}
 	if len(gaps) == 0 {
-		fmt.Printf("Renovate moves every version here, each is locked to a fingerprint where its format has one, its vulnerabilities are announced somewhere, and no two are on lines that touch (%d read).\n", read)
+		fmt.Printf("Renovate moves every version here, each is locked to a fingerprint where its format has one, its vulnerabilities are announced somewhere, none is written in two files, and no two are on lines that touch (%d read).\n", read)
 		return 0
 	}
 	for _, gap := range gaps {
@@ -699,6 +743,7 @@ func findImmovable(everythingFile, movedFile, fingerprintsFile, signed string) (
 	gaps = append(gaps, switchedOff(settings, harmless)...)
 	gaps = append(gaps, immovable(everything, moved, rules, found, signed, text)...)
 	gaps = append(gaps, touching(everything, found, text)...)
+	gaps = append(gaps, writtenTwice(everything, rules, entries, signed, text)...)
 	return append(gaps, nowhere(everything, entries, signed, text)...), len(everything), nil
 }
 

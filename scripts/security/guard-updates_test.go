@@ -102,6 +102,43 @@ func TestVersionsThatMoveApartAreNotOnLinesThatTouch(t *testing.T) {
 	}
 }
 
+// A version written in two files is moved in the one and not the other, and an
+// update of either reads as an update of both.
+func TestAVersionWrittenInTwoFilesIsListed(t *testing.T) {
+	const pins, manifest = "a.env", "b.yaml"
+	tool := from("regex", pins, dependency{Name: "o/tool", Version: "1.2.0", Datasource: deliveries.GitHubReleases})
+	image := func(file, name, version string) dependency {
+		return from("kubernetes", file, dependency{Name: name, Version: version, Datasource: "docker"})
+	}
+	entries := []suppliers.Announced{{Of: "r.example/o/tool", Project: "o/tool"}, {Of: "r.example/pause", Project: "o/tool"}}
+	for name, c := range map[string]struct {
+		rules string
+		read  reading
+		want  string
+	}{
+		"a tool, and its image":         {"", reading{tool, image(manifest, "r.example/o/tool", "1.2.0")}, "o/tool is written in a.env and b.yaml"},
+		"at another version":            {"", reading{tool, image(manifest, "r.example/o/tool", "v1.3.0-rc.1")}, "o/tool is written in a.env and b.yaml"},
+		"an image in two manifests":     {"", reading{image(manifest, "ghcr.io/a/b", "1.0"), image("c.yaml", "ghcr.io/a/b", "1.0")}, "ghcr.io/a/b is written in b.yaml and c.yaml"},
+		"twice in one file":             {"", reading{tool, tool}, ""},
+		"another thing of its project":  {"", reading{tool, image(manifest, "r.example/pause", "3.10")}, ""},
+		"written by what moves the one": {`{"matchManagers":["kubernetes"],"matchDepNames":["r.example/o/tool"],"enabled":false}`, reading{tool, image(manifest, "r.example/o/tool", "1.2.0")}, ""},
+		"what it has to be at least":    {"", reading{tool, image(manifest, "r.example/o/tool", ">=1.2.0")}, ""},
+		"the newest there is":           {"", reading{tool, image(manifest, "r.example/o/tool", "latest")}, ""},
+		"a module's own requirement":    {"", reading{from("gomod", "a/go.mod", dependency{Name: "x/y", Version: "v1.2.0", Datasource: "go"}), from("gomod", "b/go.mod", dependency{Name: "x/y", Version: "v1.2.0", Datasource: "go"})}, ""},
+		"an action": {"", reading{from(deliveries.ReadsActions, "a.yml", dependency{Name: "a/b", Version: "v1.2.0", Datasource: "github-tags"}),
+			from(deliveries.ReadsActions, "b.yml", dependency{Name: "a/b", Version: "v1.2.0", Datasource: "github-tags"})}, ""},
+	} {
+		rules, err := rulesIn([]byte(`{"packageRules":[` + c.rules + `]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := strings.Join(writtenTwice(c.read, rules, entries, "r/ours/runner:latest", func(string) string { return "" }), "\n")
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) || strings.Contains(got, "\n") {
+			t.Errorf("%s: lists %q, want one line of %q", name, got, c.want)
+		}
+	}
+}
+
 // A version nobody announces a flaw of is one to replace, and there is no list
 // of those let off.
 func TestAVersionWithNowhereToLookIsListed(t *testing.T) {
