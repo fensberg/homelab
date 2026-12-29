@@ -607,6 +607,78 @@ jobs:
   # lane, so a lane can be added, renamed or moved without touching the
   # ruleset, and policy/conftest/rules/plan_required_checks refuses a job here
   # that it does not reach unless the job says continue-on-error.
+  # Whether the change moves something a mock-up of a site can try, and so on
+  # which sites' (#1409). A gate, so main's script says it: a change that could
+  # say what is tried could say nothing is. It is asked of every change,
+  # because a check a change has to pass has to answer for every one, and most
+  # are answered at once.
+  updates-to-try:
+    # Skipped, which the queue reads as passed, when the queue would land
+    # exactly what the pull request already tested (already-tested).
+    needs: [main-failing, already-tested]
+    if: ${{ !cancelled() && github.event_name != 'push' && needs.main-failing.result == 'success' && needs.already-tested.outputs.identical != 'true' }}
+    name: "Is there an update to try?"
+    runs-on: ubuntu-24.04
+    # Bounded so a stuck job cannot bill a metered vendor for six hours,
+    # which is what GitHub's default timeout allows. Seconds, or a minute when
+    # the change has to be read.
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      sites: ${{ steps.gate.outputs.sites }}
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+        with:
+          # Where the change left main is looked for.
+          fetch-depth: 0
+
+      - name: What a mock-up of a site is to try
+        id: gate
+        uses: $/.github/workflows/main-gate
+        with:
+          run: task gate:updates-to-try
+
+  # A small copy of a site, built on a machine GitHub throws away: what the
+  # site runs is put on it, moved to what this change has, and has to work.
+  # None when there is nothing to try, and tests passed takes that skip as
+  # passed only when the job above succeeded and said so.
+  #
+  # IT IS ADMINISTRATOR OF ITS MACHINE, which virtual machines need. So it
+  # holds no secret, reads nothing but this public repository, neither reads
+  # nor keeps anything in the cache, and nothing reads what it makes. The
+  # machines it builds have no way out: scripts/tasks/mock-up.sh says how, and
+  # tries it.
+  mock-up:
+    needs: [main-failing, already-tested, updates-to-try]
+    if: ${{ !cancelled() && needs.main-failing.result == 'success' && needs.already-tested.outputs.identical != 'true' && needs.updates-to-try.result == 'success' && needs.updates-to-try.outputs.sites != '[]' }}
+    name: "test / mock-up (${{ matrix.site }})"
+    strategy:
+      # Every site reports: one failing says nothing about the others.
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(needs.updates-to-try.outputs.sites) }}
+    runs-on: ubuntu-24.04
+    # Bounded so a stuck job cannot bill a metered vendor for six hours,
+    # which is what GitHub's default timeout allows. It takes six minutes.
+    timeout-minutes: 30
+    cache-mode: none
+    permissions:
+      contents: read
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+        with:
+          # What the site runs is read from its release's tag, and from main.
+          fetch-depth: 0
+          deliveries: talosctl kubectl helm
+
+      - name: Try the updates on a mock-up of the site
+        env:
+          SITE: ${{ matrix.site }}
+        run: task mock-up
+
   tests-passed:
     name: "tests passed"
     needs:
@@ -623,6 +695,8 @@ jobs:
         removal,
         shards,
         mutation,
+        updates-to-try,
+        mock-up,
         test-js,
         dockerfiles,
         workflowscan,

@@ -700,6 +700,13 @@ could hold back others with nobody knowing.
   change to the mock-up itself has it tried too. It comes in three steps,
   because a change is judged by main's copy: the question, then the job that
   asks it and is required, then the rule that lets through what was tried.
+- **The job is one of the merge gate's own (2026-12-29).** It was a workflow
+  with a list of the files that start it, and nothing waited for it. Now
+  `tests passed` does, and takes a mock-up that was skipped as passed only
+  when the question was answered with nothing to try. Until the rule lets
+  updates through, the job tries every chart that has a test, which is
+  cert-manager alone. Naming the charts needs a line in `main-gate`, and that
+  cannot come beside a job's new hosts.
 - **Only a chart's update gets a mock-up, and only its own chart (the
   operator).** GitHub runs a limited number of jobs at once.
 - **What cannot run there stays red.** The storage driver, the runners, the

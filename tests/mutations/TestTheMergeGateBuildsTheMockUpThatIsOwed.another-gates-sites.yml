@@ -1,0 +1,8 @@
+guard: TestTheMergeGateBuildsTheMockUpThatIsOwed
+file: .github/workflows/pr-validation.yml
+find: "task gate:updates-to-try"
+replace: "task gate:sites-to-plan"
+mentions: "the sites that are owed a mock-up are"
+why: >
+  Two gates say sites=. The other says which sites are planned, so with it an
+  update no plan is owed for is passed with no mock-up. (#1409)

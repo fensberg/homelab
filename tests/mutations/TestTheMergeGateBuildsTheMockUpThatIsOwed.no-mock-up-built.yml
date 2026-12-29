@@ -1,0 +1,8 @@
+guard: TestTheMergeGateBuildsTheMockUpThatIsOwed
+file: .github/workflows/pr-validation.yml
+find: "run: task mock-up"
+replace: "run: task sites"
+mentions: "builds no mock-up of its site"
+why: >
+  The gate reads the result of this job. One that runs something else is
+  green, and the update it was for has been tried by nothing. (#1409)
