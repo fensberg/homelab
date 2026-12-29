@@ -1,0 +1,762 @@
+diff --git a/.github/actions/allowed-actions/action.yml b/.github/actions/allowed-actions/action.yml
+index 6297b978..ab8d0e33 100644
+--- a/.github/actions/allowed-actions/action.yml
++++ b/.github/actions/allowed-actions/action.yml
+@@ -1,75 +1,64 @@
+-# Every action the approved suppliers list allows, each in a step that never
+-# runs. The estate's converge ends with a job that uses this, which GitHub
+-# refuses to set up exactly when the allowed-actions setting refuses one of
+-# them (#882).
++# Every action the approved suppliers list allows, each reached through the
++# one action of ours that holds its commit, in a step that never runs. The
++# estate's converge ends with a job that uses this, which GitHub refuses to set
++# up exactly when the allowed-actions setting refuses one of them (#882): it
++# looks through every action of ours a job reaches, a skipped step's included.
+ #
+-# Each commit is a witness: the setting allows an action at every commit, so
+-# any real commit of it proves it. Its version is beside it all the same, so
+-# that Renovate moves it with the workflows' own (#1098).
+-# policy/conftest/rules/allowed_actions_probe holds this file to every allowed
+-# action and nothing else.
++# No commit is written here. The setting allows an action at every commit, so
++# the one the workflows use proves it, and a second copy here was a second
++# version to move (#1446).
++# policy/conftest/rules/allowed_actions_probe holds this file to reaching every
++# allowed action and nothing else.
+ name: "Every allowed action"
+-description: Name every action the repository allows, and run none of them.
++description: Reach every action the repository allows, and run none of them.
+ 
+ runs:
+   using: composite
+   steps:
+-    - name: actions/cache/restore
++    - name: app-token
+       if: github.run_attempt == '0'
+-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
++      uses: $/.github/workflows/app-token
+ 
+-    - name: actions/cache/save
++    - name: cache-restore
+       if: github.run_attempt == '0'
+-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
++      uses: $/.github/workflows/cache-restore
+ 
+-    - name: actions/checkout
++    - name: cache-save
+       if: github.run_attempt == '0'
+-      # zizmor reads this step as if it ran. It never does, so what it finds
+-      # cannot happen: proved by TestTheConfigurationRulesHold, whose rule
+-      # (policy/conftest/rules/allowed_actions_probe) holds every step of
+-      # this action to the condition github.run_attempt == '0', which is never true.
+-      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
++      uses: $/.github/workflows/cache-save
+ 
+-    - name: actions/create-github-app-token
++    - name: checkout
+       if: github.run_attempt == '0'
+-      # zizmor reads this step as if it ran. It never does, so what it finds
+-      # cannot happen: proved by TestTheConfigurationRulesHold, whose rule
+-      # (policy/conftest/rules/allowed_actions_probe) holds every step of
+-      # this action to the condition github.run_attempt == '0', which is never true.
+-      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app]
++      uses: $/.github/workflows/checkout
+ 
+-    - name: actions/dependency-review-action
++    - name: codeql
+       if: github.run_attempt == '0'
+-      uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
++      uses: $/.github/workflows/codeql
+ 
+-    - name: actions/download-artifact
++    - name: dependency-review
+       if: github.run_attempt == '0'
+-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
++      uses: $/.github/workflows/dependency-review
+ 
+-    - name: actions/github-script
++    - name: download-artifact
+       if: github.run_attempt == '0'
+-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
++      uses: $/.github/workflows/download-artifact
+ 
+-    - name: actions/setup-go
++    - name: github-script
+       if: github.run_attempt == '0'
+-      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
++      uses: $/.github/workflows/github-script
+ 
+-    - name: actions/upload-artifact
++    - name: scorecard
+       if: github.run_attempt == '0'
+-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
++      uses: $/.github/workflows/scorecard
+ 
+-    - name: github/codeql-action/analyze
++    - name: setup-go
+       if: github.run_attempt == '0'
+-      uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
++      uses: $/.github/workflows/setup-go
+ 
+-    - name: github/codeql-action/init
++    - name: upload-artifact
+       if: github.run_attempt == '0'
+-      uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
++      uses: $/.github/workflows/upload-artifact
+ 
+-    - name: github/codeql-action/upload-sarif
++    - name: upload-sarif
+       if: github.run_attempt == '0'
+-      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+-
+-    - name: ossf/scorecard-action
+-      if: github.run_attempt == '0'
+-      uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
++      uses: $/.github/workflows/upload-sarif
+diff --git a/.github/workflows/dependency-review.yml b/.github/workflows/dependency-review.yml
+index 212ab870..d5134cb3 100644
+--- a/.github/workflows/dependency-review.yml
++++ b/.github/workflows/dependency-review.yml
+@@ -53,7 +53,7 @@ jobs:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+       - name: "Dependency Review"
+-        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
++        uses: $/.github/workflows/dependency-review
+         with:
+           # The bar, and what is accepted by name.
+           config-file: ./.github/dependency-review.yml
+diff --git a/.github/workflows/dependency-review/action.yml b/.github/workflows/dependency-review/action.yml
+new file mode 100644
+index 00000000..156a7e39
+--- /dev/null
++++ b/.github/workflows/dependency-review/action.yml
+@@ -0,0 +1,20 @@
++# The one place the actions/dependency-review-action commit is written.
++#
++# .github/workflows/dependency-review.yml runs it, and
++# .github/actions/allowed-actions reaches it to prove that the repository
++# allows it.
++name: "Dependency Review"
++description: Refuse a pull request that brings in a dependency with a known vulnerability.
++
++inputs:
++  config-file:
++    description: The bar, and what is accepted by name.
++    required: true
++
++runs:
++  using: composite
++  steps:
++    - name: Dependency Review
++      uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
++      with:
++        config-file: ${{ inputs.config-file }}
+diff --git a/.github/workflows/scorecard.yml b/.github/workflows/scorecard.yml
+index da2f03a3..19137a07 100644
+--- a/.github/workflows/scorecard.yml
++++ b/.github/workflows/scorecard.yml
+@@ -50,11 +50,9 @@ jobs:
+         uses: $/.github/workflows/mobilize
+ 
+       - name: Run OpenSSF Scorecard
+-        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
++        uses: $/.github/workflows/scorecard
+         with:
+           results_file: results.sarif
+-          results_format: sarif
+-          publish_results: true
+ 
+       - name: Upload SARIF results
+         uses: $/.github/workflows/upload-sarif
+diff --git a/.github/workflows/scorecard/action.yml b/.github/workflows/scorecard/action.yml
+new file mode 100644
+index 00000000..dec2d437
+--- /dev/null
++++ b/.github/workflows/scorecard/action.yml
+@@ -0,0 +1,21 @@
++# The one place the ossf/scorecard-action commit is written.
++#
++# .github/workflows/scorecard.yml runs it, and .github/actions/allowed-actions
++# reaches it to prove that the repository allows it.
++name: "Scorecard"
++description: Grade the repository with the OpenSSF Scorecard.
++
++inputs:
++  results_file:
++    description: Where the findings are written, as SARIF.
++    required: true
++
++runs:
++  using: composite
++  steps:
++    - name: Run OpenSSF Scorecard
++      uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
++      with:
++        results_file: ${{ inputs.results_file }}
++        results_format: sarif
++        publish_results: true
+diff --git a/policy/conftest/lib/lib.rego b/policy/conftest/lib/lib.rego
+index eea6afe5..9c923d10 100644
+--- a/policy/conftest/lib/lib.rego
++++ b/policy/conftest/lib/lib.rego
+@@ -394,16 +394,12 @@ runnable[f.path] := f.contents if {
+ }
+ 
+ # uses is every action a runnable file names, wherever in it: [file, where, ref].
+-# The allowed-actions probe's steps are not among them: what the probe names
+-# is a witness that the setting lets an action through, not a use of it, so a
+-# rule asking what the workflows run is not answered by the probe.
+ uses contains [file, where, ref] if {
+ 	some file, doc in runnable
+ 	walk(doc, [where, ref])
+ 	count(where) > 0
+ 	where[count(where) - 1] == "uses"
+ 	is_string(ref)
+-	not in_actions_probe(file) # exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses
+ }
+ 
+ # actions_probe is the job that proves the repository's allowed-actions
+@@ -420,15 +416,13 @@ actions_probe := [$".github/workflows/{parts[0]}", parts[1]] if {
+ }
+ 
+ # actions_probe_list is the action of this repository that job uses, which
+-# names every allowed action (#1266): the one thing the job does, so a job
++# reaches every allowed action (#1266): the one thing the job does, so a job
+ # with another step has none.
+ actions_probe_list := dir if {
+ 	[step] := workflows[actions_probe[0]].jobs[actions_probe[1]].steps
+ 	dir := same_repo_action(step.uses)
+ }
+ 
+-in_actions_probe(file) if file == $"{actions_probe_list}/action.yml"
+-
+ # outside_actions is every action from another repository a runnable file
+ # names, by its whole name without the commit: owner/repository, and the
+ # path in it when the action is not at its root - as GitHub allows it. This
+diff --git a/policy/conftest/lib/lib_test.rego b/policy/conftest/lib/lib_test.rego
+index 17d626ca..dfcdc293 100644
+--- a/policy/conftest/lib/lib_test.rego
++++ b/policy/conftest/lib/lib_test.rego
+@@ -109,26 +109,17 @@ test_an_outside_action_is_named_by_its_repository if {
+ 	lib.outside_actions == {"actions/fetch", "github/scan/start", "someone/builds", "else/where"} with input as [workflow, composite]
+ }
+ 
+-test_what_the_allowed_actions_probe_names_is_not_a_use if {
+-	sha := "0123456789012345678901234567890123456789"
+-	workflow := {"path": ".github/workflows/w.yml", "contents": {"jobs": {
+-		"real": {"steps": [{"uses": $"actions/fetch@{sha}"}]},
+-		"probe": {"steps": [{"uses": "$/.github/workflows/every"}]},
+-	}}}
+-	every_action := {"path": ".github/workflows/every/action.yml", "contents": {"runs": {"using": "composite", "steps": [{"uses": $"else/where@{sha}"}]}}}
++test_the_allowed_actions_probe_is_the_job_the_suppliers_list_names if {
++	workflow := {"path": ".github/workflows/w.yml", "contents": {"jobs": {"probe": {"steps": [{"uses": "$/.github/workflows/every"}]}}}}
+ 	suppliers := {"path": "scripts/approved-suppliers.yml", "contents": {"actions_probe": "w.yml/probe"}}
+ 	lib.actions_probe == [".github/workflows/w.yml", "probe"] with input as [workflow, suppliers]
+ 	lib.actions_probe_list == ".github/workflows/every" with input as [workflow, suppliers]
+-	lib.outside_actions == {"actions/fetch"} with input as [workflow, every_action, suppliers]
+-	lib.outside_actions == {"actions/fetch", "else/where"} with input as [workflow, every_action]
+ }
+ 
+-test_what_a_probe_with_another_step_names_is_a_use if {
+-	sha := "0123456789012345678901234567890123456789"
+-	workflow := {"path": ".github/workflows/w.yml", "contents": {"jobs": {"probe": {"steps": [{"uses": "$/.github/workflows/every"}, {"uses": $"actions/fetch@{sha}"}]}}}}
+-	every_action := {"path": ".github/workflows/every/action.yml", "contents": {"runs": {"using": "composite", "steps": [{"uses": $"else/where@{sha}"}]}}}
++test_a_probe_with_another_step_names_no_list if {
++	workflow := {"path": ".github/workflows/w.yml", "contents": {"jobs": {"probe": {"steps": [{"uses": "$/.github/workflows/every"}, {"run": "echo"}]}}}}
+ 	suppliers := {"path": "scripts/approved-suppliers.yml", "contents": {"actions_probe": "w.yml/probe"}}
+-	lib.outside_actions == {"actions/fetch", "else/where"} with input as [workflow, every_action, suppliers]
++	not lib.actions_probe_list with input as [workflow, suppliers]
+ }
+ 
+ test_a_probe_written_in_another_form_is_no_probe if {
+diff --git a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego
+index bc155677..db365f8e 100644
+--- a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego
++++ b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe.rego
+@@ -17,10 +17,10 @@
+ #   - the job names no action but ours, and only that one. An action a
+ #     workflow names itself is checked before any of its jobs start, so one
+ #     just added to the list would stop the converge that allows it (#1266);
+-#   - ours references every action the setting allows, and nothing else, each
+-#     at a full commit. Any commit of an action proves it, as the setting
+-#     allows the action at every commit, so the probe's commits are witnesses
+-#     and need not move when a workflow's do;
++#   - ours reaches every action the setting allows, and nothing else, each
++#     through the action of ours that holds its commit. Any commit of an action
++#     proves it, as the setting allows the action at every commit, so the one
++#     the workflows use does, and it is written once (action_commits);
+ #   - it runs nothing: every step only references an action, under the one
+ #     condition that is never true - github.run_attempt == '0', as a run's
+ #     first attempt is 1 - worked out when the job runs, so the platform
+@@ -64,13 +64,16 @@ steps contains [where, i, step] if {
+ 	some i, step in lib.steps_of(where)
+ }
+ 
+-witnessed contains split(step.uses, "@")[0] if {
++# ours is where the action of ours a step names is, and nowhere for any other.
++ours(step) := trim_prefix(object.get(step, "uses", ""), "$/")
++
++witnessed contains split(inner.uses, "@")[0] if {
+ 	some [_, _, step] in steps
+-	is_string(step.uses)
++	some inner in lib.steps_of(ours(step))
++	is_string(inner.uses)
++	not startswith(inner.uses, "$/")
+ }
+ 
+-pinned := `^[^@]+@[0-9a-f]{40}$`
+-
+ # never is the one condition a probe's step has: a run's first attempt is 1.
+ never := "github.run_attempt == '0'"
+ 
+@@ -105,7 +108,7 @@ deny contains msg if {
+ 	count(probe) > 0
+ 	some name in allowed
+ 	not name in witnessed
+-	msg := $"the allowed-actions probe does not reference {name}, so a setting that refuses it would pass the probe. Give it a step using {name} at any commit of it."
++	msg := $"the allowed-actions probe does not reference {name}, so a setting that refuses it would pass the probe. Give it a step using the action of ours under .github/workflows that holds the commit of {name}."
+ }
+ 
+ deny contains msg if {
+@@ -116,8 +119,8 @@ deny contains msg if {
+ 
+ deny contains msg if {
+ 	some [where, i, step] in steps
+-	not regex.match(pinned, object.get(step, "uses", ""))
+-	msg := $"{where}: step {i} does not reference an action at a full commit. Each step of the probe only references an action, as owner/repository[/path]@<40-hex commit>."
++	not lib.steps_of(ours(step))
++	msg := $"{where}: step {i} does not reach an action through one of ours. Each step of the probe only names the action under .github/workflows that holds an allowed action's commit, as $/.github/workflows/<name>."
+ }
+ 
+ deny contains msg if {
+diff --git a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego
+index 5d50b9a3..2b157a28 100644
+--- a/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego
++++ b/policy/conftest/rules/allowed_actions_probe/allowed_actions_probe_test.rego
+@@ -16,9 +16,17 @@ suppliers := {"path": "scripts/approved-suppliers.yml", "contents": {
+ never := "github.run_attempt == '0'"
+ 
+ probe_steps := [
+-	{"name": "fetch", "uses": $"actions/fetch@{sha}", "if": never},
+-	{"name": "start", "uses": $"github/scan/start@{sha}", "if": never},
+-	{"name": "finish", "uses": $"github/scan/finish@{sha}", "if": never},
++	{"name": "fetch", "uses": "$/.github/workflows/fetch", "if": never},
++	{"name": "scan", "uses": "$/.github/workflows/scan", "if": never},
++]
++
++# The actions of ours that hold the commits.
++holding(name, steps) := {"path": $".github/workflows/{name}/action.yml", "contents": {"runs": {"using": "composite", "steps": steps}}}
++
++holders := [
++	holding("fetch", [{"run": "echo"}, {"uses": "$/.github/workflows/scan"}, {"uses": $"actions/fetch@{sha}"}]),
++	holding("scan", [{"uses": $"github/scan/start@{sha}"}, {"uses": $"github/scan/finish@{sha}"}]),
++	holding("other", [{"uses": $"someone/else@{sha}"}]),
+ ]
+ 
+ started := {"push": {"paths": ["scripts/approved-suppliers.yml"]}}
+@@ -34,14 +42,16 @@ every_action(steps) := {"path": ".github/workflows/every/action.yml", "contents"
+ 
+ good_list := every_action(probe_steps)
+ 
++beside_ours(files) := array.concat(files, holders)
++
+ denies(msgs, words) if {
+ 	some msg in msgs
+ 	contains(msg, words)
+ }
+ 
+ test_a_probe_of_every_allowed_action_that_runs_nothing_passes if {
+-	count(allowed_actions_probe.deny) == 0 with input as [suppliers, workflow(good_probe), good_list]
+-	count(allowed_actions_probe.deny) == 0 with input as [suppliers, workflow(object.union(good_probe, {"needs": ["converge"]})), good_list]
++	count(allowed_actions_probe.deny) == 0 with input as beside_ours([suppliers, workflow(good_probe), good_list])
++	count(allowed_actions_probe.deny) == 0 with input as beside_ours([suppliers, workflow(object.union(good_probe, {"needs": ["converge"]})), good_list])
+ }
+ 
+ test_an_environment_written_with_its_name_is_read if {
+@@ -49,7 +59,7 @@ test_an_environment_written_with_its_name_is_read if {
+ 		"converge": {"environment": {"name": "estate"}, "steps": [{"run": "converge"}]},
+ 		"probe": good_probe,
+ 	}}}
+-	count(allowed_actions_probe.deny) == 0 with input as [suppliers, named, good_list]
++	count(allowed_actions_probe.deny) == 0 with input as beside_ours([suppliers, named, good_list])
+ }
+ 
+ test_no_probe_is_refused if {
+@@ -60,7 +70,7 @@ test_no_probe_is_refused if {
+ test_a_converge_the_list_does_not_start_is_refused if {
+ 	elsewhere := json.patch(workflow(good_probe), [{"op": "replace", "path": "/contents/on", "value": {"push": {"paths": ["management/estate/**"]}}}])
+ 	as_yaml := json.patch(workflow(good_probe), [{"op": "move", "from": "/contents/on", "path": "/contents/true"}])
+-	count(allowed_actions_probe.deny) == 0 with input as [suppliers, as_yaml, good_list]
++	count(allowed_actions_probe.deny) == 0 with input as beside_ours([suppliers, as_yaml, good_list])
+ 	denies(allowed_actions_probe.deny, "does not start on a push that changes scripts/approved-suppliers.yml") with input as [suppliers, elsewhere]
+ }
+ 
+@@ -69,7 +79,7 @@ test_reading_no_workflow_is_refused if {
+ }
+ 
+ test_an_allowed_action_the_probe_misses_is_refused if {
+-	denies(allowed_actions_probe.deny, "does not reference github/scan/finish") with input as [suppliers, workflow(good_probe), every_action(array.slice(probe_steps, 0, 2))]
++	denies(allowed_actions_probe.deny, "does not reference github/scan/finish") with input as beside_ours([suppliers, workflow(good_probe), every_action(array.slice(probe_steps, 0, 1))])
+ }
+ 
+ test_a_probe_that_names_an_action_in_the_workflow_is_refused if {
+@@ -81,9 +91,9 @@ test_a_probe_that_names_an_action_in_the_workflow_is_refused if {
+ 		[object.union(list_step, {"if": never})],
+ 		[{"name": "Say", "run": "echo"}],
+ 	] {
+-		denies(allowed_actions_probe.deny, "stops the converge that would allow it") with input as [suppliers, workflow({"needs": "converge", "steps": steps}), good_list]
++		denies(allowed_actions_probe.deny, "stops the converge that would allow it") with input as beside_ours([suppliers, workflow({"needs": "converge", "steps": steps}), good_list])
+ 	}
+-	denies(allowed_actions_probe.deny, "stops the converge that would allow it") with input as [suppliers, workflow({"needs": "converge"}), good_list]
++	denies(allowed_actions_probe.deny, "stops the converge that would allow it") with input as beside_ours([suppliers, workflow({"needs": "converge"}), good_list])
+ }
+ 
+ test_a_list_that_cannot_be_read_is_refused if {
+@@ -91,26 +101,28 @@ test_a_list_that_cannot_be_read_is_refused if {
+ }
+ 
+ test_an_action_the_setting_does_not_allow_is_refused if {
+-	extra := array.concat(probe_steps, [{"name": "x", "uses": $"someone/else@{sha}", "if": never}])
+-	denies(allowed_actions_probe.deny, "references someone/else, which the setting does not allow") with input as [suppliers, workflow(good_probe), every_action(extra)]
++	extra := array.concat(probe_steps, [{"name": "x", "uses": "$/.github/workflows/other", "if": never}])
++	denies(allowed_actions_probe.deny, "references someone/else, which the setting does not allow") with input as beside_ours([suppliers, workflow(good_probe), every_action(extra)])
+ }
+ 
+-test_a_step_not_at_a_full_commit_is_refused if {
+-	loose := array.concat(probe_steps, [{"name": "tag", "uses": "actions/fetch@v4", "if": never}])
+-	denies(allowed_actions_probe.deny, "step 3 does not reference an action at a full commit") with input as [suppliers, workflow(good_probe), every_action(loose)]
++test_a_step_that_does_not_go_through_one_of_ours_is_refused if {
++	every uses in ["actions/fetch@v4", $"actions/fetch@{sha}", "$/.github/workflows/gone"] {
++		itself := array.concat(probe_steps, [{"name": "x", "uses": uses, "if": never}])
++		denies(allowed_actions_probe.deny, "step 2 does not reach an action through one of ours") with input as beside_ours([suppliers, workflow(good_probe), every_action(itself)])
++	}
+ 	ran := array.concat(probe_steps, [{"run": "echo", "if": never}])
+-	denies(allowed_actions_probe.deny, "step 3 does not reference an action at a full commit") with input as [suppliers, workflow(good_probe), every_action(ran)]
++	denies(allowed_actions_probe.deny, "step 2 does not reach an action through one of ours") with input as beside_ours([suppliers, workflow(good_probe), every_action(ran)])
+ }
+ 
+ test_a_step_that_runs_or_is_given_something_is_refused if {
+-	given := array.concat(probe_steps, [{"name": "w", "uses": $"actions/fetch@{sha}", "if": never, "with": {"a": 1}}])
+-	denies(allowed_actions_probe.deny, "step 3 has with") with input as [suppliers, workflow(good_probe), every_action(given)]
++	given := array.concat(probe_steps, [{"name": "w", "uses": "$/.github/workflows/fetch", "if": never, "with": {"a": 1}}])
++	denies(allowed_actions_probe.deny, "step 2 has with") with input as beside_ours([suppliers, workflow(good_probe), every_action(given)])
+ }
+ 
+ test_a_step_under_any_other_condition_is_refused if {
+-	bare := {"name": "f", "uses": $"actions/fetch@{sha}"}
++	bare := {"name": "f", "uses": "$/.github/workflows/fetch"}
+ 	every step in [bare, object.union(bare, {"if": false}), object.union(bare, {"if": "false"}), object.union(bare, {"if": "github.run_attempt == '1'"})] {
+-		denies(allowed_actions_probe.deny, "step 3 does not have the condition") with input as [suppliers, workflow(good_probe), every_action(array.concat(probe_steps, [step]))]
++		denies(allowed_actions_probe.deny, "step 2 does not have the condition") with input as beside_ours([suppliers, workflow(good_probe), every_action(array.concat(probe_steps, [step]))])
+ 	}
+ }
+ 
+diff --git a/policy/conftest/rules/job_checkouts/job_checkouts.rego b/policy/conftest/rules/job_checkouts/job_checkouts.rego
+index fa3d2ec5..5aeb62cc 100644
+--- a/policy/conftest/rules/job_checkouts/job_checkouts.rego
++++ b/policy/conftest/rules/job_checkouts/job_checkouts.rego
+@@ -10,12 +10,8 @@ package rules.job_checkouts
+ import data.lib
+ import rego.v1
+ 
+-# The allowed-actions probe's steps never run - it only references each
+-# allowed action, so the platform checks the setting - so its checkout leaves
+-# nothing on disk, and is not one of the job's.
+ level0 contains [file, name, "", step] if {
+ 	some [file, name, job] in lib.jobs
+-	not [file, name] == lib.actions_probe
+ 	some step in object.get(job, "steps", [])
+ }
+ 
+diff --git a/policy/conftest/rules/job_checkouts/job_checkouts_test.rego b/policy/conftest/rules/job_checkouts/job_checkouts_test.rego
+index b0e79ade..8b59b0a1 100644
+--- a/policy/conftest/rules/job_checkouts/job_checkouts_test.rego
++++ b/policy/conftest/rules/job_checkouts/job_checkouts_test.rego
+@@ -26,11 +26,11 @@ test_a_checkout_that_persists_credentials_is_refused if {
+ 	denies(job_checkouts.deny, "checks out without persist-credentials: false") with input as [workflow({"j": job([harden, checkout({})])})]
+ }
+ 
+-test_the_allowed_actions_probes_checkout_never_runs_so_is_not_refused if {
++# It had an exemption, for a checkout that never ran.
++test_the_allowed_actions_probe_is_held_like_any_other_job if {
+ 	probe := {"uses": "actions/checkout@0123456789abcdef0123456789abcdef01234567", "if": "github.run_attempt == '0'"}
+ 	suppliers := {"path": "scripts/approved-suppliers.yml", "contents": {"actions_probe": "w.yml/probe"}}
+-	not denies(job_checkouts.deny, "persist-credentials") with input as [workflow({"probe": job([probe])}), suppliers]
+-	denies(job_checkouts.deny, "checks out without persist-credentials: false") with input as [workflow({"other": job([probe])}), suppliers]
++	denies(job_checkouts.deny, "checks out without persist-credentials: false") with input as [workflow({"probe": job([probe])}), suppliers]
+ }
+ 
+ test_a_checkout_two_actions_deep_is_found if {
+diff --git a/policy/conftest/rules/one_task_per_job/one_task_per_job.rego b/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
+index 21a9e0a8..7227d8cc 100644
+--- a/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
++++ b/policy/conftest/rules/one_task_per_job/one_task_per_job.rego
+@@ -17,7 +17,7 @@
+ #     wrap that a person would run. Followed by a task that reads what it
+ #     found, as CodeQL's pull-request run is (#1104), its actions are that
+ #     job's setup, and the job is held to its one task like any other.
+-#   - The allowed-actions probe references every allowed action and runs
++#   - The allowed-actions probe reaches every allowed action and runs
+ #     none (allowed_actions_probe); a task would be one more thing it ran.
+ #   - A job that checks nothing out runs none of the change's code, on
+ #     purpose: it holds the token that writes on the pull request, or it is
+@@ -42,9 +42,9 @@ setup := {
+ # Ours, that run the command they are handed.
+ wrappers := {".github/workflows/masked", ".github/workflows/offline", ".github/workflows/main-gate"}
+ 
+-githubs_own := {"github/codeql-action", "ossf/scorecard-action", "actions/dependency-review-action"}
+-
+-repository_of(uses) := concat("/", array.slice(split(split(uses, "@")[0], "/"), 0, 2))
++# GitHub's analysis, as GitHub ships it, each held in one place of ours
++# (action_commits).
++githubs_own := {".github/workflows/codeql", ".github/workflows/dependency-review", ".github/workflows/scorecard"}
+ 
+ is_setup(step) if lib.same_repo_action(object.get(step, "uses", "")) in setup
+ 
+@@ -56,11 +56,7 @@ is_command(step) if is_string(step.run)
+ 
+ is_command(step) if lib.same_repo_action(object.get(step, "uses", "")) in wrappers
+ 
+-githubs_own_step(step) if repository_of(object.get(step, "uses", "")) in githubs_own
+-
+-# CodeQL's init and analyze, held in one place for the two jobs that run them
+-# (action_commits): still GitHub's analysis, as GitHub ships it.
+-githubs_own_step(step) if lib.same_repo_action(object.get(step, "uses", "")) == ".github/workflows/codeql"
++githubs_own_step(step) if lib.same_repo_action(object.get(step, "uses", "")) in githubs_own
+ 
+ analysis_or_setup(step) if githubs_own_step(step)
+ 
+diff --git a/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego b/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego
+index 9e0a1a34..7859a676 100644
+--- a/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego
++++ b/policy/conftest/rules/one_task_per_job/one_task_per_job_test.rego
+@@ -62,24 +62,25 @@ test_one_of_ours_that_does_work_is_refused if {
+ 	says(one_task_per_job.deny, `("Comment", $/.github/workflows/github-script)`) with input as workflow({"j": {"steps": steps}})
+ }
+ 
+-test_githubs_own_analysis_is_exempt if {
+-	steps := [mobilize, {"uses": "github/codeql-action/init@0123"}, {"uses": "github/codeql-action/analyze@0123"}]
+-	count(one_task_per_job.deny) == 0 with input as workflow({"analyze": {"steps": steps}, "j": {"steps": [mobilize, {"run": "task lint"}]}})
++test_each_analysis_of_githubs_is_exempt if {
++	every name in ["codeql", "dependency-review", "scorecard"] {
++		steps := [mobilize, {"uses": $"$/.github/workflows/{name}"}]
++		count(one_task_per_job.deny) == 0 with input as workflow({"analyze": {"steps": steps}, "j": {"steps": [mobilize, {"run": "task lint"}]}})
++	}
+ }
+ 
+-test_work_beside_githubs_own_analysis_is_held if {
+-	steps := [mobilize, {"uses": "actions/dependency-review-action@0123"}, {"name": "Build", "run": "make"}]
+-	says(one_task_per_job.deny, `w.yml/j runs "make"`) with input as workflow({"j": {"steps": steps}})
++test_an_analysis_that_is_not_held_in_one_place_is_held_like_any_other if {
++	steps := [mobilize, {"uses": "ossf/scorecard-action@0123"}]
++	says(one_task_per_job.deny, "w.yml/analyze runs 0 commands") with input as workflow({"analyze": {"steps": steps}})
+ }
+ 
+-test_githubs_own_analysis_before_one_task_is_its_setup if {
+-	steps := [mobilize, {"uses": "github/codeql-action/init@0123"}, {"uses": "github/codeql-action/analyze@0123"}, {"run": "task scan:codeql"}]
+-	count(one_task_per_job.deny) == 0 with input as workflow({"analyze": {"steps": steps}})
+-	says(one_task_per_job.deny, "w.yml/analyze runs 2 commands") with input as workflow({"analyze": {"steps": array.concat(steps, [{"run": "task lint"}])}})
++test_work_beside_githubs_own_analysis_is_held if {
++	steps := [mobilize, {"uses": "$/.github/workflows/dependency-review"}, {"name": "Build", "run": "make"}]
++	says(one_task_per_job.deny, `w.yml/j runs "make"`) with input as workflow({"j": {"steps": steps}})
+ }
+ 
+ test_the_probe_is_exempt if {
+-	files := array.concat(workflow({"probe": {"steps": [{"uses": "actions/checkout@0123", "if": "github.run_attempt == '0'"}]}, "j": {"steps": [mobilize, {"run": "task lint"}]}}), [{"path": "scripts/approved-suppliers.yml", "contents": {"actions_probe": "w.yml/probe"}}])
++	files := array.concat(workflow({"probe": {"steps": [{"uses": "$/.github/actions/every"}]}, "j": {"steps": [mobilize, {"run": "task lint"}]}}), [{"path": "scripts/approved-suppliers.yml", "contents": {"actions_probe": "w.yml/probe"}}])
+ 	count(one_task_per_job.deny) == 0 with input as files
+ }
+ 
+@@ -101,12 +102,12 @@ test_nothing_held_is_refused if {
+ 	says(one_task_per_job.deny, "stopped reading the jobs it guards") with input as workflow({"call": {"uses": "./.github/workflows/other.yml"}})
+ }
+ 
+-test_githubs_own_analysis_held_in_one_place_is_exempt if {
++test_githubs_own_analysis_is_exempt if {
+ 	steps := [mobilize, {"uses": "$/.github/workflows/codeql", "with": {"upload": "always"}}]
+ 	count(one_task_per_job.deny) == 0 with input as workflow({"upload": {"steps": steps}, "j": {"steps": [mobilize, {"run": "task lint"}]}})
+ }
+ 
+-test_githubs_own_analysis_held_in_one_place_before_one_task_is_its_setup if {
++test_githubs_own_analysis_before_one_task_is_its_setup if {
+ 	steps := [mobilize, {"uses": "$/.github/workflows/codeql"}, {"run": "task scan:codeql"}]
+ 	count(one_task_per_job.deny) == 0 with input as workflow({"analyze": {"steps": steps}})
+ 	says(one_task_per_job.deny, "w.yml/analyze runs 2 commands") with input as workflow({"analyze": {"steps": array.concat(steps, [{"run": "task lint"}])}})
+diff --git a/scripts/approved-suppliers.yml b/scripts/approved-suppliers.yml
+index a74c43ea..4916f4ab 100644
+--- a/scripts/approved-suppliers.yml
++++ b/scripts/approved-suppliers.yml
+@@ -2461,9 +2461,7 @@ actions:
+ 
+ # The job that proves the repository's allowed-actions setting straight after
+ # the estate converge applies it (#882), as <workflow file>/<job>. The action
+-# of ours it uses names every action above. What that names is a witness that
+-# the setting lets an action through, not a use of it, so the rules asking
+-# what the workflows use leave it out.
++# of ours it uses reaches every action above.
+ actions_probe: converge-estate.yml/probe-allowed-actions
+ 
+ exemptions: []
+diff --git a/tests/mutations/TestEverySilencedFindingNamesTheGuardThatProvesItMayBe.an-exclusion-naming-a-mutant-that-is-gone.yml b/tests/mutations/TestEverySilencedFindingNamesTheGuardThatProvesItMayBe.an-exclusion-naming-a-mutant-that-is-gone.yml
+index 3aa4653a..2a84e551 100644
+--- a/tests/mutations/TestEverySilencedFindingNamesTheGuardThatProvesItMayBe.an-exclusion-naming-a-mutant-that-is-gone.yml
++++ b/tests/mutations/TestEverySilencedFindingNamesTheGuardThatProvesItMayBe.an-exclusion-naming-a-mutant-that-is-gone.yml
+@@ -1,7 +1,7 @@
+ guard: TestEverySilencedFindingNamesTheGuardThatProvesItMayBe
+ file: policy/conftest/lib/lib.rego
+-find: "probes-witnesses-taken-for-uses\n"
+-replace: "probe-taken-for-uses\n"
++find: "own-actions-taken-for-outside-ones\n"
++replace: "own-actions-taken-for-others\n"
+ mentions: "there is no mutant of that name"
+ why: >
+   A mutant renamed or removed leaves the exclusion it proved naming
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-of-an-action-not-allowed.yml b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-of-an-action-not-allowed.yml
+index e08789d3..f8d74106 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-of-an-action-not-allowed.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-of-an-action-not-allowed.yml
+@@ -1,9 +1,9 @@
+ guard: TestTheConfigurationRulesHold
+ rule: allowed_actions_probe
+-file: .github/actions/allowed-actions/action.yml
+-find: "uses: actions/download-artifact@"
+-replace: "uses: actions/cache@"
+-mentions: "the allowed-actions probe references actions/cache, which the setting does not allow, so the probe would fail every converge"
++file: scripts/approved-suppliers.yml
++find: "  - action: actions/download-artifact\n"
++replace: "  - action: actions/download-artifacts\n"
++mentions: "the allowed-actions probe references actions/download-artifact, which the setting does not allow, so the probe would fail every converge"
+ why: >
+   A probe referencing an action the setting does not allow fails every
+   converge, and the fix someone reaches for is to widen the setting.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-given-inputs.yml b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-given-inputs.yml
+index 40c2d58a..3144a02c 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-given-inputs.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-given-inputs.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: allowed_actions_probe
+ file: .github/actions/allowed-actions/action.yml
+-find: "    - name: actions/download-artifact\n      if: github.run_attempt == '0'\n"
+-replace: "    - name: actions/download-artifact\n      if: github.run_attempt == '0'\n      with:\n        name: anything\n"
++find: "    - name: download-artifact\n      if: github.run_attempt == '0'\n"
++replace: "    - name: download-artifact\n      if: github.run_attempt == '0'\n      with:\n        name: anything\n"
+ mentions: "has with. The probe runs nothing and is given nothing"
+ why: >
+   A probe step given inputs is a step somebody meant to run. The probe
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-on-a-tag.yml b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-on-a-tag.yml
+index 4567feca..a3030138 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-on-a-tag.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-on-a-tag.yml
+@@ -1,9 +1,9 @@
+ guard: TestTheConfigurationRulesHold
+ rule: allowed_actions_probe
+ file: .github/actions/allowed-actions/action.yml
+-find: "uses: actions/download-artifact@"
+-replace: "uses: actions/download-artifact@v"
+-mentions: "does not reference an action at a full commit. Each step of the probe only references an action"
++find: "uses: $/.github/workflows/download-artifact"
++replace: "uses: actions/download-artifact@v8"
++mentions: "does not reach an action through one of ours. Each step of the probe only names the action under .github/workflows"
+ why: >
+-  The setting allows actions by commit. A probe step on a tag proves the
+-  tag, which is not what any job runs.
++  A probe step that names an action itself proves a version of its own, which
++  is not the one any job runs and is one more to move.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-that-could-run.yml b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-that-could-run.yml
+index 4cf0375c..34c2474e 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-that-could-run.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.TheAllowedActionsSettingIsProved.a-probe-step-that-could-run.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: allowed_actions_probe
+ file: .github/actions/allowed-actions/action.yml
+-find: "    - name: actions/download-artifact\n      if: github.run_attempt == '0'\n"
+-replace: "    - name: actions/download-artifact\n      if: github.run_attempt == '1'\n"
++find: "    - name: download-artifact\n      if: github.run_attempt == '0'\n"
++replace: "    - name: download-artifact\n      if: github.run_attempt == '1'\n"
+ mentions: "which is worked out when the job runs and is never true. Any other either runs the step"
+ why: >
+   A probe step whose condition can be true runs the action, with whatever
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.a-probe-that-misses-an-allowed-action.yml b/tests/mutations/TestTheConfigurationRulesHold.a-probe-that-misses-an-allowed-action.yml
+index 2f093f7e..1e7429df 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.a-probe-that-misses-an-allowed-action.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.a-probe-that-misses-an-allowed-action.yml
+@@ -1,8 +1,8 @@
+ guard: TestTheConfigurationRulesHold
+ rule: allowed_actions_probe
+ file: .github/actions/allowed-actions/action.yml
+-find: "      uses: ossf/scorecard-action@"
+-replace: "      uses: actions/setup-node@"
++find: "uses: $/.github/workflows/scorecard"
++replace: "uses: $/.github/workflows/codeql"
+ mentions: "does not reference ossf/scorecard-action"
+ why: >
+   The probe is refused exactly when the setting refuses an action it
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.a-probes-checkout-judged-once-it-is-no-probe.yml b/tests/mutations/TestTheConfigurationRulesHold.a-probes-checkout-judged-once-it-is-no-probe.yml
+deleted file mode 100644
+index 0e161697..00000000
+--- a/tests/mutations/TestTheConfigurationRulesHold.a-probes-checkout-judged-once-it-is-no-probe.yml
++++ /dev/null
+@@ -1,10 +0,0 @@
+-guard: TestTheConfigurationRulesHold
+-rule: job_checkouts
+-file: scripts/approved-suppliers.yml
+-find: "actions_probe: converge-estate.yml/probe-allowed-actions\n"
+-replace: "actions_probe: converge-estate.yml/runner\n"
+-mentions: 'job "probe-allowed-actions" checks out without persist-credentials: false'
+-why: >
+-  The probe's checkout is passed only because its step never runs. Once the
+-  job is not the one the suppliers list declares, its checkout is judged as
+-  any other job's is.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses.yml b/tests/mutations/TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses.yml
+index 11f076d5..35adbc00 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses.yml
+@@ -1,11 +1,10 @@
+ guard: TestTheConfigurationRulesHold
+ rule: action_commits
+-file: policy/conftest/lib/lib.rego
+-find: "\tnot in_actions_probe(file) # exempts: proved by TestTheConfigurationRulesHold.a-probes-witnesses-taken-for-uses\n"
+-replace: "\tcount(where) > 1\n"
++file: .github/actions/allowed-actions/action.yml
++find: "uses: $/.github/workflows/checkout"
++replace: "uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+ mentions: "actions/checkout is written in 2 places"
+ why: >
+-  The allowed-actions probe names every allowed action as a witness, at a
+-  commit of its own. Taken for uses, each would be a second place an
+-  action's commit is written, and the rules asking what the workflows use
+-  would be answered by a job that runs nothing.
++  The list of every allowed action held a commit of each for itself, passed as
++  a witness and not a use. Three of the ten had moved apart from the one in
++  use. It is held to one place like any other now.
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.an-action-nothing-uses.yml b/tests/mutations/TestTheConfigurationRulesHold.an-action-nothing-uses.yml
+index 95408194..15eb8f50 100644
+--- a/tests/mutations/TestTheConfigurationRulesHold.an-action-nothing-uses.yml
++++ b/tests/mutations/TestTheConfigurationRulesHold.an-action-nothing-uses.yml
+@@ -1,6 +1,6 @@
+ guard: TestTheConfigurationRulesHold
+ rule: supplier_actions
+-file: .github/workflows/scorecard.yml
++file: .github/workflows/scorecard/action.yml
+ find: "uses: ossf/scorecard-action@"
+ replace: "uses: ossf/scorecard-actions@"
+ mentions: "names ossf/scorecard-action, which no workflow uses"
+diff --git a/tests/mutations/TestTheConfigurationRulesHold.the-probes-checkout-is-judged.yml b/tests/mutations/TestTheConfigurationRulesHold.the-probes-checkout-is-judged.yml
+new file mode 100644
+index 00000000..8128604d
+--- /dev/null
++++ b/tests/mutations/TestTheConfigurationRulesHold.the-probes-checkout-is-judged.yml
+@@ -0,0 +1,10 @@
++guard: TestTheConfigurationRulesHold
++rule: job_checkouts
++file: .github/workflows/checkout/action.yml
++find: "        persist-credentials: false\n"
++replace: "        persist-credentials: true\n"
++mentions: 'job "probe-allowed-actions" checks out without persist-credentials: false'
++why: >
++  The job that proves the allowed actions was passed by, because its own copy
++  of the checkout never ran. It reaches the shared one now and is judged as any
++  other job is.
