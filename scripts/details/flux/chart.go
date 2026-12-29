@@ -1,13 +1,51 @@
 package flux
 
 import (
+	"maps"
 	"path"
+	"regexp"
 	"strings"
+
+	"homelab/details/ghapi"
 )
 
 // Chart is what a HelmRelease installs. Repository is the address its chart
 // is listed under, without the chart's own name.
 type Chart struct{ Name, Version, Repository string }
+
+// Package is where this repository keeps the chart's package. One for each
+// chart, at the version installed, which the package itself says.
+func (c Chart) Package() string { return ChartsPath + "/" + path.Base(c.Name) + ".tgz" }
+
+var filledIn = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+
+// StoodIn is a manifest with each value Flux fills in at a site stood in for.
+// One that is not given stays as it is written.
+func StoodIn(body string, given map[string]string) string {
+	return filledIn.ReplaceAllStringFunc(body, func(s string) string {
+		if value, ok := given[filledIn.FindStringSubmatch(s)[1]]; ok {
+			return value
+		}
+		return s
+	})
+}
+
+// KubernetesFlag tells Helm which Kubernetes to render a chart for.
+const KubernetesFlag = "--kube-version"
+
+const controllersAccount = "controllerServiceAccount"
+
+// Answered is a release's settings, with what its chart asks a cluster for
+// where there is none to ask. The runners' chart looks for the controller's
+// account, and names it in a role and in nothing that runs.
+func Answered(chart string, values map[string]any) map[string]any {
+	if chart != ghapi.RunnerScaleSetChart || values[controllersAccount] != nil {
+		return values
+	}
+	answered := map[string]any{controllersAccount: map[string]any{"name": "stand-in", "namespace": "stand-in"}}
+	maps.Copy(answered, values)
+	return answered
+}
 
 // ChartName is the chart a HelmRelease installs: the one it names in a Helm
 // repository, or the source it takes, which is named for the chart it holds

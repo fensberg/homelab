@@ -15,6 +15,9 @@ modules/infrastructure/cluster/cloud-controllers/certificates.yaml linguist-vend
 # the release the lock names (the operator, 2026-12-27).
 infrastructure/controllers/gateway-api.yaml linguist-vendored linguist-generated
 
+# The charts we install, as their publishers packed them.
+tests/charts/*.tgz binary linguist-vendored
+
 # Our own output, written by a program from something else in this
 # repository: folded away in a pull request, because the review is of its
 # source and a guard holds the two to each other. A lock is not here: its

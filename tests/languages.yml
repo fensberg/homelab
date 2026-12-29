@@ -45,6 +45,11 @@ governed:
       conftest, which runs every rule in policy/conftest over the files of
       each kind parsed_by names it (TestTheConfigurationRulesHold), and runs
       each rule's own tests (TestEveryConfigurationRuleProvesItself).
+  - kind: ".tgz"
+    read_by: >-
+      helm, which renders each chart we install with our settings and no
+      network, so that a test can hold the pods to our rules. Trivy skips
+      them until #1453.
   - kind: ".go"
     parsed_by: [semgrep]
     read_by: >-

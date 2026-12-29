@@ -3,10 +3,12 @@ package capacity
 // Kubernetes' own names for what a snapshot holds and a trial loads, said
 // once here for everything that reads or writes either.
 const (
-	KindPod           = "Pod"
-	KindVolume        = "PersistentVolume"
-	KindClaim         = "PersistentVolumeClaim"
-	KindPriorityClass = "PriorityClass"
+	KindPod            = "Pod"
+	KindVolume         = "PersistentVolume"
+	KindClaim          = "PersistentVolumeClaim"
+	KindPriorityClass  = "PriorityClass"
+	KindServiceAccount = "ServiceAccount"
+	KindStorageClass   = "StorageClass"
 
 	// Where a pod names a claim, a class of storage, and its containers
 	// that run before the rest; where a set gives each of its pods a claim

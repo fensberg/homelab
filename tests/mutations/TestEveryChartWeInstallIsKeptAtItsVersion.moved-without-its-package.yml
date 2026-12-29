@@ -1,0 +1,8 @@
+guard: TestEveryChartWeInstallIsKeptAtItsVersion
+file: infrastructure/controllers/cert-manager.yaml
+find: 'version: "v1.'
+replace: 'version: "v1.1'
+mentions: "What the chart makes would be read from another version"
+why: >-
+  A chart moved without its package leaves the pods of the version before to
+  be judged, and the update is green with nobody having looked at it.

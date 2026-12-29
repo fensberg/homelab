@@ -430,7 +430,7 @@ jobs:
           compiles: "true"
           working-directory: .
           image: ${{ needs.shards.outputs.image }}
-          tools: go opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+          tools: go opentofu kustomize helm flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           env: SHARD
         env:
           # Which shard this is: each guard's opening skips one dealt to
@@ -466,7 +466,7 @@ jobs:
           run: task test:app-removal
           compiles: "true"
           working-directory: .
-          tools: go opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+          tools: go opentofu kustomize helm flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
 
   shards:
     # The shards of each sharded lane, each sized to fit ten minutes (epoch
@@ -563,7 +563,7 @@ jobs:
           compiles: "true"
           working-directory: .
           image: ${{ needs.shards.outputs.image }}
-          tools: go opentofu kustomize flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
+          tools: go opentofu kustomize helm flux conftest opa regal semgrep kwokctl etcd kube-apiserver kubectl ansible-core ansible kubernetes
           env: PROOFS_CHANGED_SINCE SHARD
         env:
           # What this run compares itself with: the queue's base, or, on a pull

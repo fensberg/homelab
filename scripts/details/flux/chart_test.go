@@ -1,11 +1,46 @@
 package flux
 
-import "testing"
+import (
+	"testing"
+
+	"homelab/details/ghapi"
+)
 
 type object = map[string]any
 
 func source(kind, namespace, url string, ref object) object {
 	return object{"kind": kind, "metadata": object{"name": "thing", "namespace": namespace}, "spec": object{"url": url, "ref": ref}}
+}
+
+func TestAChartIsKeptUnderItsOwnName(t *testing.T) {
+	for name, want := range map[string]string{"thing": "tests/charts/thing.tgz", "../thing": "tests/charts/thing.tgz"} {
+		if got := (Chart{Name: name}).Package(); got != want {
+			t.Errorf("%s is kept at %s, want %s", name, got, want)
+		}
+	}
+}
+
+// The runners' chart is told what it would ask a cluster, unless our settings
+// say it. No other chart is told anything: one may refuse a setting it does
+// not know.
+func TestAChartIsAnsweredWhereThereIsNoCluster(t *testing.T) {
+	ours := object{"a": 1}
+	if got := Answered("thing", ours); len(got) != 1 {
+		t.Errorf("a chart that asks nothing was told %v", got)
+	}
+	if got := Answered(ghapi.RunnerScaleSetChart, ours); got[controllersAccount] == nil || got["a"] != 1 || len(ours) != 1 {
+		t.Errorf("the runners' chart was told %v, and our settings are %v", got, ours)
+	}
+	if got := Answered(ghapi.RunnerScaleSetChart, object{controllersAccount: "ours"}); got[controllersAccount] != "ours" {
+		t.Errorf("our own answer became %v", got)
+	}
+}
+
+func TestWhatFluxFillsInIsStoodInFor(t *testing.T) {
+	got := StoodIn("a: ${ONE}\nb: ${ONE}-${TWO}\nc: $ONE ${3}\n", map[string]string{"ONE": "1"})
+	if want := "a: 1\nb: 1-${TWO}\nc: $ONE ${3}\n"; got != want {
+		t.Errorf("stood in as %q, want %q", got, want)
+	}
 }
 
 func TestAReleaseSaysWhichChartItInstalls(t *testing.T) {

@@ -844,11 +844,15 @@ tasks:
 
   scan:vulnerabilities:
     desc: "Trivy: known vulnerabilities and misconfiguration, high and critical"
+    # tests/charts is a debt (#1453): the packages of the charts we install,
+    # which a scan of the folder reads with their publishers' settings and not
+    # ours. Each is to be scanned with ours, and the skip goes, as part of
+    # #1262, which cannot close before it.
     cmds:
       - >-
         trivy fs --scanners vuln,misconfig --severity CRITICAL,HIGH --exit-code 1
         --skip-dirs infrastructure/flux-system --skip-dirs modules/infrastructure/cluster/cni
-        .
+        --skip-dirs tests/charts .
 
   scan:secrets:
     desc: "TruffleHog over what the change adds (BASE_SHA..HEAD_SHA)"

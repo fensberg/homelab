@@ -164,6 +164,10 @@ func nodeAffinityAdmits(t *testing.T, terms []any, labels map[string]string) boo
 				all = all && present
 			case capacity.HasNoLabel:
 				all = all && !present
+			case "NotIn":
+				// A node without the label is not among the values either.
+				values, _ := em["values"].([]any)
+				all = all && !slices.Contains(values, any(labels[key]))
 			default:
 				// Refused rather than ignored. An operator this evaluator does
 				// not model would otherwise be silently treated as a pass,

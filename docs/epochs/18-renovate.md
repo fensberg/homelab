@@ -733,6 +733,14 @@ could hold back others with nobody knowing.
   cannot come beside a job's new hosts.
 - **Only a chart's update gets a mock-up, and only its own chart (the
   operator).** GitHub runs a limited number of jobs at once.
+- **What it holds a chart's pods to (2026-12-29).** Every container asks for
+  processor and memory. Every pod has a priority class of ours, stays off the
+  control planes, refuses root and more rights, and drops every capability. A
+  pod that does not is named with the container and the reason, and an excuse
+  no longer needed is refused. So is a kind of object nobody has said makes a
+  pod or not. The first run found Grafana's two sidecars asking for no
+  processor time, which the list of settings could not see. The spelling
+  check accepts one more word for it, Kubernetes' operator `NotIn`.
 - **What cannot run there stays red.** The storage driver, the runners, the
   tunnel, the overlay and the cloud controllers need the hypervisor or a key.
   "Fail closed": each is looked at case by case, and the operator decides.
@@ -740,9 +748,9 @@ could hold back others with nobody knowing.
   that stops reading a setting of ours says nothing, and its pods lose their
   size, place or priority. The test for that reads our settings, so it needs
   a person to read the chart again at every version. The finished pods say it
-  themselves. So the package of each chart we install will be in
+  themselves. So the package of each chart we install is in
   `tests/charts`, brought by Renovate in the update's own commit, and the test
-  will render it with our settings as they stand and hold every pod to our
+  renders it with our settings as they stand and holds every pod to our
   rules. A generated file of what each pod asks for was proposed first. It
   would have needed the chart from the network, or a second copy to keep up,
   whenever one of our settings changed.
@@ -750,7 +758,7 @@ could hold back others with nobody knowing.
   repository's tests may fetch it from its own site when a change moves it. The
   test itself has no network.
 - **What a scan finds in the charts waits, by name (2026-12-29, the
-  operator).** Trivy will skip the packages, because it reads the publishers'
+  operator).** Trivy skips the packages, because it reads the publishers'
   settings and not ours. With ours it finds 36 things, and some are real.
   Mending them is #1262's work, and taking the skip out (#1453) is a
   requirement of it. The updates are finished first.

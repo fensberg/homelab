@@ -1,0 +1,9 @@
+guard: TestEveryPodAChartMakesKeepsOurRules
+file: infrastructure/controllers/actions-runner-controller.yaml
+find: "      runAsNonRoot: true"
+replace: "      runAsNonRoot: false"
+mentions: "may run as root"
+why: >
+  The controller does not run as root because its base image says so, and
+  nothing here sees that change. Without the setting, a rebuild of the image
+  can take it away with no diff in this repository.

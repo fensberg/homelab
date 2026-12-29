@@ -10,9 +10,11 @@
 #   NOTE
 #
 #   scripts/tasks/render/chart.sh --pull DIR CHART VERSION REPOSITORY
+#   scripts/tasks/render/chart.sh --package FILE CHART VERSION REPOSITORY
 #
 # The second form takes the chart itself, unpacked into DIR, for a task that
-# reads what a chart carries before rendering it.
+# reads what a chart carries before rendering it. The third takes it as its
+# publisher packed it, to be kept.
 #
 # It takes helm from the scripts/deliveries.lock beside it first, so every machine renders
 # with the one helm the lock orders - already here is a no-op - and writes
@@ -24,12 +26,14 @@ set -euo pipefail
 usage() {
 	echo "usage: $0 TASK OUT RELEASE CHART VERSION REPOSITORY [HELM ARGS...]" >&2
 	echo "       $0 --pull DIR CHART VERSION REPOSITORY" >&2
+	echo "       $0 --package FILE CHART VERSION REPOSITORY" >&2
 	exit 2
 }
-pull=""
-if [ "${1:-}" = --pull ]; then
+pull="" package=""
+if [ "${1:-}" = --pull ] || [ "${1:-}" = --package ]; then
 	[ "$#" -eq 5 ] || usage
-	pull="$2" chart="$3" version="$4" repository="$5"
+	if [ "$1" = --pull ]; then pull="$2"; else package="$2"; fi
+	chart="$3" version="$4" repository="$5"
 else
 	[ "$#" -ge 6 ] || usage
 	task="$1" out="$2" release="$3" chart="$4" version="$5" repository="$6"
@@ -49,6 +53,14 @@ fi
 
 if [ -n "$pull" ]; then
 	helm pull "${from[@]}" --version "${version}" --untar --untardir "$pull"
+	exit 0
+fi
+
+if [ -n "$package" ]; then
+	tmp="$(mktemp -d)"
+	trap 'rm -rf "$tmp"' EXIT
+	helm pull "${from[@]}" --version "${version}" --destination "$tmp"
+	mv "$tmp"/*.tgz "$package"
 	exit 0
 fi
 

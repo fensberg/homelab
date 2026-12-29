@@ -15,7 +15,8 @@
 // refused unless it runs every image by its new digest.
 //
 // The schemas of what the chart defines come with it (chart-schemas.go), and
-// so does what an image of it was built for (order-carried.go).
+// so do what an image of it was built for (order-carried.go) and the chart
+// itself (chart-packages.go).
 package main
 
 import (
@@ -115,14 +116,12 @@ func renderImageDigests(args []string) int {
 		if err != nil {
 			return refuses(fmt.Errorf("%s: %w", rel, err))
 		}
-		if err := errors.Join(drawChartSchemas(root, releases, renderChart, ownScripts), orderNeeds(root, releases, readText)); err != nil {
+		if err := errors.Join(drawChartSchemas(root, releases, renderChart, ownScripts), orderNeeds(root, releases, readText), bringCharts(root, releases, takeChart)); err != nil {
 			return refuses(fmt.Errorf("%s: %w", rel, err))
 		}
 	}
 	return 0
 }
-
-var filledIn = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
 
 // withImageDigests is a file with every image its releases name at the
 // version its chart ships, and what moved.
@@ -229,12 +228,7 @@ func runsWhatItPins(body string, reads func(string) ([]helmRelease, error), rend
 // releasesIn is each HelmRelease in a file, with what Flux fills in at a site
 // stood in for, and the repository its chart is from.
 func releasesIn(body string, stand map[string]string) ([]helmRelease, error) {
-	docs, err := drafter.Documents([]byte(filledIn.ReplaceAllStringFunc(body, func(s string) string {
-		if value, ok := stand[filledIn.FindStringSubmatch(s)[1]]; ok {
-			return value
-		}
-		return s
-	})))
+	docs, err := drafter.Documents([]byte(flux.StoodIn(body, stand)))
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +399,7 @@ func renderChart(r helmRelease) (string, error) {
 		cmd.Args = append(cmd.Args, "--include-crds")
 	}
 	if r.Kubernetes != "" {
-		cmd.Args = append(cmd.Args, "--kube-version", r.Kubernetes)
+		cmd.Args = append(cmd.Args, flux.KubernetesFlag, r.Kubernetes)
 	}
 	cmd.Dir = repository
 	if said, err := cmd.CombinedOutput(); err != nil {

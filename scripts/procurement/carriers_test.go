@@ -48,12 +48,13 @@ func TestAChartIsLookedIntoAtTheVersionItShips(t *testing.T) {
 	if asked.Version != "2.0.0" || fmt.Sprint(asked.Values["image"]) != "map[repository:a/thing]" {
 		t.Errorf("rendered %+v", asked)
 	}
+	// And the runners' chart is told what it would ask a cluster.
 	runners := helmRelease{Chart: ghapi.RunnerScaleSetChart, Values: map[string]any{"a": 1}}
-	if standingIn(runners)["controllerServiceAccount"] == nil || runners.Values["controllerServiceAccount"] != nil {
-		t.Error("the runners' chart needs a stand-in, and the release's own values are not to be changed")
-	}
-	if standingIn(r)["controllerServiceAccount"] != nil {
-		t.Error("another chart is given a value it did not ask for")
+	if _, err := chartHolds(runners, func(r helmRelease) (string, error) {
+		asked = r
+		return "", nil
+	})("2.0.0"); err != nil || len(asked.Values) != 2 || len(runners.Values) != 1 {
+		t.Errorf("rendered with %v from %v, %v", asked.Values, runners.Values, err)
 	}
 }
 

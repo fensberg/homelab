@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -28,7 +27,6 @@ import (
 	"homelab/details/drafter"
 	"homelab/details/envfile"
 	"homelab/details/flux"
-	"homelab/details/ghapi"
 )
 
 // carrier is a pin whose version is of something that holds other programs.
@@ -75,22 +73,10 @@ func chartHolds(r helmRelease, render renderFunc) func(string) ([]reference, err
 		}
 		at := r
 		at.Version = version
-		at.Values = standingIn(r)
+		at.Values = flux.Answered(r.Chart, r.Values)
 		out, err := render(at)
 		return imagesRunBy(out), err
 	}
-}
-
-// standingIn is a release's values, with what its chart asks a cluster for
-// where there is none to ask. The runners' chart looks for the controller's
-// account, and names it in a role and in nothing that runs.
-func standingIn(r helmRelease) map[string]any {
-	if r.Chart != ghapi.RunnerScaleSetChart || r.Values["controllerServiceAccount"] != nil {
-		return r.Values
-	}
-	values := maps.Clone(r.Values)
-	values["controllerServiceAccount"] = map[string]any{"name": "stand-in", "namespace": "stand-in"}
-	return values
 }
 
 // listsFunc is every version of a chart where it is published.

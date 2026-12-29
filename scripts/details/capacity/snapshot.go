@@ -143,7 +143,7 @@ func Take(l Listings, open []string, taken string) (Snapshot, error) {
 			"value", c["value"], "globalDefault", c["globalDefault"], PreemptionKey, c[PreemptionKey]))
 	}
 	for _, c := range lists["storage classes"] {
-		s.Objects = append(s.Objects, kept("storage.k8s.io/v1", "StorageClass", Object{"name": at(c, "metadata", "name")}, nil,
+		s.Objects = append(s.Objects, kept("storage.k8s.io/v1", KindStorageClass, Object{"name": at(c, "metadata", "name")}, nil,
 			"provisioner", "x", "volumeBindingMode", c["volumeBindingMode"], "allowedTopologies", n.selectors(c["allowedTopologies"])))
 	}
 	for _, ns := range lists["namespaces"] {

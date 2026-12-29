@@ -61,7 +61,7 @@ func realScheduler(t trial) (map[string]string, error) {
 		case capacity.KindPod:
 			pods = append(pods, o)
 		case "Namespace":
-			standing = append(standing, o, capacity.Object{"apiVersion": "v1", "kind": "ServiceAccount",
+			standing = append(standing, o, capacity.Object{"apiVersion": "v1", "kind": capacity.KindServiceAccount,
 				"metadata": capacity.Object{"name": "default", "namespace": dig(o, "metadata", "name")}})
 		default:
 			standing = append(standing, o)

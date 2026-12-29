@@ -394,9 +394,11 @@ spec:
           sha: 2912be006f62f9ea080194cf6d3afcd90daead8d101d0ba686a137a849f6a4f6
         # One reservation for each of the two sidecars below. An estimate
         # from a week's peaks of 82 and 76 MiB, not yet a measurement under
-        # load.
+        # load. The processor time is a floor and no measurement: they wait
+        # for a ConfigMap to change.
         resources:
           requests:
+            cpu: 10m
             memory: 128Mi
         dashboards:
           enabled: true

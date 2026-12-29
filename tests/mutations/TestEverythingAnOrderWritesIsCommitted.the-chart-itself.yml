@@ -1,0 +1,8 @@
+guard: TestEverythingAnOrderWritesIsCommitted
+file: .github/renovate.json
+find: "          \"scripts/tasks/validate/crds/*.json\",\n          \"tests/charts/*.tgz\"\n"
+replace: "          \"scripts/tasks/validate/crds/*.json\"\n"
+mentions: "tests/charts/"
+why: >-
+  Renovate commits only what a rule names. Without the packages there, a chart
+  moves, its package stays as it was, and every chart's update arrives red.
