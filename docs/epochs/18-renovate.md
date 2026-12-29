@@ -89,7 +89,7 @@ This does not wait for the list above.
 
 | What                                                                                  | Where                               |
 | ------------------------------------------------------------------------------------- | ----------------------------------- |
-| What each chart makes is committed and scanned. Chart updates wait for it             | #1262, up next                      |
+| What each chart makes is committed and scanned. Chart updates wait for it             | [19](19-least-privilege.md) (#1262) |
 | Pick the version to be on by one rule: supported, a week old, no serious flaw. Done   | #1299                               |
 | Remove a tool whose project is over, and look hard at one that has gone quiet         | #1367                               |
 | One writer to the Actions cache, checked before it saves. The sweeper clears it. Done | #1304                               |

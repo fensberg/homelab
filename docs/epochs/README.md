@@ -100,6 +100,9 @@ Since 2026-12-22 the work in hand is [18](18-renovate.md), Renovate, with the
 estate's runners and the checks' downloads since 2026-12-26. Its record has the
 roadmap.
 
+[19](19-least-privilege.md), Least Privilege, comes next, when 18 closes (the
+operator, 2026-12-29).
+
 A second site moves 16's signed releases, and Flux following them, ahead of 06.
 
 16's test site (Decision 17, agreed 2026-12-08) follows Flux following the
@@ -127,6 +130,7 @@ release, and comes before any client's estate (11).
 | 16  | Fast Feedback          | `.github/workflows/`, `tests/`                         | Proposed    | [16-fast-feedback.md](16-fast-feedback.md)                 |
 | 17  | Assurance              | `tests/`, `policy/`, `scripts/`, `.github/workflows/`  | Proposed    | [17-assurance.md](17-assurance.md)                         |
 | 18  | Renovate               | `.github/`, `scripts/`, `infrastructure/`              | In progress | [18-renovate.md](18-renovate.md)                           |
+| 19  | Least Privilege        | `infrastructure/`, `modules/`, `policy/`               | Not started | [19-least-privilege.md](19-least-privilege.md)             |
 
 ## Working an epoch
 
