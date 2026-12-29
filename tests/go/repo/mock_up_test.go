@@ -46,6 +46,7 @@ case "$file" in
 *) cat "$file" ;;
 esac`,
 				"curl":     logged("curl") + `while [ "$1" != -o ]; do shift; done; printf %s '` + c.downloaded + `' >"$2"`,
+				"apt-get":  logged("apt-get"),
 				"qemu-img": logged("qemu-img"),
 				"sudo":     `exec "$@"`,
 				"free":     "",
@@ -71,6 +72,16 @@ esac`,
 			at := func(start string) int {
 				return slices.IndexFunc(asked, func(line string) bool { return strings.HasPrefix(line, start) })
 			}
+			// The job's machine comes without what runs virtual machines.
+			installed, used := at("apt-get install"), at("qemu-img")
+			if installed < 0 || (used >= 0 && used < installed) {
+				t.Fatalf("QEMU was installed at call %d and first used at call %d:\n%s", installed, used, body)
+			}
+			for _, want := range []string{"qemu-system-x86", "qemu-utils", "ovmf"} {
+				if !slices.Contains(strings.Fields(asked[installed]), want) {
+					t.Errorf("%s was not installed, and the machines need it: %s", want, asked[installed])
+				}
+			}
 			create, destroy := at("talosctl cluster create"), at("talosctl cluster destroy")
 			if (create >= 0) != c.built || (destroy > create) != c.built {
 				t.Fatalf("machines made at call %d and removed at call %d, want made and removed = %v:\n%s", create, destroy, c.built, body)
@@ -84,7 +95,7 @@ esac`,
 				}
 			}
 			for i, line := range asked {
-				if i > create && (strings.HasPrefix(line, "curl ") || strings.Contains(line, "cache-create")) {
+				if i > create && (strings.HasPrefix(line, "curl ") || strings.HasPrefix(line, "apt-get ") || strings.Contains(line, "cache-create")) {
 					t.Errorf("something was fetched once the machines ran: %s", line)
 				}
 				if strings.HasPrefix(line, "git ") && !strings.HasPrefix(line, "git show v") {

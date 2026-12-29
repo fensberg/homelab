@@ -15,8 +15,8 @@
 # IT HOLDS NOTHING of the site: no key, no address, no way in. What a site has
 # and this has not is in mock-up/machines.yaml.
 #
-# It needs /dev/kvm, qemu, and root for the machines' network, which is
-# Talos's own condition. So it is for a machine that is thrown away.
+# It needs /dev/kvm, and root for the machines' network, which is Talos's own
+# condition, and it installs QEMU. So it is for a machine that is thrown away.
 set -euo pipefail
 : "${SITE:?SITE names the site to copy}"
 
@@ -55,6 +55,12 @@ of_release infrastructure/flux-system/gotk-components.yaml >"$work/flux.yaml"
 echo "$SITE runs $release: Talos $talos, Kubernetes $kubernetes"
 
 # --- Fetch --------------------------------------------------------------------
+
+# What runs the machines, on this host: QEMU, its disk tool, and the firmware
+# they start from. Not the QEMU guest agent, which would go inside a machine:
+# the site's have none, on purpose, so neither do these.
+sudo apt-get update -qq
+sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf >/dev/null
 
 read -r url hash < <(of_release modules/infrastructure/machine-image/disk-images.json |
 	jq -er --arg of "/$schematic/$talos/" '.sha256 | to_entries[] | select(.key | contains($of)) | "\(.key) \(.value)"')
