@@ -37,7 +37,7 @@ spec:
   chart:
     spec:
       chart: cert-manager
-      version: "v1.21.2"
+      version: "v1.22.0"
       sourceRef:
         kind: HelmRepository
         name: jetstack
@@ -90,8 +90,8 @@ spec:
     replicaCount: 1
     image:
       repository: quay.io/jetstack/cert-manager-controller
-      tag: v1.21.2
-      digest: sha256:70f532fd9cfde0b09d55687200942399d89838bc2d5d5b45152eb799a15912b8
+      tag: v1.22.0
+      digest: sha256:cf1702d844d598bb53e8a4dd4effe4f841b3794859283f82fb8f450dd0e46802
     resources:
       requests:
         cpu: 10m
@@ -125,8 +125,8 @@ spec:
       replicaCount: 1
       image:
         repository: quay.io/jetstack/cert-manager-webhook
-        tag: v1.21.2
-        digest: sha256:a60e2dac46dbb8a7f3df95c54ce941012f54c2fe022f0ee55aaa1ab40ed957ae
+        tag: v1.22.0
+        digest: sha256:22153db422d5069ee492b77d62891e4b8b9ab9dd11f18eaee0ff24d4af89ee5b
       resources:
         requests:
           cpu: 10m
@@ -146,8 +146,8 @@ spec:
       replicaCount: 1
       image:
         repository: quay.io/jetstack/cert-manager-cainjector
-        tag: v1.21.2
-        digest: sha256:c85268c64f2e0e76684bf5fe8906caff34b82523561c6affe0fae3546bd87562
+        tag: v1.22.0
+        digest: sha256:bdadc8b553f396f148ad62586b573f8faf47a1e4fc4891114374e1ac387aa7ca
       resources:
         requests:
           cpu: 10m
