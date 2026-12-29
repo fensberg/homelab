@@ -4,7 +4,7 @@
 # torn down when the command ends (#1409).
 #
 # Real Talos machines, by Talos's own command and the way its own tests build
-# them: the disk image the site's machines are made from, held to the hash we
+# them: the site's own disk image without the overlay, held to the hash we
 # recorded, at the versions of the release the site runs. Then the site's
 # network, and Flux's install.
 #
@@ -15,8 +15,8 @@
 # IT HOLDS NOTHING of the site: no key, no address, no way in. What a site has
 # and this has not is in mock-up/machines.yaml.
 #
-# It needs /dev/kvm, qemu, and root for the machines' network, which is
-# Talos's own condition. So it is for a machine that is thrown away.
+# It needs /dev/kvm, and root for the machines' network, which is Talos's own
+# condition, and it installs QEMU. So it is for a machine that is thrown away.
 set -euo pipefail
 : "${SITE:?SITE names the site to copy}"
 
@@ -33,6 +33,15 @@ cluster() {
 finish() {
 	local ended=$?
 	if [ -d "$work/state" ]; then
+		if [ "$ended" != 0 ]; then
+			if [ -f "$work/kubeconfig" ]; then
+				echo "What its pods are doing, and what Kubernetes warned of:"
+				kubectl get pods --all-namespaces --output wide || true
+				kubectl get events --all-namespaces --field-selector type=Warning || true
+			fi
+			echo "What each machine said last:"
+			sudo tail -n 60 "$work/state/$name/$name"-*.log || true
+		fi
 		cluster destroy --force || echo "the mock-up's machines were not removed" >&2
 	fi
 	sudo rm -rf "$work"
@@ -47,14 +56,24 @@ of_release() { git show "$release:$1"; }
 pinned() { of_release scripts/versions.env | sed -n "s/^$1=//p" | grep .; }
 talos="$(pinned TALOS_VERSION)"
 kubernetes="$(pinned KUBERNETES_VERSION)"
+# The release's image without the overlay, which its untrusted zone is made
+# from. A machine has started when all its services have, and the overlay's
+# waits for a key that is not here.
 schematic="$(of_release modules/infrastructure/machine-image/machine-image.tf |
-	sed -nE 's/^  schematic_id = "([0-9a-f]{64})"$/\1/p' | grep .)"
+	sed -nE 's/^  dmz_schematic_id = "([0-9a-f]{64})"$/\1/p' | grep .)"
 of_release modules/infrastructure/cluster/cni/cilium.yaml >"$work/network.yaml"
 of_release infrastructure/flux-system/namespace.yaml >"$work/flux-namespace.yaml"
 of_release infrastructure/flux-system/gotk-components.yaml >"$work/flux.yaml"
+of_release infrastructure/controllers/priority-classes.yaml >"$work/priority-classes.yaml"
 echo "$SITE runs $release: Talos $talos, Kubernetes $kubernetes"
 
 # --- Fetch --------------------------------------------------------------------
+
+# What runs the machines, on this host: QEMU, its disk tool, and the firmware
+# they start from. Not the QEMU guest agent, which would go inside a machine:
+# the site's have none, on purpose, so neither do these.
+sudo apt-get update -qq
+sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf >/dev/null
 
 read -r url hash < <(of_release modules/infrastructure/machine-image/disk-images.json |
 	jq -er --arg of "/$schematic/$talos/" '.sha256 | to_entries[] | select(.key | contains($of)) | "\(.key) \(.value)"')
@@ -98,6 +117,9 @@ kubectl apply -f "$work/network.yaml"
 kubectl -n kube-system rollout status daemonset/cilium --timeout=5m
 kubectl wait nodes --all --for=condition=Ready --timeout=5m
 
+# A site's Flux brings these itself. One of its controllers has one of them,
+# and gets no pod before it exists.
+kubectl apply -f "$work/priority-classes.yaml"
 kubectl apply -f "$work/flux-namespace.yaml"
 kubectl apply --server-side -f "$work/flux.yaml"
 kubectl -n flux-system wait deployments --all --for=condition=Available --timeout=5m

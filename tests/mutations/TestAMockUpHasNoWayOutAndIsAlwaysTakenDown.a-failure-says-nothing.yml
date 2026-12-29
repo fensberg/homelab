@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'if [ "$ended" != 0 ]; then'
+replace: "if false; then"
+mentions: "what the machine said last"
+why: >
+  The machines are removed when a mock-up fails, and what they said is the only
+  thing that tells why. (#1409)

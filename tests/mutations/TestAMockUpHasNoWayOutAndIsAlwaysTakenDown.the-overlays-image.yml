@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "s/^  dmz_schematic_id = "
+replace: "s/^  schematic_id = "
+mentions: "image without the overlay"
+why: >
+  A machine made from the overlay's image waits for a key the mock-up does not
+  hold, and never finishes starting. (#1409)

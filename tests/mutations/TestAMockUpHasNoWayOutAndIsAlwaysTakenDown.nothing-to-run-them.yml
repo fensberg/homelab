@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "sudo apt-get install"
+replace: ": sudo apt-get install"
+mentions: "QEMU was installed at call -1"
+why: >
+  GitHub's machine comes without QEMU, so a mock-up that does not bring it
+  never starts a machine. (#1409)
