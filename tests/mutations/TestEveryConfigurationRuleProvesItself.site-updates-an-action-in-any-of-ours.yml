@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: '`^\.github/.+\.ya?ml$`'
+replace: '`^\.github/workflows/.+\.ya?ml$`'
+mentions: "test_an_action_that_moves_in_any_action_of_ours_is_read"
+why: >
+  Our own actions are in two places. Read in the one alone, an action that
+  moves in the other is an update nothing asks about.
