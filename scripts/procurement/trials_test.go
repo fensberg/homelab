@@ -204,7 +204,7 @@ func TestAnOpenPullRequestKeepsItsUpdateSetAside(t *testing.T) {
 	}
 	slugs := func(rules []packageRule) (out []string) {
 		for _, r := range rules {
-			if !reflect.DeepEqual(r.MatchUpdateTypes, []string{"minor", "patch"}) {
+			if !reflect.DeepEqual(r.MatchUpdateTypes, []string{"minor", "patch", "digest"}) {
 				t.Errorf("a rule moves %v, and only routine updates share a pull request", r.MatchUpdateTypes)
 			}
 			out = append(out, r.Force["groupSlug"]+" "+strings.Join(append(r.Files, r.Names...), " ")+" "+r.Force["rebaseWhen"])
