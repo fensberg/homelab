@@ -18,7 +18,7 @@ import (
 // terminal. The rule's own tests hold what it refuses; this holds that it is
 // asked, and is handed the versions as the files have them.
 func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
-	heavy(t, "runs Semgrep, OPA and Conftest over nine changes, three times each, seconds a time")
+	extraHeavy(t, "runs Semgrep, OPA and Conftest over nine changes, three times each, seconds a time")
 	// covers: shell:scripts/tasks/gate/weakening/judge.sh
 	root := repository(t).CopyOf(t,
 		"scripts/tasks/gate/weakening.sh",
