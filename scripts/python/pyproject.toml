@@ -14,7 +14,7 @@ codespell = ["codespell==2.4.3"]
 kubernetes = ["kubernetes==37.0.3"]
 pre-commit = ["pre-commit==4.7.0"]
 pre-commit-hooks = ["pre-commit-hooks==6.0.0"]
-semgrep = ["semgrep==1.189.0"]
+semgrep = ["semgrep==1.190.0"]
 zizmor = ["zizmor==1.33.1"]
 
 [tool.uv]

@@ -252,7 +252,7 @@ jobs:
         with:
           run: task validate:infrastructure
           working-directory: .
-          tools: opentofu kubeconform kustomize
+          tools: go opentofu kubeconform kustomize
 
   # Whether Renovate can move every version this change leaves here, and its
   # fingerprint with it (#1098). Not in the checks image, which has no
