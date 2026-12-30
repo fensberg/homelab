@@ -1,0 +1,7 @@
+guard: TestTalosWorksWhenItsOwnCheckSaysSoAndItsMachinesAreWhatTheyWere
+file: scripts/tasks/mock-up/works/talos.sh
+find: 'ask "${control%%,*}" health'
+replace: "true health"
+mentions: "it passed = true, want false"
+why: >
+  Talos's own check is the first thing that says an update of Talos works, and the roll asks it of a site. (#1409)

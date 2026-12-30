@@ -1,0 +1,7 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'for machine in "${workers[@]}" "$control"; do upgrade'
+replace: 'for machine in "${workers[@]}"; do upgrade'
+mentions: "put on, one after another"
+why: >
+  A site's roll moves every machine. One that was never given the update says nothing of it. (#1409)

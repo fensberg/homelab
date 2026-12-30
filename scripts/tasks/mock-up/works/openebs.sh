@@ -5,7 +5,7 @@
 # say, that a program which is not root can write on, and takes away one that a
 # version before it gave. Asked by scripts/tasks/mock-up.sh at each step it
 # takes: "before", of the version the site runs, "after", of the update, and
-# "back" and "again", of the site's once more.
+# "back", of the site's once more.
 set -euo pipefail
 step="$1"
 

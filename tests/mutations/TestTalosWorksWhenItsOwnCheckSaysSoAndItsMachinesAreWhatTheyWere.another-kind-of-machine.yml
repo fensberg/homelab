@@ -1,0 +1,7 @@
+guard: TestTalosWorksWhenItsOwnCheckSaysSoAndItsMachinesAreWhatTheyWere
+file: scripts/tasks/mock-up/works/talos.sh
+find: 'if [[ " $started " != *" talos.platform=$platform "* ]]; then'
+replace: "if false; then"
+mentions: 'saying "was built as nocloud'
+why: >
+  An installer for another platform makes a machine that no longer reads what it was built with. (#1495)

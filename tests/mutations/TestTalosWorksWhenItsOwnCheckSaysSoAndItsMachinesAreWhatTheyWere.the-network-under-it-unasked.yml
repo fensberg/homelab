@@ -1,0 +1,7 @@
+guard: TestTalosWorksWhenItsOwnCheckSaysSoAndItsMachinesAreWhatTheyWere
+file: scripts/tasks/mock-up/works/talos.sh
+find: 'bash "$(dirname "$0")/cilium.sh" back'
+replace: "true"
+mentions: 'saying "did not run the 4 tests"'
+why: >
+  A new Talos is a new kernel, and the network's encryption and its rules run in it. (#1409)

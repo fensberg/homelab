@@ -23,13 +23,13 @@ import (
 //
 // An update is put over the version main has, by the site's Flux, and is not
 // passed for having started: it has to be the version that runs, and to do
-// what it is for. Then it is taken back, as a revert would take it, and the
-// site's version has to work again: once after the update worked, and once
-// after one that could not start. That last one has to be refused for that and
-// for nothing else, or the green of a mock-up says nothing.
+// what it is for. Then the same update that cannot start has to be refused, for
+// that and for nothing else, or the green of a mock-up says nothing. Then it is
+// taken back, as a revert would take it, and the site's version has to work.
 //
 // The network goes through the same steps, given as a converge gives it and not
-// by Flux, and its agents started again each time.
+// by Flux, and its agents started again each time. So does Talos, given as the
+// roll gives it: one machine after another, the workers first.
 //
 // The programs are stand-ins and the files are this repository's own, read as
 // the release's: a file whose shape the script no longer reads fails here and
@@ -40,6 +40,10 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 	hash := fmt.Sprintf("%x", sha256.Sum256([]byte(image)))
 	withoutOverlay, _ := repository(t).LocalIn(t, "modules/infrastructure/machine-image", "dmz_schematic_id").Expr.Value(nil)
 	zone := withoutOverlay.AsString()
+	variant, _ := repository(t).LocalIn(t, "modules/infrastructure/machine-image", "image_variant").Expr.Value(nil)
+	platform, _, _ := strings.Cut(variant.AsString(), "-")
+	talos := pinned(t, deliveries.TalosVersion)
+	installer := "factory.talos.dev/" + platform + "-installer/" + zone + ":" + talos
 
 	// What the cluster's list comes to, as kubectl hands it over. Before the
 	// update cert-manager is at a version of this test's, so there is a move.
@@ -84,10 +88,14 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 	}
 
 	network := pinned(t, cniVersion)
+	// The release's talosctl is fetched, and is the stand-in of the others here.
+	const theRelease = "#!/bin/bash\nOF_THE_RELEASE=yes exec talosctl \"$@\""
+	ofTalosctl := fmt.Sprintf("%x", sha256.Sum256([]byte(theRelease)))
+	refusedOnce := filepath.Join(t.TempDir(), "refused")
 
 	for name, c := range map[string]struct {
 		downloaded string // what the image's address answers with
-		kubectl    string // what kubectl does
+		instead    string // what kubectl and talosctl do in place of what they do below
 		pulls      string // the images a machine can pull, as a pattern
 		built      bool   // machines were made, so they have to go
 		refused    string // what it says when it fails; empty, it passes
@@ -103,13 +111,18 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		"the update gives no certificate":       {image, `case "$*" in *"asked-after wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "no certificate", "cert-manager"},
 		"the update cannot be taken back":       {image, `case "$*" in *"asked-back wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "and CANNOT BE TAKEN BACK", "cert-manager"},
 		"a broken one is called ready":          {image, `case "$*" in *"condition=Ready=false"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "a version of cert-manager that cannot start was not refused", "cert-manager"},
-		"a broken one fails for another reason": {image, `case "$*" in *"get pods -o"*) echo "CrashLoopBackOff"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "none of its pods waits for an image that is not there", "cert-manager"},
-		"nothing comes back from a broken one":  {image, `case "$*" in *"asked-again wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "does not come back after a version that cannot start", "cert-manager"},
+		"a broken one fails for another reason": {image, `case "$*" in *"get pods -o"*) echo "CrashLoopBackOff"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "so it was refused for something else", "cert-manager"},
 		"the update renews no certificate":      {image, `case "$*" in *"asked-before wait secret"*) echo "not renewed" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "not renewed", "cert-manager"},
 		"the network comes up":                  {image, "", "*/pause:3.1[0-9]*", true, "", "cilium"},
 		"the network never takes over":          {image, `case "$*" in *"rollout status deployment.apps/cilium-operator"*) echo "still the old one" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "cilium as the site runs it does not work", "cilium"},
 		"a broken network is called ready":      {image, `case "$*" in *"--timeout=2m") exit 0 ;; esac`, "*/pause:3.1[0-9]*", true, "a version of cilium that cannot start was not refused", "cilium"},
 		"the network cannot be taken back":      {image, `case "$*" in "apply -f "*/cilium.before.told) [ ! -f "$runs.back" ] || { echo "not that one" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "cilium works at " + network + " and CANNOT BE TAKEN BACK", "cilium"},
+		"Talos comes up":                        {image, "", "*/pause:3.1[0-9]*", true, "", "talos"},
+		"a machine keeps the Talos it had":      {image, `case "$*" in "get nodes -o jsonpath"*) printf '%s\n' "Talos (` + talos + `)" "Talos (v0.0.1)"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "not every machine runs Talos " + talos, "talos"},
+		"Talos does not call itself well":       {image, `case "$*" in *" health "*) echo "etcd is not healthy" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "talos as the site runs it does not work", "talos"},
+		"a broken Talos is taken":               {image, `case "$*" in *-that-is-not-there*) exit ;; esac`, "*/pause:3.1[0-9]*", true, "a version of talos that cannot start was not refused", "talos"},
+		"a broken Talos fails otherwise":        {image, `case "$*" in *-that-is-not-there*) echo "no such machine"; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "so it was refused for something else", "talos"},
+		"Talos cannot be taken back":            {image, `case "$*" in *-that-is-not-there*) touch "` + refusedOnce + `" ;; *" upgrade "*) [ ! -f "` + refusedOnce + `" ] || { echo "not that one" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "talos works at " + talos + " and CANNOT BE TAKEN BACK", "talos"},
 		// The list this test hands over has no other chart, and says so.
 		"every chart with a test is tried": {image, "", "*", false, "the cluster's list has no chart traefik", ""},
 	} {
@@ -122,9 +135,11 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 file="$PWD/${2#*:}"
 case "$file" in
 *disk-images.json) sed -E 's/"[0-9a-f]{64}"/"` + hash + `"/' "$file" ;;
+*deliveries.lock) sed -E '/^# .fetch: talosctl /,/^# .end/ s/sha256:.*/sha256:` + ofTalosctl + `/' "$file" ;;
 *) cat "$file" ;;
 esac`,
-				"curl":     logged("curl") + `while [ "$1" != -o ]; do shift; done; printf %s '` + c.downloaded + `' >"$2"`,
+				"curl": logged("curl") + `case "$*" in *talosctl*) said='` + theRelease + `' ;; *) said='` + c.downloaded + `' ;; esac
+while [ "$1" != -o ]; do shift; done; printf %s "$said" >"$2"`,
 				"apt-get":  logged("apt-get"),
 				"qemu-img": logged("qemu-img"),
 				"sudo":     `exec "$@"`,
@@ -142,6 +157,7 @@ template) echo "image: \"quay.io/jetstack/of-$(basename "$3" .tgz)\""
 	echo '          value: "` + helpers + `"'; echo '          value: "http://10.0.0.1:8080"' ;;
 esac`,
 				"kubectl": logged("kubectl") + `runs=` + calls + `.runs
+` + ofTalos(talos, platform) + `
 case "$*" in
 "get pods"*) echo "what its pods are doing" ;;
 # A machine with no way out needs a minute to say that an image is not there.
@@ -164,11 +180,13 @@ case "$*" in
 	jq -r 'select(.kind == "HelmRepository").spec.url' "$3" >>` + calls + `.from
 	jq -c 'select(.kind == "HelmRelease").spec | [.chart.spec.version, [.postRenderers[]?.kustomize.images[] | "\(.name) \(.newName)"]]' "$3" >>` + calls + `.put ;;
 esac
-` + c.kubectl + `
+` + c.instead + `
 [ -z "${refused:-}" ] || exit 1
 [ -z "${said:-}" ] || echo "$said"
 case "$*" in *"get helmrelease/"*) cat "$runs" ;; esac`,
-				"talosctl": logged("talosctl") + `case "$*" in
+				"talosctl": logged("talosctl") + `[ -z "${OF_THE_RELEASE:-}" ] || echo "$1 $2" >>` + calls + ".release\n" + c.instead + "\n" + ofTalos(talos, platform) + `case "$*" in
+*" upgrade "*-that-is-not-there*) echo "error pulling upgrade image: not found" >&2; exit 1 ;;
+*" upgrade "*) echo "$2 $7" >>` + calls + `.put ;;
 "image k8s-bundle"*) echo registry.k8s.io/pause:3.10.2; echo ghcr.io/siderolabs/kubelet:v1 ;;
 "image cache-create"*) cat >` + calls + `.images ;;
 "cluster create"*) state="$(sed -E 's/.*--state ([^ ]+).*/\1/' <<<"$*")/mock-up"; mkdir -p "$state"; echo "what the machine said last" >"$state/mock-up-worker-1.log"; touch "$(sed -E 's/.*--talosconfig ([^ ]+).*/\1/' <<<"$*")" ;;
@@ -198,6 +216,13 @@ esac`,
 			for _, want := range []string{"qemu-system-x86", "qemu-utils", "ovmf", "gettext-base"} {
 				if !slices.Contains(strings.Fields(asked[installed]), want) {
 					t.Errorf("%s was not installed, and the machines need it: %s", want, asked[installed])
+				}
+			}
+			// Another Talos's own makes other machines, and asks for other images.
+			theirs, _ := os.ReadFile(calls + ".release")
+			for _, want := range []string{"image k8s-bundle", "cluster create"} {
+				if c.built && !strings.Contains(string(theirs), want+"\n") {
+					t.Errorf("the release's own talosctl was not asked for %q, but for:\n%s", want, theirs)
 				}
 			}
 			create, destroy := at("talosctl cluster create"), at("talosctl cluster destroy")
@@ -270,6 +295,9 @@ esac`,
 			if c.updates == "cilium" {
 				moves = "cilium " + network + " works. It is what the site runs, so NOTHING WAS MOVED"
 			}
+			if c.updates == "talos" {
+				moves = "talos " + talos + " works. It is what the site runs, so NOTHING WAS MOVED"
+			}
 			if c.refused == "" && !strings.Contains(said, moves) {
 				t.Errorf("it does not say what was moved:\n%s", said)
 			}
@@ -289,10 +317,10 @@ esac`,
 				ours := `["` + main + `",[]]`
 				theirs := `["` + moved + `",`
 				steps := strings.Fields(strings.ReplaceAll(string(put), " ", "_"))
-				want := []string{ours, theirs + "[]]", ours,
+				want := []string{ours, theirs + "[]]",
 					theirs + `["quay.io/jetstack/of-cert-manager-` + moved + `_quay.io/jetstack/of-cert-manager-` + moved + `-that-is-not-there"]]`, ours}
 				if c.updates == "cilium" {
-					want = []string{"before", "after", "before", "broken", "before"}
+					want = []string{"before", "after", "broken", "before"}
 					var again int
 					for _, line := range asked {
 						if line == "kubectl -n kube-system rollout restart daemonset/cilium" {
@@ -310,6 +338,17 @@ esac`,
 						}
 					}
 				}
+				if c.updates == "talos" {
+					// The machines were made at the site's, and no other than the
+					// first is given one that cannot start.
+					want = nil
+					for range []string{"after", "back"} {
+						for _, machine := range []string{"10.5.0.3", "10.5.0.4", "10.5.0.2"} {
+							want = append(want, machine+"_"+installer)
+						}
+					}
+					steps = strings.Split(strings.TrimSpace(strings.ReplaceAll(string(put), " ", "_")), "\n")
+				}
 				if !slices.Equal(steps, want) {
 					t.Errorf("put on, one after another:\n%s\nwant\n%s", strings.Join(steps, "\n"), strings.Join(want, "\n"))
 				}
@@ -318,6 +357,9 @@ esac`,
 			ofIt := []string{"quay.io/jetstack/of-cert-manager-" + main, "quay.io/jetstack/of-cert-manager-v1", operators, helpers}
 			if c.updates == "cilium" {
 				ofIt = []string{"quay.io/cilium/operator-generic:", "quay.io/cilium/of-its-check:v1"}
+			}
+			if c.updates == "talos" {
+				ofIt = []string{installer, "quay.io/cilium/of-its-check:v1"}
 			}
 			for _, want := range append(ofIt, "quay.io/cilium/cilium:", "ghcr.io/fluxcd/source-controller@sha256:", "ghcr.io/siderolabs/kubelet:") {
 				if !strings.Contains(string(images), want) {
@@ -338,6 +380,9 @@ func TestEveryTestOfAChartIsOfOneASiteRuns(t *testing.T) {
 			tests++
 			if strings.TrimSuffix(chart, ".sh") == strings.TrimSuffix(path.Base(deliveries.NetworkPath), ".yaml") {
 				continue // A converge gives a site this one, and Flux does not.
+			}
+			if chart == "talos.sh" {
+				continue // No chart: it is what the machines run, and the roll moves it.
 			}
 			if _, err := fluxObjectPath(t, kindHelmRelease, strings.TrimSuffix(chart, ".sh")); err != nil {
 				t.Errorf("%s says how to tell that a chart works, and no site runs one of that name: %v", rel, err)
@@ -438,7 +483,7 @@ exit "${ENDED:-0}"
 // new one.
 func TestCertManagerWorksWhenItGivesACertificateAndRenewsTheOldOne(t *testing.T) {
 	light(t)
-	for side, renews := range map[string]bool{"before": false, "after": true, "back": true, "again": true} {
+	for side, renews := range map[string]bool{"before": false, "after": true, "back": true} {
 		calls := filepath.Join(t.TempDir(), "calls")
 		path := fakeTools(t, map[string]string{"kubectl": `echo "$*" >>` + calls + "\ncat >/dev/null\n"})
 		out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + path}}, "bash", "scripts/tasks/mock-up/works/cert-manager.sh", side)
@@ -476,7 +521,6 @@ func TestTraefikWorksWhenItAnswersForANameAndStillForTheOldOne(t *testing.T) {
 		"before an update":              {"before", "coredns_build_info 1", []string{"before"}, true},
 		"after it":                      {"after", "coredns_build_info 1", []string{"after", "before"}, true},
 		"taken back":                    {"back", "coredns_build_info 1", []string{"back", "before"}, true},
-		"taken back from a broken one":  {"again", "coredns_build_info 1", []string{"again", "before"}, true},
 		"an answer from somewhere else": {"before", "404 page not found", []string{"before"}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -535,13 +579,12 @@ func TestTheMonitoringWorksWhenGrafanaShowsWhatOurRulesComeTo(t *testing.T) {
 		asked []string // whose rule and target it is asked for
 		says  string   // what it says when it fails
 	}{
-		"before an update":             {"before", shown, []string{"before"}, ""},
-		"after it":                     {"after", shown, []string{"after", "before"}, ""},
-		"taken back":                   {"back", shown, []string{"back", "before"}, ""},
-		"taken back from a broken one": {"again", shown, []string{"again", "before"}, ""},
-		"nothing comes of them":        {"before", `{"data": {"result": []}}`, []string{"before"}, "Grafana does not show"},
-		"Grafana does not answer":      {"before", "", []string{"before"}, "Its last answer: none"},
-		"its operator makes none":      {"before", "why not", nil, "the operator makes no prometheus: why not"},
+		"before an update":        {"before", shown, []string{"before"}, ""},
+		"after it":                {"after", shown, []string{"after", "before"}, ""},
+		"taken back":              {"back", shown, []string{"back", "before"}, ""},
+		"nothing comes of them":   {"before", `{"data": {"result": []}}`, []string{"before"}, "Grafana does not show"},
+		"Grafana does not answer": {"before", "", []string{"before"}, "Its last answer: none"},
+		"its operator makes none": {"before", "why not", nil, "the operator makes no prometheus: why not"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := filepath.Join(t.TempDir(), "calls")
@@ -607,11 +650,10 @@ func TestOpenEBSWorksWhenItGivesADiskAndTakesTheOldOneAway(t *testing.T) {
 		earlier string // the step whose disk is there still
 		says    string // what it says when it fails
 	}{
-		"before an update":             {"before", "/var/mnt/storage/pvc-1", "", ""},
-		"after it":                     {"after", "/var/mnt/storage/pvc-1", "before", ""},
-		"taken back":                   {"back", "/var/mnt/storage/pvc-1", "after", ""},
-		"taken back from a broken one": {"again", "/var/mnt/storage/pvc-1", "back", ""},
-		"a disk somewhere else":        {"before", "/var/openebs/local/pvc-1", "", "our settings put it under"},
+		"before an update":      {"before", "/var/mnt/storage/pvc-1", "", ""},
+		"after it":              {"after", "/var/mnt/storage/pvc-1", "before", ""},
+		"taken back":            {"back", "/var/mnt/storage/pvc-1", "after", ""},
+		"a disk somewhere else": {"before", "/var/openebs/local/pvc-1", "", "our settings put it under"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := filepath.Join(t.TempDir(), "calls")
@@ -649,7 +691,7 @@ esac`})
 }
 
 // Cilium works when its own check of a cluster says so, of what a site uses:
-// at every step, and with what was opened at the step before open still. The
+// at every step, and after an update with what was opened before it open still. The
 // check leaves out what it does not know and passes, so how many it ran counts,
 // and it only looks for the encryption that Cilium says there is.
 func TestCiliumWorksWhenItsOwnCheckSaysSoOfWhatASiteUses(t *testing.T) {
@@ -657,17 +699,16 @@ func TestCiliumWorksWhenItsOwnCheckSaysSoOfWhatASiteUses(t *testing.T) {
 	const all, encrypted = "All %d tests (9 actions) successful", `{"total-node-count": 3, "enc-wireguard-node-count": 3}`
 	for name, c := range map[string]struct {
 		step, passed, encrypts string
-		opened, held           bool   // connections for the next step, and those of the one before
+		opened, held           bool   // connections for the update, and those from before it
 		says                   string // what it says when it fails
 	}{
-		"before an update":             {"before", all, encrypted, true, false, ""},
-		"after it":                     {"after", all, encrypted, true, true, ""},
-		"taken back":                   {"back", all, encrypted, false, true, ""},
-		"taken back from a broken one": {"again", all, encrypted, false, false, ""},
-		"it left one out":              {"after", "All 3 tests (9 actions) successful, %d", encrypted, false, true, "did not run the 5 tests"},
-		"one failed":                   {"before", "1/%d tests failed", encrypted, false, false, "did not run the 4 tests"},
-		"nothing is encrypted":         {"before", all, `{"total-node-count": 3, "enc-disabled-node-count": 3}`, false, false, "does not encrypt"},
-		"one machine does not":         {"before", all, `{"total-node-count": 3, "enc-disabled-node-count": 1, "enc-wireguard-node-count": 2}`, false, false, "does not encrypt"},
+		"before an update":     {"before", all, encrypted, true, false, ""},
+		"after it":             {"after", all, encrypted, false, true, ""},
+		"taken back":           {"back", all, encrypted, false, false, ""},
+		"it left one out":      {"after", "All 3 tests (9 actions) successful, %d", encrypted, false, true, "did not run the 5 tests"},
+		"one failed":           {"before", "1/%d tests failed", encrypted, false, false, "did not run the 4 tests"},
+		"nothing is encrypted": {"before", all, `{"total-node-count": 3, "enc-disabled-node-count": 3}`, false, false, "does not encrypt"},
+		"one machine does not": {"before", all, `{"total-node-count": 3, "enc-disabled-node-count": 1, "enc-wireguard-node-count": 2}`, false, false, "does not encrypt"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := filepath.Join(t.TempDir(), "calls")
@@ -681,7 +722,7 @@ func TestCiliumWorksWhenItsOwnCheckSaysSoOfWhatASiteUses(t *testing.T) {
 case "$*" in
 "encryption status"*) echo '` + c.encrypts + `' ;;
 *--conn-disrupt-test-setup) echo "All 1 tests (0 actions) successful" ;;
-*) printf '` + c.passed + `\n' "$(grep -o -e "--test " <<<"$*" | wc -l)" ;;
+*) echo "[cilium-test-1] Skipping test [a-test-of-something-else] [1/99]"; printf '` + c.passed + `\n' "$(grep -o -e "--test " <<<"$*" | wc -l)" ;;
 esac`,
 				"kubectl": `case "$1" in get) echo '` + string(list) + `' ;; apply) cat >` + calls + `.applied ;; esac`,
 			})
@@ -689,18 +730,103 @@ esac`,
 			if passes := c.says == ""; (err == nil) != passes || !strings.Contains(string(errs), c.says) {
 				t.Errorf("it passed = %v, want %v, saying %q: %v\n%s%s", err == nil, passes, c.says, err, out, errs)
 			}
+			if strings.Contains(string(errs), "Skipping test") {
+				t.Errorf("each test nobody asked for is named as left out, and hides what was asked:\n%s", errs)
+			}
 			body, _ := os.ReadFile(calls)
 			if opened := strings.Contains(string(body), "--conn-disrupt-test-setup"); opened != c.opened {
-				t.Errorf("connections were opened for the next step = %v, want %v:\n%s", opened, c.opened, body)
+				t.Errorf("connections were opened for the update = %v, want %v:\n%s", opened, c.opened, body)
 			}
 			if held := strings.Contains(string(body), "^no-interrupted-connections/"); held != c.held {
-				t.Errorf("it asked whether connections of the step before are open = %v, want %v:\n%s", held, c.held, body)
+				t.Errorf("it asked whether connections of before the update are open = %v, want %v:\n%s", held, c.held, body)
 			}
 			// What fills in for its pods is for them alone, and there before them.
 			applied, _ := os.ReadFile(calls + ".applied")
 			if filled := strings.Contains(string(applied), `request.namespace.startsWith(\"cilium-test\")`) && strings.Contains(string(applied), `"name": "batch"`) &&
-				!strings.Contains(string(applied), "volume-helpers-are-counted"); filled != (c.step == "before") {
-				t.Errorf("a site's rule for what a pod does not say is there for the check's pods = %v at step %s:\n%s", filled, c.step, applied)
+				!strings.Contains(string(applied), "volume-helpers-are-counted"); !filled {
+				t.Errorf("no rule of a site's for what a pod does not say is there for the check's pods, and theirs alone, at step %s:\n%s", c.step, applied)
+			}
+		})
+	}
+}
+
+// ofTalos is what the stand-ins of kubectl and talosctl say of three machines
+// that run Talos and are well.
+func ofTalos(version, platform string) string {
+	return `case "$*" in
+"get nodes -o json") echo '{"items": [
+	{"metadata": {"labels": {"node-role.kubernetes.io/control-plane": ""}}, "status": {"addresses": [{"type": "Hostname", "address": "one"}, {"type": "InternalIP", "address": "10.5.0.2"}]}},
+	{"metadata": {"labels": {}}, "status": {"addresses": [{"type": "InternalIP", "address": "10.5.0.3"}]}},
+	{"metadata": {"labels": {}}, "status": {"addresses": [{"type": "InternalIP", "address": "10.5.0.4"}]}}]}' ;;
+"get nodes -o jsonpath"*) printf 'Talos (` + version + `)\n%.0s' 1 2 3 ;;
+*"get volumestatus"*) for machine in 10.5.0.2 10.5.0.3 10.5.0.4; do
+	echo '{"node": "'$machine'", "metadata": {"id": "EPHEMERAL"}, "spec": {"phase": "ready"}}'
+	[ $machine = 10.5.0.2 ] || echo '{"node": "'$machine'", "metadata": {"id": "u-storage"}, "spec": {"phase": "ready"}}'
+done ;;
+*"read /proc/cmdline") echo "console=ttyS0 talos.platform=` + platform + ` slab_nomerge" ;;
+esac
+`
+}
+
+// Talos works when its own check of a cluster says so, of the machines there
+// are, and every volume is there, a worker's of its data among them. Then it is
+// still what it was built as, its pods run, and the network's own check passes.
+func TestTalosWorksWhenItsOwnCheckSaysSoAndItsMachinesAreWhatTheyWere(t *testing.T) {
+	light(t)
+	for name, c := range map[string]struct {
+		platform string
+		instead  string // what talosctl does in place of what well machines say
+		says     string // what it says when it fails
+	}{
+		"it works":                           {"nocloud", "", ""},
+		"it does not call itself well":       {"nocloud", `case "$*" in *" health "*) echo "etcd is not healthy" >&2; exit 1 ;; esac`, "etcd is not healthy"},
+		"a volume failed":                    {"nocloud", `case "$*" in *volumestatus*) echo '{"node": "10.5.0.2", "metadata": {"id": "STATE"}, "spec": {"phase": "failed"}}' ;; esac`, "10.5.0.2 STATE failed"},
+		"a worker has no disk for its data":  {"nocloud", `case "$*" in *volumestatus*) for id in 3 4; do echo '{"node": "10.5.0.'$id'", "metadata": {"id": "u-storage"}, "spec": {"phase": "'$([ $id = 3 ] && echo ready || echo missing)'"}}'; done; exit ;; esac`, "a volume of a machine is not there"},
+		"its installer was for another kind": {"metal", "", "was built as nocloud, and Talos started on it as something else"},
+		"the network does not work on it":    {"nocloud", "", "did not run the 4 tests"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			_, rule := fluxObject(t, "MutatingAdmissionPolicy", "volume-helpers-are-counted")
+			list, err := json.Marshal(map[string]any{"items": rule})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ran := 4
+			if strings.HasPrefix(name, "the network") {
+				ran = 3
+			}
+			tools := fakeTools(t, map[string]string{
+				"talosctl": `echo "talosctl $*" >>` + calls + "\n" + c.instead + "\n" + ofTalos("v1", c.platform),
+				"kubectl": `echo "kubectl $*" >>` + calls + "\n" + ofTalos("v1", c.platform) + `
+case "$1 $2" in "get mutating"*) echo '` + string(list) + `' ;; "apply -f") cat >/dev/null ;; esac`,
+				"cilium": `echo "cilium $*" >>` + calls + `
+case "$*" in
+"encryption status"*) echo '{"total-node-count": 3, "enc-wireguard-node-count": 3}' ;;
+*) echo "All ` + fmt.Sprint(ran) + ` tests (9 actions) successful" ;;
+esac`,
+			})
+			out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + tools}}, "bash", "scripts/tasks/mock-up/works/talos.sh", "after")
+			if passes := c.says == ""; (err == nil) != passes || !strings.Contains(string(errs), c.says) {
+				t.Errorf("it passed = %v, want %v, saying %q: %v\n%s%s", err == nil, passes, c.says, err, out, errs)
+			}
+			if c.says != "" {
+				return
+			}
+			body, _ := os.ReadFile(calls)
+			for _, want := range []string{
+				"talosctl --endpoints 10.5.0.2 --nodes 10.5.0.2 health --control-plane-nodes 10.5.0.2 --worker-nodes 10.5.0.3,10.5.0.4 ",
+				"talosctl --endpoints 10.5.0.2 --nodes 10.5.0.3 read /proc/cmdline",
+				"talosctl --endpoints 10.5.0.2 --nodes 10.5.0.4 read /proc/cmdline",
+				"kubectl wait pods --all --all-namespaces ",
+				"cilium connectivity test ",
+			} {
+				if !strings.Contains(string(body), want) {
+					t.Errorf("it was not asked %q:\n%s", want, body)
+				}
+			}
+			if strings.Contains(string(body), "no-interrupted-connections") {
+				t.Errorf("every machine has started again, and it was asked whether a connection is open still:\n%s", body)
 			}
 		})
 	}

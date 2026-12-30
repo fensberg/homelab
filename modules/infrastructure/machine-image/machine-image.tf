@@ -190,9 +190,11 @@ output "dmz_schematic_id" {
 }
 
 # The image a running trusted machine is upgraded to: Talos's installer for
-# the schematic its disk image was built from, at this release.
+# the schematic its disk image was built from, at this release. And for the
+# platform, because an installer brings its own: `installer` alone is the one
+# for bare metal.
 output "installer_image" {
-  value = "factory.talos.dev/installer/${local.schematic_id}:${local.talos_version}"
+  value = "factory.talos.dev/${split("-", local.image_variant)[0]}-installer/${local.schematic_id}:${local.talos_version}"
 }
 
 # The disk image a trusted machine's template is built from, and the hash the

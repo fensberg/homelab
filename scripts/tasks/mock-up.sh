@@ -5,8 +5,8 @@
 #
 # Real Talos machines, by Talos's own command and the way its own tests build
 # them: the site's own disk image without the overlay, held to the hash we
-# recorded, at the versions of the release the site runs. Then the site's
-# network, and Flux's install.
+# recorded, at the versions of the release the site runs, and by that release's
+# own talosctl. Then the site's network, and Flux's install.
 #
 # THEN THE UPDATES, one chart after another. Each is put on it as main has it,
 # which is what the site runs, and moved to what this checkout has, by the Flux
@@ -20,11 +20,15 @@
 # (modules/infrastructure/cluster/cilium.tf), so here it is given the same way,
 # and taken through the same steps.
 #
-# AND BACK. An update that breaks a site is reverted, so that is done here as
-# well: once from the update when it works, because one that has run may have
-# rewritten what the version before it reads, and once from an update that
-# cannot start. That one is the same chart with images that are not there, and
-# it has to be refused: were it called ready, "works" would mean nothing here.
+# So is Talos, which the machines themselves run. The roll moves it, one machine
+# after another (management/roll), and here that is done by the same command.
+#
+# FOUR STEPS. The version the site runs. The update. The same update with
+# images that are not there, which has to be refused: were it called ready,
+# "works" would mean nothing here. And the site's version once more, because an
+# update that breaks a site is reverted. That revert is the hardest one there
+# is: of an update that has run, and may have rewritten what the version before
+# it reads, and that then failed.
 #
 # FETCH, THEN BUILD. Everything is downloaded first. The machines start with
 # no way out (--airgapped) and read their images from a copy on this host, so
@@ -40,11 +44,13 @@ set -euo pipefail
 
 name=mock-up
 network=10.5.0
-host="$network.1" control="$network.2"
+host="$network.1" control="$network.2" workers=("$network.3" "$network.4")
 port=5000 charts_port=5001
 here="$PWD/scripts/tasks/mock-up"
 network_file=modules/infrastructure/cluster/cni/cilium.yaml
 the_network="$(basename "$network_file" .yaml)"
+the_machines=talos
+image_file=modules/infrastructure/machine-image/machine-image.tf
 
 if [ -z "${UPDATES:-}" ]; then
 	UPDATES="$(cd "$here/works" && printf '%s\n' *.sh | sed 's/\.sh$//')"
@@ -62,7 +68,7 @@ serving=
 # What it means when the step that is being taken fails.
 failing=
 cluster() {
-	sudo env "HOME=$HOME" "$(command -v talosctl)" cluster "$@" --name "$name" --state "$work/state"
+	sudo env "HOME=$HOME" "$work/talosctl" cluster "$@" --name "$name" --state "$work/state"
 }
 finish() {
 	local ended=$?
@@ -96,8 +102,8 @@ kubernetes="$(pinned KUBERNETES_VERSION)"
 # The release's image without the overlay, which its untrusted zone is made
 # from. A machine has started when all its services have, and the overlay's
 # waits for a key that is not here.
-schematic="$(of_release modules/infrastructure/machine-image/machine-image.tf |
-	sed -nE 's/^  dmz_schematic_id = "([0-9a-f]{64})"$/\1/p' | grep .)"
+schematic_in() { sed -nE 's/^  dmz_schematic_id = "([0-9a-f]{64})"$/\1/p' | grep .; }
+schematic="$(of_release "$image_file" | schematic_in)"
 of_release "$network_file" >"$work/network.yaml"
 of_release infrastructure/flux-system/namespace.yaml >"$work/flux-namespace.yaml"
 of_release infrastructure/flux-system/gotk-components.yaml >"$work/flux.yaml"
@@ -113,9 +119,19 @@ sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils o
 
 read -r url hash < <(of_release modules/infrastructure/machine-image/disk-images.json |
 	jq -er --arg of "/$schematic/$talos/" '.sha256 | to_entries[] | select(.key | contains($of)) | "\(.key) \(.value)"')
-curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$work/machine.qcow2" "$url"
-echo "$hash  $work/machine.qcow2" | sha256sum --check --quiet
+# fetch FILE URL HASH: what is at URL, if it is what was ordered.
+fetch() {
+	curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$1" "$2"
+	echo "$3  $1" | sha256sum --check --quiet
+}
+fetch "$work/machine.qcow2" "$url" "$hash"
 qemu-img convert -O raw "$work/machine.qcow2" "$work/machine.raw"
+
+# The talosctl of the release. Another one makes machines for the Talos it came
+# with, and asks for images that this one's do not.
+read -r url hash < <(of_release scripts/deliveries.lock | sed -nE '/^# \[fetch: talosctl /,/^# \[end\]/ s/^(https[^ ]+) --hash=sha256:([0-9a-f]{64})$/\1 \2/p')
+fetch "$work/talosctl" "$url" "$hash"
+chmod +x "$work/talosctl"
 
 # What the cluster's list puts on a site, on both sides of the change: every
 # object, as Flux builds it, with a stand-in for each value Flux fills in. Only
@@ -155,7 +171,7 @@ gone_from() {
 # The chart itself, what it would run, and what the mock-up's Flux is told:
 # what the site's is, with the chart taken from here.
 for update in "${updates[@]}"; do
-	[ "$update" != "$the_network" ] || continue
+	case "$update" in "$the_network" | "$the_machines") continue ;; esac
 	for side in before after; do
 		it="$work/$update.$side"
 		chart_of "$side" "$update" >"$it.json"
@@ -196,8 +212,29 @@ if [[ " ${updates[*]} " == *" $the_network "* ]]; then
 	gone_from "$network_file" |
 		jq '{resources: ["network.yaml"], images: .}' >"$work/network-gone/kustomization.yaml"
 	kubectl kustomize "$work/network-gone" >"$work/$the_network.broken.told"
-	cilium connectivity test --print-image-artifacts >"$work/network-check"
 fi
+
+# Talos: the installer of each side, which is what the roll names to a machine.
+# It is the one of the platform the disk image is made for.
+if [[ " ${updates[*]} " == *" $the_machines "* ]]; then
+	platform="$(sed -nE 's/^  image_variant = "([a-z]+)-[a-z0-9]+"$/\1/p' "$image_file" | grep .)"
+	told() {
+		echo "factory.talos.dev/$platform-installer/$2:$3" >"$work/$the_machines.$1.told"
+		echo "image: $(<"$work/$the_machines.$1.told")" >"$work/$the_machines.$1.rendered"
+		printf 'kube-system\t%s\t%s\tits installer\n' "$the_machines" "$3" >"$work/$the_machines.$1.facts"
+		echo "$the_machines $1: $3"
+	}
+	told before "$schematic" "$talos"
+	told after "$(schematic_in <"$image_file")" "$(sed -n 's/^TALOS_VERSION=//p' scripts/versions.env | grep .)"
+	echo "$(<"$work/$the_machines.after.told")-that-is-not-there" >"$work/$the_machines.broken.told"
+fi
+
+# What the network's own check of a cluster runs. A new Talos is a new kernel
+# under the network, so it is asked after that as well.
+case " ${updates[*]} " in *" $the_network "* | *" $the_machines "*)
+	cilium connectivity test --print-image-artifacts >"$work/network-check"
+	;;
+esac
 
 # The kinds a chart makes and does not bring. A site has them from its
 # monitoring.
@@ -216,7 +253,7 @@ of_the_list before '.kind | test("^(Mutating|Validating)AdmissionPolicy")' >"$wo
 of_the_list before '.kind == "Namespace"' >"$work/namespaces.json"
 
 {
-	talosctl image k8s-bundle --k8s-version "v$kubernetes"
+	"$work/talosctl" image k8s-bundle --k8s-version "v$kubernetes"
 	sed -nE 's/^ *(- )?image: *"?([^" ]+)"?$/\2/p' "$work/network.yaml" "$work/flux.yaml" \
 		"$work"/*.rendered
 	# One a program is told of, for the pods it makes itself: as an argument, or
@@ -246,7 +283,7 @@ cluster create dev \
 	--config-patch "@$work/image-cache-patch.yaml" --config-patch "@$here/machines.yaml" \
 	--config-patch-control-plane "@$here/control-plane.yaml" \
 	--config-patch-worker "@$here/worker.yaml" --extra-disks 1 \
-	--controlplanes 1 --memory 4GB --workers 2 --memory-workers 4GB \
+	--controlplanes 1 --memory 4GB --workers "${#workers[@]}" --memory-workers 4GB \
 	--disk 20480 --disk-preallocate=false \
 	--with-cluster-discovery=false --skip-k8s-node-readiness-check --wait-timeout 10m \
 	--talosconfig "$work/talosconfig" --skip-kubeconfig
@@ -294,10 +331,22 @@ kubectl apply --server-side -f "$work/kinds.json"
 # A pod a site would refuse is refused here.
 kubectl apply -f "$work/admission.json"
 
+# upgrade MACHINE FILE: the machine moved to the Talos of the installer that
+# FILE names, the way the roll moves one. It is drained, started again, waited
+# for and given its work back.
+upgrade() {
+	talosctl --nodes "$1" --endpoints "$control" upgrade --image "$(<"$2")" --progress plain --timeout 10m
+}
+
 # give FILE: the update as FILE tells it, the way a site is given it. A converge
 # restarts the network's agents as well, because one reads its settings only
-# when it starts.
+# when it starts. The roll moves the workers first.
 give() {
+	local machine
+	if [ "$update" = "$the_machines" ]; then
+		for machine in "${workers[@]}" "$control"; do upgrade "$machine" "$1"; done
+		return
+	fi
 	kubectl apply -f "$1"
 	[ "$update" != "$the_network" ] || kubectl -n "$namespace" rollout restart "daemonset/$update"
 }
@@ -305,6 +354,14 @@ give() {
 # takes_over FILE: what was given is what runs.
 takes_over() {
 	local runs part parts
+	if [ "$update" = "$the_machines" ]; then
+		runs="$(kubectl get nodes -o jsonpath='{range .items[*]}{.status.nodeInfo.osImage}{"\n"}{end}')"
+		if [ -z "$runs" ] || grep -vF "($version)" <<<"$runs"; then
+			echo "::error::not every machine runs Talos $version: ${runs:-none says what it runs}" >&2
+			exit 1
+		fi
+		return
+	fi
 	if [ "$update" = "$the_network" ]; then
 		parts="$(kubectl get -f "$1" -o name | grep -E '^(daemonset|deployment)\.apps/')"
 		for part in $parts; do
@@ -320,13 +377,22 @@ takes_over() {
 	fi
 }
 
-# What was given is refused, after time enough for a machine to say why.
+# is_refused FILE: what FILE tells is given and refused, after time enough for a
+# machine to say why. Why goes in waits.
 is_refused() {
+	if [ "$update" = "$the_machines" ]; then
+		# Before anything on the machine changes, so one is enough.
+		if waits="$(upgrade "${workers[0]}" "$1" 2>&1)"; then return 1; fi
+		return
+	fi
+	give "$1"
 	if [ "$update" = "$the_network" ]; then
 		if kubectl -n "$namespace" rollout status "daemonset/$update" --timeout=2m; then return 1; fi
 	else
-		kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready=false --timeout=5m
+		kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready=false --timeout=5m || return 1
 	fi
+	waits="$(kubectl -n "$namespace" get pods -o \
+		jsonpath='{.items[*].status.initContainerStatuses[*].state.waiting.reason} {.items[*].status.containerStatuses[*].state.waiting.reason}')"
 }
 
 # put STEP SIDE: the update's chart as that side has it, which has to work.
@@ -334,7 +400,8 @@ put() {
 	local it="$work/$update.$2"
 	IFS=$'\t' read -r namespace _ version _ <"$it.facts"
 	[ "$1" != before ] || kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
-	give "$it.told"
+	# The machines were made at the version the site runs.
+	[ "$update $1" = "$the_machines before" ] || give "$it.told"
 	takes_over "$it.told"
 	bash "$here/works/$update.sh" "$1"
 }
@@ -345,24 +412,19 @@ for update in "${updates[@]}"; do
 	failing="$update does not work once it is updated"
 	put after after
 
-	failing="$update works at $version and CANNOT BE TAKEN BACK: what the site runs does not work after it, so a revert would not mend a site"
-	put back before
-
 	failing="a version of $update that cannot start was not refused, so nothing this says of an update can be believed"
-	give "$work/$update.broken.told"
-	is_refused || exit 1
+	is_refused "$work/$update.broken.told" || exit 1
 	# For that, and not for something else that is wrong with how it was asked.
-	waits="$(kubectl -n "$namespace" get pods -o \
-		jsonpath='{.items[*].status.initContainerStatuses[*].state.waiting.reason} {.items[*].status.containerStatuses[*].state.waiting.reason}')"
 	case "$waits" in
-	*ImagePull*) echo "$update with images that are not there was refused, as it should be" ;;
+	*ImagePull* | *"error pulling upgrade image"*) echo "$update with images that are not there was refused, as it should be" ;;
 	*)
-		failing="a version of $update that cannot start was refused, and none of its pods waits for an image that is not there (${waits:-none waits}), so it was refused for something else"
+		failing="a version of $update that cannot start was refused, and not for an image that is not there (${waits:-nothing waits for one}), so it was refused for something else"
 		exit 1
 		;;
 	esac
-	failing="$update does not come back after a version that cannot start: a revert would not mend a site"
-	put again before
+
+	failing="$update works at $version and CANNOT BE TAKEN BACK: what the site runs does not work after it, so a revert would not mend a site"
+	put back before
 	failing=
 
 	IFS=$'\t' read -r _ _ version _ <"$work/$update.after.facts"

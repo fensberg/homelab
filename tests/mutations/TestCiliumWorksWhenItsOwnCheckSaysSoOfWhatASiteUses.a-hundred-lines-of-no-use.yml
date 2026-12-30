@@ -1,0 +1,7 @@
+guard: TestCiliumWorksWhenItsOwnCheckSaysSoOfWhatASiteUses
+file: scripts/tasks/mock-up/works/cilium.sh
+find: '/Skipping test \[/d'
+replace: '/Skipping none \[/d'
+mentions: "hides what was asked"
+why: >
+  Four tests are asked for, and a line for each of the others buries what they said. (#1409)

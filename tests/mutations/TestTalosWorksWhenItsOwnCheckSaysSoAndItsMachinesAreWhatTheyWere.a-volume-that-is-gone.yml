@@ -1,0 +1,7 @@
+guard: TestTalosWorksWhenItsOwnCheckSaysSoAndItsMachinesAreWhatTheyWere
+file: scripts/tasks/mock-up/works/talos.sh
+find: 'IN("ready", "missing", "closed")'
+replace: 'IN("ready", "missing", "closed", "failed")'
+mentions: 'saying "10.5.0.2 STATE failed"'
+why: >
+  A volume Talos could not open is lost with what is on it. (#1409)

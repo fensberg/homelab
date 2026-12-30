@@ -769,12 +769,15 @@ could hold back others with nobody knowing.
   and not 23. The limit is 30 again.
 - **An update is taken back as well (2026-12-29, the operator).** What mends a
   site after a bad update is its revert, so the mock-up does that too. In order:
-  the version the site runs; the update; the site's version again; the same
-  update with images that are not there; and the site's version once more. Each
-  has to work but the fourth, which has to be refused, and for that reason.
-  - **Taken back from one that worked,** and not only from one that failed. An
-    update that rewrites its own data does so once it runs, and one that never
-    started has rewritten nothing.
+  the version the site runs; the update; the same update with images that are not
+  there; and the site's version once more. Each has to work but the third, which
+  has to be refused, and for that reason.
+  - **Four steps, and once five (2026-12-30, the operator).** The site's version
+    was put back twice, after the update and after the broken one. Once is
+    enough: the update has run by then, so what it rewrites of its own data is
+    rewritten, and the version put back has to work with that and with an update
+    that failed. That is the harder of the two. When it does not work, the
+    mock-up does not say which of the two was the cause.
   - **On every update,** because whether one can be taken back is different for
     each. One that cannot is red, says so, and waits for the operator.
 - **The mock-up downloads each chart from its publisher, as a site does
@@ -825,6 +828,23 @@ could hold back others with nobody knowing.
   though the mock-up could try it. Now what moves in the network's own file is
   tried. Its pin is let through only beside that file: alone, it is a version
   nothing has run.
+- **Talos is tried too, and brings its own checker (2026-12-30, the
+  operator).** It is no chart. The roll moves it, so the mock-up moves it by the
+  roll's command, `talosctl upgrade`, one machine after another, the workers
+  first. Then it is asked, in Talos's words where it has them:
+  - `talosctl health`, as the roll asks it of a site.
+  - Every volume is there, a worker's for its data among them.
+  - Each machine is still of the platform it was built as. Reading the installers
+    showed that ours was not: the roll named the one for bare metal, and the
+    machines are built for `nocloud`. It now follows from the disk image (#1495).
+  - Cilium's own check, because a new Talos is a new kernel, and the network's
+    encryption and its rules run in it.
+
+  The machines are made by the release's own `talosctl`. The one an update
+  brings makes machines for its own Talos. Our machine configuration is not
+  tried: OpenTofu makes it, with a site's secrets, and the mock-up's machines
+  have another. `talosctl validate` is Talos's own check of one (#1409).
+
 - **An update is judged against the version of that chart it replaces
   (2026-12-30, the operator).** Whether the charts work with one another is
   the integration tests' question, asked of the site itself. So the job
@@ -1319,6 +1339,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-30 | OpenEBS can be tried, the fourth. An update is judged against the version of its own chart, and no other chart (#1409)                                                         |
 | 2026-12-30 | The mock-up tries only the charts that moved. For Cilium it is to run Cilium's own checker (#1409)                                                                             |
 | 2026-12-30 | Cilium can be tried, the fifth, with its own check of a cluster (#1409)                                                                                                        |
+| 2026-12-30 | Talos can be tried, by its own tools, and each update goes through four steps and not five (#1409, #1495)                                                                      |
 
 ## Deferred
 
