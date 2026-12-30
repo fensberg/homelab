@@ -179,7 +179,7 @@ kubectl create serviceaccount "$approver" --namespace default
 everywhere=("$control:50000" "${workers[0]}:50000" "${workers[1]}:50000" "talos.default.svc.cluster.local:50000")
 for where in "${everywhere[@]}"; do held open default default "$where"; done
 
-kubectl apply -f infrastructure/controllers/closed-talos-api.yaml
+kubectl apply -f scripts/tasks/trial/closed-talos-api.yaml
 # It is in force on a machine a moment after it is made.
 for _ in {1..12}; do
 	reaches default default "$control:50000"
@@ -198,7 +198,7 @@ held open default default "$control:6443"
 held open default default "kubernetes.default.svc.cluster.local:443"
 
 kubectl create namespace asks-for-a-key
-kubectl apply -f infrastructure/controllers/undeclared-talos-keys.yaml
+kubectl apply -f scripts/tasks/trial/undeclared-talos-keys.yaml
 key_asked() {
 	kubectl create -f - <<KEY
 apiVersion: talos.dev/v1alpha1
@@ -223,7 +223,7 @@ grep -qF "main declares no such key" <<<"$said" || fail "a key that main does no
 echo "a key that main does not declare is refused"
 
 # Tuppr is not named in either yet, so both make way for what follows.
-kubectl delete -f infrastructure/controllers/undeclared-talos-keys.yaml -f infrastructure/controllers/closed-talos-api.yaml
+kubectl delete -f scripts/tasks/trial/undeclared-talos-keys.yaml -f scripts/tasks/trial/closed-talos-api.yaml
 
 # --- Tuppr --------------------------------------------------------------------
 

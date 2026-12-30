@@ -40,7 +40,7 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"the order itself is refused":          {`case "$order" in not-there) echo "the webhook denied the request: no such version" >&2; exit 1 ;; esac`, "", ""},
 		"the order does not reach Tuppr":       {`case "$order" in not-there) echo "failed calling webhook" >&2; exit 1 ;; esac`, "", "did not reach Tuppr"},
 		"Kubernetes is away for a while":       {`case "$*" in "get talosupgrade rest"*) [ ! -f "$is/passed" ] || [ -f "$is/back" ] || { touch "$is/back"; exit 1; } ;; esac`, "", ""},
-		"the network closes nothing":           {`case "$*" in "apply -f infrastructure/controllers/closed-talos-api.yaml") exit ;; esac`, "", "and it has to be refused"},
+		"the network closes nothing":           {`case "$*" in "apply -f scripts/tasks/trial/closed-talos-api.yaml") exit ;; esac`, "", "and it has to be refused"},
 		"the network closes everything":        {`case "$*" in *" run asks-"*) [ ! -f "$is/closed" ] || { echo "Failed TIMEOUT" >"$is/answer"; exit; } ;; esac`, "", "and it has to be open"},
 		"a pod cannot say what it reaches":     {`case "$*" in *" run asks-"*) echo "Failed DNS" >"$is/answer"; exit ;; esac`, "", "did not say whether it reaches"},
 		"anybody is given a key":               {`case "$*" in "create -f -") exit ;; esac`, "", "a key that main does not declare was not refused"},
@@ -88,7 +88,7 @@ while [ "$1" != -o ]; do shift; done; printf %s "$said" >"$2"`,
 ` + c.kubectl + `
 case "$order" in first) echo ` + to + ` >"$is/10.6.0.3"; echo again >"$is/10.6.0.3.started" ;; esac
 case "$*" in
-"apply -f infrastructure/controllers/closed-talos-api.yaml") touch "$is/closed" ;;
+"apply -f scripts/tasks/trial/closed-talos-api.yaml") touch "$is/closed" ;;
 *" run asks-"*)
 	echo Succeeded >"$is/answer"
 	if [ -f "$is/closed" ]; then case "$*" in
