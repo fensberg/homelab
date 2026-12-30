@@ -663,8 +663,9 @@ jobs:
     runs-on: ubuntu-24.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows. Four charts took 23 minutes
-    # (2026-12-30), and a change tries only those it moves.
-    timeout-minutes: 30
+    # (2026-12-30). An update tries only what it moves, and a change to the
+    # mock-up itself tries every chart.
+    timeout-minutes: 45
     cache-mode: none
     permissions:
       contents: read
