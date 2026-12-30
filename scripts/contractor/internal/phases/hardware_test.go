@@ -21,14 +21,17 @@ import (
 // aSiteWithOneHost stands in for asking a site's hypervisors: one host, with
 // no display device and one machine that is nobody's here.
 func aSiteWithOneHost(*run.Context) (map[string]hypervisorapi.Host, *config.SiteNetwork, error) {
-	return map[string]hypervisorapi.Host{"node0": {
-			MemoryBytes: 64 << 30, Cores: 16, Sockets: 1, CPUModel: "a processor",
-			GPUs:       []hypervisorapi.Device{},
-			Datastores: map[string]hypervisorapi.Datastore{"disks": {Type: "zfspool", TotalBytes: 1 << 40}},
-			Machines:   []hypervisorapi.Machine{{ID: 105, MemoryBytes: 4 << 30, Cores: 2}},
-		}}, &config.SiteNetwork{Machines: []config.PlannedMachine{
-			{Role: config.Worker, VMID: 10200, Hypervisor: "node0", MemoryBytes: 10 << 30},
-		}, Reserved: []int{10200}}, nil
+	host := hypervisorapi.Host{
+		MemoryBytes: 64 << 30, Cores: 16, Sockets: 1, CPUModel: "a processor",
+		GPUs:       []hypervisorapi.Device{},
+		Datastores: map[string]hypervisorapi.Datastore{"disks": {Type: "zfspool", TotalBytes: 1 << 40}},
+		Machines:   []hypervisorapi.Machine{{ID: 105, MemoryBytes: 4 << 30, Cores: 2}},
+	}
+	network := config.SiteNetwork{
+		Machines: []config.PlannedMachine{{Role: config.Worker, VMID: 10200, Hypervisor: "node0", MemoryBytes: 10 << 30}},
+		Reserved: []int{10200},
+	}
+	return map[string]hypervisorapi.Host{"node0": host}, &network, nil
 }
 
 // asked resets what a run remembers of having asked, for the length of a
