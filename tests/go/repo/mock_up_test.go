@@ -146,7 +146,8 @@ while [ "$1" != -o ]; do shift; done; printf %s "$said" >"$2"`,
 				"qemu-img": logged("qemu-img"),
 				"sudo":     `exec "$@"`,
 				"free":     "",
-				"python3":  logged("python3") + "exec sleep 2",
+				"python3":  logged("python3") + "exec /bin/sleep 2",
+				"sleep":    "",
 				"cilium": logged("cilium") + `case "$*" in
 *--print-image-artifacts) echo quay.io/cilium/of-its-check:v1 ;;
 *"encryption status"*) echo '{"total-node-count": 3, "enc-wireguard-node-count": 3}' ;;
@@ -162,15 +163,15 @@ esac`,
 ` + ofTalos(talos, platform) + `
 case "$*" in
 "get pods"*) echo "what its pods are doing" ;;
-# A machine with no way out needs a minute to say that an image is not there.
-*"get pods -o"*) case "$(cat "$runs.given")" in 1m | *[0-9]s) said=ContainerCreating ;; *) said=ImagePullBackOff ;; esac ;;
+# A machine with no way out needs its time to say that an image is not there.
+*"get pods -o"*) if [ -f "$runs.looked" ]; then said=ImagePullBackOff; else touch "$runs.looked"; said=ContainerCreating; fi ;;
 "kustomize "*/network-gone) cat "$2/kustomization.yaml" ;;
 "kustomize "*) echo 'at: ${ETCD_ENDPOINTS}, says: $labels' ;;
 "apply -f -") cat >/dev/null ;;
 "get mutatingadmissionpolicies"*) echo '{"items": [{"kind": "MutatingAdmissionPolicy", "metadata": {"name": "volume-helpers-are-counted"}},
 	{"kind": "MutatingAdmissionPolicyBinding", "metadata": {"name": "volume-helpers-are-counted"}}]}' ;;
 "get -f "*) printf '%s\n' namespace/cilium-secrets daemonset.apps/cilium daemonset.apps/cilium-envoy deployment.apps/cilium-operator ;;
-*"rollout status daemonset/cilium --timeout="*) echo "${*##*--timeout=}" >"$runs.given"; [ ! -f "$runs" ] || [ "$(cat "$runs")" != broken ] || refused=1 ;;
+*"rollout status daemonset/cilium --timeout="*) [ ! -f "$runs" ] || [ "$(cat "$runs")" != broken ] || refused=1 ;;
 "apply -f "*/cilium.*.told) told="${3%.told}"; echo "${told##*.}" >"$runs"; echo "${told##*.}" >>` + calls + `.put
 	[ "${told##*.}" != after ] || touch "$runs.back"
 	[ "${told##*.}" != broken ] || cp "$3" ` + calls + `.broken ;;
@@ -178,7 +179,6 @@ case "$*" in
 *--local*/after.yaml*) cat "$4" >>` + calls + `.filled; cat ` + after + ` ;;
 "apply -f "*/admission.json | "apply -f "*/namespaces.json) cp "$3" ` + calls + `."$(basename "$3")" ;;
 "apply -f "*.told) jq -r 'select(.kind == "HelmRelease").spec.chart.spec.version' "$3" >"$runs"
-	jq -r 'select(.kind == "HelmRelease").spec.timeout' "$3" >"$runs.given"
 	jq -r 'select(.kind == "HelmRepository").spec.url' "$3" >>` + calls + `.from
 	jq -c 'select(.kind == "HelmRelease").spec | [.chart.spec.version, [.postRenderers[]?.kustomize.images[] | "\(.name) \(.newName)"]]' "$3" >>` + calls + `.put ;;
 esac
@@ -191,9 +191,10 @@ case "$*" in *"get helmrelease/"*) cat "$runs" ;; esac`,
 *" upgrade "*) echo "$2 $7" >>` + calls + `.put ;;
 "image k8s-bundle"*) echo registry.k8s.io/pause:3.10.2; echo ghcr.io/siderolabs/kubelet:v1 ;;
 "image cache-create"*) cat >` + calls + `.images
-	blobs="$(sed -E 's/.*--image-cache-path ([^ ]+).*/\1/' <<<"$*")/blob"; mkdir -p "$blobs"
-	# As talosctl does it: what is there already is not fetched, whole or not.
-	[ -f "$blobs/sha256-` + hash + `" ] || printf %s "${arrives:-` + image + `}" >"$blobs/sha256-` + hash + `" ;;
+	kept="$(sed -E 's/.*--image-cache-path ([^ ]+).*/\1/' <<<"$*")"; blobs="$kept/blob"
+	[ ! -e "$kept" ] || { echo "image cache path $kept already exists, use --force to remove and use the path" >&2; exit 1; }
+	mkdir -p "$blobs"
+	printf %s "${arrives:-` + image + `}" >"$blobs/sha256-` + hash + `" ;;
 "cluster create"*) state="$(sed -E 's/.*--state ([^ ]+).*/\1/' <<<"$*")/mock-up"; mkdir -p "$state"; echo "what the machine said last" >"$state/mock-up-worker-1.log"; touch "$(sed -E 's/.*--talosconfig ([^ ]+).*/\1/' <<<"$*")" ;;
 *" kubeconfig "*) touch "${!#}" ;;
 *"image pull"*) case "${!#}" in ` + c.pulls + `) ;; *) echo "could not pull ${!#}" >&2; exit 1 ;; esac ;;

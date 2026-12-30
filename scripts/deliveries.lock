@@ -318,8 +318,8 @@ wrapt==2.5.2 --hash=sha256:092472b7b1494deef40dac5e9f6295013a9d51b112b5fbc4350f6
 zizmor==1.33.1 --hash=sha256:05d49c0ba1ba20531b1abe24d839dac3a6d5600d81944547015195d7cfccf336 --hash=sha256:49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151 --hash=sha256:d4ec8974b3cbd6e997ceac7cd788b0d49392d1683bb509cd4a897fcccf79c71a
 # [end]
 
-# [schema: cilium CILIUM_VERSION=1.20.1]
-https://raw.githubusercontent.com/cilium/cilium/v1.20.1/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumnetworkpolicies.yaml --hash=sha256:62c6de8f358da125b94468d39187edb1cea157d79503fdc50ccec8a6aaa79a76
+# [schema: cilium CILIUM_VERSION=1.20.6]
+https://raw.githubusercontent.com/cilium/cilium/v1.20.6/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumnetworkpolicies.yaml --hash=sha256:d8f45a80de0c2bf4597b22d1c9a3c3bfaf2aa11b32dc28205d1d63ae6462e242
 # [end]
 
 # [schema: gateway-api GATEWAY_API_VERSION=1.7.1]

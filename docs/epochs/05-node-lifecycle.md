@@ -133,8 +133,9 @@ vault through `op run` and live as long as the run, as the converge's do.
 ### Built 2026-10-15: the machine roll
 
 `management/roll/talos-upgrade.yml`, run by the deploy workflow's `roll` job
-every hour, under the converge's lock; the play rolls only between 02:00
-and 06:00 on the site's own clock, its `timezone` in the config template.
+after every converge, under its lock. Until 2026-12-30 a timer started it
+every hour and it rolled only at night: see "A merged version is rolled at
+once" below.
 
 - **What it rolls to.** `modules/infrastructure/machine-image` is the one
   place a site's Talos and Kubernetes versions and schematics are declared;
@@ -145,7 +146,7 @@ and 06:00 on the site's own clock, its `timezone` in the config template.
   site's vault (`op://<site>/talos/talosconfig`, written when it changes);
   the job hands it to the play through `op run`, and the play has Talos issue
   a cluster credential for the run. Both live in a directory the job removes.
-- **What it refuses, touching nothing:** outside the window; a node not
+- **What it refuses, touching nothing:** a node not
   Ready; an etcd member not voting or missing; a database under two
   instances or not all ready; a version Talos does not move between (a minor
   skipped, crossed without `talos_upgrades_from` saying so, or moved
@@ -183,10 +184,10 @@ and 06:00 on the site's own clock, its `timezone` in the config template.
   wk-201 on 2026-12-03, agreed with the operator 2026-12-04). A volume that
   will not detach after the drain is the machine's own, and keeps the cordon.
   The aftermath opens
-  one issue (a refusal that repeats each hour is a comment on it) and, when
+  one issue (a refusal that repeats is a comment on it) and, when
   the bump was a patch release and a machine was touched, a draft revert of
-  the module; merged, the next window rolls the moved machines back. Across a
-  minor there is no revert.
+  the module; merged, the roll after its converge takes the moved machines back.
+  Across a minor there is no revert.
 - **After every machine,** the integration tier again, whose plan of the site
   must find nothing to change.
 
@@ -226,15 +227,12 @@ Each is a piece of its own, not a debt of this one.
   the running site, a new supplier.
 - **The game server joined from outside** (epoch 04, criterion 23). When it
   exists it belongs on the canary: it is the one check a player would notice.
-- **A "go" before a roll.** Decided against for now: the roll runs inside the
-  window with nobody involved, to be revisited if rolls fail too often.
+- **A "go" before a roll.** Decided against for now: the merge is the go, and
+  the roll runs with nobody involved, to be revisited if rolls fail too often.
 - **A queue that never drops a converge.** GitHub keeps one run waiting per
-  lock and cancels an older waiting one, so a roll timed while one converge
-  runs and another waits would cancel the waiting converge. The timer fires
-  every hour, because each site keeps its own clock and the play decides
-  whether its window is open; outside a window the run is over in a minute,
-  but it still takes the lock. A queue that holds every converge is not
-  built.
+  lock and cancels an older waiting one. The one that is kept is of a later
+  commit, and holds what the cancelled one would have done. A queue that
+  holds every converge is not built.
 - **Cluster API**, adopted when the conditions in "Cluster API evaluated,
   and not adopted yet" below hold. The roll is a stand-in until then, and
   frozen at what it does (same decision).
@@ -336,6 +334,21 @@ holds the credential only for the length of a run. The proofs it listed are
 the roll's: the data partition survives (a sentinel on a volume), the
 schematic is kept (the installer image carries it), and OpenTofu reads the
 same version (#339; one module declares it for both).
+
+### Chosen after all 2026-12-30: Tuppr, fenced
+
+**Chose (the operator):** Tuppr takes over upgrading Talos and Kubernetes, and
+the roll stays frozen until it does. The design and its conditions are #1520.
+**Because:** it is what most who run Talos this way use, and what the rejection
+above rested on was half right. The access is there for good. Each key lives
+six hours, and Talos replaces it. That is not enough by itself, since an admin
+key can have a longer one made, and no lesser role may upgrade. So what is
+limited is where the key works and who may use it, and each limit fails closed.
+**Rejected:** TOPF, a command run from outside the cluster, which holds the key
+only for a run. It is mostly one developer's.
+**First:** the programs that read every Secret stop doing so (#1261), the
+others that still can are looked at (#1519), and what they could read is
+rotated (#1521).
 
 ### A failed converge does not get to pull this epoch forward
 
@@ -679,7 +692,32 @@ is requested, not what was used under load: the record's requests were 0.9,
 2.4 and 2.0 GiB a worker without the game server. If use under load proves
 larger, the size goes back up the same way.
 
+### A merged version is rolled at once (2026-12-30)
+
+**The trouble.** v1.14.9 was merged on 2026-12-28, and its converge put it on
+the site that evening. The roll that followed the converge found its window
+shut and ended, as did every timer's run until one fell in the window a day
+and a half later. To the operator, an upgrade nobody expected began on a
+worker at an hour nobody chose.
+
+**Chose** no window and no timer (the operator: "We do not create a
+maintenance window. We push updates and the cluster adopts those updates
+automatically and safely"). The roll follows each converge, in the same run,
+and goes on until every machine is on the version. What keeps it safe is
+what it asks before and between machines, and not the hour. Machines may
+restart in the daytime.
+
+- **It is not skipped in silence.** A site that is not fit to be rolled fails
+  the run, and an issue says why. The next converge asks again, or
+  re-running the failed jobs of the run does.
+- **What it costs:** a roll holds the converge's lock, so a merge made while
+  one is under way waits for it.
+- **This replaces** the decision below, and the roll needs no alarm of the
+  site's own any more. The expediter's release still has an hour.
+
 ### The roll's window waits for the site to run its own work (2026-12-07)
+
+_Replaced on 2026-12-30, above._
 
 **The trouble (#940).** The roll acts only between 02:00 and 05:00 on the
 site's clock. GitHub's scheduler is what wakes it, and GitHub does not wake

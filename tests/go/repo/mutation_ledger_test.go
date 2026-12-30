@@ -349,6 +349,9 @@ func TestTheLedgerProvesEachGuardFailsWhenItShould(t *testing.T) {
 				t.Fatalf("the mutation changed nothing in the copy of %s", m.File)
 			}
 
+			// The run on the unbroken copy is the guard's, and is done once: it
+			// is not this mutant's time, whether this one ran it or waited.
+			began = time.Now()
 			ok, out := runGuard(t, bin, scratch, m.Guard)
 			t.Log(memoryNow())
 			if ok {

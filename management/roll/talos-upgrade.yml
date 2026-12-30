@@ -24,7 +24,6 @@
 # refusals and the canary apply only when something is being upgraded.
 #
 # WHAT IT REFUSES, before touching anything (#626's refusals):
-#   - outside the window;
 #   - a node not Ready;
 #   - an etcd member that is not a voting member, or one missing;
 #   - a database with fewer than two instances, or not every one ready;
@@ -87,18 +86,6 @@
       ansible.builtin.set_fact:
         site_entry: "{{ (lookup('ansible.builtin.file', site_template) | from_json).sites[site] | default({}) }}"
 
-    - name: Read which clock the site keeps
-      ansible.builtin.set_fact:
-        site_zone: "{{ site_entry.timezone | default('') }}"
-
-    - name: Refuse a site that does not say
-      ansible.builtin.assert:
-        that: site_zone | length > 0
-        fail_msg: >-
-          Site {{ site }} has no timezone in config/management.tpl.json, so
-          when its window is cannot be told.
-        quiet: true
-
     # Which workers the site keeps, by key. A site that does not say is
     # refused rather than read as keeping none, which would retire them all.
     - name: Refuse a site whose config does not say which workers it keeps
@@ -119,19 +106,6 @@
           {%- endfor -%}
           {%- endfor -%}
           {{ out }}
-
-    - name: Ask the clock what hour it is on the site
-      ansible.builtin.command: date +%H
-      environment:
-        TZ: "{{ site_zone }}"
-      register: hour
-      changed_when: false
-
-    # A worker behind its pool is replaced straight after the converge that
-    # found it, which a merge started: it does not wait for the window.
-    - name: Stop outside the window
-      ansible.builtin.meta: end_play
-      when: (hour.stdout | int) not in roll_window_hours and replace_keys | length == 0 and not retire_only
 
     - name: Write the Talos client configuration for the length of the run
       ansible.builtin.copy:
