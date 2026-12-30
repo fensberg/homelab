@@ -414,8 +414,13 @@ is_refused() {
 	else
 		kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready=false --timeout=5m || return 1
 	fi
-	waits="$(kubectl -n "$namespace" get pods -o \
-		jsonpath='{.items[*].status.initContainerStatuses[*].state.waiting.reason} {.items[*].status.containerStatuses[*].state.waiting.reason}')"
+	# A machine that is still asking for the image has not said yet that it is
+	# not there. It took one more than two minutes (seen 2026-12-30, #1512).
+	for _ in {1..18}; do
+		waits="$(kubectl -n "$namespace" get pods -o \
+			jsonpath='{.items[*].status.initContainerStatuses[*].state.waiting.reason} {.items[*].status.containerStatuses[*].state.waiting.reason}')"
+		case "$waits" in *ImagePull*) return ;; *ContainerCreating*) sleep 10 ;; *) return ;; esac
+	done
 }
 
 # put STEP SIDE: the update's chart as that side has it, which has to work.

@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "*ContainerCreating*) sleep 10 ;;"
+replace: "*ContainerCreating*) return ;;"
+mentions: "so it was refused for something else"
+why: >
+  A machine that still asks for an image has not said that it is not there.
+  Asked once, a good update is red for how slow a machine was. (#1512)

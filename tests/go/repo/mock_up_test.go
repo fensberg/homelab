@@ -92,6 +92,7 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 	const theRelease = "#!/bin/bash\nOF_THE_RELEASE=yes exec talosctl \"$@\""
 	ofTalosctl := fmt.Sprintf("%x", sha256.Sum256([]byte(theRelease)))
 	refusedOnce := filepath.Join(t.TempDir(), "refused")
+	saidOnce := filepath.Join(t.TempDir(), "said")
 
 	for name, c := range map[string]struct {
 		downloaded string // what the image's address answers with
@@ -112,6 +113,7 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		"the update cannot be taken back":       {image, `case "$*" in *"asked-back wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "and CANNOT BE TAKEN BACK", "cert-manager"},
 		"a broken one is called ready":          {image, `case "$*" in *"condition=Ready=false"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "a version of cert-manager that cannot start was not refused", "cert-manager"},
 		"a broken one fails for another reason": {image, `case "$*" in *"get pods -o"*) echo "CrashLoopBackOff"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "so it was refused for something else", "cert-manager"},
+		"a machine is slow to say why":          {image, `case "$*" in *"get pods -o"*) [ -f "` + saidOnce + `" ] || { touch "` + saidOnce + `"; echo ContainerCreating; exit; } ;; esac`, "*/pause:3.1[0-9]*", true, "", "cert-manager"},
 		"the update renews no certificate":      {image, `case "$*" in *"asked-before wait secret"*) echo "not renewed" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "not renewed", "cert-manager"},
 		"the network comes up":                  {image, "", "*/pause:3.1[0-9]*", true, "", "cilium"},
 		"the network never takes over":          {image, `case "$*" in *"rollout status deployment.apps/cilium-operator"*) echo "still the old one" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "cilium as the site runs it does not work", "cilium"},
@@ -146,7 +148,8 @@ while [ "$1" != -o ]; do shift; done; printf %s "$said" >"$2"`,
 				"qemu-img": logged("qemu-img"),
 				"sudo":     `exec "$@"`,
 				"free":     "",
-				"python3":  logged("python3") + "exec sleep 2",
+				"python3":  logged("python3") + "exec /bin/sleep 2",
+				"sleep":    "",
 				"cilium": logged("cilium") + `case "$*" in
 *--print-image-artifacts) echo quay.io/cilium/of-its-check:v1 ;;
 *"encryption status"*) echo '{"total-node-count": 3, "enc-wireguard-node-count": 3}' ;;
