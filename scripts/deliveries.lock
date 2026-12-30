@@ -319,7 +319,7 @@ zizmor==1.33.1 --hash=sha256:05d49c0ba1ba20531b1abe24d839dac3a6d5600d81944547015
 # [end]
 
 # [schema: cilium CILIUM_VERSION=1.20.6]
-https://raw.githubusercontent.com/cilium/cilium/v1.20.6/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumnetworkpolicies.yaml --hash=sha256:d8f45a80de0c2bf4597b22d1c9a3c3bfaf2aa11b32dc28205d1d63ae6462e242
+https://raw.githubusercontent.com/cilium/cilium/v1.20.6/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumclusterwidenetworkpolicies.yaml --hash=sha256:45309517a3c8a58a3045aa130fd1423dd6ff78ae0e5820fc3106d36ab317f609
 # [end]
 
 # [schema: gateway-api GATEWAY_API_VERSION=1.7.1]

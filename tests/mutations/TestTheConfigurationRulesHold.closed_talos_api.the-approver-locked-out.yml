@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: closed_talos_api
+file: infrastructure/controllers/closed-talos-api.yaml
+find: "values: [kubelet-certificate-approver]"
+replace: "values: [certificate-approver]"
+mentions: "lets through the account certificate-approver of kube-system, and nothing here makes one"
+why: >
+  Locked out, the approver approves nothing, and a machine that joins or
+  renews its certificate is not answered.
