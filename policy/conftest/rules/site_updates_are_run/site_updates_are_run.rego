@@ -28,7 +28,8 @@
 # as the site runs it, moved, and asked whether it works (to_try). This only
 # says that it is tried. That it works is the mock-up's own answer, which the
 # merge gate waits for (task gate:all-passed), so both are needed and neither
-# is enough. For anything else, run_by names the check that runs its kind. A
+# is enough. The cluster's network passes the same way, though Flux does not
+# move it: what the mock-up moves is its file. For anything else, run_by names the check that runs its kind. A
 # kind it does not name is refused. A change is judged by main's copy, so the
 # check lands before the updates it lets through, and an update cannot name
 # its own.
@@ -253,9 +254,14 @@ unused contains {"what": $"The action {name}", "how": how, "first": "main", "by"
 	how := $"{concat(", ", sort(actions.before[path][name]))} to {concat(", ", sort(arrived))}"
 }
 
-# The charts the change moves that a mock-up of a site can try: something says
-# how to tell that each works (scripts/tasks/mock-up/works), as main has it.
-# task gate:updates-to-try hands them on.
+# The cluster's network. A converge applies it from a file of its own, and the
+# mock-up takes both sides of that file, so it tries whatever moves there.
+network_file := "modules/infrastructure/cluster/cni/cilium.yaml"
+
+# What the change moves that a mock-up of a site can try: a chart, or the
+# network. Something says how to tell that each works
+# (scripts/tasks/mock-up/works), as main has it. task gate:updates-to-try hands
+# them on.
 to_try contains release if {
 	some move in moved
 	startswith(move.what, "HelmRelease ")
@@ -263,9 +269,27 @@ to_try contains release if {
 	release in lib.weakening.tried
 }
 
+to_try contains "cilium" if {
+	"cilium" in lib.weakening.tried
+	some move in moved
+	network_file in move.by
+}
+
 is_tried(move) if {
 	some release in to_try
 	move.what == $"HelmRelease {release}"
+}
+
+is_tried(move) if {
+	"cilium" in to_try
+	move.by == {network_file}
+}
+
+# The pin the network's file is made from. Moved without the file, nothing
+# tried it.
+is_tried(move) if {
+	"cilium" in to_try
+	move.what == "CILIUM_VERSION"
 }
 
 # What a mock-up is made by. It runs as the change has it, so an update that

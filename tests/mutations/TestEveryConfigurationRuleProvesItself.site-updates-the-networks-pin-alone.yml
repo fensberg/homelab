@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: "\t\"cilium\" in to_try\n\tmove.what == \"CILIUM_VERSION\""
+replace: "\tmove.what == \"CILIUM_VERSION\""
+mentions: "test_the_networks_pin_alone_is_still_refused"
+why: >
+  The mock-up moves what the network's file has. A pin let through without it
+  is green with nothing having run that version. (#1409)
