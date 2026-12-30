@@ -180,7 +180,7 @@ spec:
       type: RuntimeDefault
   containers:
     - name: hold
-      image: registry.k8s.io/pause:3.10@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a
+      image: registry.k8s.io/pause:3.10.2@sha256:f548e0e8e3dc1896ca956272154dde3314e8cc4fde0a57577ee9fa1c63f5baf4
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true
