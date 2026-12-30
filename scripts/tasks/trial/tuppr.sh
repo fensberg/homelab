@@ -139,6 +139,92 @@ kubectl apply -f modules/infrastructure/cluster/cni/cilium.yaml
 kubectl -n kube-system rollout status daemonset/cilium --timeout=5m
 kubectl wait nodes --all --for=condition=Ready --timeout=5m
 
+# --- The fence ----------------------------------------------------------------
+
+echo "0. The fence, before there is anything behind it"
+# reaches NAMESPACE ACCOUNT WHERE: open or refused, for a pod like that. A
+# connection the network drops is never answered; anything else that goes wrong
+# is no answer to what is asked here.
+asks=0
+reaches() {
+	local pod="asks-$((asks += 1))" is="" said
+	kubectl -n "$1" run "$pod" --restart=Never --image=registry.k8s.io/e2e-test-images/agnhost:2.61@sha256:101f3357d1ad890c3090e78ea6c6a47dc5137cbe19836796e13d5dcb2b84d2e6 \
+		--overrides "{\"spec\": {\"serviceAccountName\": \"$2\"}}" -- connect "$3" --timeout=5s >/dev/null
+	for _ in {1..60}; do
+		is="$(kubectl -n "$1" get pod "$pod" -o jsonpath='{.status.phase}')"
+		case "$is" in Succeeded | Failed) break ;; esac
+		sleep 2
+	done
+	said="$(kubectl -n "$1" logs "$pod")"
+	case "$is $said" in
+	Succeeded*) answer=open ;;
+	"Failed TIMEOUT") answer=refused ;;
+	*) fail "a pod of $1 as $2 did not say whether it reaches $3: $is $said" ;;
+	esac
+}
+# held OPEN|REFUSED NAMESPACE ACCOUNT WHERE
+held() {
+	reaches "$2" "$3" "$4"
+	echo "a pod of $2 as $3 to $4: $answer"
+	[ "$answer" = "$1" ] || fail "a pod of $2 as $3 finds $4 $answer, and it has to be $1"
+}
+approver=kubelet-certificate-approver
+# Names are asked for below, so what answers them is up.
+kubectl -n kube-system rollout status deployment/coredns --timeout=5m
+kubectl create namespace arc-runners
+kubectl create serviceaccount "$approver" --namespace kube-system
+kubectl create serviceaccount "$approver" --namespace default
+# Open first, or a refusal afterwards says nothing. By Talos's own Service too,
+# which a rule on addresses alone would miss.
+everywhere=("$control:50000" "${workers[0]}:50000" "${workers[1]}:50000" "talos.default.svc.cluster.local:50000")
+for where in "${everywhere[@]}"; do held open default default "$where"; done
+
+kubectl apply -f infrastructure/controllers/closed-talos-api.yaml
+# It is in force on a machine a moment after it is made.
+for _ in {1..12}; do
+	reaches default default "$control:50000"
+	[ "$answer" != refused ] || break
+	sleep 5
+done
+for where in "${everywhere[@]}"; do
+	held refused default default "$where"
+	held refused kube-system default "$where"
+	held open arc-runners default "$where"
+	held open kube-system "$approver" "$where"
+done
+held refused default "$approver" "$control:50000"
+# And nothing else is taken from anybody.
+held open default default "$control:6443"
+held open default default "kubernetes.default.svc.cluster.local:443"
+
+kubectl create namespace asks-for-a-key
+kubectl apply -f infrastructure/controllers/undeclared-talos-keys.yaml
+key_asked() {
+	kubectl create -f - <<KEY
+apiVersion: talos.dev/v1alpha1
+kind: ServiceAccount
+metadata:
+  name: anybodys
+  namespace: asks-for-a-key
+spec:
+  roles: [os:admin]
+KEY
+}
+# In force a moment after it is made: until then it lets one in.
+for _ in {1..12}; do
+	if said="$(key_asked 2>&1)"; then
+		kubectl -n asks-for-a-key delete serviceaccounts.talos.dev anybodys
+		sleep 5
+	else
+		break
+	fi
+done
+grep -qF "main declares no such key" <<<"$said" || fail "a key that main does not declare was not refused: $said"
+echo "a key that main does not declare is refused"
+
+# Tuppr is not named in either yet, so both make way for what follows.
+kubectl delete -f infrastructure/controllers/undeclared-talos-keys.yaml -f infrastructure/controllers/closed-talos-api.yaml
+
 # --- Tuppr --------------------------------------------------------------------
 
 # It is given no right to read every kind there is, which is the chart's own
