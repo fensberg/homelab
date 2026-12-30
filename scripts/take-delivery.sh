@@ -285,6 +285,7 @@ for name in "${fetches[@]}"; do
 		# what the lock does.
 		case "$name" in
 		opentofu) program=tofu ;;
+		cilium-cli) program=cilium ;;
 		*) program="$name" ;;
 		esac
 		found="$(find "$work/$name.d" -type f -name "$program")"

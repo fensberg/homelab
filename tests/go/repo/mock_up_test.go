@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,6 +27,9 @@ import (
 // site's version has to work again: once after the update worked, and once
 // after one that could not start. That last one has to be refused for that and
 // for nothing else, or the green of a mock-up says nothing.
+//
+// The network goes through the same steps, given as a converge gives it and not
+// by Flux, and its agents started again each time.
 //
 // The programs are stand-ins and the files are this repository's own, read as
 // the release's: a file whose shape the script no longer reads fails here and
@@ -79,6 +83,8 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		}
 	}
 
+	network := pinned(t, cniVersion)
+
 	for name, c := range map[string]struct {
 		downloaded string // what the image's address answers with
 		kubectl    string // what kubectl does
@@ -100,6 +106,10 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		"a broken one fails for another reason": {image, `case "$*" in *"get pods -o"*) echo "CrashLoopBackOff"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "none of its pods waits for an image that is not there", "cert-manager"},
 		"nothing comes back from a broken one":  {image, `case "$*" in *"asked-again wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "does not come back after a version that cannot start", "cert-manager"},
 		"the update renews no certificate":      {image, `case "$*" in *"asked-before wait secret"*) echo "not renewed" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "not renewed", "cert-manager"},
+		"the network comes up":                  {image, "", "*/pause:3.1[0-9]*", true, "", "cilium"},
+		"the network never takes over":          {image, `case "$*" in *"rollout status deployment.apps/cilium-operator"*) echo "still the old one" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "cilium as the site runs it does not work", "cilium"},
+		"a broken network is called ready":      {image, `case "$*" in *"--timeout=2m") exit 0 ;; esac`, "*/pause:3.1[0-9]*", true, "a version of cilium that cannot start was not refused", "cilium"},
+		"the network cannot be taken back":      {image, `case "$*" in "apply -f "*/cilium.before.told) [ ! -f "$runs.back" ] || { echo "not that one" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "cilium works at " + network + " and CANNOT BE TAKEN BACK", "cilium"},
 		// The list this test hands over has no other chart, and says so.
 		"every chart with a test is tried": {image, "", "*", false, "the cluster's list has no chart traefik", ""},
 	} {
@@ -108,7 +118,7 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 			logged := func(program string) string { return "echo \"" + program + " $*\" >>" + calls + "\n" }
 			root := repository(t)
 			path := fakeTools(t, map[string]string{
-				"git": logged("git") + `[ "$1" != archive ] || exec tar -c "$3"
+				"git": logged("git") + `[ "$1" != archive ] || exec tar -c "${@:3}"
 file="$PWD/${2#*:}"
 case "$file" in
 *disk-images.json) sed -E 's/"[0-9a-f]{64}"/"` + hash + `"/' "$file" ;;
@@ -120,6 +130,11 @@ esac`,
 				"sudo":     `exec "$@"`,
 				"free":     "",
 				"python3":  logged("python3") + "exec sleep 2",
+				"cilium": logged("cilium") + `case "$*" in
+*--print-image-artifacts) echo quay.io/cilium/of-its-check:v1 ;;
+*"encryption status"*) echo '{"total-node-count": 3, "enc-wireguard-node-count": 3}' ;;
+*) echo "All $(grep -oE -e "--test |--conn-disrupt-test-setup" <<<"$*" | wc -l) tests (1 actions) successful" ;;
+esac`,
 				"helm": logged("helm") + `case "$1" in
 pull) while [ "$1" != --version ]; do shift; done; touch "$4/cert-manager-$2.tgz" ;;
 template) echo "image: \"quay.io/jetstack/of-$(basename "$3" .tgz)\""
@@ -131,7 +146,16 @@ case "$*" in
 "get pods"*) echo "what its pods are doing" ;;
 # A machine with no way out needs a minute to say that an image is not there.
 *"get pods -o"*) case "$(cat "$runs.given")" in 1m | *[0-9]s) said=ContainerCreating ;; *) said=ImagePullBackOff ;; esac ;;
+"kustomize "*/network-gone) cat "$2/kustomization.yaml" ;;
 "kustomize "*) echo 'at: ${ETCD_ENDPOINTS}, says: $labels' ;;
+"apply -f -") cat >/dev/null ;;
+"get mutatingadmissionpolicies"*) echo '{"items": [{"kind": "MutatingAdmissionPolicy", "metadata": {"name": "volume-helpers-are-counted"}},
+	{"kind": "MutatingAdmissionPolicyBinding", "metadata": {"name": "volume-helpers-are-counted"}}]}' ;;
+"get -f "*) printf '%s\n' namespace/cilium-secrets daemonset.apps/cilium daemonset.apps/cilium-envoy deployment.apps/cilium-operator ;;
+*"rollout status daemonset/cilium --timeout="*) echo "${*##*--timeout=}" >"$runs.given"; [ ! -f "$runs" ] || [ "$(cat "$runs")" != broken ] || refused=1 ;;
+"apply -f "*/cilium.*.told) told="${3%.told}"; echo "${told##*.}" >"$runs"; echo "${told##*.}" >>` + calls + `.put
+	[ "${told##*.}" != after ] || touch "$runs.back"
+	[ "${told##*.}" != broken ] || cp "$3" ` + calls + `.broken ;;
 *--local*/before.yaml*) cat ` + before + ` ;;
 *--local*/after.yaml*) cat "$4" >>` + calls + `.filled; cat ` + after + ` ;;
 "apply -f "*/admission.json | "apply -f "*/namespaces.json) cp "$3" ` + calls + `."$(basename "$3")" ;;
@@ -141,6 +165,7 @@ case "$*" in
 	jq -c 'select(.kind == "HelmRelease").spec | [.chart.spec.version, [.postRenderers[]?.kustomize.images[] | "\(.name) \(.newName)"]]' "$3" >>` + calls + `.put ;;
 esac
 ` + c.kubectl + `
+[ -z "${refused:-}" ] || exit 1
 [ -z "${said:-}" ] || echo "$said"
 case "$*" in *"get helmrelease/"*) cat "$runs" ;; esac`,
 				"talosctl": logged("talosctl") + `case "$*" in
@@ -210,7 +235,7 @@ esac`,
 				if i > create && (strings.HasPrefix(line, "curl ") || strings.HasPrefix(line, "apt-get ") || strings.HasPrefix(line, "helm ") || strings.Contains(line, "cache-create")) {
 					t.Errorf("something was fetched once the machines ran: %s", line)
 				}
-				if strings.HasPrefix(line, "git ") && !strings.HasPrefix(line, "git show v") && line != "git archive origin/main infrastructure" {
+				if strings.HasPrefix(line, "git ") && !strings.HasPrefix(line, "git show v") && line != "git archive origin/main infrastructure "+deliveries.NetworkPath {
 					t.Errorf("a file was read from somewhere other than what the site runs: %s", line)
 				}
 			}
@@ -241,7 +266,11 @@ esac`,
 				t.Errorf("the kinds of the cluster's list were applied at call %d and the update at %d, want the kinds first:\n%s", kinds, update, body)
 			}
 			// Nothing new runs before the machines are seen to have no way out.
-			if c.refused == "" && !strings.Contains(said, "was moved from "+main+" to v1") {
+			moves := "was moved from " + main + " to v1"
+			if c.updates == "cilium" {
+				moves = "cilium " + network + " works. It is what the site runs, so NOTHING WAS MOVED"
+			}
+			if c.refused == "" && !strings.Contains(said, moves) {
 				t.Errorf("it does not say what was moved:\n%s", said)
 			}
 			tried, told := at("talosctl --nodes 10.5.0.2 --endpoints 10.5.0.2 image pull registry.k8s.io/pause:3.1"), applied(".told")
@@ -262,12 +291,35 @@ esac`,
 				steps := strings.Fields(strings.ReplaceAll(string(put), " ", "_"))
 				want := []string{ours, theirs + "[]]", ours,
 					theirs + `["quay.io/jetstack/of-cert-manager-` + moved + `_quay.io/jetstack/of-cert-manager-` + moved + `-that-is-not-there"]]`, ours}
+				if c.updates == "cilium" {
+					want = []string{"before", "after", "before", "broken", "before"}
+					var again int
+					for _, line := range asked {
+						if line == "kubectl -n kube-system rollout restart daemonset/cilium" {
+							again++
+						}
+					}
+					if again != len(want) {
+						t.Errorf("the network's agents were started again %d times, want it each of the %d times it was given:\n%s", again, len(want), body)
+					}
+					// Each image it would run is gone from it, and from nothing else.
+					broken, _ := os.ReadFile(calls + ".broken")
+					for _, image := range []string{"quay.io/cilium/cilium", "quay.io/cilium/cilium-envoy", "quay.io/cilium/operator-generic"} {
+						if !strings.Contains(string(broken), `"newName": "`+image+`-that-is-not-there"`) {
+							t.Errorf("the broken network has an image left that is there, %s:\n%s", image, broken)
+						}
+					}
+				}
 				if !slices.Equal(steps, want) {
 					t.Errorf("put on, one after another:\n%s\nwant\n%s", strings.Join(steps, "\n"), strings.Join(want, "\n"))
 				}
 			}
 			images, _ := os.ReadFile(calls + ".images")
-			for _, want := range []string{"quay.io/cilium/cilium:", "ghcr.io/fluxcd/source-controller@sha256:", "ghcr.io/siderolabs/kubelet:", "quay.io/jetstack/of-cert-manager-" + main, "quay.io/jetstack/of-cert-manager-v1", operators, helpers} {
+			ofIt := []string{"quay.io/jetstack/of-cert-manager-" + main, "quay.io/jetstack/of-cert-manager-v1", operators, helpers}
+			if c.updates == "cilium" {
+				ofIt = []string{"quay.io/cilium/operator-generic:", "quay.io/cilium/of-its-check:v1"}
+			}
+			for _, want := range append(ofIt, "quay.io/cilium/cilium:", "ghcr.io/fluxcd/source-controller@sha256:", "ghcr.io/siderolabs/kubelet:") {
 				if !strings.Contains(string(images), want) {
 					t.Errorf("%s was not fetched, and a machine with no way out cannot fetch it:\n%s", want, images)
 				}
@@ -284,6 +336,9 @@ func TestEveryTestOfAChartIsOfOneASiteRuns(t *testing.T) {
 	for _, rel := range repository(t).Files(t) {
 		if chart, is := strings.CutPrefix(rel, "scripts/tasks/mock-up/works/"); is {
 			tests++
+			if strings.TrimSuffix(chart, ".sh") == strings.TrimSuffix(path.Base(deliveries.NetworkPath), ".yaml") {
+				continue // A converge gives a site this one, and Flux does not.
+			}
 			if _, err := fluxObjectPath(t, kindHelmRelease, strings.TrimSuffix(chart, ".sh")); err != nil {
 				t.Errorf("%s says how to tell that a chart works, and no site runs one of that name: %v", rel, err)
 			}
@@ -588,6 +643,64 @@ esac`})
 				if !strings.Contains(string(asked), want) {
 					t.Errorf("it was not asked with %s:\n%s", want, asked)
 				}
+			}
+		})
+	}
+}
+
+// Cilium works when its own check of a cluster says so, of what a site uses:
+// at every step, and with what was opened at the step before open still. The
+// check leaves out what it does not know and passes, so how many it ran counts,
+// and it only looks for the encryption that Cilium says there is.
+func TestCiliumWorksWhenItsOwnCheckSaysSoOfWhatASiteUses(t *testing.T) {
+	light(t)
+	const all, encrypted = "All %d tests (9 actions) successful", `{"total-node-count": 3, "enc-wireguard-node-count": 3}`
+	for name, c := range map[string]struct {
+		step, passed, encrypts string
+		opened, held           bool   // connections for the next step, and those of the one before
+		says                   string // what it says when it fails
+	}{
+		"before an update":             {"before", all, encrypted, true, false, ""},
+		"after it":                     {"after", all, encrypted, true, true, ""},
+		"taken back":                   {"back", all, encrypted, false, true, ""},
+		"taken back from a broken one": {"again", all, encrypted, false, false, ""},
+		"it left one out":              {"after", "All 3 tests (9 actions) successful, %d", encrypted, false, true, "did not run the 5 tests"},
+		"one failed":                   {"before", "1/%d tests failed", encrypted, false, false, "did not run the 4 tests"},
+		"nothing is encrypted":         {"before", all, `{"total-node-count": 3, "enc-disabled-node-count": 3}`, false, false, "does not encrypt"},
+		"one machine does not":         {"before", all, `{"total-node-count": 3, "enc-disabled-node-count": 1, "enc-wireguard-node-count": 2}`, false, false, "does not encrypt"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			_, rule := fluxObject(t, "MutatingAdmissionPolicy", "volume-helpers-are-counted")
+			list, err := json.Marshal(map[string]any{"items": rule})
+			if err != nil {
+				t.Fatal(err)
+			}
+			tools := fakeTools(t, map[string]string{
+				"cilium": `echo "$*" >>` + calls + `
+case "$*" in
+"encryption status"*) echo '` + c.encrypts + `' ;;
+*--conn-disrupt-test-setup) echo "All 1 tests (0 actions) successful" ;;
+*) printf '` + c.passed + `\n' "$(grep -o -e "--test " <<<"$*" | wc -l)" ;;
+esac`,
+				"kubectl": `case "$1" in get) echo '` + string(list) + `' ;; apply) cat >` + calls + `.applied ;; esac`,
+			})
+			out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + tools}}, "bash", "scripts/tasks/mock-up/works/cilium.sh", c.step)
+			if passes := c.says == ""; (err == nil) != passes || !strings.Contains(string(errs), c.says) {
+				t.Errorf("it passed = %v, want %v, saying %q: %v\n%s%s", err == nil, passes, c.says, err, out, errs)
+			}
+			body, _ := os.ReadFile(calls)
+			if opened := strings.Contains(string(body), "--conn-disrupt-test-setup"); opened != c.opened {
+				t.Errorf("connections were opened for the next step = %v, want %v:\n%s", opened, c.opened, body)
+			}
+			if held := strings.Contains(string(body), "^no-interrupted-connections/"); held != c.held {
+				t.Errorf("it asked whether connections of the step before are open = %v, want %v:\n%s", held, c.held, body)
+			}
+			// What fills in for its pods is for them alone, and there before them.
+			applied, _ := os.ReadFile(calls + ".applied")
+			if filled := strings.Contains(string(applied), `request.namespace.startsWith(\"cilium-test\")`) && strings.Contains(string(applied), `"name": "batch"`) &&
+				!strings.Contains(string(applied), "volume-helpers-are-counted"); filled != (c.step == "before") {
+				t.Errorf("a site's rule for what a pod does not say is there for the check's pods = %v at step %s:\n%s", filled, c.step, applied)
 			}
 		})
 	}

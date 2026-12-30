@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: '|| kubectl -n "$namespace" rollout restart "daemonset/$update"'
+replace: "|| true"
+mentions: "the network's agents were started again"
+why: >
+  A converge starts them again, and an agent reads its settings only then. Left
+  running, the update is called fine on the settings before it. (#1409)

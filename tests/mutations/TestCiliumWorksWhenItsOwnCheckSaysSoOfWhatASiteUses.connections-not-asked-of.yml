@@ -1,0 +1,8 @@
+guard: TestCiliumWorksWhenItsOwnCheckSaysSoOfWhatASiteUses
+file: scripts/tasks/mock-up/works/cilium.sh
+find: "after | back) check 5"
+replace: "never) check 5"
+mentions: "connections of the step before are open = false, want true"
+why: >
+  A move that cuts what is connected is an outage at a site, and new
+  connections do not show it. (#1409)

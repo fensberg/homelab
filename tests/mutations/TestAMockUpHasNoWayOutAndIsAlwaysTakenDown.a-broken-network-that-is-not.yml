@@ -1,0 +1,7 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "images: .}"
+replace: "images: []}"
+mentions: "has an image left that is there"
+why: >
+  A network that starts is not one that cannot, so its refusal says nothing. (#1409)

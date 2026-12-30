@@ -15,6 +15,11 @@
 # here names one. mock-up/works/<chart>.sh says how to tell that it works, and
 # is asked at every step. Without UPDATES, every chart that has one is tried.
 #
+# The network is the one that Flux does not move: it has to be there before
+# Flux is. A converge gives it to a site, from a file made of its chart
+# (modules/infrastructure/cluster/cilium.tf), so here it is given the same way,
+# and taken through the same steps.
+#
 # AND BACK. An update that breaks a site is reverted, so that is done here as
 # well: once from the update when it works, because one that has run may have
 # rewritten what the version before it reads, and once from an update that
@@ -38,6 +43,8 @@ network=10.5.0
 host="$network.1" control="$network.2"
 port=5000 charts_port=5001
 here="$PWD/scripts/tasks/mock-up"
+network_file=modules/infrastructure/cluster/cni/cilium.yaml
+the_network="$(basename "$network_file" .yaml)"
 
 if [ -z "${UPDATES:-}" ]; then
 	UPDATES="$(cd "$here/works" && printf '%s\n' *.sh | sed 's/\.sh$//')"
@@ -91,7 +98,7 @@ kubernetes="$(pinned KUBERNETES_VERSION)"
 # waits for a key that is not here.
 schematic="$(of_release modules/infrastructure/machine-image/machine-image.tf |
 	sed -nE 's/^  dmz_schematic_id = "([0-9a-f]{64})"$/\1/p' | grep .)"
-of_release modules/infrastructure/cluster/cni/cilium.yaml >"$work/network.yaml"
+of_release "$network_file" >"$work/network.yaml"
 of_release infrastructure/flux-system/namespace.yaml >"$work/flux-namespace.yaml"
 of_release infrastructure/flux-system/gotk-components.yaml >"$work/flux.yaml"
 echo "$SITE runs $release: Talos $talos, Kubernetes $kubernetes"
@@ -118,7 +125,7 @@ mapfile -t stand_ins < <(grep -E '^[A-Z_]+=' tests/flux-substitutions.env)
 their_names=("${stand_ins[@]%%=*}")
 filled_in() { env "${stand_ins[@]}" envsubst "${their_names[*]/#/\$}"; }
 mkdir -p "$work/main" "$work/charts"
-git archive origin/main infrastructure | tar -x -C "$work/main"
+git archive origin/main infrastructure "$network_file" | tar -x -C "$work/main"
 kubectl kustomize "$work/main/$clusters_list" | filled_in >"$work/before.yaml"
 kubectl kustomize "$clusters_list" | filled_in >"$work/after.yaml"
 for side in before after; do
@@ -138,9 +145,17 @@ facts_of() {
 	jq -ers '[.[1].metadata.namespace, .[1].spec.chart.spec.chart, .[1].spec.chart.spec.version, .[0].spec.url] | @tsv' "$1"
 }
 
+# Every image of what a file would run, under a name nobody has.
+gone_from() {
+	sed -nE 's/^ *(- )?image: *"?([^" ]+)"?$/\2/p' "$1" | sort -u |
+		jq -R 'sub("@.*"; "") | sub(":[^/:]*$"; "") | {name: ., newName: "\(.)-that-is-not-there"}' |
+		jq -s 'unique'
+}
+
 # The chart itself, what it would run, and what the mock-up's Flux is told:
 # what the site's is, with the chart taken from here.
 for update in "${updates[@]}"; do
+	[ "$update" != "$the_network" ] || continue
 	for side in before after; do
 		it="$work/$update.$side"
 		chart_of "$side" "$update" >"$it.json"
@@ -157,14 +172,32 @@ for update in "${updates[@]}"; do
 	# The update with every image under a name nobody has. It is given up on
 	# soon, but not before a machine can say why: with no way out, that takes
 	# it a minute, two tries of thirty seconds.
-	sed -nE 's/^ *(- )?image: *"?([^" ]+)"?$/\2/p' "$work/$update.after.rendered" | sort -u |
-		jq -R 'sub("@.*"; "") | sub(":[^/:]*$"; "") | {name: ., newName: "\(.)-that-is-not-there"}' |
-		jq -s 'unique' >"$work/$update.gone"
+	gone_from "$work/$update.after.rendered" >"$work/$update.gone"
 	jq --slurpfile gone "$work/$update.gone" 'if .kind == "HelmRelease"
 		then .spec.timeout = "2m" | .spec.postRenderers += [{kustomize: {images: $gone[0]}}] else . end' \
 		"$work/$update.after.told" >"$work/$update.broken.told"
 done
 helm repo index "$work/charts"
+
+# The network: the file a converge applies, and what its own check of a cluster
+# runs.
+if [[ " ${updates[*]} " == *" $the_network "* ]]; then
+	cp "$work/main/$network_file" "$work/$the_network.before.told"
+	cp "$network_file" "$work/$the_network.after.told"
+	for side in before after; do
+		it="$work/$the_network.$side"
+		cp "$it.told" "$it.rendered"
+		version="$(sed -nE 's/^# chart: [^ ]+ ([^ ]+) from .*/\1/p' "$it.told" | grep .)"
+		printf 'kube-system\t%s\t%s\tits own file\n' "$the_network" "$version" >"$it.facts"
+		echo "$the_network $side: $version"
+	done
+	mkdir "$work/network-gone"
+	cp "$network_file" "$work/network-gone/network.yaml"
+	gone_from "$network_file" |
+		jq '{resources: ["network.yaml"], images: .}' >"$work/network-gone/kustomization.yaml"
+	kubectl kustomize "$work/network-gone" >"$work/$the_network.broken.told"
+	cilium connectivity test --print-image-artifacts >"$work/network-check"
+fi
 
 # The kinds a chart makes and does not bring. A site has them from its
 # monitoring.
@@ -190,6 +223,7 @@ of_the_list before '.kind == "Namespace"' >"$work/namespaces.json"
 	# in its environment.
 	sed -nE 's/^ *- "?--[a-z-]+=([^" =]+@sha256:[0-9a-f]{64})"?$/\1/p' "$work"/*.rendered
 	sed -nE 's/^ *value: "?([a-z0-9-]+(\.[a-z0-9-]+)+\/[^" ]+:[^" ]+)"?$/\1/p' "$work"/*.rendered
+	[ ! -f "$work/network-check" ] || cat "$work/network-check"
 } | sort -u >"$work/images"
 talosctl image cache-create --layout flat --cosign-signatures=false \
 	--image-cache-path "$work/images-kept" --images=- <"$work/images"
@@ -260,18 +294,48 @@ kubectl apply --server-side -f "$work/kinds.json"
 # A pod a site would refuse is refused here.
 kubectl apply -f "$work/admission.json"
 
-# put STEP SIDE: the update's chart as that side has it, which has to work.
-put() {
-	local it="$work/$update.$2" runs
-	IFS=$'\t' read -r namespace _ version _ <"$it.facts"
-	[ "$1" != before ] || kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
-	kubectl apply -f "$it.told"
+# give FILE: the update as FILE tells it, the way a site is given it. A converge
+# restarts the network's agents as well, because one reads its settings only
+# when it starts.
+give() {
+	kubectl apply -f "$1"
+	[ "$update" != "$the_network" ] || kubectl -n "$namespace" rollout restart "daemonset/$update"
+}
+
+# takes_over FILE: what was given is what runs.
+takes_over() {
+	local runs part parts
+	if [ "$update" = "$the_network" ]; then
+		parts="$(kubectl get -f "$1" -o name | grep -E '^(daemonset|deployment)\.apps/')"
+		for part in $parts; do
+			kubectl -n "$namespace" rollout status "$part" --timeout=5m
+		done
+		return
+	fi
 	kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready --timeout=10m
 	runs="$(kubectl -n "$namespace" get "helmrelease/$update" -o jsonpath='{.status.history[0].chartVersion}')"
 	if [ "$runs" != "$version" ]; then
 		echo "::error::$update says it is ready at ${runs:-no version}, and $version is what was asked for" >&2
 		exit 1
 	fi
+}
+
+# What was given is refused, after time enough for a machine to say why.
+is_refused() {
+	if [ "$update" = "$the_network" ]; then
+		if kubectl -n "$namespace" rollout status "daemonset/$update" --timeout=2m; then return 1; fi
+	else
+		kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready=false --timeout=5m
+	fi
+}
+
+# put STEP SIDE: the update's chart as that side has it, which has to work.
+put() {
+	local it="$work/$update.$2"
+	IFS=$'\t' read -r namespace _ version _ <"$it.facts"
+	[ "$1" != before ] || kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
+	give "$it.told"
+	takes_over "$it.told"
 	bash "$here/works/$update.sh" "$1"
 }
 
@@ -285,8 +349,8 @@ for update in "${updates[@]}"; do
 	put back before
 
 	failing="a version of $update that cannot start was not refused, so nothing this says of an update can be believed"
-	kubectl apply -f "$work/$update.broken.told"
-	kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready=false --timeout=5m
+	give "$work/$update.broken.told"
+	is_refused || exit 1
 	# For that, and not for something else that is wrong with how it was asked.
 	waits="$(kubectl -n "$namespace" get pods -o \
 		jsonpath='{.items[*].status.initContainerStatuses[*].state.waiting.reason} {.items[*].status.containerStatuses[*].state.waiting.reason}')"
@@ -302,7 +366,7 @@ for update in "${updates[@]}"; do
 	failing=
 
 	IFS=$'\t' read -r _ _ version _ <"$work/$update.after.facts"
-	if cmp -s "$work/$update.before.json" "$work/$update.after.json"; then
+	if cmp -s "$work/$update.before.told" "$work/$update.after.told"; then
 		echo "$update $version works. It is what the site runs, so NOTHING WAS MOVED."
 	else
 		echo "$update was moved from $(cut -f3 "$work/$update.before.facts") to $version, and works. It was taken back, and that works too."

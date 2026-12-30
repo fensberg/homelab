@@ -654,18 +654,19 @@ jobs:
   mock-up:
     needs: [main-failing, already-tested, updates-to-try]
     if: ${{ !cancelled() && needs.main-failing.result == 'success' && needs.already-tested.outputs.identical != 'true' && needs.updates-to-try.result == 'success' && needs.updates-to-try.outputs.sites != '[]' }}
-    name: "test / mock-up (${{ matrix.site }})"
+    name: "test / mock-up (${{ matrix.site }}, ${{ matrix.update }})"
     strategy:
-      # Every site reports: one failing says nothing about the others.
+      # Every update reports, on machines of its own: one failing says nothing
+      # about the others.
       fail-fast: false
       matrix:
         site: ${{ fromJSON(needs.updates-to-try.outputs.sites) }}
+        update: ${{ fromJSON(needs.updates-to-try.outputs.updates) }}
     runs-on: ubuntu-24.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
-    # which is what GitHub's default timeout allows. Four charts took 23 minutes
-    # (2026-12-30). An update tries only what it moves, and a change to the
-    # mock-up itself tries every chart.
-    timeout-minutes: 45
+    # which is what GitHub's default timeout allows. The machines take five
+    # minutes to build, and the slowest chart eight more (2026-12-30).
+    timeout-minutes: 30
     cache-mode: none
     permissions:
       contents: read
@@ -675,12 +676,12 @@ jobs:
         with:
           # What the site runs is read from its release's tag, and from main.
           fetch-depth: 0
-          deliveries: talosctl kubectl helm
+          deliveries: talosctl kubectl helm cilium-cli
 
       - name: Try the updates on a mock-up of the site
         env:
           SITE: ${{ matrix.site }}
-          UPDATES: ${{ join(fromJSON(needs.updates-to-try.outputs.updates), ' ') }}
+          UPDATES: ${{ matrix.update }}
         run: task mock-up
 
   tests-passed:

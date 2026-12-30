@@ -1,8 +1,8 @@
 guard: TestTheMergeGateBuildsTheMockUpThatIsOwed
 file: .github/workflows/pr-validation.yml
-find: "          UPDATES: ${{ join(fromJSON(needs.updates-to-try.outputs.updates), ' ') }}"
+find: "          UPDATES: ${{ matrix.update }}"
 replace: "          UPDATES: ''"
 mentions: "the mock-up is told to try"
 why: >
-  Told of no chart, the mock-up tries every one it can. Each adds minutes, so
-  an update would wait for charts it does not move, and be red for them. (#1409)
+  Told of no chart, each mock-up tries every one it can, one after another. So
+  an update waits for charts it does not move, and is red for them. (#1409)

@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: '|| cat "$work/network-check"'
+replace: "|| true"
+mentions: "quay.io/cilium/of-its-check:v1 was not fetched"
+why: >
+  The check's pods run on machines with no way out, so what they run has to be
+  there before. (#1409)

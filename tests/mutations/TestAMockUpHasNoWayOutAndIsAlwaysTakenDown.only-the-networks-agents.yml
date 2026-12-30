@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: '''^(daemonset|deployment)\.apps/'''
+replace: '''^daemonset\.apps/'''
+mentions: 'saying "cilium as the site runs it does not work"'
+why: >
+  The operator gives every machine its addresses. One that never comes up at the
+  new version is no update that works. (#1409)

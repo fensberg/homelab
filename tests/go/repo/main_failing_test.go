@@ -222,14 +222,17 @@ func TestTheMergeGateBuildsTheMockUpThatIsOwed(t *testing.T) {
 	if on := workflow.Jobs["mock-up"].Strategy.Matrix["site"]; on != "${{ fromJSON(needs.updates-to-try.outputs.sites) }}" {
 		t.Errorf("a mock-up is built for %v, and is to be built for the sites that are owed one", on)
 	}
+	if of := workflow.Jobs["mock-up"].Strategy.Matrix["update"]; of != "${{ fromJSON(needs.updates-to-try.outputs.updates) }}" {
+		t.Errorf("a mock-up is built for the charts %v, and is to be built for each that is owed one", of)
+	}
 	built := false
 	for _, s := range jobs["mock-up"].Steps {
 		if s.Run != "task mock-up" || s.If != "" || s.Env["SITE"] != "${{ matrix.site }}" {
 			continue
 		}
 		built = true
-		if tries := s.Env["UPDATES"]; tries != "${{ join(fromJSON(needs.updates-to-try.outputs.updates), ' ') }}" {
-			t.Errorf("the mock-up is told to try %q, and is to try the charts that are owed one", tries)
+		if tries := s.Env["UPDATES"]; tries != "${{ matrix.update }}" {
+			t.Errorf("the mock-up is told to try %q, and is to try the chart it is built for", tries)
 		}
 	}
 	if !built {

@@ -442,12 +442,26 @@ func TestTakeDeliveryRefusesWhatTheLockDoesNotDecide(t *testing.T) {
 // the lock calls it opentofu.
 func TestTakeDeliveryInstallsOpenTofuAsTofu(t *testing.T) {
 	light(t)
-	archive := tarGz(t, map[string]string{"README.md": "opentofu", "tofu": "the program"})
-	f := newDeliveryFixture(t, "# [fetch: opentofu TOFU_VERSION=1.0]\nhttps://example.com/tofu_1.0.tar.gz --hash=sha256:"+sha256Hex(archive)+"\n# [end]\n")
-	f.serveFile(t, "tofu_1.0.tar.gz", archive)
-	out, err := f.run(t, "opentofu")
-	if body, _ := f.installed(t, "tofu"); err != nil || string(body) != "the program" {
-		t.Errorf("~/.local/bin/tofu is %q, and was to be the archive's program (%v):\n%s", body, err, out)
+	installsAs(t, "opentofu", "tofu")
+}
+
+// The archive of Cilium's check calls the program cilium, and that name is
+// taken in the lock: by the definitions of the network itself.
+func TestTakeDeliveryInstallsCiliumsCheckAsCilium(t *testing.T) {
+	light(t)
+	installsAs(t, "cilium-cli", "cilium")
+}
+
+// installsAs holds that what the lock calls name is installed as program, the
+// one its archive holds.
+func installsAs(t *testing.T, name, program string) {
+	t.Helper()
+	archive := tarGz(t, map[string]string{"README.md": name, program: "the program"})
+	f := newDeliveryFixture(t, "# [fetch: "+name+" A_VERSION=1.0]\nhttps://example.com/it_1.0.tar.gz --hash=sha256:"+sha256Hex(archive)+"\n# [end]\n")
+	f.serveFile(t, "it_1.0.tar.gz", archive)
+	out, err := f.run(t, name)
+	if body, _ := f.installed(t, program); err != nil || string(body) != "the program" {
+		t.Errorf("~/.local/bin/%s is %q, and was to be the archive's program (%v):\n%s", program, body, err, out)
 	}
 }
 
