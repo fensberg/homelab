@@ -1,7 +1,7 @@
 guard: TestTakeDeliveryRefusesAPnpmWithNothingBesideIt
 file: scripts/take-delivery.sh
 find: ' || [ ! -d "$work/$name.d/dist" ]'
-replace: ""
+replace: " || false"
 mentions: "was not refused"
 why: >
   pnpm starts without what its archive carries beside it, and fails at the
