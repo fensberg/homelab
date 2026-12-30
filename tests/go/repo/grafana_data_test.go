@@ -1,6 +1,7 @@
 package repo
 
 import (
+	"strings"
 	"testing"
 
 	"homelab/details/deliveries"
@@ -54,8 +55,12 @@ func TestGrafanaIsToldWhereItsDataIsBeforeItStarts(t *testing.T) {
 				if c.set("METHOD") != "LIST" {
 					t.Errorf("%s: %s goes on watching (%s) and never ends, so Grafana never starts. Set sidecar.datasources.watchMethod to LIST.", r.Name, c.Name, c.set("METHOD"))
 				}
-				if c.set("REQ_URL") != "" {
-					t.Errorf("%s: %s calls Grafana, which starts only after it. Set sidecar.datasources.skipReload.", r.Name, c.Name)
+				// By what it is given and not by its name: the chart has moved the
+				// call from REQ_URL to a script that reads RELOAD_URL.
+				for _, e := range c.Env {
+					if strings.HasPrefix(e.Value, "http://") || strings.HasPrefix(e.Value, "https://") {
+						t.Errorf("%s: %s calls Grafana, which starts only after it (%s is %s). Set sidecar.datasources.skipReload.", r.Name, c.Name, e.Name, e.Value)
+					}
 				}
 			}
 		}
