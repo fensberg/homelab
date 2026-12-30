@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: 'tried_with_talos("TALOSCTL_VERSION") if "talos" in to_try'
+replace: 'tried_with_talos("TALOSCTL_VERSION")'
+mentions: "test_a_talosctl_that_moves_alone_is_still_refused"
+why: >
+  The mock-up uses the talosctl of a change that moves Talos. For one that moves
+  talosctl alone none is built. (#1409)

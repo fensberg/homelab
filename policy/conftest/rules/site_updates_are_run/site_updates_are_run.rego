@@ -29,10 +29,11 @@
 # says that it is tried. That it works is the mock-up's own answer, which the
 # merge gate waits for (task gate:all-passed), so both are needed and neither
 # is enough. The cluster's network passes the same way, though Flux does not
-# move it: what the mock-up moves is its file. For anything else, run_by names the check that runs its kind. A
-# kind it does not name is refused. A change is judged by main's copy, so the
-# check lands before the updates it lets through, and an update cannot name
-# its own.
+# move it: what the mock-up moves is its file. So does Talos, which the roll
+# moves: beside the disk images of the new version. For anything else, run_by
+# names the check that runs its kind. A kind it does not name is refused. A
+# change is judged by main's copy, so the check lands before the updates it
+# lets through, and an update cannot name its own.
 #
 # WHAT IS DONE WITH A REFUSED ONE. The shared pull request of Renovate's holds
 # many updates, and one refused holds up the rest. So its run asks which are
@@ -237,6 +238,7 @@ unused contains {"what": name, "how": $"{before} to {after}", "first": first, "b
 	first := used_first_by[name]
 	before := versions.before[name]
 	before != after
+	not tried_with_talos(name)
 }
 
 unused contains {"what": $"The provider {name}", "how": $"{before} to {after}", "first": "The next converge", "by": {name}} if {
@@ -258,8 +260,14 @@ unused contains {"what": $"The action {name}", "how": how, "first": "main", "by"
 # mock-up takes both sides of that file, so it tries whatever moves there.
 network_file := "modules/infrastructure/cluster/cni/cilium.yaml"
 
-# What the change moves that a mock-up of a site can try: a chart, or the
-# network. Something says how to tell that each works
+# The disk images of the Talos a site's machines run, which are written again
+# with every version of it. task gate:updates-to-try asks this rule only of a
+# change that touches one of the trees, and Talos's pin is in none: moved
+# without this file, it would be let through here and tried by nothing.
+images_file := "modules/infrastructure/machine-image/disk-images.json"
+
+# What the change moves that a mock-up of a site can try: a chart, the network,
+# or Talos. Something says how to tell that each works
 # (scripts/tasks/mock-up/works), as main has it. task gate:updates-to-try hands
 # them on.
 to_try contains release if {
@@ -273,6 +281,14 @@ to_try contains "cilium" if {
 	"cilium" in lib.weakening.tried
 	some move in moved
 	network_file in move.by
+}
+
+to_try contains "talos" if {
+	"talos" in lib.weakening.tried
+	some move in moved
+	move.what == "TALOS_VERSION"
+	some f in lib.weakening.files
+	f.path == images_file
 }
 
 is_tried(move) if {
@@ -291,6 +307,15 @@ is_tried(move) if {
 	"cilium" in to_try
 	move.what == "CILIUM_VERSION"
 }
+
+is_tried(move) if {
+	"talos" in to_try
+	move.what == "TALOS_VERSION"
+}
+
+# The mock-up moves Talos, and asks whether it works, with the talosctl the
+# change has. Moved without Talos, nothing tried it.
+tried_with_talos("TALOSCTL_VERSION") if "talos" in to_try
 
 # What a mock-up is made by. It runs as the change has it, so an update that
 # changes any of these as well could say of itself that it works.

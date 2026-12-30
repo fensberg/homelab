@@ -200,6 +200,41 @@ test_a_change_to_what_tries_the_network_is_not_let_through_with_it if {
 	says(denied, "CILIUM_VERSION moves to another version (1 to 2), and the change also changes what tries it")
 }
 
+new_talos := env({"TALOS_VERSION": "v1", "TALOSCTL_VERSION": "v1"}, {"TALOS_VERSION": "v2", "TALOSCTL_VERSION": "v2"})
+
+new_images := file("modules/infrastructure/machine-image/disk-images.json", "M", {"sha256": {"v1": "a"}}, {"sha256": {"v2": "b"}})
+
+test_talos_is_let_through_with_its_talosctl_when_it_is_tried if {
+	moves := [new_talos, new_images]
+	site_updates_are_run.to_try == {"talos"} with input as tried(moves, ["talos"])
+	count(site_updates_are_run.deny) == 0 with input as tried(moves, ["talos"])
+	site_updates_are_run.refused == set() with input as tried(moves, ["talos"])
+	site_updates_are_run.to_try == set() with input as tried(moves, ["cilium"])
+	count(site_updates_are_run.deny) == 2 with input as tried(moves, ["cilium"])
+}
+
+# The gate asks what to try only of a change to a site's files, so for the pin
+# alone no mock-up is built.
+test_talos_without_its_disk_images_is_still_refused if {
+	site_updates_are_run.to_try == set() with input as tried([new_talos], ["talos"])
+	denied := site_updates_are_run.deny with input as tried([new_talos], ["talos"])
+	count(denied) == 2
+	says(denied, "TALOS_VERSION moves")
+	says(denied, "TALOSCTL_VERSION moves")
+}
+
+test_a_talosctl_that_moves_alone_is_still_refused if {
+	alone := env({"TALOS_VERSION": "v1", "TALOSCTL_VERSION": "v1"}, {"TALOS_VERSION": "v1", "TALOSCTL_VERSION": "v2"})
+	site_updates_are_run.to_try == set() with input as tried([alone, new_images], ["talos"])
+	says(site_updates_are_run.deny, "TALOSCTL_VERSION moves") with input as tried([alone, new_images], ["talos"])
+}
+
+test_a_change_to_what_tries_talos_is_not_let_through_with_it if {
+	denied := site_updates_are_run.deny with input as tried([new_talos, new_images, file("scripts/tasks/mock-up/works/talos.sh", "M", {}, {})], ["talos"])
+	count(denied) == 1
+	says(denied, "TALOS_VERSION moves to another version (v1 to v2), and the change also changes what tries it")
+}
+
 tried(files, names) := [{"path": "change.json", "contents": {"weakening": {"files": files, "proof_reasons": {}, "tried": names}}}]
 
 test_every_tool_no_check_uses_is_refused_when_it_moves if {

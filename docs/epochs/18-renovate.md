@@ -848,6 +848,10 @@ could hold back others with nobody knowing.
   main's mock-up tries it, and `tests passed` waits for whether it works, so
   a run without those jobs is refused. An update that also changes what tries
   it is refused too: it could say of itself that it works.
+- **An update of Talos that was tried is let through (2026-12-30),** with the
+  `talosctl` that moves beside it, which is what the mock-up moves it with. Both
+  only beside the new version's disk images. The gate asks what to try only of a
+  change to a site's files, so for the pin alone no mock-up would be built.
 - **Only a chart's update gets a mock-up, and only its own chart (the
   operator).** GitHub runs a limited number of jobs at once.
 - **What it holds a chart's pods to (2026-12-29).** Every container asks for
