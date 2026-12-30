@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: uncounted_pods
+file: infrastructure/controllers/undeclared-talos-keys.yaml
+find: 'validationActions: ["Deny"]'
+replace: 'validationActions: ["Warn"]'
+mentions: "a request for a key that breaks the rule is told so and let in"
+why: >
+  A warning is read by nobody when it is a program that asks, and the
+  key is handed over.
