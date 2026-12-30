@@ -1,0 +1,70 @@
+diff --git a/.github/workflows/pr-validation.yml b/.github/workflows/pr-validation.yml
+index 719ea8d3..065e5951 100644
+--- a/.github/workflows/pr-validation.yml
++++ b/.github/workflows/pr-validation.yml
+@@ -252,7 +252,7 @@ jobs:
+         with:
+           run: task validate:infrastructure
+           working-directory: .
+-          tools: opentofu kubeconform kustomize
++          tools: go opentofu kubeconform kustomize
+ 
+   # Whether Renovate can move every version this change leaves here, and its
+   # fingerprint with it (#1098). Not in the checks image, which has no
+diff --git a/tests/go/repo/pull_request_runner_image_test.go b/tests/go/repo/pull_request_runner_image_test.go
+index 36e67f19..54067276 100644
+--- a/tests/go/repo/pull_request_runner_image_test.go
++++ b/tests/go/repo/pull_request_runner_image_test.go
+@@ -320,6 +320,24 @@ func TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake(t *testing.T) {
+ // its own, and runs on Node.
+ var runsOn = map[string]string{"go": "go", "gofmt": "go", "node": "node", "npm": "node", "npx": "node", "pnpm": "node"}
+ 
++// deliveryRun is the delivery of the program a command runs, and nothing for
++// one that is neither Go's nor Node's. What xargs and the like are handed is
++// what runs, wherever it stands among their own flags.
++func deliveryRun(words []string) string {
++	if len(words) == 0 {
++		return ""
++	}
++	if !slices.Contains([]string{"xargs", "env", "timeout", "exec", "command"}, words[0]) {
++		return runsOn[words[0]]
++	}
++	for _, word := range words[1:] {
++		if of := runsOn[word]; of != "" {
++			return of
++		}
++	}
++	return ""
++}
++
+ // An offline check that runs Go or Node says it takes it. One that does not
+ // still finds it, in the image, at the version main last ordered: so a change
+ // that moves it is checked on the version before, and passes (#1444).
+@@ -333,10 +351,10 @@ func TestAnOfflineCheckTakesTheGoAndNodeItRuns(t *testing.T) {
+ 		workflow, id, _ := strings.Cut(e.Job, "/")
+ 		taken := jobTakes(t, workflow, id)
+ 		for _, c := range jobCommands(t, workflow)[id] {
+-			if len(c.Words) == 0 || runsOn[c.Words[0]] == "" {
++			needs := deliveryRun(c.Words)
++			if needs == "" {
+ 				continue
+ 			}
+-			needs := runsOn[c.Words[0]]
+ 			found[needs]++
+ 			if !slices.Contains(taken, needs) {
+ 				t.Errorf("%s runs %q and does not say it takes %s, so a change that moves %s is checked there on the version before. Add it to the job's tools.",
+diff --git a/tests/mutations/TestAnOfflineCheckTakesTheGoAndNodeItRuns.go-handed-to-xargs.yml b/tests/mutations/TestAnOfflineCheckTakesTheGoAndNodeItRuns.go-handed-to-xargs.yml
+new file mode 100644
+index 00000000..38840c38
+--- /dev/null
++++ b/tests/mutations/TestAnOfflineCheckTakesTheGoAndNodeItRuns.go-handed-to-xargs.yml
+@@ -0,0 +1,9 @@
++guard: TestAnOfflineCheckTakesTheGoAndNodeItRuns
++file: .github/workflows/pr-validation.yml
++find: "tools: go opentofu kubeconform kustomize"
++replace: "tools: opentofu kubeconform kustomize"
++mentions: "does not say it takes go"
++why: >
++  The formatter runs as an argument of xargs, and a guard that reads the first
++  word alone does not see it. Go 1.27 passed on the formatter of Go 1.26 that
++  way, and every change after it failed.
