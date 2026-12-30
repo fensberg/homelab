@@ -72,7 +72,7 @@ jobs:
   analyze:
     name: "Analyze (${{ matrix.language }})"
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Bounded so a stuck job cannot bill a metered vendor for six hours,
     # which is what GitHub's default timeout allows.
     timeout-minutes: 20
@@ -117,7 +117,7 @@ jobs:
   upload:
     name: "Analyze (${{ matrix.language }})"
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       security-events: write

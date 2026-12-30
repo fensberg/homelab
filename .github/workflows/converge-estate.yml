@@ -62,7 +62,7 @@ jobs:
   # read from the config and not written here.
   runner:
     name: Which runner
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -154,7 +154,7 @@ jobs:
     name: Report what has drifted
     needs: [drift]
     if: always() && github.event_name != 'push'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -192,7 +192,7 @@ jobs:
   probe-allowed-actions:
     name: Prove the allowed actions
     needs: converge
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
     steps:
@@ -213,7 +213,7 @@ jobs:
     needs: [converge, probe-allowed-actions]
     if: always() && (needs.converge.result == 'failure' || needs.probe-allowed-actions.result == 'failure')
     continue-on-error: true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -239,7 +239,7 @@ jobs:
     needs: [offer-revert]
     if: needs.offer-revert.outputs.offer == 'true'
     continue-on-error: true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -276,7 +276,7 @@ jobs:
     needs: [converge, probe-allowed-actions]
     if: always() && github.run_attempt > 1 && needs.converge.result == 'success' && needs.probe-allowed-actions.result == 'success'
     continue-on-error: true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -299,7 +299,7 @@ jobs:
     needs: [withdraw-revert]
     if: needs.withdraw-revert.outputs.number != ''
     continue-on-error: true
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       contents: read
