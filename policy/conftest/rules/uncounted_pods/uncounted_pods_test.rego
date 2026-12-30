@@ -11,13 +11,22 @@ good_policy := {"failurePolicy": "Fail", "matchConstraints": {"resourceRules": [
 
 good_binding := {"policyName": "uncounted-pods", "validationActions": ["Deny"]}
 
+# the_keys is the other refusal as it should be, beside every case below that
+# is about pods.
+the_keys := keys(["CREATE", "UPDATE"])
+
+keys(operations) := [
+	{"path": "k.yaml", "contents": {"kind": "ValidatingAdmissionPolicy", "metadata": {"name": "undeclared-talos-keys"}, "spec": {"failurePolicy": "Fail", "matchConstraints": {"resourceRules": [{"apiGroups": ["talos.dev"], "apiVersions": ["*"], "operations": operations, "resources": ["serviceaccounts"]}]}}}},
+	{"path": "k.yaml", "contents": {"kind": "ValidatingAdmissionPolicyBinding", "metadata": {"name": "undeclared-talos-keys"}, "spec": {"policyName": "undeclared-talos-keys", "validationActions": ["Deny"]}}},
+]
+
 denies(msgs, words) if {
 	some msg in msgs
 	contains(msg, words)
 }
 
 test_the_refusal_as_it_should_be_passes if {
-	count(uncounted_pods.deny) == 0 with input as [policy(good_policy), binding(good_binding)]
+	count(uncounted_pods.deny) == 0 with input as array.concat([policy(good_policy), binding(good_binding)], the_keys)
 }
 
 test_a_refusal_turned_to_a_warning_is_refused if {
@@ -52,4 +61,16 @@ test_a_policy_nothing_binds_is_refused if {
 test_no_policy_is_refused if {
 	some msg in uncounted_pods.deny with input as [binding(good_binding)]
 	contains(msg, "0 ValidatingAdmissionPolicy named uncounted-pods were found")
+}
+
+test_a_key_that_may_be_widened_later_is_refused if {
+	denies(uncounted_pods.deny, "does not judge a request for a key on UPDATE") with input as array.concat([policy(good_policy), binding(good_binding)], keys(["CREATE"]))
+}
+
+test_no_refusal_of_keys_is_refused if {
+	denies(uncounted_pods.deny, "0 ValidatingAdmissionPolicy named undeclared-talos-keys were found") with input as [policy(good_policy), binding(good_binding)]
+}
+
+test_reading_nothing_is_refused if {
+	denies(uncounted_pods.deny, "no Kubernetes object was read") with input as []
 }

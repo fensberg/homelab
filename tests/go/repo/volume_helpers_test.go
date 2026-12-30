@@ -31,15 +31,11 @@ const volumeProvisioner = "system:serviceaccount:openebs:openebs-localpv-provisi
 
 const volumeHelpersAreHeavy = "starts an API server and offers it pods"
 
-// A new volume needs the provisioner's helper pod admitted, and that pod
-// reserves no memory and names no class. The cluster fills both in for the
-// provisioner's own account, so the pod is counted, and for no one else, so
-// the same pod from anyone else is still refused. Without the first, no new
-// volume can be made (2026-12-04); without the second, the filling-in is a
-// way round uncounted-pods.
-func TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs(t *testing.T) {
-	heavy(t, volumeHelpersAreHeavy)
-	t.Parallel()
+// offersToATrialCluster starts an API server that lives for this test, and is
+// how to offer it an object, by kubectl's word for what to do with one: what
+// kubectl said, and whether it was let in.
+func offersToATrialCluster(t *testing.T) func(verb string, object any, as ...string) (string, error) {
+	t.Helper()
 	for _, program := range []string{capacity.TrialStarter, capacity.TrialStore, capacity.APIServer, rollAsker} {
 		if _, err := exec.LookPath(program); err != nil {
 			t.Fatalf("%s is not on PATH; take delivery of it with scripts/take-delivery.sh", program)
@@ -56,7 +52,7 @@ func TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs(t *testing.T) {
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
-	create := func(object any, as ...string) (string, error) {
+	return func(verb string, object any, as ...string) (string, error) {
 		body, err := json.Marshal(object)
 		if err != nil {
 			t.Fatal(err)
@@ -69,8 +65,20 @@ func TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = f.Close()
-		return ask(append([]string{"create", "-f", f.Name()}, as...)...)
+		return ask(append([]string{verb, "-f", f.Name()}, as...)...)
 	}
+}
+
+// A new volume needs the provisioner's helper pod admitted, and that pod
+// reserves no memory and names no class. The cluster fills both in for the
+// provisioner's own account, so the pod is counted, and for no one else, so
+// the same pod from anyone else is still refused. Without the first, no new
+// volume can be made (2026-12-04); without the second, the filling-in is a
+// way round uncounted-pods.
+func TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs(t *testing.T) {
+	heavy(t, volumeHelpersAreHeavy)
+	t.Parallel()
+	offered := offersToATrialCluster(t)
 
 	for _, found := range []struct{ kind, name string }{
 		{capacity.KindPriorityClass, "critical"},
@@ -79,7 +87,7 @@ func TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs(t *testing.T) {
 	} {
 		path, docs := fluxObject(t, found.kind, found.name)
 		for _, doc := range docs {
-			if out, err := create(doc); err != nil {
+			if out, err := offered("create", doc); err != nil {
 				t.Fatalf("%s: %v\n%s", path, err, out)
 			}
 		}
@@ -96,7 +104,7 @@ func TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, o := range objects {
-		if out, err := create(o); err != nil {
+		if out, err := offered("create", o); err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
 	}
@@ -105,7 +113,7 @@ func TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	offer := func(as ...string) (string, error) {
-		return create(helper, append([]string{capacity.DryRunOnServer, "-o", "json"}, as...)...)
+		return offered("create", helper, append([]string{capacity.DryRunOnServer, "-o", "json"}, as...)...)
 	}
 
 	// A policy is enforced a moment after it is made, and until both are, a
@@ -114,6 +122,7 @@ func TestTheVolumeProvisionersHelperIsCountedAndNoOneElsesPodIs(t *testing.T) {
 	// policies not yet in force, and says nothing either way.
 	var (
 		said     string
+		err      error
 		admitted corev1.Pod
 	)
 	deadline := time.Now().Add(60 * time.Second)

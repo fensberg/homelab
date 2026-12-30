@@ -1,0 +1,8 @@
+guard: TestTalosGivesAKeyOnlyToWhatMainDeclares
+file: infrastructure/controllers/undeclared-talos-keys.yaml
+find: "\n        && object.spec.roles == ['os:reader']"
+replace: "\n        && object.spec.roles.size() > 0"
+mentions: "the approver's own, made wider: a key that main does not declare was given"
+why: >
+  Held to its name alone, the one key that is declared can be asked for
+  with the role that does everything.
