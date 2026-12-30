@@ -320,6 +320,24 @@ func TestThePullRequestRunnerCarriesExactlyWhatItsJobsTake(t *testing.T) {
 // its own, and runs on Node.
 var runsOn = map[string]string{"go": "go", "gofmt": "go", "node": "node", "npm": "node", "npx": "node", "pnpm": "node"}
 
+// deliveryRun is the delivery of the program a command runs, and nothing for
+// one that is neither Go's nor Node's. What xargs and the like are handed is
+// what runs, wherever it stands among their own flags.
+func deliveryRun(words []string) string {
+	if len(words) == 0 {
+		return ""
+	}
+	if !slices.Contains([]string{"xargs", "env", "timeout", "exec", "command"}, words[0]) {
+		return runsOn[words[0]]
+	}
+	for _, word := range words[1:] {
+		if of := runsOn[word]; of != "" {
+			return of
+		}
+	}
+	return ""
+}
+
 // An offline check that runs Go or Node says it takes it. One that does not
 // still finds it, in the image, at the version main last ordered: so a change
 // that moves it is checked on the version before, and passes (#1444).
@@ -333,10 +351,10 @@ func TestAnOfflineCheckTakesTheGoAndNodeItRuns(t *testing.T) {
 		workflow, id, _ := strings.Cut(e.Job, "/")
 		taken := jobTakes(t, workflow, id)
 		for _, c := range jobCommands(t, workflow)[id] {
-			if len(c.Words) == 0 || runsOn[c.Words[0]] == "" {
+			needs := deliveryRun(c.Words)
+			if needs == "" {
 				continue
 			}
-			needs := runsOn[c.Words[0]]
 			found[needs]++
 			if !slices.Contains(taken, needs) {
 				t.Errorf("%s runs %q and does not say it takes %s, so a change that moves %s is checked there on the version before. Add it to the job's tools.",
