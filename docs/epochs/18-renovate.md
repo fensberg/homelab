@@ -758,8 +758,15 @@ could hold back others with nobody knowing.
   when the question was answered with nothing to try. It tries the charts
   that moved (2026-12-30). It tried every chart that has a test until there
   were four, which took 23 of its 30 minutes. A change to the mock-up itself
-  still tries them all, so the job is given 45. A change to how one chart is
-  told to work tries that chart (the operator).
+  still tries them all. A change to how one chart is told to work tries that
+  chart (the operator).
+- **Each chart has a mock-up of its own (2026-12-30, the operator).** They were
+  tried one after another on the same machines, so every chart added made the
+  job longer, and it was given 45 minutes. Now each is a job, side by side. A
+  run takes as long as its slowest chart, a chart that fails hides no other,
+  and none is tried on what the one before it left. Each builds its machines
+  again, which is five minutes: the four charts are about 38 runner-minutes
+  and not 23. The limit is 30 again.
 - **An update is taken back as well (2026-12-29, the operator).** What mends a
   site after a bad update is its revert, so the mock-up does that too. In order:
   the version the site runs; the update; the site's version again; the same

@@ -1,0 +1,8 @@
+guard: TestTheMergeGateBuildsTheMockUpThatIsOwed
+file: .github/workflows/pr-validation.yml
+find: "        update: ${{ fromJSON(needs.updates-to-try.outputs.updates) }}"
+replace: "        update: ['${{ fromJSON(needs.updates-to-try.outputs.updates)[0] }}']"
+mentions: "a mock-up is built for the charts"
+why: >
+  An update can move several charts. With a mock-up for the first alone, the
+  others are green with nothing having run them. (#1409)
