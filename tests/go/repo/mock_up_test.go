@@ -43,7 +43,7 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		var out strings.Builder
 		for _, object := range [][2]string{
 			{kindHelmRelease, "cert-manager"}, {kindHelmRelease, "kube-prometheus-stack"},
-			{capacity.KindPriorityClass, "critical"}, {deliveries.AdmissionPolicyKind, "uncounted-pods"},
+			{deliveries.DefinitionKind, "httproutes.gateway.networking.k8s.io"}, {capacity.KindPriorityClass, "critical"}, {deliveries.AdmissionPolicyKind, "uncounted-pods"},
 		} {
 			_, docs := fluxObject(t, object[0], object[1])
 			for _, doc := range docs {
@@ -80,20 +80,23 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		pulls      string // the images a machine can pull, as a pattern
 		built      bool   // machines were made, so they have to go
 		refused    string // what it says when it fails; empty, it passes
+		updates    string // the charts it is told to try
 	}{
-		"it comes up":                           {image, "", "*/pause:3.1[0-9]*", true, ""},
-		"another image than was ordered":        {"another", "", "*", false, "did NOT match"},
-		"what it runs never gets ready":         {image, `case "$*" in "wait pods"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "timed out waiting"},
-		"its machines reach the internet":       {image, "", "*", true, "reached the internet"},
-		"its machines cannot pull anything":     {image, "", "none", true, "could not pull"},
-		"the update does not start":             {image, `case "$*" in *"wait helmrelease/"*) [ "$(cat "$runs")" = ` + main + ` ] || { echo "the update is not ready" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "the update is not ready"},
-		"the update never takes over":           {image, `case "$*" in *"get helmrelease/"*) echo ` + main + ` >"$runs" ;; esac`, "*/pause:3.1[0-9]*", true, "is what was asked for"},
-		"the update gives no certificate":       {image, `case "$*" in *"asked-after wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "no certificate"},
-		"the update cannot be taken back":       {image, `case "$*" in *"asked-back wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "and CANNOT BE TAKEN BACK"},
-		"a broken one is called ready":          {image, `case "$*" in *"condition=Ready=false"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "a version of cert-manager that cannot start was not refused"},
-		"a broken one fails for another reason": {image, `case "$*" in *"get pods -o"*) echo "CrashLoopBackOff"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "none of its pods waits for an image that is not there"},
-		"nothing comes back from a broken one":  {image, `case "$*" in *"asked-again wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "does not come back after a version that cannot start"},
-		"the update renews no certificate":      {image, `case "$*" in *"asked-before wait secret"*) echo "not renewed" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "not renewed"},
+		"it comes up":                           {image, "", "*/pause:3.1[0-9]*", true, "", "cert-manager"},
+		"another image than was ordered":        {"another", "", "*", false, "did NOT match", "cert-manager"},
+		"what it runs never gets ready":         {image, `case "$*" in "wait pods"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "timed out waiting", "cert-manager"},
+		"its machines reach the internet":       {image, "", "*", true, "reached the internet", "cert-manager"},
+		"its machines cannot pull anything":     {image, "", "none", true, "could not pull", "cert-manager"},
+		"the update does not start":             {image, `case "$*" in *"wait helmrelease/"*) [ "$(cat "$runs")" = ` + main + ` ] || { echo "the update is not ready" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "the update is not ready", "cert-manager"},
+		"the update never takes over":           {image, `case "$*" in *"get helmrelease/"*) echo ` + main + ` >"$runs" ;; esac`, "*/pause:3.1[0-9]*", true, "is what was asked for", "cert-manager"},
+		"the update gives no certificate":       {image, `case "$*" in *"asked-after wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "no certificate", "cert-manager"},
+		"the update cannot be taken back":       {image, `case "$*" in *"asked-back wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "and CANNOT BE TAKEN BACK", "cert-manager"},
+		"a broken one is called ready":          {image, `case "$*" in *"condition=Ready=false"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "a version of cert-manager that cannot start was not refused", "cert-manager"},
+		"a broken one fails for another reason": {image, `case "$*" in *"get pods -o"*) echo "CrashLoopBackOff"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "none of its pods waits for an image that is not there", "cert-manager"},
+		"nothing comes back from a broken one":  {image, `case "$*" in *"asked-again wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "does not come back after a version that cannot start", "cert-manager"},
+		"the update renews no certificate":      {image, `case "$*" in *"asked-before wait secret"*) echo "not renewed" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "not renewed", "cert-manager"},
+		// The list this test hands over has no other chart, and says so.
+		"every chart with a test is tried": {image, "", "*", false, "the cluster's list has no chart traefik", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := filepath.Join(t.TempDir(), "calls")
@@ -139,7 +142,7 @@ case "$*" in *"get helmrelease/"*) cat "$runs" ;; esac`,
 *"image pull"*) case "${!#}" in ` + c.pulls + `) ;; *) echo "could not pull ${!#}" >&2; exit 1 ;; esac ;;
 esac`,
 			})
-			stdout, stderr, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "SITE=site0"}}, "bash", "scripts/tasks/mock-up.sh")
+			stdout, stderr, err := root.Invoke(parsed.Run{Env: []string{"PATH=" + path, "SITE=site0", "UPDATES=" + c.updates}}, "bash", "scripts/tasks/mock-up.sh")
 			said := string(stdout) + string(stderr)
 			if c.refused == "" && err != nil {
 				t.Fatalf("it failed: %v\n%s", err, said)
@@ -201,6 +204,10 @@ esac`,
 				if strings.HasPrefix(line, "git ") && !strings.HasPrefix(line, "git show v") && line != "git archive origin/main infrastructure" {
 					t.Errorf("a file was read from somewhere other than what the site runs: %s", line)
 				}
+			}
+			// The kinds the list brings for no chart, before the chart that needs them.
+			if kinds, update := applied("/kinds.json"), applied(".told"); update >= 0 && (kinds < 0 || update < kinds) {
+				t.Errorf("the kinds of the cluster's list were applied at call %d and the update at %d, want the kinds first:\n%s", kinds, update, body)
 			}
 			// Nothing new runs before the machines are seen to have no way out.
 			if c.refused == "" && !strings.Contains(said, "was moved from "+main+" to v1") {
@@ -359,5 +366,66 @@ func TestCertManagerWorksWhenItGivesACertificateAndRenewsTheOldOne(t *testing.T)
 		if (gone >= 0) != renews || (back > gone) != renews {
 			t.Errorf("%s an update the old certificate was taken away at call %d and awaited at %d, want both, in that order = %v:\n%s", side, gone, back, renews, body)
 		}
+	}
+}
+
+// Traefik works when it answers for a name with that name's certificate and
+// what is behind it, at every step a mock-up takes, and after the first when
+// it still answers for the name it was given then. The pod asked is the one of
+// the version it is at now, which is not always the youngest: another may still
+// answer while it goes, and would be passed for it.
+func TestTraefikWorksWhenItAnswersForANameAndStillForTheOldOne(t *testing.T) {
+	light(t)
+	for name, c := range map[string]struct {
+		step   string
+		says   string   // what comes back for a name
+		asked  []string // the names it is asked for
+		passes bool
+	}{
+		"before an update":              {"before", "coredns_build_info 1", []string{"before"}, true},
+		"after it":                      {"after", "coredns_build_info 1", []string{"after", "before"}, true},
+		"taken back":                    {"back", "coredns_build_info 1", []string{"back", "before"}, true},
+		"taken back from a broken one":  {"again", "coredns_build_info 1", []string{"again", "before"}, true},
+		"an answer from somewhere else": {"before", "404 page not found", []string{"before"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			path := fakeTools(t, map[string]string{
+				"openssl": "",
+				"kubectl": `echo "kubectl $*" >>` + calls + `
+case "$*" in
+*"get replicasets"*) echo '{"items": [
+	{"metadata": {"annotations": {"deployment.kubernetes.io/revision": "10"}, "labels": {"pod-template-hash": "now"}}},
+	{"metadata": {"annotations": {"deployment.kubernetes.io/revision": "9"}, "labels": {"pod-template-hash": "gone"}}}]}' ;;
+*"get pods -l pod-template-hash="*) echo "pod/of-$(sed 's/.*hash=\([a-z]*\).*/\1/' <<<"$*")" ;;
+*"get secret"*) echo "$5 is the certificate" | base64 ;;
+"apply "*) cat >/dev/null ;;
+esac`,
+				"curl": `while [ "$1" != --cacert ]; do shift; done
+echo "curl ${!#} trusting $(cat "$2")" >>` + calls + `
+while [ "$1" != -o ]; do shift; done
+echo '` + c.says + `' >"$2"`,
+			})
+			out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + path}}, "bash", "scripts/tasks/mock-up/works/traefik.sh", c.step)
+			if (err == nil) != c.passes {
+				t.Errorf("it passed = %v, want %v: %v\n%s%s", err == nil, c.passes, err, out, errs)
+			}
+			body, _ := os.ReadFile(calls)
+			var asked, want []string
+			for _, line := range strings.Split(string(body), "\n") {
+				if strings.HasPrefix(line, "curl ") {
+					asked = append(asked, line)
+				}
+				if strings.Contains(line, "port-forward") && !strings.Contains(line, "pod/of-now") {
+					t.Errorf("the pod asked is not of the version it is at now: %s", line)
+				}
+			}
+			for _, step := range c.asked {
+				want = append(want, "curl https://"+step+".example.com:8443/metrics trusting asked-"+step+" is the certificate")
+			}
+			if !slices.Equal(asked, want) {
+				t.Errorf("it was asked\n%s\nwant\n%s", strings.Join(asked, "\n"), strings.Join(want, "\n"))
+			}
+		})
 	}
 }

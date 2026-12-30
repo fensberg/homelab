@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'kubectl apply --server-side -f "$work/kinds.json"'
+replace: 'true "$work/kinds.json"'
+mentions: "want the kinds first"
+why: >
+  A chart that reads the Gateway API's kinds and does not bring them has
+  nothing to work with. (#1409)

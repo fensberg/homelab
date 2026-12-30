@@ -1,0 +1,8 @@
+guard: TestTraefikWorksWhenItAnswersForANameAndStillForTheOldOne
+file: scripts/tasks/mock-up/works/traefik.sh
+find: "max_by(.metadata.annotations"
+replace: "min_by(.metadata.annotations"
+mentions: "is not of the version it is at now"
+why: >
+  A version on its way out still answers, and would be passed for the one that
+  was asked for. (#1409)

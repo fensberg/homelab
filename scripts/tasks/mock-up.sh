@@ -168,6 +168,8 @@ chart_of before kube-prometheus-stack >"$work/monitoring.json"
 facts_of "$work/monitoring.json" >"$work/monitoring.facts"
 IFS=$'\t' read -r _ chart version from <"$work/monitoring.facts"
 helm show crds "$chart" --repo "$from" --version "$version" >"$work/monitoring-kinds.yaml"
+# And those the list brings for no chart of its own, as the Gateway API's are.
+of_the_list before '.kind == "CustomResourceDefinition"' >"$work/kinds.json"
 
 # What a site holds every pod to: its priorities, and that it says what it
 # needs.
@@ -236,6 +238,7 @@ fi
 python3 -m http.server --bind "$host" --directory "$work/charts" "$charts_port" &
 serving=$!
 kubectl apply --server-side -f "$work/monitoring-kinds.yaml"
+kubectl apply --server-side -f "$work/kinds.json"
 # A pod a site would refuse is refused here.
 kubectl apply -f "$work/admission.json"
 
