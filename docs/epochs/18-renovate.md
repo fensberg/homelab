@@ -781,6 +781,23 @@ could hold back others with nobody knowing.
   pod asked is the one of the version it is at now. The first run asked the
   youngest, and after the broken version that was the broken pod on its way out,
   because Kubernetes goes back to the pods it had.
+- **A test asks what an update could break of ours, and no more (2026-12-30,
+  the operator).** That is our settings, the rules every pod here keeps, and
+  what we have written for a chart. How good a version is, its publisher has
+  tested. Whether Prometheus still reads last week's data was proposed for the
+  next one, and left out for that.
+- **The monitoring is the third chart that is tried (2026-12-30).** It takes a
+  rule and a target written the way ours are, and Grafana shows what they come
+  to. Its operator replaces Prometheus after Helm has finished, so that is waited
+  for, and only what was made since then counts.
+- **What a site has before its charts is in `scripts/tasks/mock-up/site.yaml`
+  (2026-12-30, the operator).** The monitoring's settings are tried as they
+  stand, so it finds what they ask for: its namespace, and a disk of the kind a
+  site has, on a worker's second disk. The Secret that says where alerts go is
+  made by the script, each field holding its own name, because no Secret is
+  written in the tree. What Flux fills in is filled in from
+  `tests/flux-substitutions.env`. So neither the storage driver nor a real alert
+  is tried.
 - **A chart that is tried is let through (2026-12-29).** The rule says that
   main's mock-up tries it, and `tests passed` waits for whether it works, so
   a run without those jobs is refused. An update that also changes what tries
@@ -1252,6 +1269,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-29 | An update that nothing here has run leaves the shared pull request at the next run, by the rule that refuses it (#1446)                                                        |
 | 2026-12-29 | The mock-up takes each update back, and has to refuse one that cannot start, so its green says both that it works and that a revert would (#1409)                              |
 | 2026-12-29 | Traefik can be tried, the second chart that can. Reading the charts from the packages kept here was tried and taken back (#1409)                                               |
+| 2026-12-30 | The monitoring can be tried, the third, with a stand-in for what a site has before its charts (#1409)                                                                          |
 
 ## Deferred
 

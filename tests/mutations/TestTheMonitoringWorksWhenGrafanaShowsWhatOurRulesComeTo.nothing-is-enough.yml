@@ -1,0 +1,7 @@
+guard: TestTheMonitoringWorksWhenGrafanaShowsWhatOurRulesComeTo
+file: scripts/tasks/mock-up/works/kube-prometheus-stack.sh
+find: "length > 0"
+replace: "length >= 0"
+mentions: "it passed = true, want false"
+why: >
+  Grafana answers with an empty list for a rule Prometheus never took. (#1409)

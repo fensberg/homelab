@@ -1,0 +1,13 @@
+# What every worker of a site's mock-up is told beside machines.yaml: its
+# second disk is at /var/mnt/storage, as a site's workers have it
+# (modules/infrastructure/cluster/talos.tf).
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: storage
+provisioning:
+  diskSelector:
+    match: "!system_disk"
+  minSize: 1GiB
+  grow: true
+filesystem:
+  type: xfs

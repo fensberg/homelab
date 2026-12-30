@@ -1,0 +1,8 @@
+guard: TestTheMonitoringWorksWhenGrafanaShowsWhatOurRulesComeTo
+file: scripts/tasks/mock-up/works/kube-prometheus-stack.sh
+find: "timestamp(asked:$1) > $since"
+replace: "timestamp(asked:$1) > 0"
+mentions: "it was asked"
+why: >
+  What the version before made is still on the disk, and would be passed for
+  what the new one makes. (#1409)

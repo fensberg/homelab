@@ -100,9 +100,9 @@ echo "$SITE runs $release: Talos $talos, Kubernetes $kubernetes"
 
 # What runs the machines, on this host: QEMU, its disk tool, and the firmware
 # they start from. Not the QEMU guest agent, which would go inside a machine:
-# the site's have none, on purpose, so neither do these.
+# the site's have none, on purpose, so neither do these. And envsubst, below.
 sudo apt-get update -qq
-sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf >/dev/null
+sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf gettext-base >/dev/null
 
 read -r url hash < <(of_release modules/infrastructure/machine-image/disk-images.json |
 	jq -er --arg of "/$schematic/$talos/" '.sha256 | to_entries[] | select(.key | contains($of)) | "\(.key) \(.value)"')
@@ -111,12 +111,16 @@ echo "$hash  $work/machine.qcow2" | sha256sum --check --quiet
 qemu-img convert -O raw "$work/machine.qcow2" "$work/machine.raw"
 
 # What the cluster's list puts on a site, on both sides of the change: every
-# object, as Flux builds it.
+# object, as Flux builds it, with a stand-in for each value Flux fills in. Only
+# those are filled in: a rule's own $ is not one of them.
 clusters_list=infrastructure/controllers
+mapfile -t stand_ins < <(grep -E '^[A-Z_]+=' tests/flux-substitutions.env)
+their_names=("${stand_ins[@]%%=*}")
+filled_in() { env "${stand_ins[@]}" envsubst "${their_names[*]/#/\$}"; }
 mkdir -p "$work/main" "$work/charts"
 git archive origin/main infrastructure | tar -x -C "$work/main"
-kubectl kustomize "$work/main/$clusters_list" >"$work/before.yaml"
-kubectl kustomize "$clusters_list" >"$work/after.yaml"
+kubectl kustomize "$work/main/$clusters_list" | filled_in >"$work/before.yaml"
+kubectl kustomize "$clusters_list" | filled_in >"$work/after.yaml"
 for side in before after; do
 	kubectl patch --local -f "$work/$side.yaml" --type merge -p '{}' -o json >"$work/$side.json"
 done
@@ -180,6 +184,8 @@ of_the_list before '.kind | startswith("ValidatingAdmissionPolicy")' >"$work/adm
 	talosctl image k8s-bundle --k8s-version "v$kubernetes"
 	sed -nE 's/^ *(- )?image: *"?([^" ]+)"?$/\2/p' "$work/network.yaml" "$work/flux.yaml" \
 		"$work"/*.rendered
+	# One an operator is told of, for the pods it makes itself.
+	sed -nE 's/^ *- "?--[a-z-]+=([^" =]+@sha256:[0-9a-f]{64})"?$/\1/p' "$work"/*.rendered
 } | sort -u >"$work/images"
 talosctl image cache-create --layout flat --cosign-signatures=false \
 	--image-cache-path "$work/images-kept" --images=- <"$work/images"
@@ -201,6 +207,7 @@ cluster create dev \
 	--image-cache-tls-cert-file "$work/tls.crt" --image-cache-tls-key-file "$work/tls.key" \
 	--config-patch "@$work/image-cache-patch.yaml" --config-patch "@$here/machines.yaml" \
 	--config-patch-control-plane "@$here/control-plane.yaml" \
+	--config-patch-worker "@$here/worker.yaml" --extra-disks 1 \
 	--controlplanes 1 --memory 4GB --workers 2 --memory-workers 4GB \
 	--disk 20480 --disk-preallocate=false \
 	--with-cluster-discovery=false --skip-k8s-node-readiness-check --wait-timeout 10m \
@@ -220,6 +227,12 @@ kubectl apply -f "$work/flux-namespace.yaml"
 kubectl apply --server-side -f "$work/flux.yaml"
 kubectl -n flux-system wait deployments --all --for=condition=Available --timeout=5m
 kubectl wait pods --all --all-namespaces --for=condition=Ready --timeout=5m
+
+# What a site has before its charts. The Secret says where alerts go, and goes
+# nowhere here: each field holds its own name.
+kubectl apply -f "$here/site.yaml"
+kubectl -n monitoring create secret generic alerting-webhook --from-literal=webhook_url=webhook_url \
+	--from-literal=heartbeat_url=heartbeat_url --from-literal=heartbeat_secret=heartbeat_secret
 
 # --- Whether there is really no way out ---------------------------------------
 
@@ -246,7 +259,7 @@ kubectl apply -f "$work/admission.json"
 put() {
 	local it="$work/$update.$2" runs
 	IFS=$'\t' read -r namespace _ version _ <"$it.facts"
-	[ "$1" != before ] || kubectl create namespace "$namespace"
+	[ "$1" != before ] || kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
 	kubectl apply -f "$it.told"
 	kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready --timeout=10m
 	runs="$(kubectl -n "$namespace" get "helmrelease/$update" -o jsonpath='{.status.history[0].chartVersion}')"

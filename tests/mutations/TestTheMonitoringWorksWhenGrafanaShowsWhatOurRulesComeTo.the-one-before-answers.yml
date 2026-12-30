@@ -1,0 +1,8 @@
+guard: TestTheMonitoringWorksWhenGrafanaShowsWhatOurRulesComeTo
+file: scripts/tasks/mock-up/works/kube-prometheus-stack.sh
+find: "kubectl -n monitoring rollout status"
+replace: "true rollout status"
+mentions: "it was asked before this was waited for"
+why: >
+  Helm is done before the operator has replaced Prometheus, so the version
+  before would answer for the new one. (#1409)
