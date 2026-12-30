@@ -21,7 +21,7 @@
 # [elsewhere: sigstore-root-version SIGSTORE_ROOT_VERSION=2025.9.22]
 # [end]
 
-# [elsewhere: tailscale-version TAILSCALE_VERSION=1.106.5]
+# [elsewhere: tailscale-version TAILSCALE_VERSION=1.106.7]
 # [end]
 
 # [elsewhere: talos-cloud-controller-chart-version TALOS_CLOUD_CONTROLLER_CHART_VERSION=0.5.9]
