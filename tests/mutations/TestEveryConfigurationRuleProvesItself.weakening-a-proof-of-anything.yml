@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/weakening/replaced.rego
+find: '[doc.guard, object.get(doc, "rule", doc.file)]'
+replace: "[doc.guard]"
+mentions: "test_a_proof_replaced_by_another_rules_is_refused"
+why: >
+  One guard runs every rule. Counted by the guard alone, a proof of one rule
+  goes for good while a proof of any other arrives, and nothing says so.

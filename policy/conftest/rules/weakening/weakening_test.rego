@@ -125,6 +125,54 @@ test_a_renamed_proof_has_not_gone if {
 	count(weakening.deny) == 0 with input as change([file("tests/mutations/Test_y.a.yml", "R", null, null), code])
 }
 
+# A proof, as its file holds it: what it proves is its guard, and the rule it
+# names or else the file it changes.
+proving(name, status, doc) := file(
+	$"tests/mutations/{name}", status,
+	{"D": doc, "A": null}[status],
+	{"D": null, "A": doc}[status],
+)
+
+of_rule(rule) := {"guard": "Test_g", "rule": rule, "file": "a.yml", "find": "x"}
+
+of_file(path) := {"guard": "Test_g", "file": path, "find": "x"}
+
+test_a_proof_replaced_by_one_of_the_same_rule_has_not_gone if {
+	old := proving("Test_g.old.yml", "D", of_rule("one"))
+	new := proving("Test_g.new.yml", "A", object.union(of_rule("one"), {"file": "b.yml"}))
+	count(weakening.deny) == 0 with input as with_reasons([old, new, code], {"Test_g.old.yml": "new proves it"})
+}
+
+test_a_proof_replaced_by_one_of_the_same_file_has_not_gone if {
+	old := proving("Test_g.old.yml", "D", of_file("a.rego"))
+	new := proving("Test_g.new.yml", "A", of_file("a.rego"))
+	count(weakening.deny) == 0 with input as with_reasons([old, new, code], {"Test_g.old.yml": "new proves it"})
+}
+
+test_a_proof_replaced_still_says_why if {
+	old := proving("Test_g.old.yml", "D", of_rule("one"))
+	new := proving("Test_g.new.yml", "A", of_rule("one"))
+	says(weakening.deny, "Removes-proof: Test_g.old.yml:") with input as change([old, new, code])
+}
+
+test_a_proof_replaced_by_another_rules_is_refused if {
+	old := proving("Test_g.old.yml", "D", of_rule("one"))
+	new := proving("Test_g.new.yml", "A", of_rule("two"))
+	says(weakening.deny, "Test_g.old.yml is removed\nand changes besides") with input as with_reasons([old, new, code], {"Test_g.old.yml": "why"})
+}
+
+test_a_proof_replaced_by_another_guards_is_refused if {
+	old := proving("Test_g.old.yml", "D", of_file("a.rego"))
+	new := proving("Test_h.new.yml", "A", object.union(of_file("a.rego"), {"guard": "Test_h"}))
+	says(weakening.deny, "Test_g.old.yml is removed\nand changes besides") with input as with_reasons([old, new, code], {"Test_g.old.yml": "why"})
+}
+
+test_two_proofs_replaced_by_one_is_refused if {
+	olds := [proving("Test_g.a.yml", "D", of_rule("one")), proving("Test_g.b.yml", "D", of_rule("one"))]
+	new := proving("Test_g.new.yml", "A", of_rule("one"))
+	says(weakening.deny, "Test_g.b.yml is removed\nand changes besides") with input as with_reasons(array.concat(olds, [new, code]), {"Test_g.a.yml": "why", "Test_g.b.yml": "why"})
+}
+
 ledger(entries, ceiling) := {"owed_ceiling": ceiling, "unprovable": entries}
 
 test_an_excuse_added_beside_code_is_refused if {
@@ -187,6 +235,46 @@ test_a_supplier_reworded_is_not_one_added if {
 test_a_host_taken_away_is_not_a_weakening if {
 	list := file("scripts/approved-suppliers.yml", "M", egress(["a:443", "b:443"]), egress(["a:443"]))
 	count(weakening.deny) == 0 with input as change([list, code])
+}
+
+# A list with one source of definitions, at the addresses given.
+defines(source, urls) := {"tools": [{"source": source, "version": "V", "schema": concat(" ", urls), "reason": "why"}]}
+
+redefined(before, after) := file("scripts/approved-suppliers.yml", "M", defines("a/a", before), after)
+
+crds := "https://h.example/a/a/v{version}/crds/"
+
+one := $"{crds}one.yaml"
+
+two := $"{crds}two.yaml"
+
+test_another_definition_from_the_same_place_is_not_a_weakening if {
+	count(weakening.deny) == 0 with input as change([redefined([one], defines("a/a", [two])), code])
+	count(weakening.warn) == 0 with input as change([redefined([one], defines("a/a", [two])), code])
+	count(weakening.deny) == 0 with input as change([redefined([one], defines("a/a", [one, two])), code])
+}
+
+test_a_definition_from_another_place_is_refused if {
+	every url in [
+		"https://h.example/a/a/v{version}/other/two.yaml",
+		"https://h.example/a/a/main/crds/two.yaml",
+		"https://h.example/b/b/v{version}/crds/two.yaml",
+		$"{crds}..%2f..%2ftwo.yaml",
+		$"{crds}two.yaml?from=b",
+		crds,
+	] {
+		says(weakening.deny, "allows more: tools a/a schema") with input as change([redefined([one], defines("a/a", [one, url])), code])
+	}
+}
+
+test_a_definition_from_a_new_source_is_refused if {
+	says(weakening.deny, "allows more: tools b/b schema") with input as change([redefined([one], defines("b/b", [two])), code])
+}
+
+fetches(url) := {"tools": [{"source": "a/a", "version": "V", "schema": one, "fetch": url}]}
+
+test_another_file_of_a_tool_that_runs_is_refused if {
+	says(weakening.deny, "allows more: tools a/a fetch") with input as change([file("scripts/approved-suppliers.yml", "M", fetches(one), fetches(two)), code])
 }
 
 policy(p) := {"egress": [{"job": "w.yml/j", "policy": p, "hosts": ["a:443"]}]}
