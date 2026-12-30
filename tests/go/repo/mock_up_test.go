@@ -371,8 +371,9 @@ func TestCertManagerWorksWhenItGivesACertificateAndRenewsTheOldOne(t *testing.T)
 
 // Traefik works when it answers for a name with that name's certificate and
 // what is behind it, at every step a mock-up takes, and after the first when
-// it still answers for the name it was given then. The newest pod is asked:
-// the one before it may still answer, and would be passed for the new one.
+// it still answers for the name it was given then. The pod asked is the one of
+// the version it is at now, which is not always the youngest: another may still
+// answer while it goes, and would be passed for it.
 func TestTraefikWorksWhenItAnswersForANameAndStillForTheOldOne(t *testing.T) {
 	light(t)
 	for name, c := range map[string]struct {
@@ -393,7 +394,10 @@ func TestTraefikWorksWhenItAnswersForANameAndStillForTheOldOne(t *testing.T) {
 				"openssl": "",
 				"kubectl": `echo "kubectl $*" >>` + calls + `
 case "$*" in
-*"get pods"*) printf 'pod/the-old\npod/the-new\n' ;;
+*"get replicasets"*) echo '{"items": [
+	{"metadata": {"annotations": {"deployment.kubernetes.io/revision": "10"}, "labels": {"pod-template-hash": "now"}}},
+	{"metadata": {"annotations": {"deployment.kubernetes.io/revision": "9"}, "labels": {"pod-template-hash": "gone"}}}]}' ;;
+*"get pods -l pod-template-hash="*) echo "pod/of-$(sed 's/.*hash=\([a-z]*\).*/\1/' <<<"$*")" ;;
 *"get secret"*) echo "$5 is the certificate" | base64 ;;
 "apply "*) cat >/dev/null ;;
 esac`,
@@ -412,8 +416,8 @@ echo '` + c.says + `' >"$2"`,
 				if strings.HasPrefix(line, "curl ") {
 					asked = append(asked, line)
 				}
-				if strings.Contains(line, "port-forward") && !strings.Contains(line, "pod/the-new") {
-					t.Errorf("the pod asked is not the newest: %s", line)
+				if strings.Contains(line, "port-forward") && !strings.Contains(line, "pod/of-now") {
+					t.Errorf("the pod asked is not of the version it is at now: %s", line)
 				}
 			}
 			for _, step := range c.asked {

@@ -778,7 +778,9 @@ could hold back others with nobody knowing.
 - **Traefik is the second chart that is tried (2026-12-29).** It works when it
   answers over HTTPS for a name, with that name's certificate and what is
   behind it, and still answers for the name it was given before it moved. The
-  newest pod is asked, because the one before it may still answer.
+  pod asked is the one of the version it is at now. The first run asked the
+  youngest, and after the broken version that was the broken pod on its way out,
+  because Kubernetes goes back to the pods it had.
 - **A chart that is tried is let through (2026-12-29).** The rule says that
   main's mock-up tries it, and `tests passed` waits for whether it works, so
   a run without those jobs is refused. An update that also changes what tries

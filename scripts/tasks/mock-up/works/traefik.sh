@@ -67,10 +67,13 @@ spec:
           port: 9153
 ASKED
 
-# The newest, because the one before it may still be on its way out, and would
-# answer for it.
-pod="$(kubectl -n traefik get pods -l app.kubernetes.io/name=traefik \
-	--sort-by=.metadata.creationTimestamp -o name | tail -n 1)"
+# The pod of the version it is at now. Another may still be on its way out, and
+# would answer for it. That one can be the younger: taken back, Kubernetes goes
+# back to the pods it had.
+now="$(kubectl -n traefik get replicasets -l app.kubernetes.io/name=traefik -o json |
+	jq -er '.items | max_by(.metadata.annotations["deployment.kubernetes.io/revision"] | tonumber)
+		| .metadata.labels["pod-template-hash"]')"
+pod="$(kubectl -n traefik get pods -l "pod-template-hash=$now" -o name)"
 kubectl -n traefik port-forward "$pod" 8443:8443 >/dev/null &
 forward=$!
 
