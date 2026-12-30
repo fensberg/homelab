@@ -22,9 +22,9 @@
   },
   "images": {
     "traefik/traefik": {
-      "at": "v3.7.14",
+      "at": "v3.8.3",
       "needs": {
-        "GATEWAY_API_VERSION": "1.6.2"
+        "GATEWAY_API_VERSION": "1.7.0"
       }
     }
   }
