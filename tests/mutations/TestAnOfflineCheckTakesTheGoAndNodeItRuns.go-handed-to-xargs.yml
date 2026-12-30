@@ -1,0 +1,9 @@
+guard: TestAnOfflineCheckTakesTheGoAndNodeItRuns
+file: .github/workflows/pr-validation.yml
+find: "tools: go opentofu kubeconform kustomize"
+replace: "tools: opentofu kubeconform kustomize"
+mentions: "does not say it takes go"
+why: >
+  The formatter runs as an argument of xargs, and a guard that reads the first
+  word alone does not see it. Go 1.27 passed on the formatter of Go 1.26 that
+  way, and every change after it failed.
