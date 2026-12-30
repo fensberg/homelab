@@ -2114,9 +2114,9 @@ tools:
   - source: cilium/cilium
     version: CILIUM_VERSION
     schema: >-
-      https://raw.githubusercontent.com/cilium/cilium/v{version}/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumnetworkpolicies.yaml
+      https://raw.githubusercontent.com/cilium/cilium/v{version}/pkg/k8s/apis/cilium.io/client/crds/v2/ciliumclusterwidenetworkpolicies.yaml
     reason: >-
-      The definition of a CiliumNetworkPolicy at the Cilium a site runs.
+      The definition of a CiliumClusterwideNetworkPolicy at the Cilium a site runs.
       Cilium's operator installs its definitions itself, so no chart or
       manifest here carries it, and task render-crds makes its schema from
       the publisher's own file at that version.
