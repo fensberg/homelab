@@ -62,8 +62,8 @@ https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64 -
 https://github.com/etcd-io/etcd/releases/download/v3.7.5/etcd-v3.7.5-linux-amd64.tar.gz --hash=sha256:c94423a71b2fd7ce4f291968ae7d7bc76194ee16b99d2d8a83001f25f64712b4
 # [end]
 
-# [fetch: flux FLUX_VERSION=2.9.4]
-https://github.com/fluxcd/flux2/releases/download/v2.9.4/flux_2.9.4_linux_amd64.tar.gz --hash=sha256:c2c397a52930f52d2005c01d276116b059d062de379386d58e98115380a766a2
+# [fetch: flux FLUX_VERSION=2.10.2]
+https://github.com/fluxcd/flux2/releases/download/v2.10.2/flux_2.10.2_linux_amd64.tar.gz --hash=sha256:bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
 # [end]
 
 # [fetch: gitleaks GITLEAKS_VERSION=8.30.1]
