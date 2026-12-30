@@ -325,6 +325,11 @@ spec:
         inhibit_rules: []
 
     grafana:
+      # The Secrets and ConfigMaps of its own namespace, which is where its
+      # dashboards and data sources are. The chart's default is every
+      # namespace's, and Grafana is a web page people open (#1261).
+      rbac:
+        namespaced: true
       image:
         registry: docker.io
         repository: grafana/grafana
@@ -403,7 +408,9 @@ spec:
         dashboards:
           enabled: true
           label: grafana_dashboard
-          searchNamespace: ALL
+          # Where the kustomization puts every dashboard. The right to look
+          # anywhere else is not given (rbac above).
+          searchNamespace: monitoring
         datasources:
           enabled: true
       securityContext:
@@ -442,6 +449,10 @@ spec:
       #
       # Flux's own controllers report how long they take and not what state
       # anything is in, which is why this is read from the objects.
+      #
+      # NO SECRETS. The exporter counts what it lists, and listing a Secret
+      # returns what is in it. Nothing here asks for the count (#1261).
+      collectorsExclude: [secrets]
       rbac:
         extraRules:
           - apiGroups:

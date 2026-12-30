@@ -335,6 +335,21 @@ the roll's: the data partition survives (a sentinel on a volume), the
 schematic is kept (the installer image carries it), and OpenTofu reads the
 same version (#339; one module declares it for both).
 
+### Chosen after all 2026-12-30: Tuppr, fenced
+
+**Chose (the operator):** Tuppr takes over upgrading Talos and Kubernetes, and
+the roll stays frozen until it does. The design and its conditions are #1520.
+**Because:** it is what most who run Talos this way use, and what the rejection
+above rested on was half right. The access is there for good. Each key lives
+six hours, and Talos replaces it. That is not enough by itself, since an admin
+key can have a longer one made, and no lesser role may upgrade. So what is
+limited is where the key works and who may use it, and each limit fails closed.
+**Rejected:** TOPF, a command run from outside the cluster, which holds the key
+only for a run. It is mostly one developer's.
+**First:** the programs that read every Secret stop doing so (#1261), the
+others that still can are looked at (#1519), and what they could read is
+rotated (#1521).
+
 ### A failed converge does not get to pull this epoch forward
 
 A converge that fails partway through applying leaves machines the config no

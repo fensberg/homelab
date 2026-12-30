@@ -67,6 +67,15 @@ for the Prometheus Operator's right to Secrets also hid Grafana's.
 **Rejected:** `.trivyignore.yaml`, which takes a rule and a file and nothing
 narrower. The design, and what each chart needs, is in #1262.
 
+### Who may read every Secret is a list
+
+**Chose (2026-12-30):** #1261 is done ahead of the epoch, because Tuppr's key
+will be a Secret (#1520). `TestNoChartReadsEverySecretUnlessItSaysWhy` renders
+each chart with our settings and refuses a ClusterRole that reads every Secret,
+unless it is named with its reason.
+**Because:** the charts give the right without a word. Of six programs that had
+it, two needed it for nothing. The four that are left are #1519.
+
 ## Outcome
 
 ## Deferred
