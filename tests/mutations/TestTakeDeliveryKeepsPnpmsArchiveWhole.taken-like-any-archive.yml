@@ -2,8 +2,8 @@ guard: TestTakeDeliveryKeepsPnpmsArchiveWhole
 file: scripts/take-delivery.sh
 find: "\t\tpnpm)\n"
 replace: "\t\tpnpm-not)\n"
-mentions: "does not run the kept archive's script on node"
+mentions: "not to the program in the kept archive"
 why: >
-  Taken like any archive, pnpm's binary alone is installed: it fails at
-  start without the dist/ its archive carries beside it, and where it does
-  start it needs a libatomic the checks image does not hold (#877).
+  Taken like any archive, pnpm's program alone is installed, without the dist/
+  its archive carries beside it. It starts, and fails at the first package it
+  has to build (#877).

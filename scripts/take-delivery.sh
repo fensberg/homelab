@@ -230,25 +230,20 @@ for name in "${fetches[@]}"; do
 		esac
 		# A program that needs its archive beside it is kept whole, in a fresh
 		# directory of this account's, and linked into the bin directory. Each
-		# is named here, as installers are below: pnpm's binary loads its own
-		# dist/ at start and fails without it.
+		# is named here, as installers are below: pnpm finds in its own dist/
+		# what it builds a package with.
 		case "$name" in
 		pnpm)
 			keep="${HOME}/.local/share/deliveries/whole/$name"
-			# Run as its own script on the pinned Node, as pnpm's npm package
-			# runs it: the archive's binary bundles a Node of its own that
-			# needs libatomic, which a runner image need not hold (#877).
-			if [ ! -f "$work/$name.d/dist/$name.mjs" ]; then
-				echo "refusing $name: its archive does not hold dist/$name.mjs" >&2
+			if [ ! -f "$work/$name.d/$name" ] || [ ! -d "$work/$name.d/dist" ]; then
+				echo "refusing $name: its archive does not hold $name and its dist/" >&2
 				exit 1
 			fi
 			chmod -R a+rX,go-w "$work/$name.d"
 			rm -rf "$keep"
 			mkdir -p "$(dirname "$keep")"
 			mv "$work/$name.d" "$keep"
-			rm -f "$bin/$name"
-			printf '#!/bin/sh\nexec node "%s" "$@"\n' "$keep/dist/$name.mjs" >"$bin/$name"
-			chmod 0755 "$bin/$name"
+			ln -sf "$keep/$name" "$bin/$name"
 			echo "took delivery of $name $version"
 			continue
 			;;

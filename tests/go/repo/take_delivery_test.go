@@ -11,6 +11,7 @@ import (
 	"homelab/tests/parsed"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -307,15 +308,15 @@ func TestTakeDeliveryTakesTheNamedFileOutOfAZip(t *testing.T) {
 	}
 }
 
-// pnpm's binary loads the dist/ its archive carries beside it, and fails
-// without it (#877). So its archive is kept whole and the binary linked onto
-// PATH; a second taking replaces the whole, so nothing an older order put
+// pnpm finds the dist/ its archive carries beside it: what it builds a package
+// with is there (#877). So its archive is kept whole and the program linked
+// onto PATH; a second taking replaces the whole, so nothing an older order put
 // there is left behind.
 func TestTakeDeliveryKeepsPnpmsArchiveWhole(t *testing.T) {
 	light(t)
-	archive := tarGz(t, map[string]string{"pnpm": "#!/bin/sh\necho the binary\n", "dist/pnpm.mjs": "beside it"})
-	lock := "# [fetch: pnpm PNPM_VERSION=11.0.0]\n" +
-		"https://example.com/v11.0.0/pnpm-linux-x64.tar.gz --hash=sha256:" + sha256Hex(archive) + "\n# [end]\n"
+	archive := tarGz(t, map[string]string{"pnpm": "#!/bin/sh\necho the program\n", "dist/node_modules/node-gyp/package.json": "beside it"})
+	lock := "# [fetch: pnpm PNPM_VERSION=12.0.0]\n" +
+		"https://example.com/v12.0.0/pnpm-linux-x64.tar.gz --hash=sha256:" + sha256Hex(archive) + "\n# [end]\n"
 	f := newDeliveryFixture(t, lock)
 	f.serveFile(t, "pnpm-linux-x64.tar.gz", archive)
 	kept := filepath.Join(f.home, ".local", "share", "deliveries", "whole", "pnpm")
@@ -325,21 +326,41 @@ func TestTakeDeliveryKeepsPnpmsArchiveWhole(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(kept, "left-over"), []byte("an older order's"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// What pnpm 11 was run by, which a machine that had it still holds.
+	if err := os.MkdirAll(filepath.Join(f.home, ".local", "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.home, ".local", "bin", "pnpm"), []byte("#!/bin/sh\nexec node gone.mjs\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if out, err := f.run(t, "pnpm"); err != nil {
 		t.Fatalf("take-delivery.sh could not take pnpm: %v\n%s", err, out)
 	}
-	// pnpm's own script on the pinned Node: the archive's binary bundles a
-	// Node that needs libatomic, which the checks image does not hold.
-	script := filepath.Join(kept, "dist", "pnpm.mjs")
-	wrapper, err := os.ReadFile(filepath.Join(f.home, ".local", "bin", "pnpm"))
-	if err != nil || !strings.Contains(string(wrapper), "exec node \""+script+"\" \"$@\"") {
-		t.Fatalf("~/.local/bin/pnpm does not run the kept archive's script on node: %v\n%s", err, wrapper)
+	command := filepath.Join(f.home, ".local", "bin", "pnpm")
+	if leads, err := filepath.EvalSymlinks(command); err != nil || leads != filepath.Join(kept, "pnpm") {
+		t.Errorf("~/.local/bin/pnpm leads to %q, not to the program in the kept archive: %v", leads, err)
 	}
-	if body, err := os.ReadFile(script); err != nil || string(body) != "beside it" {
+	if said, err := exec.Command(command).Output(); err != nil || string(said) != "the program\n" {
+		t.Errorf("~/.local/bin/pnpm does not run the archive's program: %v %q", err, said)
+	}
+	if body, err := os.ReadFile(filepath.Join(kept, "dist", "node_modules", "node-gyp", "package.json")); err != nil || string(body) != "beside it" {
 		t.Errorf("the archive's dist/ was not kept: %v %q", err, body)
 	}
 	if _, err := os.Stat(filepath.Join(kept, "left-over")); err == nil {
 		t.Error("what an older order kept was left beside the new one")
+	}
+}
+
+// An archive laid out some other way is refused by name, and not found out
+// later by whatever runs pnpm: 12 dropped the script that 11 was run by.
+func TestTakeDeliveryRefusesAPnpmWithNothingBesideIt(t *testing.T) {
+	light(t)
+	archive := tarGz(t, map[string]string{"pnpm": "#!/bin/sh\n"})
+	f := newDeliveryFixture(t, "# [fetch: pnpm PNPM_VERSION=13.0.0]\n"+
+		"https://example.com/v13.0.0/pnpm-linux-x64.tar.gz --hash=sha256:"+sha256Hex(archive)+"\n# [end]\n")
+	f.serveFile(t, "pnpm-linux-x64.tar.gz", archive)
+	if out, err := f.run(t, "pnpm"); err == nil || !strings.Contains(string(out), "does not hold pnpm and its dist/") {
+		t.Fatalf("an archive without dist/ was not refused: %v\n%s", err, out)
 	}
 }
 

@@ -1,0 +1,9 @@
+guard: TestTakeDeliveryRefusesAPnpmWithNothingBesideIt
+file: scripts/take-delivery.sh
+find: ' || [ ! -d "$work/$name.d/dist" ]'
+replace: ""
+mentions: "was not refused"
+why: >
+  pnpm starts without what its archive carries beside it, and fails at the
+  first package it has to build. An archive that no longer holds it is said to
+  be so when it is taken. (#1459)
