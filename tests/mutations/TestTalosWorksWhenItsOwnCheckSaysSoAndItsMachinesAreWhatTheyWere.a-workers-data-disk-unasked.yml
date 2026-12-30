@@ -1,0 +1,7 @@
+guard: TestTalosWorksWhenItsOwnCheckSaysSoAndItsMachinesAreWhatTheyWere
+file: scripts/tasks/mock-up/works/talos.sh
+find: '($workers | split(",") | sort)'
+replace: '($workers | split(",") | sort) or true'
+mentions: 'saying "a volume of a machine is not there"'
+why: >
+  A worker without the volume for its data runs, and has nothing of what a site keeps there. (#1409)

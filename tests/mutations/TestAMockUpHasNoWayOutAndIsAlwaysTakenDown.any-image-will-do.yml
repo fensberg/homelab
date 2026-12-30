@@ -1,7 +1,7 @@
 guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
 file: scripts/tasks/mock-up.sh
-find: "sha256sum --check --quiet"
-replace: "cat"
+find: '"$3  $1" | sha256sum --check --quiet'
+replace: '"$3  $1" | cat'
 mentions: "did not fail saying"
 why: >
   The machines are the site's only if they are made from the image that was

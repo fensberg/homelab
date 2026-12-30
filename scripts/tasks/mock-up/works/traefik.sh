@@ -4,7 +4,7 @@
 # that name's certificate and with what is behind it, and goes on answering
 # for a name it was given before it moved. Asked by scripts/tasks/mock-up.sh
 # at each step it takes: "before", of the version the site runs, "after", of
-# the update, and "back" and "again", of the site's once more.
+# the update, and "back", of the site's once more.
 #
 # Told the way a site's is (infrastructure/configs/private-access.yaml): a
 # Gateway with one listener for one name, and a route beside what it leads to.

@@ -1,0 +1,7 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'if [ -z "$runs" ] || grep -vF "($version)" <<<"$runs"; then'
+replace: "if false; then"
+mentions: 'did not fail saying "not every machine runs Talos'
+why: >
+  A machine that starts on the version it had comes back well, and would be passed for one that moved. (#1409)

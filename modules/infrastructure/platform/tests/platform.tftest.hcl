@@ -173,8 +173,8 @@ run "the_cluster_is_told_what_its_machines_should_run" {
     error_message = "the cluster is not told the versions its machines should run, so the roll has nothing to roll them to"
   }
   assert {
-    condition     = kubernetes_config_map.machine_image.data.installer_image == "factory.talos.dev/installer/${module.machine_image.schematic_id}:${module.machine_image.talos_version}"
-    error_message = "the installer the machines are rolled to is not the trusted image's schematic at the declared release, so a roll would drop the extensions the machines were built with"
+    condition     = kubernetes_config_map.machine_image.data.installer_image == "factory.talos.dev/nocloud-installer/${module.machine_image.schematic_id}:${module.machine_image.talos_version}"
+    error_message = "the installer the machines are rolled to is not the trusted image's schematic and platform at the declared release, so a roll would drop the extensions the machines were built with, or start them as another platform"
   }
 }
 

@@ -1,0 +1,8 @@
+guard: TestTalosWorksWhenItsOwnCheckSaysSoAndItsMachinesAreWhatTheyWere
+file: scripts/tasks/mock-up/works/talos.sh
+find: '"status.phase!=Succeeded,$theirs"'
+replace: '"status.phase!=Succeeded"'
+mentions: "it was not asked"
+why: >
+  One pod of Cilium's check never starts, because its image is in no list of
+  what to fetch. Waited for, every update of Talos would be red for it. (#1409)

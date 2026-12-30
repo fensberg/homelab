@@ -3,8 +3,8 @@
 # How to tell that the monitoring works: it takes a rule and a target written
 # the way ours are (infrastructure/configs), and Grafana shows what came of
 # both. Asked by scripts/tasks/mock-up.sh at each step it takes: "before", of
-# the version the site runs, "after", of the update, and "back" and "again", of
-# the site's once more.
+# the version the site runs, "after", of the update, and "back", of the site's
+# once more.
 #
 # It asks what an update could break of ours: the settings, which it has to
 # start with, and what is written for it. How good a version is, its publisher

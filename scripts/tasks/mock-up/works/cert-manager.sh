@@ -3,7 +3,7 @@
 # How to tell that cert-manager works: it gives a certificate, and goes on
 # giving those a version before it gave. Asked by scripts/tasks/mock-up.sh at
 # each step it takes: "before", of the version the site runs, "after", of the
-# update, and "back" and "again", of the site's once more.
+# update, and "back", of the site's once more.
 #
 # Asked for the way a site's are (infrastructure/configs/private-access.yaml),
 # of an issuer that is this cluster itself. The one a site uses is on the

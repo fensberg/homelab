@@ -2,7 +2,7 @@ guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
 file: scripts/tasks/mock-up.sh
 find: '.spec.timeout = "2m"'
 replace: '.spec.timeout = "1m"'
-mentions: "waits for an image that is not there"
+mentions: "it was refused for something else"
 why: >
   A machine with no way out takes a minute to say that an image is not there.
   Given no longer than that, the broken version is refused before anybody can

@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: '"$work/talosctl" image k8s-bundle'
+replace: "talosctl image k8s-bundle"
+mentions: "the release's own talosctl was not asked for"
+why: >
+  An update of Talos brings a talosctl that asks for the images of its own
+  Talos. The machines run the site's, and cannot fetch what was left out. (#1409)
