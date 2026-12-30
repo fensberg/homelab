@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,6 +40,8 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 	// What the cluster's list comes to, as kubectl hands it over. Before the
 	// update cert-manager is at a version of this test's, so there is a move.
 	const main = "v0.0.1"
+	// An image an operator is told of, for pods it makes itself.
+	operators := "quay.io/jetstack/told-of:v1@sha256:" + hash
 	theList := func(side, version string) string {
 		var out strings.Builder
 		for _, object := range [][2]string{
@@ -117,15 +120,17 @@ esac`,
 				"python3":  logged("python3") + "exec sleep 2",
 				"helm": logged("helm") + `case "$1" in
 pull) while [ "$1" != --version ]; do shift; done; touch "$4/cert-manager-$2.tgz" ;;
-template) echo "image: \"quay.io/jetstack/of-$(basename "$3" .tgz)\"" ;;
+template) echo "image: \"quay.io/jetstack/of-$(basename "$3" .tgz)\""
+	echo "            - --reloader=` + operators + `" ;;
 esac`,
 				"kubectl": logged("kubectl") + `runs=` + calls + `.runs
 case "$*" in
 "get pods"*) echo "what its pods are doing" ;;
 # A machine with no way out needs a minute to say that an image is not there.
 *"get pods -o"*) case "$(cat "$runs.given")" in 1m | *[0-9]s) said=ContainerCreating ;; *) said=ImagePullBackOff ;; esac ;;
+"kustomize "*) echo 'at: ${ETCD_ENDPOINTS}, says: $labels' ;;
 *--local*/before.yaml*) cat ` + before + ` ;;
-*--local*/after.yaml*) cat ` + after + ` ;;
+*--local*/after.yaml*) cat "$4" >>` + calls + `.filled; cat ` + after + ` ;;
 "apply -f "*.told) jq -r 'select(.kind == "HelmRelease").spec.chart.spec.version' "$3" >"$runs"
 	jq -r 'select(.kind == "HelmRelease").spec.timeout' "$3" >"$runs.given"
 	jq -r 'select(.kind == "HelmRepository").spec.url' "$3" >>` + calls + `.from
@@ -161,7 +166,7 @@ esac`,
 			if installed < 0 || (used >= 0 && used < installed) {
 				t.Fatalf("QEMU was installed at call %d and first used at call %d:\n%s", installed, used, body)
 			}
-			for _, want := range []string{"qemu-system-x86", "qemu-utils", "ovmf"} {
+			for _, want := range []string{"qemu-system-x86", "qemu-utils", "ovmf", "gettext-base"} {
 				if !slices.Contains(strings.Fields(asked[installed]), want) {
 					t.Errorf("%s was not installed, and the machines need it: %s", want, asked[installed])
 				}
@@ -192,7 +197,7 @@ esac`,
 			if fetched := at("curl "); fetched < 0 || !strings.Contains(asked[fetched], "/"+zone+"/") {
 				t.Errorf("the machines are not made from the image without the overlay (%s):\n%s", zone, body)
 			}
-			for _, want := range []string{"--airgapped", "--image-cache-path", "--registry-mirror quay.io=", "--registry-mirror ghcr.io=", "--registry-mirror registry.k8s.io="} {
+			for _, want := range []string{"--airgapped", "--extra-disks 1", "--image-cache-path", "--registry-mirror quay.io=", "--registry-mirror ghcr.io=", "--registry-mirror registry.k8s.io="} {
 				if !strings.Contains(asked[create], want) {
 					t.Errorf("the machines were made without %s:\n%s", want, asked[create])
 				}
@@ -204,6 +209,15 @@ esac`,
 				if strings.HasPrefix(line, "git ") && !strings.HasPrefix(line, "git show v") && line != "git archive origin/main infrastructure" {
 					t.Errorf("a file was read from somewhere other than what the site runs: %s", line)
 				}
+			}
+			// What a site has before its charts is there before a chart that needs it.
+			if site, update := applied("/site.yaml"), applied(".told"); update >= 0 && (site < 0 || update < site) {
+				t.Errorf("what a site has was put on at call %d and the update at %d, want what a site has first:\n%s", site, update, body)
+			}
+			// What Flux fills in at a site is filled in here, and nothing else is.
+			filled, _ := os.ReadFile(calls + ".filled")
+			if got, want := string(filled), `at: ["192.0.2.10","192.0.2.11","192.0.2.12"], says: $labels`+"\n"; got != want {
+				t.Errorf("the list was filled in as %q, want %q", got, want)
 			}
 			// The kinds the list brings for no chart, before the chart that needs them.
 			if kinds, update := applied("/kinds.json"), applied(".told"); update >= 0 && (kinds < 0 || update < kinds) {
@@ -236,7 +250,7 @@ esac`,
 				}
 			}
 			images, _ := os.ReadFile(calls + ".images")
-			for _, want := range []string{"quay.io/cilium/cilium:", "ghcr.io/fluxcd/source-controller@sha256:", "ghcr.io/siderolabs/kubelet:", "quay.io/jetstack/of-cert-manager-" + main, "quay.io/jetstack/of-cert-manager-v1"} {
+			for _, want := range []string{"quay.io/cilium/cilium:", "ghcr.io/fluxcd/source-controller@sha256:", "ghcr.io/siderolabs/kubelet:", "quay.io/jetstack/of-cert-manager-" + main, "quay.io/jetstack/of-cert-manager-v1", operators} {
 				if !strings.Contains(string(images), want) {
 					t.Errorf("%s was not fetched, and a machine with no way out cannot fetch it:\n%s", want, images)
 				}
@@ -425,6 +439,77 @@ echo '` + c.says + `' >"$2"`,
 			}
 			if !slices.Equal(asked, want) {
 				t.Errorf("it was asked\n%s\nwant\n%s", strings.Join(asked, "\n"), strings.Join(want, "\n"))
+			}
+		})
+	}
+}
+
+// The monitoring works when Grafana shows what a rule and a target written the
+// way ours are come to, at every step a mock-up takes, and after the first when
+// those of the first still do. Its operator replaces Prometheus after Helm has
+// finished, so that is waited for, and only what was made since the step began
+// counts: what the version before made is still on the disk.
+func TestTheMonitoringWorksWhenGrafanaShowsWhatOurRulesComeTo(t *testing.T) {
+	light(t)
+	const shown = `{"data": {"result": [{"value": [1, "1"]}]}}`
+	for name, c := range map[string]struct {
+		step   string
+		shows  string
+		asked  []string // whose rule and target it is asked for
+		passes bool
+	}{
+		"before an update":             {"before", shown, []string{"before"}, true},
+		"after it":                     {"after", shown, []string{"after", "before"}, true},
+		"taken back":                   {"back", shown, []string{"back", "before"}, true},
+		"taken back from a broken one": {"again", shown, []string{"again", "before"}, true},
+		"nothing comes of them":        {"before", `{"data": {"result": []}}`, []string{"before"}, false},
+		"Grafana does not answer":      {"before", "", []string{"before"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			path := fakeTools(t, map[string]string{
+				"date":  "echo 100",
+				"sleep": "",
+				"kubectl": `echo "$*" >>` + calls + `
+case "$1" in apply) cat >/dev/null ;; get) echo '` + c.shows + `' ;; esac`,
+			})
+			out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + path}}, "bash", "scripts/tasks/mock-up/works/kube-prometheus-stack.sh", c.step)
+			if (err == nil) != c.passes {
+				t.Errorf("it passed = %v, want %v: %v\n%s%s", err == nil, c.passes, err, out, errs)
+			}
+			body, _ := os.ReadFile(calls)
+			var asked, want, awaited []string
+			for _, line := range strings.Split(strings.TrimSpace(string(body)), "\n") {
+				_, query, isQuery := strings.Cut(line, "?query=")
+				if !isQuery {
+					if len(asked) == 0 && !strings.HasPrefix(line, "apply") {
+						awaited = append(awaited, line)
+					}
+					continue
+				}
+				query, err := url.QueryUnescape(query)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Contains(asked, query) {
+					asked = append(asked, query)
+				}
+			}
+			for _, step := range c.asked {
+				want = append(want, "asked:"+step+" == 1 and timestamp(asked:"+step+") > 100")
+			}
+			if !slices.Equal(asked, want) {
+				t.Errorf("it was asked\n%s\nwant\n%s", strings.Join(asked, "\n"), strings.Join(want, "\n"))
+			}
+			for _, one := range []string{"prometheus", "alertmanager"} {
+				for _, wait := range []string{
+					"-n monitoring wait " + one + "/kube-prometheus-stack-" + one + " --for=condition=Reconciled",
+					"-n monitoring rollout status statefulset/" + one + "-kube-prometheus-stack-" + one,
+				} {
+					if !slices.ContainsFunc(awaited, func(line string) bool { return strings.HasPrefix(line, wait) }) {
+						t.Errorf("it was asked before this was waited for: %s\n%s", wait, body)
+					}
+				}
 			}
 		})
 	}

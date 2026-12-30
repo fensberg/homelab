@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'kubectl kustomize "$clusters_list" | filled_in >'
+replace: 'kubectl kustomize "$clusters_list" >'
+mentions: "the list was filled in as"
+why: >
+  A chart given ${ETCD_ENDPOINTS} where it wants a list does not render, and
+  one that takes it is not the one a site runs. (#1409)

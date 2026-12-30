@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'kubectl apply -f "$here/site.yaml"'
+replace: 'true "$here/site.yaml"'
+mentions: "want what a site has first"
+why: >
+  Prometheus waits for its disk for ever, which says nothing of the update.
+  (#1409)

@@ -1,0 +1,36 @@
+# What a site has before its charts, for a mock-up of it (scripts/tasks/mock-up.sh).
+#
+# At a site OpenTofu makes the namespace, and the storage driver has the
+# hypervisor make the disk. The Secret beside them is no manifest here either:
+# the script makes it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    # As modules/infrastructure/platform/monitoring.tf has it, and why.
+    pod-security.kubernetes.io/enforce: privileged
+---
+# The disk Prometheus keeps its data on. It is on a worker's second disk
+# (worker.yaml), and says it is of the kind a site's settings ask for.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: outlives-a-machine
+spec:
+  storageClassName: outlives-a-machine
+  capacity:
+    storage: 20Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  local:
+    path: /var/mnt/storage
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - mock-up-worker-1

@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "--[a-z-]+=([^"
+replace: "--none=([^"
+mentions: "was not fetched"
+why: >
+  An operator makes pods with an image it is told of, which no manifest of the
+  chart runs, and a machine with no way out cannot fetch it. (#1409)
