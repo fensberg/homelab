@@ -1635,6 +1635,44 @@ egress:
       - objects.githubusercontent.com:443
       - release-assets.githubusercontent.com:443
 
+  - job: trial.yml/tuppr
+    policy: block
+    reason: >-
+      The trial of Tuppr (#1520), on virtual machines like the mock-up's: QEMU,
+      the disk image, the installer of the Talos they are moved to, the images
+      they run, and Tuppr's chart and image. The machines pull these
+      themselves, because Tuppr waits for a registry to say that the installer
+      is there.
+    hosts:
+      - api.github.com:443
+      - archive.ubuntu.com:443
+      - assets.factory.talos.dev:443
+      - azure.archive.ubuntu.com:80
+      - cdn.factory.talos.dev:443
+      - cdn.quay.io:443
+      - cdn01.quay.io:443
+      - cdn02.quay.io:443
+      - cdn03.quay.io:443
+      - dl.k8s.io:443
+      - factory.talos.dev:443
+      - get.helm.sh:443
+      - ghcr.io:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - packages.microsoft.com:443
+      - pkg-containers.githubusercontent.com:443
+      - quay.io:443
+      - registry.k8s.io:443
+      - release-assets.githubusercontent.com:443
+      - security.ubuntu.com:443
+      - us-central1-docker.pkg.dev:443
+      - us-east1-docker.pkg.dev:443
+      - us-east4-docker.pkg.dev:443
+      - us-east5-docker.pkg.dev:443
+      - us-south1-docker.pkg.dev:443
+      - us-west1-docker.pkg.dev:443
+      - us-west2-docker.pkg.dev:443
+
   - job: warm-caches.yml/downloads
     policy: offline
     hosts:
