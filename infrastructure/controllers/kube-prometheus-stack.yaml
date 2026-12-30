@@ -423,6 +423,14 @@ spec:
           searchNamespace: monitoring
         datasources:
           enabled: true
+          # Written before Grafana starts and not beside it. Grafana reads
+          # where its data is once, and the chart's way to have it read
+          # again is to sign in, which nobody can here (auth, above). LIST
+          # looks once and ends: the default watches, and Grafana would
+          # wait for it.
+          initDatasources: true
+          watchMethod: LIST
+          skipReload: true
       securityContext:
         runAsNonRoot: true
         runAsUser: 472
