@@ -1,0 +1,8 @@
+guard: TestTheMergeGateBuildsTheMockUpThatIsOwed
+file: .github/workflows/pr-validation.yml
+find: "updates: ${{ steps.gate.outputs.updates }}"
+replace: 'updates: ''["cert-manager"]'''
+mentions: "the charts that are owed a mock-up are"
+why: >
+  A list written here is tried in place of what the change moves, and the
+  update is green with nothing having run it. (#1409)

@@ -57,6 +57,9 @@ outputs:
   sites:
     description: The sites a change is planned for, a JSON list, said as sites=.
     value: ${{ steps.gate.outputs.sites }}
+  updates:
+    description: The charts a change moves, a JSON list, said as updates=.
+    value: ${{ steps.gate.outputs.updates }}
 
 runs:
   using: composite
