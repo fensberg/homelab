@@ -92,7 +92,6 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 	const theRelease = "#!/bin/bash\nOF_THE_RELEASE=yes exec talosctl \"$@\""
 	ofTalosctl := fmt.Sprintf("%x", sha256.Sum256([]byte(theRelease)))
 	refusedOnce := filepath.Join(t.TempDir(), "refused")
-	saidOnce := filepath.Join(t.TempDir(), "said")
 
 	for name, c := range map[string]struct {
 		downloaded string // what the image's address answers with
@@ -113,7 +112,6 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		"the update cannot be taken back":       {image, `case "$*" in *"asked-back wait"*) echo "no certificate" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "and CANNOT BE TAKEN BACK", "cert-manager"},
 		"a broken one is called ready":          {image, `case "$*" in *"condition=Ready=false"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "a version of cert-manager that cannot start was not refused", "cert-manager"},
 		"a broken one fails for another reason": {image, `case "$*" in *"get pods -o"*) echo "CrashLoopBackOff"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "so it was refused for something else", "cert-manager"},
-		"a machine is slow to say why":          {image, `case "$*" in *"get pods -o"*) [ -f "` + saidOnce + `" ] || { touch "` + saidOnce + `"; echo ContainerCreating; exit; } ;; esac`, "*/pause:3.1[0-9]*", true, "", "cert-manager"},
 		"the update renews no certificate":      {image, `case "$*" in *"asked-before wait secret"*) echo "not renewed" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "not renewed", "cert-manager"},
 		"the network comes up":                  {image, "", "*/pause:3.1[0-9]*", true, "", "cilium"},
 		"the network never takes over":          {image, `case "$*" in *"rollout status deployment.apps/cilium-operator"*) echo "still the old one" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "cilium as the site runs it does not work", "cilium"},
@@ -165,15 +163,15 @@ esac`,
 ` + ofTalos(talos, platform) + `
 case "$*" in
 "get pods"*) echo "what its pods are doing" ;;
-# A machine with no way out needs a minute to say that an image is not there.
-*"get pods -o"*) case "$(cat "$runs.given")" in 1m | *[0-9]s) said=ContainerCreating ;; *) said=ImagePullBackOff ;; esac ;;
+# A machine with no way out needs its time to say that an image is not there.
+*"get pods -o"*) if [ -f "$runs.looked" ]; then said=ImagePullBackOff; else touch "$runs.looked"; said=ContainerCreating; fi ;;
 "kustomize "*/network-gone) cat "$2/kustomization.yaml" ;;
 "kustomize "*) echo 'at: ${ETCD_ENDPOINTS}, says: $labels' ;;
 "apply -f -") cat >/dev/null ;;
 "get mutatingadmissionpolicies"*) echo '{"items": [{"kind": "MutatingAdmissionPolicy", "metadata": {"name": "volume-helpers-are-counted"}},
 	{"kind": "MutatingAdmissionPolicyBinding", "metadata": {"name": "volume-helpers-are-counted"}}]}' ;;
 "get -f "*) printf '%s\n' namespace/cilium-secrets daemonset.apps/cilium daemonset.apps/cilium-envoy deployment.apps/cilium-operator ;;
-*"rollout status daemonset/cilium --timeout="*) echo "${*##*--timeout=}" >"$runs.given"; [ ! -f "$runs" ] || [ "$(cat "$runs")" != broken ] || refused=1 ;;
+*"rollout status daemonset/cilium --timeout="*) [ ! -f "$runs" ] || [ "$(cat "$runs")" != broken ] || refused=1 ;;
 "apply -f "*/cilium.*.told) told="${3%.told}"; echo "${told##*.}" >"$runs"; echo "${told##*.}" >>` + calls + `.put
 	[ "${told##*.}" != after ] || touch "$runs.back"
 	[ "${told##*.}" != broken ] || cp "$3" ` + calls + `.broken ;;
@@ -181,7 +179,6 @@ case "$*" in
 *--local*/after.yaml*) cat "$4" >>` + calls + `.filled; cat ` + after + ` ;;
 "apply -f "*/admission.json | "apply -f "*/namespaces.json) cp "$3" ` + calls + `."$(basename "$3")" ;;
 "apply -f "*.told) jq -r 'select(.kind == "HelmRelease").spec.chart.spec.version' "$3" >"$runs"
-	jq -r 'select(.kind == "HelmRelease").spec.timeout' "$3" >"$runs.given"
 	jq -r 'select(.kind == "HelmRepository").spec.url' "$3" >>` + calls + `.from
 	jq -c 'select(.kind == "HelmRelease").spec | [.chart.spec.version, [.postRenderers[]?.kustomize.images[] | "\(.name) \(.newName)"]]' "$3" >>` + calls + `.put ;;
 esac

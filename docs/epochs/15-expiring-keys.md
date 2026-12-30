@@ -225,11 +225,11 @@ call OpenBao directly and need neither.
 
 ### 8. The site's alarm comes with the site running its own work (agreed 2026-12-07)
 
-The site's scheduled duties - the machine roll in its night window, and
-expedite's release - are started by CronJobs on the site, in the site's
-own time zone, and run there as Jobs. They are not started by GitHub's
-scheduler, which mostly does not start them at the hour asked (#940,
-measured in [05](05-node-lifecycle.md)).
+The site's scheduled duties - expedite's release, and until 2026-12-30 the
+machine roll, which follows each converge since - are started by CronJobs on
+the site, in the site's own time zone, and run there as Jobs. They are not
+started by GitHub's scheduler, which mostly does not start them at the hour
+asked (#940, measured in [05](05-node-lifecycle.md)).
 
 It belongs here and not before, because running the work on the site means
 the site holds the keys that work uses. Here those keys expire. Before
