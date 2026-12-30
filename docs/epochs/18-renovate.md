@@ -845,6 +845,13 @@ could hold back others with nobody knowing.
   tried: OpenTofu makes it, with a site's secrets, and the mock-up's machines
   have another. `talosctl validate` is Talos's own check of one (#1409).
 
+- **A hypervisor is updated by the engine too, after Kubernetes (2026-12-30, the
+  operator).** Nothing updates Proxmox today. Its versions are to be written
+  here and proposed by Renovate, and the host fetches the signed release and
+  installs them itself, with `ansible-pull`. So nobody needs a way in or a key to
+  it, and a merge is all it takes. It has a break glass, and is built for one
+  host, in a way that more hosts do not change (#1499).
+
 - **An update is judged against the version of that chart it replaces
   (2026-12-30, the operator).** Whether the charts work with one another is
   the integration tests' question, asked of the site itself. So the job
@@ -1340,6 +1347,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-30 | The mock-up tries only the charts that moved. For Cilium it is to run Cilium's own checker (#1409)                                                                             |
 | 2026-12-30 | Cilium can be tried, the fifth, with its own check of a cluster (#1409)                                                                                                        |
 | 2026-12-30 | Talos can be tried, by its own tools, and each update goes through four steps and not five (#1409, #1495)                                                                      |
+| 2026-12-30 | Proxmox is to be updated by the engine as well, by the host itself, after Kubernetes (#1499)                                                                                   |
 
 ## Deferred
 
