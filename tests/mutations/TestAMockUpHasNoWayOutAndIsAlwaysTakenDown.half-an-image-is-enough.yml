@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'xargs rm -- <"$work/broken-off"'
+replace: "true"
+mentions: "did not arrive whole, twice"
+why: >
+  talosctl takes the half it wrote for the whole, so what is left there is
+  served to the machines. The update is then red for a download. (#1409)

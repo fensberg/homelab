@@ -123,6 +123,8 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		"a broken Talos is taken":               {image, `case "$*" in *-that-is-not-there*) exit ;; esac`, "*/pause:3.1[0-9]*", true, "a version of talos that cannot start was not refused", "talos"},
 		"a broken Talos fails otherwise":        {image, `case "$*" in *-that-is-not-there*) echo "no such machine"; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "so it was refused for something else", "talos"},
 		"Talos cannot be taken back":            {image, `case "$*" in *-that-is-not-there*) touch "` + refusedOnce + `" ;; *" upgrade "*) [ ! -f "` + refusedOnce + `" ] || { echo "not that one" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "talos works at " + talos + " and CANNOT BE TAKEN BACK", "talos"},
+		"a download breaks off once":            {image, `case "$*" in "image cache-create"*) [ -f "` + refusedOnce + `.half" ] || arrives=half; touch "` + refusedOnce + `.half" ;; esac`, "*/pause:3.1[0-9]*", true, "", "cert-manager"},
+		"a download breaks off every time":      {image, `arrives=half`, "*", false, "did not arrive whole, twice: sha256-" + hash, "cert-manager"},
 		// The list this test hands over has no other chart, and says so.
 		"every chart with a test is tried": {image, "", "*", false, "the cluster's list has no chart traefik", ""},
 	} {
@@ -188,7 +190,10 @@ case "$*" in *"get helmrelease/"*) cat "$runs" ;; esac`,
 *" upgrade "*-that-is-not-there*) echo "error pulling upgrade image: not found" >&2; exit 1 ;;
 *" upgrade "*) echo "$2 $7" >>` + calls + `.put ;;
 "image k8s-bundle"*) echo registry.k8s.io/pause:3.10.2; echo ghcr.io/siderolabs/kubelet:v1 ;;
-"image cache-create"*) cat >` + calls + `.images ;;
+"image cache-create"*) cat >` + calls + `.images
+	blobs="$(sed -E 's/.*--image-cache-path ([^ ]+).*/\1/' <<<"$*")/blob"; mkdir -p "$blobs"
+	# As talosctl does it: what is there already is not fetched, whole or not.
+	[ -f "$blobs/sha256-` + hash + `" ] || printf %s "${arrives:-` + image + `}" >"$blobs/sha256-` + hash + `" ;;
 "cluster create"*) state="$(sed -E 's/.*--state ([^ ]+).*/\1/' <<<"$*")/mock-up"; mkdir -p "$state"; echo "what the machine said last" >"$state/mock-up-worker-1.log"; touch "$(sed -E 's/.*--talosconfig ([^ ]+).*/\1/' <<<"$*")" ;;
 *" kubeconfig "*) touch "${!#}" ;;
 *"image pull"*) case "${!#}" in ` + c.pulls + `) ;; *) echo "could not pull ${!#}" >&2; exit 1 ;; esac ;;

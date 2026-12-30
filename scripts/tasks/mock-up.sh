@@ -262,8 +262,29 @@ of_the_list before '.kind == "Namespace"' >"$work/namespaces.json"
 	sed -nE 's/^ *value: "?([a-z0-9-]+(\.[a-z0-9-]+)+\/[^" ]+:[^" ]+)"?$/\1/p' "$work"/*.rendered
 	[ ! -f "$work/network-check" ] || cat "$work/network-check"
 } | sort -u >"$work/images"
-talosctl image cache-create --layout flat --cosign-signatures=false \
-	--image-cache-path "$work/images-kept" --images=- <"$work/images"
+keep_images() {
+	talosctl image cache-create --layout flat --cosign-signatures=false \
+		--image-cache-path "$work/images-kept" --images=- <"$work/images"
+}
+# The files of those images that are not what their name says, which is their
+# hash. When a download breaks off, talosctl tries again, finds the half it
+# wrote, and takes it for the whole (seen 2026-12-30, in 1.15.0 as well).
+broken_off() {
+	(cd "$work/images-kept/blob" && printf '%s\n' sha256-* | sed 's/^sha256-\(.*\)$/\1  &/' |
+		{ sha256sum --check --quiet 2>/dev/null || true; } | sed 's/: FAILED.*//')
+}
+keep_images
+broken_off >"$work/broken-off"
+if [ -s "$work/broken-off" ]; then
+	echo "fetched again, because the download broke off: $(paste -sd ' ' "$work/broken-off")"
+	(cd "$work/images-kept/blob" && xargs rm -- <"$work/broken-off")
+	keep_images
+	broken_off >"$work/broken-off"
+	if [ -s "$work/broken-off" ]; then
+		echo "::error::a part of an image did not arrive whole, twice: $(paste -sd ' ' "$work/broken-off")" >&2
+		exit 1
+	fi
+fi
 (cd "$work" && talosctl image cache-cert-gen --advertised-address "$host")
 
 # --- Build --------------------------------------------------------------------
