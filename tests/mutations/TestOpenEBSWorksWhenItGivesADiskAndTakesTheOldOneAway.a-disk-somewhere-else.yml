@@ -1,0 +1,8 @@
+guard: TestOpenEBSWorksWhenItGivesADiskAndTakesTheOldOneAway
+file: scripts/tasks/mock-up/works/openebs.sh
+find: "/var/mnt/storage/*) ;;"
+replace: "/*) ;;"
+mentions: "it passed = true, want false"
+why: >
+  A version that no longer reads our setting puts the disks on the one the
+  machine starts from. (#1409)
