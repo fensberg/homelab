@@ -67,7 +67,7 @@
       "may_lose": "1h"
     },
     {
-      "what": "the metrics history",
+      "what": "the metrics history, and which alerts are silenced",
       "lifetime": "site",
       "lives_on": "node",
       "held_by": "HelmRelease/kube-prometheus-stack"

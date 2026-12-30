@@ -20,8 +20,8 @@ metadata:
 provisioner: kubernetes.io/no-provisioner
 volumeBindingMode: WaitForFirstConsumer
 ---
-# So this is the one there is, for Prometheus to keep its data on. It is a
-# worker's second disk (worker.yaml).
+# So these are the ones there are. This one is for Prometheus to keep its data
+# on. It is a worker's second disk (worker.yaml).
 apiVersion: v1
 kind: PersistentVolume
 metadata:
@@ -30,6 +30,30 @@ spec:
   storageClassName: outlives-a-machine
   capacity:
     storage: 20Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  local:
+    path: /var/mnt/storage
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - mock-up-worker-1
+---
+# And one for Alertmanager, on the same disk: each keeps to a directory of its
+# own. Too small for Prometheus, so neither is given the other's.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: outlives-a-machine-small
+spec:
+  storageClassName: outlives-a-machine
+  capacity:
+    storage: 1Gi
   accessModes:
     - ReadWriteOnce
   persistentVolumeReclaimPolicy: Retain
