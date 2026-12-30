@@ -45,7 +45,10 @@ for machine in ${control//,/ } ${workers//,/ }; do
 	fi
 done
 
-kubectl wait pods --all --all-namespaces --field-selector=status.phase!=Succeeded --for=condition=Ready --timeout=10m
+# But for those of the network's own check, which asks after them itself. One
+# never starts: its image is not in the list Cilium gives of what to fetch.
+theirs=metadata.namespace!=cilium-test-1,metadata.namespace!=cilium-test-ccnp1,metadata.namespace!=cilium-test-ccnp2
+kubectl wait pods --all --all-namespaces --field-selector="status.phase!=Succeeded,$theirs" --for=condition=Ready --timeout=10m
 # As on the way back: nothing that was open is asked for, because every machine
 # has started again.
 bash "$(dirname "$0")/cilium.sh" back

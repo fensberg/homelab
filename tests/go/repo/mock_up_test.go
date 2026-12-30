@@ -818,7 +818,7 @@ esac`,
 				"talosctl --endpoints 10.5.0.2 --nodes 10.5.0.2 health --control-plane-nodes 10.5.0.2 --worker-nodes 10.5.0.3,10.5.0.4 ",
 				"talosctl --endpoints 10.5.0.2 --nodes 10.5.0.3 read /proc/cmdline",
 				"talosctl --endpoints 10.5.0.2 --nodes 10.5.0.4 read /proc/cmdline",
-				"kubectl wait pods --all --all-namespaces ",
+				"kubectl wait pods --all --all-namespaces --field-selector=status.phase!=Succeeded,metadata.namespace!=cilium-test-1,metadata.namespace!=cilium-test-ccnp1,metadata.namespace!=cilium-test-ccnp2 --for=condition=Ready",
 				"cilium connectivity test ",
 			} {
 				if !strings.Contains(string(body), want) {
