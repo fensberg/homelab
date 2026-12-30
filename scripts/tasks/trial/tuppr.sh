@@ -27,10 +27,9 @@ name=trial
 network=10.6.0
 control="$network.2" workers=("$network.3" "$network.4")
 image_file=modules/infrastructure/machine-image/machine-image.tf
-# Version 0.5.18: the chart and the image by hash, so what is tried is what was
-# read.
-chart=oci://ghcr.io/home-operations/charts/tuppr@sha256:c91e9e2db3631bb853aad2ec13b48c918b4c71203e7aa9e547510627d0f97b25
-image_digest=sha256:0037c93ce51f72b6f91674ab58ff51cc04eb21802544acfc18b37d19d7969c83
+# By its version alone: the chart names its image by hash itself, and prints its
+# own when it is fetched.
+chart=oci://ghcr.io/home-operations/charts/tuppr chart_version=0.5.18
 namespace=tuppr
 
 work="$(mktemp -d)"
@@ -136,8 +135,6 @@ kubectl wait nodes --all --for=condition=Ready --timeout=5m
 # It is given no right to read every kind there is, which is the chart's own
 # default and takes in every Secret: only what the check below asks of.
 cat >"$work/values.yaml" <<VALUES
-image:
-  digest: $image_digest
 rbac:
   healthCheckRules:
     - apiGroups: [""]
@@ -147,7 +144,7 @@ VALUES
 # Its pods keep to the strictest rules Kubernetes has, or do not start.
 kubectl create namespace "$namespace"
 kubectl label namespace "$namespace" pod-security.kubernetes.io/enforce=restricted
-helm install tuppr "$chart" --namespace "$namespace" \
+helm install tuppr "$chart" --version "$chart_version" --namespace "$namespace" \
 	--values "$work/values.yaml" --wait --timeout 5m
 
 # upgrade NAME VERSION [SPEC]: what Tuppr is asked, with more of its spec as
