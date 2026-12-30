@@ -1,0 +1,109 @@
+diff --git a/.github/workflows/main-gate/action.yml b/.github/workflows/main-gate/action.yml
+index f035db80..91bec16a 100644
+--- a/.github/workflows/main-gate/action.yml
++++ b/.github/workflows/main-gate/action.yml
+@@ -57,6 +57,9 @@ outputs:
+   sites:
+     description: The sites a change is planned for, a JSON list, said as sites=.
+     value: ${{ steps.gate.outputs.sites }}
++  updates:
++    description: The charts a change moves, a JSON list, said as updates=.
++    value: ${{ steps.gate.outputs.updates }}
+ 
+ runs:
+   using: composite
+diff --git a/.github/workflows/pr-validation.yml b/.github/workflows/pr-validation.yml
+index 4fb3bc39..244e886a 100644
+--- a/.github/workflows/pr-validation.yml
++++ b/.github/workflows/pr-validation.yml
+@@ -627,6 +627,7 @@ jobs:
+       contents: read
+     outputs:
+       sites: ${{ steps.gate.outputs.sites }}
++      updates: ${{ steps.gate.outputs.updates }}
+     steps:
+       - name: Mobilize
+         uses: $/.github/workflows/mobilize
+@@ -661,7 +662,8 @@ jobs:
+         site: ${{ fromJSON(needs.updates-to-try.outputs.sites) }}
+     runs-on: ubuntu-24.04
+     # Bounded so a stuck job cannot bill a metered vendor for six hours,
+-    # which is what GitHub's default timeout allows. It takes six minutes.
++    # which is what GitHub's default timeout allows. Four charts took 23 minutes
++    # (2026-12-30), and a change tries only those it moves.
+     timeout-minutes: 30
+     cache-mode: none
+     permissions:
+@@ -677,6 +679,7 @@ jobs:
+       - name: Try the updates on a mock-up of the site
+         env:
+           SITE: ${{ matrix.site }}
++          UPDATES: ${{ join(fromJSON(needs.updates-to-try.outputs.updates), ' ') }}
+         run: task mock-up
+ 
+   tests-passed:
+diff --git a/tests/go/repo/main_failing_test.go b/tests/go/repo/main_failing_test.go
+index c470a532..f48ccb52 100644
+--- a/tests/go/repo/main_failing_test.go
++++ b/tests/go/repo/main_failing_test.go
+@@ -192,7 +192,8 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
+ 
+ // The mock-up the gate above excuses is one main's gate said there is nothing
+ // for. Another gate's sites, or a mock-up built for sites of its own or not
+-// built at all, and an update nothing has tried is passed for one that was.
++// built at all, or told of other charts, and an update nothing has tried is
++// passed for one that was.
+ func TestTheMergeGateBuildsTheMockUpThatIsOwed(t *testing.T) {
+ 	light(t)
+ 	var workflow struct {
+@@ -215,12 +216,21 @@ func TestTheMergeGateBuildsTheMockUpThatIsOwed(t *testing.T) {
+ 	if said := workflow.Jobs["updates-to-try"].Outputs["sites"]; asked == "" || said != "${{ steps."+asked+".outputs.sites }}" {
+ 		t.Errorf("the sites that are owed a mock-up are %q, and are to be what main's gate:updates-to-try says", said)
+ 	}
++	if said := workflow.Jobs["updates-to-try"].Outputs["updates"]; said != "${{ steps."+asked+".outputs.updates }}" {
++		t.Errorf("the charts that are owed a mock-up are %q, and are to be what main's gate:updates-to-try says", said)
++	}
+ 	if on := workflow.Jobs["mock-up"].Strategy.Matrix["site"]; on != "${{ fromJSON(needs.updates-to-try.outputs.sites) }}" {
+ 		t.Errorf("a mock-up is built for %v, and is to be built for the sites that are owed one", on)
+ 	}
+ 	built := false
+ 	for _, s := range jobs["mock-up"].Steps {
+-		built = built || (s.Run == "task mock-up" && s.If == "" && s.Env["SITE"] == "${{ matrix.site }}")
++		if s.Run != "task mock-up" || s.If != "" || s.Env["SITE"] != "${{ matrix.site }}" {
++			continue
++		}
++		built = true
++		if tries := s.Env["UPDATES"]; tries != "${{ join(fromJSON(needs.updates-to-try.outputs.updates), ' ') }}" {
++			t.Errorf("the mock-up is told to try %q, and is to try the charts that are owed one", tries)
++		}
+ 	}
+ 	if !built {
+ 		t.Error("the job the merge gate waits for builds no mock-up of its site")
+diff --git a/tests/mutations/TestTheMergeGateBuildsTheMockUpThatIsOwed.every-chart-is-tried.yml b/tests/mutations/TestTheMergeGateBuildsTheMockUpThatIsOwed.every-chart-is-tried.yml
+new file mode 100644
+index 00000000..5591089e
+--- /dev/null
++++ b/tests/mutations/TestTheMergeGateBuildsTheMockUpThatIsOwed.every-chart-is-tried.yml
+@@ -0,0 +1,8 @@
++guard: TestTheMergeGateBuildsTheMockUpThatIsOwed
++file: .github/workflows/pr-validation.yml
++find: "          UPDATES: ${{ join(fromJSON(needs.updates-to-try.outputs.updates), ' ') }}"
++replace: "          UPDATES: ''"
++mentions: "the mock-up is told to try"
++why: >
++  Told of no chart, the mock-up tries every one it can. Each adds minutes, so
++  an update would wait for charts it does not move, and be red for them. (#1409)
+diff --git a/tests/mutations/TestTheMergeGateBuildsTheMockUpThatIsOwed.other-charts-than-moved.yml b/tests/mutations/TestTheMergeGateBuildsTheMockUpThatIsOwed.other-charts-than-moved.yml
+new file mode 100644
+index 00000000..29687aaa
+--- /dev/null
++++ b/tests/mutations/TestTheMergeGateBuildsTheMockUpThatIsOwed.other-charts-than-moved.yml
+@@ -0,0 +1,8 @@
++guard: TestTheMergeGateBuildsTheMockUpThatIsOwed
++file: .github/workflows/pr-validation.yml
++find: "updates: ${{ steps.gate.outputs.updates }}"
++replace: 'updates: ''["cert-manager"]'''
++mentions: "the charts that are owed a mock-up are"
++why: >
++  A list written here is tried in place of what the change moves, and the
++  update is green with nothing having run it. (#1409)
