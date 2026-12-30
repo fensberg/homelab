@@ -2116,6 +2116,20 @@ tools:
       Cilium's operator installs its definitions itself, so no chart or
       manifest here carries it, and task render-crds makes its schema from
       the publisher's own file at that version.
+  - source: cilium/cilium-cli
+    version: CILIUM_CLI_VERSION
+    fetch: https://github.com/cilium/cilium-cli/releases/download/{version}/cilium-linux-amd64.tar.gz
+    reason: >-
+      Cilium's own check of a running cluster, for the mock-up of a site
+      (#1409). It holds connections open while Cilium is moved and says
+      whether any was cut, which is how Cilium tries its own upgrades, and it
+      asks whether traffic between machines is encrypted and Kubernetes'
+      network rules are kept. In place of a check of our own (the operator,
+      2026-12-30). From the publisher of the network a site runs, and
+      installed only if its SHA256 matches the lock. It runs beside the
+      mock-up, on a machine that is thrown away, and never against a site. The
+      pods it starts are of images it names by digest, from quay.io and
+      registry.k8s.io, and have no way out.
   - source: kubernetes-sigs/gateway-api
     version: GATEWAY_API_VERSION
     schema: https://github.com/kubernetes-sigs/gateway-api/releases/download/v{version}/standard-install.yaml
