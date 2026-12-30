@@ -186,8 +186,8 @@ for update in "${updates[@]}"; do
 		echo "$update $side: $version"
 	done
 	# The update with every image under a name nobody has. It is given up on
-	# soon, but not before a machine can say why: with no way out, that takes
-	# it a minute, two tries of thirty seconds.
+	# soon. A machine can take longer than that to say why, and is_refused
+	# waits for it.
 	gone_from "$work/$update.after.rendered" >"$work/$update.gone"
 	jq --slurpfile gone "$work/$update.gone" 'if .kind == "HelmRelease"
 		then .spec.timeout = "2m" | .spec.postRenderers += [{kustomize: {images: $gone[0]}}] else . end' \
@@ -264,21 +264,23 @@ of_the_list before '.kind == "Namespace"' >"$work/namespaces.json"
 } | sort -u >"$work/images"
 keep_images() {
 	talosctl image cache-create --layout flat --cosign-signatures=false \
-		--image-cache-path "$work/images-kept" --images=- <"$work/images"
+		--image-cache-path "$1" --images=- <"$work/images"
 }
 # The files of those images that are not what their name says, which is their
 # hash. When a download breaks off, talosctl tries again, finds the half it
-# wrote, and takes it for the whole (seen 2026-12-30, in 1.15.0 as well).
+# wrote, and takes it for the whole (seen 2026-12-30, in 1.15.0 as well). It
+# writes to no directory that is there already, so the second fetch has its own.
 broken_off() {
 	(cd "$work/images-kept/blob" && printf '%s\n' sha256-* | sed 's/^sha256-\(.*\)$/\1  &/' |
 		{ sha256sum --check --quiet 2>/dev/null || true; } | sed 's/: FAILED.*//')
 }
-keep_images
+keep_images "$work/images-kept"
 broken_off >"$work/broken-off"
 if [ -s "$work/broken-off" ]; then
 	echo "fetched again, because the download broke off: $(paste -sd ' ' "$work/broken-off")"
-	(cd "$work/images-kept/blob" && xargs rm -- <"$work/broken-off")
-	keep_images
+	keep_images "$work/images-again"
+	(cd "$work/images-again/blob" && xargs cp -t "$work/images-kept/blob" -- <"$work/broken-off")
+	rm -r "$work/images-again"
 	broken_off >"$work/broken-off"
 	if [ -s "$work/broken-off" ]; then
 		echo "::error::a part of an image did not arrive whole, twice: $(paste -sd ' ' "$work/broken-off")" >&2
@@ -398,8 +400,10 @@ takes_over() {
 	fi
 }
 
-# is_refused FILE: what FILE tells is given and refused, after time enough for a
-# machine to say why. Why goes in waits.
+# is_refused FILE: what FILE tells is given and refused. Why goes in waits, once
+# a machine has said that an image is not there, or has had three minutes more
+# to say it. With no way out that takes it a minute as a rule, and took longer
+# than two on 2026-12-30.
 is_refused() {
 	if [ "$update" = "$the_machines" ]; then
 		# Before anything on the machine changes, so one is enough.
@@ -412,8 +416,12 @@ is_refused() {
 	else
 		kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready=false --timeout=5m || return 1
 	fi
-	waits="$(kubectl -n "$namespace" get pods -o \
-		jsonpath='{.items[*].status.initContainerStatuses[*].state.waiting.reason} {.items[*].status.containerStatuses[*].state.waiting.reason}')"
+	for _ in {1..36}; do
+		waits="$(kubectl -n "$namespace" get pods -o \
+			jsonpath='{.items[*].status.initContainerStatuses[*].state.waiting.reason} {.items[*].status.containerStatuses[*].state.waiting.reason}')"
+		[[ $waits != *ImagePull* ]] || return 0
+		sleep 5
+	done
 }
 
 # put STEP SIDE: the update's chart as that side has it, which has to work.

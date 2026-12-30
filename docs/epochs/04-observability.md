@@ -1794,6 +1794,15 @@ And anything that uses a credit card sits behind a strict limit. A design that
 stores, sends or calls on a billable account states its worst case against the
 free plan, and the bound is enforced by what writes, not by an alert.
 
+### Alertmanager keeps its silences (2026-12-30, #1523)
+
+It was given no volume while it delivered nothing, to be given one once it
+did. It delivers to Slack now, and the volume was forgotten. The roll to
+Talos v1.14.9 drained the machine it ran on, which lost the silence the roll
+had just made there. The roll then could not lift it, and stopped, on a
+machine that was healthy and had passed the integration tests. It is on the
+class that outlives a machine now, as Prometheus is.
+
 ### Agreed on 2026-10-08 and not built: a pool that is nearly full
 
 `HostPoolWillBeFullWithinAMonth` is the half that was built. Not built: a

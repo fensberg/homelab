@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: holds
 file: infrastructure/controllers/kube-prometheus-stack.yaml
-find: "              storageClassName: outlives-a-machine"
-replace: "              storageClassName: openebs-hostpath"
+find: "        storageSpec:\n          volumeClaimTemplate:\n            spec:\n              storageClassName: outlives-a-machine"
+replace: "        storageSpec:\n          volumeClaimTemplate:\n            spec:\n              storageClassName: openebs-hostpath"
 mentions: "which lives on a machine, and core declares it lives on a node"
 why: >
   The volume is moved back to a worker's own disk - to free the

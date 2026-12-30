@@ -27,9 +27,9 @@ import (
 
 // The machine roll, run for real against a cluster that holds no machines.
 //
-// WHY. The roll takes a site's machines down one at a time, at night, with
+// WHY. The roll takes a site's machines down one at a time, after a merge, with
 // nobody watching. Every refusal it makes before touching anything is the
-// whole of what keeps a bad night from becoming an outage, and none of them
+// whole of what keeps a bad version from becoming an outage, and none of them
 // would be missed by a run that went well: a roll that skipped the etcd check
 // rolls a healthy site exactly as before. So each refusal is run against a
 // site that should trip it, and the roll is held to touching nothing.
@@ -60,14 +60,12 @@ type rollCase struct {
 	machines     []rollMachine
 	want         map[string]string // the machine-image ConfigMap
 	runner       string            // the node the job runs on
-	hour         string
-	etcd         string // what `talosctl etcd members` prints
-	instances    int    // the database's, all of them ready
-	alerts       string // Prometheus's result array
-	backup       bool   // a workload declares a backup and has a pod
-	noApps       bool   // nowhere the applications are kept is there to read
-	noneGiven    bool   // the applications are kept, and there are none
-	zone         string // the site's timezone in the config template
+	etcd         string            // what `talosctl etcd members` prints
+	instances    int               // the database's, all of them ready
+	alerts       string            // Prometheus's result array
+	backup       bool              // a workload declares a backup and has a pod
+	noApps       bool              // nowhere the applications are kept is there to read
+	noneGiven    bool              // the applications are kept, and there are none
 	upgradeFails bool
 	tierFails    bool     // the integration tier does not pass
 	replace      []string // the workers a converge says to replace, by key
@@ -98,9 +96,6 @@ func baseRollCase() rollCase {
 		},
 		runner: "wk-202",
 		keeps:  3,
-		hour:   "03",
-		// Not the estate's own, so a zone written into the play would show.
-		zone: "Pacific/Auckland",
 		etcd: "NODE         ID                 HOSTNAME   PEER URLS                 CLIENT URLS               LEARNER\n" +
 			"10.0.0.100   0123456789abcdef   cp-100     https://10.0.0.100:2380   https://10.0.0.100:2379   false\n",
 		instances: 2,
@@ -393,11 +388,8 @@ func (s *rollSite) roll(t *testing.T, c rollCase) rollResult {
 	}
 
 	// The site's entry in the config template, which is where the play
-	// reads the clock the site keeps.
-	site := map[string]any{"timezone": c.zone}
-	if c.zone == "" {
-		site = map[string]any{}
-	}
+	// reads the workers the site keeps.
+	site := map[string]any{}
 	if !c.noPools {
 		site["worker_pools"] = map[string]any{"workers": map[string]any{"hypervisor": "node0", "first": 200, "count": c.keeps, "num_cores": 6, "memory_mib": 8192}}
 	}
@@ -452,9 +444,6 @@ kubectl patch node "$name" --subresource=status --type=merge -p "{\"status\": {\
   \"conditions\": [{\"type\": \"Ready\", \"status\": \"True\", \"reason\": \"Built\", \"message\": \"built\", \"lastHeartbeatTime\": \"2026-01-01T00:00:00Z\", \"lastTransitionTime\": \"2026-01-01T00:00:00Z\"}],
   \"nodeInfo\": {\"osImage\": \"Talos (` + c.want[asbuilt.TalosVersionKey] + `)\", \"machineID\": \"m2\", \"systemUUID\": \"u2\", \"bootID\": \"b2\", \"kernelVersion\": \"6\", \"containerRuntimeVersion\": \"containerd://2\", \"kubeletVersion\": \"v1.36.3\", \"kubeProxyVersion\": \"\", \"operatingSystem\": \"linux\", \"architecture\": \"amd64\"}}}" >/dev/null
 `,
-		// The hour, when asked on the site's clock; asked on any other, an
-		// hour no window holds.
-		"date": "#!/bin/sh\n[ \"$TZ\" = \"" + c.zone + "\" ] && echo " + c.hour + " || echo 12\n",
 		// kubectl: a raw request through either monitoring service's proxy
 		// goes to this test's server, saying no content type, as kubectl's
 		// raw requests say none; amtool run in Alertmanager's pod asks this
@@ -761,7 +750,6 @@ func TestARollWhoseDrainIsRefusedGivesTheMachineBack(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
 	c := allOnTheVersion()
-	c.hour = "12"
 	c.replace = []string{"200"}
 	// A budget that never allows the eviction, and a drain that waits on it
 	// only briefly.
@@ -845,10 +833,9 @@ func TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing(t *testing.T) {
 		"an etcd member missing": {func(c *rollCase) {
 			c.machines = append(c.machines, rollMachine{"cp-101", "10.0.0.101", "v1.13.11", true, true, false})
 		}, "for 2 control planes"},
-		"a database of one instance":                    {func(c *rollCase) { c.instances = 1 }, "fewer than two"},
-		"a site that does not say which clock it keeps": {func(c *rollCase) { c.zone = "" }, "has no timezone"},
-		"nowhere the applications are kept":             {func(c *rollCase) { c.noApps = true }, "modules/applications was not found"},
-		"a backup that cannot be taken":                 {func(c *rollCase) { c.backup = true }, "Have every workload take a backup before the first machine goes"},
+		"a database of one instance":        {func(c *rollCase) { c.instances = 1 }, "fewer than two"},
+		"nowhere the applications are kept": {func(c *rollCase) { c.noApps = true }, "modules/applications was not found"},
+		"a backup that cannot be taken":     {func(c *rollCase) { c.backup = true }, "Have every workload take a backup before the first machine goes"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := baseRollCase()
@@ -875,18 +862,11 @@ func TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing(t *testing.T) {
 	}
 }
 
-// A run outside the window, and a run with nothing behind, change nothing
-// and are not failures: the timer fires every hour.
-func TestTheRollDoesNothingOutsideTheWindowOrWithNothingBehind(t *testing.T) {
+// A run with nothing behind changes nothing and is not a failure: one follows
+// every converge.
+func TestTheRollDoesNothingWithNothingBehind(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
-	outside := baseRollCase()
-	outside.hour = "07"
-	r := s.roll(t, outside)
-	if r.err != nil || len(r.talos) != 0 {
-		t.Errorf("outside the window the roll failed (%v) or asked Talos %v:\n%s", r.err, r.talos, r.out)
-	}
-
 	current := baseRollCase()
 	for i := range current.machines {
 		// A zone's machine behind is the converge's to rebuild, and is
@@ -895,7 +875,7 @@ func TestTheRollDoesNothingOutsideTheWindowOrWithNothingBehind(t *testing.T) {
 			current.machines[i].version = "v1.13.11"
 		}
 	}
-	r = s.roll(t, current)
+	r := s.roll(t, current)
 	if r.err != nil || len(r.upgraded()) != 0 || r.world.dispatched != 0 {
 		t.Errorf("with nothing behind the roll failed (%v), upgraded %v or ran the integration tier %d times:\n%s",
 			r.err, r.upgraded(), r.world.dispatched, r.out)
@@ -946,15 +926,13 @@ func allOnTheVersion() rollCase {
 }
 
 // Workers a converge says are behind their pool are replaced one at a time,
-// each drained and its node gone before it is built again, straight after
-// the converge and so outside the window; nothing is upgraded, and each
-// comes back Ready and taking work (epoch 05, "Replacing a worker that is
+// each drained and its node gone before it is built again; nothing is
+// upgraded, and each comes back Ready and taking work (epoch 05, "Replacing a worker that is
 // behind its pool").
 func TestARollReplacesEachWorkerBehindItsPoolOneAtATime(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
 	c := allOnTheVersion()
-	c.hour = "12"
 	c.replace = []string{"200", "201"}
 	r := s.roll(t, c)
 	if r.err != nil {
@@ -1068,13 +1046,11 @@ func (r rollResult) shutDown() []string {
 
 // Before a converge, the workers the site's config no longer has are
 // retired one at a time: drained, shut down and their nodes removed, so the
-// converge deletes machines already empty. Outside the window, since a merge
-// started it; and nothing is upgraded or replaced.
+// converge deletes machines already empty. Nothing is upgraded or replaced.
 func TestARollBeforeAConvergeRetiresTheWorkersTheConfigNoLongerHas(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
 	c := allOnTheVersion()
-	c.hour = "12"
 	c.runner = "wk-200"
 	c.keeps = 1
 	c.retireOnly = true
@@ -1157,7 +1133,6 @@ func TestARollWaitsForADisruptionBudgetToAllowTheDrain(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
 	c := allOnTheVersion()
-	c.hour = "12"
 	c.replace = []string{"200"}
 	c.guarded = "wk-200"
 	done := make(chan struct{})
