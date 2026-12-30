@@ -70,12 +70,12 @@ https://github.com/fluxcd/flux2/releases/download/v2.9.4/flux_2.9.4_linux_amd64.
 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz --hash=sha256:551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 # [end]
 
-# [fetch: go GO_VERSION=1.26.12]
-https://proxy.golang.org/golang.org/toolchain/@v/v0.0.1-go1.26.12.linux-amd64.zip --hash=sha256:b4dfe500903d8957b1fe31e1aafe907dca15443ade3e95219005614fda43c386
+# [fetch: go GO_VERSION=1.27.5]
+https://proxy.golang.org/golang.org/toolchain/@v/v0.0.1-go1.27.5.linux-amd64.zip --hash=sha256:4759eb3a2fe575e774414e1d470f4ba6306dabcd41721064d788ef09836a1476
 # [end]
 
-# [fetch: hadolint HADOLINT_VERSION=2.16.1]
-https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64 --hash=sha256:a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244
+# [fetch: hadolint HADOLINT_VERSION=2.17.0]
+https://github.com/hadolint/hadolint/releases/download/v2.17.0/hadolint-linux-x86_64 --hash=sha256:f6b18723466c74b16396a3d9a7018a7822592978a7246ddb6f4e2de1357706b3
 # [end]
 
 # [fetch: helm HELM_VERSION=4.3.3]
@@ -158,8 +158,8 @@ https://github.com/go-task/task/releases/download/v3.55.0/task_linux_amd64.tar.g
 https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz --hash=sha256:c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
 # [end]
 
-# [fetch: trufflehog TRUFFLEHOG_VERSION=3.100.1]
-https://github.com/trufflesecurity/trufflehog/releases/download/v3.100.1/trufflehog_3.100.1_linux_amd64.tar.gz --hash=sha256:b2460688116f29ce33f1afe16d14fef3fa3db928e74ba55a6c9fed392c60ad69
+# [fetch: trufflehog TRUFFLEHOG_VERSION=3.101.0]
+https://github.com/trufflesecurity/trufflehog/releases/download/v3.101.0/trufflehog_3.101.0_linux_amd64.tar.gz --hash=sha256:6e23e5a51c4be627243c31300c3b00f0aa8582d8de691c6be1d0a0b4e4108b67
 # [end]
 
 # [fetch: uv UV_VERSION=0.14.0]
@@ -244,7 +244,7 @@ pre-commit-hooks==6.0.0 --hash=sha256:76161b76d321d2f8ee2a8e0b84c30ee8443e013761
 ruamel-yaml==0.19.1 --hash=sha256:27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93 --hash=sha256:53eb66cd27849eff968ebf8f0bf61f46cdac2da1d1f3576dd4ccee9b25c31993
 # [end]
 
-# [pypi: semgrep SEMGREP_VERSION=1.189.0]
+# [pypi: semgrep SEMGREP_VERSION=1.190.0]
 annotated-types==0.8.0 --hash=sha256:13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7 --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
 anyio==4.16.0 --hash=sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026
 attrs==26.1.0 --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309 --hash=sha256:d03ceb89cb322a8fd706d4fb91940737b6642aa36998fe130a9bc96c985eff32
@@ -301,7 +301,7 @@ rich==15.0.0 --hash=sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f
 rpds-py==2026.9.1 --hash=sha256:0da298fb372dc192610a4b9ecbc68a0cd8b675bbbd1fc519d01b41cfd658333e --hash=sha256:0f045bb053c9057720d72c56dffe30dffdc05997b2897a827b9325f0ab6623fa --hash=sha256:159a7aab5c5e8b112c8830f54717ce56da1252ebdbb526f5be2df2309280b9e7 --hash=sha256:1c2d1f6da5128eabf34e963d7163a818846075a52568250d006c4c953b40f903 --hash=sha256:2c16ab111bc27c646ba8aa005d0527754edc538ebb636f0b1bf8e244b48d1945 --hash=sha256:46d80bc76b51a6c24f9944368c28d38b8bcbcea1da4f2f8d3ebc31a67e8c6ec6 --hash=sha256:4793ef7f78268b124b73fa933440f01d258bbae01de9fa53e9080c9ab0425a12 --hash=sha256:6b9bf3135b4ad5981df9a73d71a35272d650a2985ae9c2746357b24d59de2448 --hash=sha256:78326f4cb4427a56ba4996c0762b63be45f06b85f086526420d2b3a66e40f84d --hash=sha256:7868b85224291c6cb6759f9b5adb9745f486d226f62b16a614dd5a2a5ab2b35b --hash=sha256:a5cf77eb04f20b720be95265a3e00eb2a14814074255cc27069c551b2db53118 --hash=sha256:addeda51556dac7c1a2f14cda62db8b621cd12afba3091d03a96c72932387eab --hash=sha256:cdeaa99ce822dca76cfb1b993e9120c5ea212f2eb66d48950ad63c349668a018 --hash=sha256:d1028417bb44037eb3069c1009bd7b7277212876cda22fbe565b0bca9fab6d2c --hash=sha256:eac2f5dbafd585dfe31f86a23ebf0d3ba480a9d49ebc87947267b5608d4ea0cd
 ruamel-yaml==0.19.1 --hash=sha256:27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93 --hash=sha256:53eb66cd27849eff968ebf8f0bf61f46cdac2da1d1f3576dd4ccee9b25c31993
 semantic-version==2.10.0 --hash=sha256:bdabb6d336998cbb378d4b9db3a4b56a1e3235701dc05ea2690d9a997ed5041c --hash=sha256:de78a3b8e0feda74cabc54aab2da702113e33ac9d9eb9d2389bcf1f58b7d9177
-semgrep==1.189.0 --hash=sha256:9e811f0c93b0ca03a3c7400aa9ba9626ff665ca077172070a0d0f97c45f88739 --hash=sha256:d501d457e7b25f03a30f470a82d41409824d2d4ebf60934631cfe7252ababfa6 --hash=sha256:fb9b657f2602e6a3929851d53cf6d51c91ea2a0d45d1c65004da0e2c094dfcd1
+semgrep==1.190.0 --hash=sha256:6a93bd55b979c9bbb9297bc30d6df287e38ddb77fc4102ea03247075d751cadb --hash=sha256:ec352ef4803d0a934c72e04122d153ebcd4d4db2166e830a0bada2b5c5da5df1 --hash=sha256:fd5ce38bb72040db2abd2c90345342120084f121de451f1a18dc91bda112a699
 sse-starlette==4.0.1 --hash=sha256:6541e721b83e15231fff916d9880249e60a857076ef4366e0006b379584074c5 --hash=sha256:9c17694696fc98f91a5bf2b358c9e2d6c9269e44ad452f4f8feb5c124dcc9e38
 starlette==1.11.2 --hash=sha256:1b1fea89bb142be4c71d5f5570ad4f113a418c5909c5bb351a69a041a4cd89dc --hash=sha256:90b90d0111f9dee1411d613b4a57efb31e6cd8c3f506efddd5f7b15dd32e1aa1
 structlog==26.1.0 --hash=sha256:e081a26d6c373e6d201eca24eede26d8ffab07f88f477822e679183428d3d91e --hash=sha256:f63a716cbd1b1291cf7661de7794b455acfa4c43c5bcf1630e6ad5ddc1adb3b7
