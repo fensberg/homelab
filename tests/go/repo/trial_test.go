@@ -42,6 +42,7 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"Tuppr never takes an order":           {`case "$*" in *--dry-run=server*) echo "no route to host" >&2; exit 1 ;; esac`, "", "Tuppr takes no order"},
 		"the rest do not wait at all":          {`case "$order" in rest) everyone ;; esac`, "", "does not run " + from},
 		"the rest go before the tests passed":  {`case "$*" in "get talosupgrade rest"*) ;; "get talosupgrade first"*) touch "$is/late" ;; "get nodes"*) [ ! -f "$is/late" ] || { [ ! -f "$is/later" ] || everyone; touch "$is/later"; } ;; esac`, "", "our tests have not passed, and a machine was touched"},
+		"the rest wait for something else":     {`case "$*" in "get talosupgrade rest"*) echo "Pending: Pre-pulling"; exit ;; esac`, "", "never came to wait for our tests: Pending: Pre-pulling"},
 		"the first never finishes":             {`case "$*" in "get talosupgrade first"*) echo "Rebooting: one"; exit ;; esac`, "", "first was not done in 20 minutes: Rebooting: one"},
 		"Tuppr gives up on the first":          {`case "$*" in "get talosupgrade first"*) echo "Failed: one"; exit ;; esac`, "", "Tuppr gave up on first"},
 		"a machine is left without work":       {`case "$*" in "create configmap"*) echo true >"$is/10.6.0.3.off" ;; esac`, "", "was left without work"},
@@ -79,7 +80,7 @@ case "$order" in first) echo ` + to + ` >"$is/10.6.0.3"; echo again >"$is/10.6.0
 case "$*" in
 "create configmap tests-passed"*) everyone; touch "$is/passed" ;;
 "get talosupgrade first"*) echo "Completed: one" ;;
-"get talosupgrade rest"*) if [ -f "$is/passed" ]; then echo "Completed: two"; else echo "Pending: waits"; fi ;;
+"get talosupgrade rest"*) if [ -f "$is/passed" ]; then echo "Completed: two"; else echo "HealthChecking: Waiting for health checks: tests-passed"; fi ;;
 "get talosupgrade"*) echo Pending ;;
 "get nodes -o json") for machine in 10.6.0.2 10.6.0.3 10.6.0.4; do
 	printf '{"metadata": {"name": "of-%s"}, "spec": {"unschedulable": %s}, "status": {"addresses": [{"address": "%s"}], "nodeInfo": {"osImage": "Talos (%s)", "bootID": "%s"}}}' \

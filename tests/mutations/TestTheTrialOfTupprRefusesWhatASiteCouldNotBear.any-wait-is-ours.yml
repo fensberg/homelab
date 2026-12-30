@@ -1,0 +1,13 @@
+guard: TestTheTrialOfTupprRefusesWhatASiteCouldNotBear
+file: scripts/tasks/trial/tuppr.sh
+find: |2-
+  [[ $waits == "HealthChecking: Waiting for health checks: "* ]] ||
+  	fail
+replace: |2-
+  true ||
+  	fail
+mentions: "never came to wait for our tests"
+why: >
+  The first trial that passed called the rest held by our tests while Tuppr was
+  only resting between two orders. Any wait taken for ours says nothing of
+  whether our tests can hold it. (#1520)

@@ -257,6 +257,15 @@ completed first 20
 is_at "$TO" "${workers[0]}"
 is_at "$from" "$control" "${workers[1]}"
 was="$(machines)"
+# Tuppr rests of itself for two minutes after another order, and then fetches.
+# Neither is our tests holding it, so it is seen to wait for them first.
+for _ in {1..30}; do
+	waits="$(phase rest)"
+	[[ $waits != "HealthChecking: Waiting for health checks: "* ]] || break
+	sleep 10
+done
+[[ $waits == "HealthChecking: Waiting for health checks: "* ]] ||
+	fail "the rest never came to wait for our tests: $waits"
 untouched "our tests have not passed" "$was"
 echo "$first moved and the rest wait: $(phase rest)"
 
