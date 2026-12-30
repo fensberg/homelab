@@ -1,0 +1,8 @@
+guard: TestGrafanaIsToldWhereItsDataIsBeforeItStarts
+file: infrastructure/controllers/kube-prometheus-stack.yaml
+find: "          watchMethod: LIST"
+replace: "          watchMethod: WATCH"
+mentions: "goes on watching (WATCH) and never ends"
+why: >
+  What runs before Grafana has to end, or Grafana never starts. The chart
+  watches unless it is told not to.
