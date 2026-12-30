@@ -1310,48 +1310,49 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 
 ## History
 
-| Date       | What happened                                                                                                                                                                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-12-17 | The operator finds Talos three months behind. #1098 is filed and parked                                                                                                        |
-| 2026-12-22 | Taken up: Renovate alone, on GitHub's runner. Approved and configured (#1186, #1190)                                                                                           |
-| 2026-12-23 | The workflow, and the first pull requests (#1195, #1197). Renovate could not update its own pull requests, and said nothing (#1208)                                            |
-| 2026-12-23 | A refused update is found and set aside by the run (#1223, #1230, #1232). The agent may add commits to one (#1235)                                                             |
-| 2026-12-23 | The operator is shown the 40 versions switched off, and wants a check that refuses any version out of reach, before more is built. It finds 255 (#1236, #1239, #1240)          |
-| 2026-12-23 | Go, npm and the providers move here, and leave Dependabot (#1241 to #1248)                                                                                                     |
-| 2026-12-24 | Charts and images (#1250 to #1264). What a chart makes becomes a project of its own (#1262)                                                                                    |
-| 2026-12-24 | Signing is brought forward, because a workflow on a branch can write to the registry (#1267 to #1272). Then the actions (#1265)                                                |
-| 2026-12-24 | Node, Renovate itself, Cilium, the cloud controllers, Talos, Kubernetes and Flux (#1286, #1287, #1289, #1290, #1293). A refused update no longer reads as a failed run (#1284) |
-| 2026-12-25 | The check that no version is out of reach merges at zero gaps (#1240). Announced fixes skip the wait (#1296, #1297, #1300)                                                     |
-| 2026-12-25 | The checks find their image by what it is made from (#1303). Downloads fail in several runs. The estate's runners stop (#1307)                                                 |
-| 2026-12-26 | The runners' design and the cache are agreed, the new runner version merges (#1308), deploys run again (#1311), and this record is made                                        |
-| 2026-12-26 | The whole flow is reviewed before more is built. The shared security pull request goes, and two pieces are parked. The clean run is next                                       |
-| 2026-12-26 | The first try at a clean run is red: ten pull requests have no lock after a bad minute at GitHub. What it showed is mended, and security fixes say how bad they are            |
-| 2026-12-27 | `uv` takes over the Python packages the tools bring (#1034), after our own resolver for it was built and closed (#1364). One rule is to pick every version (#1299)             |
-| 2026-12-27 | The first `uv.lock` shows GitHub the flaws in what Checkov brings. It is to be replaced, and `uv` waits for that (#1368)                                                       |
-| 2026-12-27 | Seven rules of our own hold what only Checkov held (#1372), and Checkov is taken out, with 61 Python packages only it brought                                                  |
-| 2026-12-27 | Taking Checkov out (#1373) leaves one serious flaw in what the Python tools bring. It is accepted by name, and `uv` goes ahead (#1368)                                         |
-| 2026-12-27 | One rule picks every version (#1299): serious flaws and lines that are over are left out, and a tool with a serious flaw nothing newer mends goes back                         |
-| 2026-12-27 | The Gateway API's definitions come from their own project, because the newest Traefik needs newer ones than its own chart carries (#1339)                                      |
-| 2026-12-27 | Nothing is proposed that needs more than we run, whatever kind of thing it is, after one of four Go packages held up the rest (#1254)                                          |
-| 2026-12-28 | A fix goes to the latest safe version and not the smallest, found when 13 open pull requests were read one by one: Node, pnpm and Cilium were each behind a safer one          |
-| 2026-12-28 | An update that was set aside stayed in the code of #1234, which no longer named it. A run now decides first, and builds such a pull request from `main` (#1398)                |
-| 2026-12-28 | A new Kubernetes was green, though a site that stands refuses it: nothing had planned it. A change to any file the modules read is planned now (#1402)                         |
-| 2026-12-28 | An update to what a site runs is refused until a check has run it over the version before (#1409): three open ones were green with nothing having started them                 |
-| 2026-12-29 | The charts we install are kept here, so what they make of our settings is tested and no person has to read each new one (#1409)                                                |
-| 2026-12-29 | A run that had no problem ended red: it could not take its own cache away, which is its image's user's. The image takes it away now (#1400)                                    |
-| 2026-12-29 | An update of a provider, an action or a tool that no check of a pull request uses is refused, and tests hold the lists to the workflows (#1449, #1466)                         |
-| 2026-12-29 | Each version is to be written in one place, agreed with the operator. cloudflared is the first: the order writes the site's image from its pin (#1446)                         |
-| 2026-12-29 | An exact version written in more than one file is refused, a tool and its image read as one thing (#1446)                                                                      |
-| 2026-12-29 | Each action's commit is written once: the list that proves the setting reaches ours, and no rule passes it by any more (#1446)                                                 |
-| 2026-12-29 | An update that nothing here has run leaves the shared pull request at the next run, by the rule that refuses it (#1446)                                                        |
-| 2026-12-29 | The mock-up takes each update back, and has to refuse one that cannot start, so its green says both that it works and that a revert would (#1409)                              |
-| 2026-12-29 | Traefik can be tried, the second chart that can. Reading the charts from the packages kept here was tried and taken back (#1409)                                               |
-| 2026-12-30 | The monitoring can be tried, the third, with a stand-in for what a site has before its charts (#1409)                                                                          |
-| 2026-12-30 | OpenEBS can be tried, the fourth. An update is judged against the version of its own chart, and no other chart (#1409)                                                         |
-| 2026-12-30 | The mock-up tries only the charts that moved. For Cilium it is to run Cilium's own checker (#1409)                                                                             |
-| 2026-12-30 | Cilium can be tried, the fifth, with its own check of a cluster (#1409)                                                                                                        |
-| 2026-12-30 | Talos can be tried, by its own tools, and each update goes through four steps and not five (#1409, #1495)                                                                      |
-| 2026-12-30 | Proxmox is to be updated by the engine as well, by the host itself, after Kubernetes (#1499)                                                                                   |
+| Date       | What happened                                                                                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-17 | The operator finds Talos three months behind. #1098 is filed and parked                                                                                                               |
+| 2026-12-22 | Taken up: Renovate alone, on GitHub's runner. Approved and configured (#1186, #1190)                                                                                                  |
+| 2026-12-23 | The workflow, and the first pull requests (#1195, #1197). Renovate could not update its own pull requests, and said nothing (#1208)                                                   |
+| 2026-12-23 | A refused update is found and set aside by the run (#1223, #1230, #1232). The agent may add commits to one (#1235)                                                                    |
+| 2026-12-23 | The operator is shown the 40 versions switched off, and wants a check that refuses any version out of reach, before more is built. It finds 255 (#1236, #1239, #1240)                 |
+| 2026-12-23 | Go, npm and the providers move here, and leave Dependabot (#1241 to #1248)                                                                                                            |
+| 2026-12-24 | Charts and images (#1250 to #1264). What a chart makes becomes a project of its own (#1262)                                                                                           |
+| 2026-12-24 | Signing is brought forward, because a workflow on a branch can write to the registry (#1267 to #1272). Then the actions (#1265)                                                       |
+| 2026-12-24 | Node, Renovate itself, Cilium, the cloud controllers, Talos, Kubernetes and Flux (#1286, #1287, #1289, #1290, #1293). A refused update no longer reads as a failed run (#1284)        |
+| 2026-12-25 | The check that no version is out of reach merges at zero gaps (#1240). Announced fixes skip the wait (#1296, #1297, #1300)                                                            |
+| 2026-12-25 | The checks find their image by what it is made from (#1303). Downloads fail in several runs. The estate's runners stop (#1307)                                                        |
+| 2026-12-26 | The runners' design and the cache are agreed, the new runner version merges (#1308), deploys run again (#1311), and this record is made                                               |
+| 2026-12-26 | The whole flow is reviewed before more is built. The shared security pull request goes, and two pieces are parked. The clean run is next                                              |
+| 2026-12-26 | The first try at a clean run is red: ten pull requests have no lock after a bad minute at GitHub. What it showed is mended, and security fixes say how bad they are                   |
+| 2026-12-27 | `uv` takes over the Python packages the tools bring (#1034), after our own resolver for it was built and closed (#1364). One rule is to pick every version (#1299)                    |
+| 2026-12-27 | The first `uv.lock` shows GitHub the flaws in what Checkov brings. It is to be replaced, and `uv` waits for that (#1368)                                                              |
+| 2026-12-27 | Seven rules of our own hold what only Checkov held (#1372), and Checkov is taken out, with 61 Python packages only it brought                                                         |
+| 2026-12-27 | Taking Checkov out (#1373) leaves one serious flaw in what the Python tools bring. It is accepted by name, and `uv` goes ahead (#1368)                                                |
+| 2026-12-27 | One rule picks every version (#1299): serious flaws and lines that are over are left out, and a tool with a serious flaw nothing newer mends goes back                                |
+| 2026-12-27 | The Gateway API's definitions come from their own project, because the newest Traefik needs newer ones than its own chart carries (#1339)                                             |
+| 2026-12-27 | Nothing is proposed that needs more than we run, whatever kind of thing it is, after one of four Go packages held up the rest (#1254)                                                 |
+| 2026-12-28 | A fix goes to the latest safe version and not the smallest, found when 13 open pull requests were read one by one: Node, pnpm and Cilium were each behind a safer one                 |
+| 2026-12-28 | An update that was set aside stayed in the code of #1234, which no longer named it. A run now decides first, and builds such a pull request from `main` (#1398)                       |
+| 2026-12-28 | A new Kubernetes was green, though a site that stands refuses it: nothing had planned it. A change to any file the modules read is planned now (#1402)                                |
+| 2026-12-28 | An update to what a site runs is refused until a check has run it over the version before (#1409): three open ones were green with nothing having started them                        |
+| 2026-12-29 | The charts we install are kept here, so what they make of our settings is tested and no person has to read each new one (#1409)                                                       |
+| 2026-12-29 | A run that had no problem ended red: it could not take its own cache away, which is its image's user's. The image takes it away now (#1400)                                           |
+| 2026-12-29 | An update of a provider, an action or a tool that no check of a pull request uses is refused, and tests hold the lists to the workflows (#1449, #1466)                                |
+| 2026-12-29 | Each version is to be written in one place, agreed with the operator. cloudflared is the first: the order writes the site's image from its pin (#1446)                                |
+| 2026-12-29 | An exact version written in more than one file is refused, a tool and its image read as one thing (#1446)                                                                             |
+| 2026-12-29 | Each action's commit is written once: the list that proves the setting reaches ours, and no rule passes it by any more (#1446)                                                        |
+| 2026-12-29 | An update that nothing here has run leaves the shared pull request at the next run, by the rule that refuses it (#1446)                                                               |
+| 2026-12-29 | The mock-up takes each update back, and has to refuse one that cannot start, so its green says both that it works and that a revert would (#1409)                                     |
+| 2026-12-29 | Traefik can be tried, the second chart that can. Reading the charts from the packages kept here was tried and taken back (#1409)                                                      |
+| 2026-12-30 | The monitoring can be tried, the third, with a stand-in for what a site has before its charts (#1409)                                                                                 |
+| 2026-12-30 | OpenEBS can be tried, the fourth. An update is judged against the version of its own chart, and no other chart (#1409)                                                                |
+| 2026-12-30 | The mock-up tries only the charts that moved. For Cilium it is to run Cilium's own checker (#1409)                                                                                    |
+| 2026-12-30 | Cilium can be tried, the fifth, with its own check of a cluster (#1409)                                                                                                               |
+| 2026-12-30 | Talos can be tried, by its own tools, and each update goes through four steps and not five (#1409, #1495)                                                                             |
+| 2026-12-30 | Proxmox is to be updated by the engine as well, by the host itself, after Kubernetes (#1499)                                                                                          |
+| 2026-12-30 | The first run with every mock-up: Cilium, Traefik, the monitoring and OpenEBS were tried and let through. Talos stopped at a broken download, whose second fetch never worked (#1442) |
 
 ## Deferred
 

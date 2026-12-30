@@ -191,9 +191,10 @@ case "$*" in *"get helmrelease/"*) cat "$runs" ;; esac`,
 *" upgrade "*) echo "$2 $7" >>` + calls + `.put ;;
 "image k8s-bundle"*) echo registry.k8s.io/pause:3.10.2; echo ghcr.io/siderolabs/kubelet:v1 ;;
 "image cache-create"*) cat >` + calls + `.images
-	blobs="$(sed -E 's/.*--image-cache-path ([^ ]+).*/\1/' <<<"$*")/blob"; mkdir -p "$blobs"
-	# As talosctl does it: what is there already is not fetched, whole or not.
-	[ -f "$blobs/sha256-` + hash + `" ] || printf %s "${arrives:-` + image + `}" >"$blobs/sha256-` + hash + `" ;;
+	kept="$(sed -E 's/.*--image-cache-path ([^ ]+).*/\1/' <<<"$*")"; blobs="$kept/blob"
+	[ ! -e "$kept" ] || { echo "image cache path $kept already exists, use --force to remove and use the path" >&2; exit 1; }
+	mkdir -p "$blobs"
+	printf %s "${arrives:-` + image + `}" >"$blobs/sha256-` + hash + `" ;;
 "cluster create"*) state="$(sed -E 's/.*--state ([^ ]+).*/\1/' <<<"$*")/mock-up"; mkdir -p "$state"; echo "what the machine said last" >"$state/mock-up-worker-1.log"; touch "$(sed -E 's/.*--talosconfig ([^ ]+).*/\1/' <<<"$*")" ;;
 *" kubeconfig "*) touch "${!#}" ;;
 *"image pull"*) case "${!#}" in ` + c.pulls + `) ;; *) echo "could not pull ${!#}" >&2; exit 1 ;; esac ;;

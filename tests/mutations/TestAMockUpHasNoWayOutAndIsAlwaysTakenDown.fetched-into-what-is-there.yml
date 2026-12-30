@@ -1,0 +1,9 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'keep_images "$work/images-again"'
+replace: 'keep_images "$work/images-kept"'
+mentions: "already exists, use --force"
+why: >
+  talosctl writes to no directory that is there already, so a second fetch
+  into the first one's fails at once, and so does the update it was for. It
+  did on the first update of Talos that was tried. (#1442)
