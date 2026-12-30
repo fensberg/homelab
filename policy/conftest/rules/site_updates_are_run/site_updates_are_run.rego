@@ -107,6 +107,7 @@ tools := {
 # a new one. One a check comes to use moves to tools, above.
 used_first_by := {
 	"AGE_VERSION": "The next backup of a site's state",
+	"CILIUM_CLI_VERSION": "The next trial of an update of Cilium",
 	"RCLONE_DEB_VERSION": "The next backup of a site's state",
 	"TALOSCTL_VERSION": "The next converge of a site",
 	"UV_VERSION": "The next run of Renovate",
