@@ -79,11 +79,9 @@ holds up everything else:
    decision after it is judged against those numbers. Then the roll proved
    in the wild: the first real roll, v1.13.9 to v1.13.11, and a revert that
    rolls the machines back. No dry run first (the operator, 2026-12-02).
-   The roll's window is still left to GitHub's schedule, which mostly
-   misses it (#940). The site's own alarm comes with the site running its
-   own work, in [15](15-expiring-keys.md), and not as a bridge before it
-   (2026-12-07). Then the shared address for the control planes (#316) and
-   replacing a control plane by surge, then the rest of 05: retiring
+   A merged version is rolled right after its converge, with no window and
+   no timer (2026-12-30). Then the shared address for the control planes (#316)
+   and replacing a control plane by surge, then the rest of 05: retiring
    machines and the acceptance test, the Kubernetes stage, the descheduler.
 3. **The rest of [06](06-consolidation.md), custom programs giving way to
    standard tools** (criteria 6 to 15), starting with 10 and 12.

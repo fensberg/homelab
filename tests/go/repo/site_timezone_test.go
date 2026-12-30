@@ -14,11 +14,11 @@ import (
 
 // Every site says which clock it keeps, by a name the zone database knows.
 //
-// What is done at an hour of a site's day - the machine roll's window, and
-// for the first site the expediter's release - is that hour in the site's
-// own zone, declared once in the config template. A site with no zone, or a
-// misspelt one, would be rolled on whatever clock the runner keeps, which
-// is UTC: the middle of the evening, with people on the site.
+// What is done at an hour of a site's day - for the first site, the
+// expediter's release - is that hour in the site's own zone, declared once in
+// the config template. A site with no zone, or a misspelt one, would be
+// released to on whatever clock the runner keeps, which is UTC: the middle of
+// the evening, with people on the site.
 func TestEverySiteSaysWhichClockItKeeps(t *testing.T) {
 	light(t)
 	// The config's own types: the template is the config before the vault's
