@@ -1,6 +1,6 @@
 guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
 file: scripts/tasks/mock-up.sh
-find: 'xargs rm -- <"$work/broken-off"'
+find: 'xargs cp -t "$work/images-kept/blob" -- <"$work/broken-off"'
 replace: "true"
 mentions: "did not arrive whole, twice"
 why: >
