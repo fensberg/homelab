@@ -36,10 +36,14 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"Tuppr does as it should":              {"", "", ""},
 		"a version that is not there restarts": {`case "$order" in not-there) echo again >"$is/10.6.0.4.started" ;; esac`, "", "and a machine was touched"},
 		"a version that is not there is done":  {`case "$*" in "get talosupgrade not-there -o jsonpath={.status.phase}") echo Completed; exit ;; esac`, "", "which is not there"},
-		"the order itself is refused":          {`case "$order" in not-there) echo "no such version" >&2; exit 1 ;; esac`, "", ""},
+		"the order itself is refused":          {`case "$order" in not-there) echo "the webhook denied the request: no such version" >&2; exit 1 ;; esac`, "", ""},
+		"the order does not reach Tuppr":       {`case "$order" in not-there) echo "failed calling webhook" >&2; exit 1 ;; esac`, "", "did not reach Tuppr"},
+		"Kubernetes is away for a while":       {`case "$*" in "get talosupgrade rest"*) [ ! -f "$is/passed" ] || [ -f "$is/back" ] || { touch "$is/back"; exit 1; } ;; esac`, "", ""},
+		"Tuppr never takes an order":           {`case "$*" in *--dry-run=server*) echo "no route to host" >&2; exit 1 ;; esac`, "", "Tuppr takes no order"},
 		"the rest do not wait at all":          {`case "$order" in rest) everyone ;; esac`, "", "does not run " + from},
-		"the rest go before the tests passed":  {`case "$*" in "get talosupgrade rest"*) ;; "wait talosupgrade/first"*) touch "$is/late" ;; "get nodes"*) [ ! -f "$is/late" ] || { [ ! -f "$is/later" ] || everyone; touch "$is/later"; } ;; esac`, "", "our tests have not passed, and a machine was touched"},
-		"the first never finishes":             {`case "$*" in "wait talosupgrade/first"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "", "timed out waiting"},
+		"the rest go before the tests passed":  {`case "$*" in "get talosupgrade rest"*) ;; "get talosupgrade first"*) touch "$is/late" ;; "get nodes"*) [ ! -f "$is/late" ] || { [ ! -f "$is/later" ] || everyone; touch "$is/later"; } ;; esac`, "", "our tests have not passed, and a machine was touched"},
+		"the first never finishes":             {`case "$*" in "get talosupgrade first"*) echo "Rebooting: one"; exit ;; esac`, "", "first was not done in 20 minutes: Rebooting: one"},
+		"Tuppr gives up on the first":          {`case "$*" in "get talosupgrade first"*) echo "Failed: one"; exit ;; esac`, "", "Tuppr gave up on first"},
 		"a machine is left without work":       {`case "$*" in "create configmap"*) echo true >"$is/10.6.0.3.off" ;; esac`, "", "was left without work"},
 		"the installer was another platform's": {"", `case "$*" in *"read /proc/cmdline") echo "talos.platform=other"; exit ;; esac`, "started as something else"},
 		"the configuration names another":      {"", `case "$*" in *"get machineconfig"*) echo "image: factory.talos.dev/other:` + to + `"; exit ;; esac`, "would each undo the other"},
@@ -73,7 +77,9 @@ while [ "$1" != -o ]; do shift; done; printf %s "$said" >"$2"`,
 ` + c.kubectl + `
 case "$order" in first) echo ` + to + ` >"$is/10.6.0.3"; echo again >"$is/10.6.0.3.started" ;; esac
 case "$*" in
-"create configmap tests-passed"*) everyone ;;
+"create configmap tests-passed"*) everyone; touch "$is/passed" ;;
+"get talosupgrade first"*) echo "Completed: one" ;;
+"get talosupgrade rest"*) if [ -f "$is/passed" ]; then echo "Completed: two"; else echo "Pending: waits"; fi ;;
 "get talosupgrade"*) echo Pending ;;
 "get nodes -o json") for machine in 10.6.0.2 10.6.0.3 10.6.0.4; do
 	printf '{"metadata": {"name": "of-%s"}, "spec": {"unschedulable": %s}, "status": {"addresses": [{"address": "%s"}], "nodeInfo": {"osImage": "Talos (%s)", "bootID": "%s"}}}' \

@@ -45,6 +45,12 @@ finish() {
 			kubectl -n "$namespace" logs deployment/tuppr --tail=200 || true
 			kubectl get pods --all-namespaces --output wide || true
 			kubectl get events --all-namespaces --field-selector type=Warning || true
+			echo "What each container that keeps stopping said before it did:"
+			kubectl get pods --all-namespaces -o json |
+				jq -r '.items[] | .metadata as $pod | .status.containerStatuses[]? | select(.restartCount > 0 and (.ready | not)) | "\($pod.namespace) \($pod.name) \(.name)"' |
+				while read -r of pod container; do
+					kubectl -n "$of" logs "$pod" --container "$container" --previous --tail=40 </dev/null || true
+				done
 			echo "What each machine said last:"
 			sudo tail -n 40 "$work/state/$name/$name"-*.log || true
 		fi
@@ -126,7 +132,9 @@ export TALOSCONFIG="$work/talosconfig" KUBECONFIG="$work/kubeconfig"
 ask() { "$work/talosctl" --endpoints "$control" --nodes "$@"; }
 ask "$control" kubeconfig "$KUBECONFIG"
 
-of_release modules/infrastructure/cluster/cni/cilium.yaml | kubectl apply -f -
+# This checkout's and not the release's: Talos 1.15's kernel does not run the
+# Cilium of v2026.12.57, so a site has the newer one before it moves (#1520).
+kubectl apply -f modules/infrastructure/cluster/cni/cilium.yaml
 kubectl -n kube-system rollout status daemonset/cilium --timeout=5m
 kubectl wait nodes --all --for=condition=Ready --timeout=5m
 
@@ -147,10 +155,10 @@ kubectl label namespace "$namespace" pod-security.kubernetes.io/enforce=restrict
 helm install tuppr "$chart" --version "$chart_version" --namespace "$namespace" \
 	--values "$work/values.yaml" --wait --timeout 5m
 
-# upgrade NAME VERSION [SPEC]: what Tuppr is asked, with more of its spec as
-# YAML indented by two.
+# upgrade NAME VERSION [SPEC [HOW]]: what Tuppr is asked, with more of its spec
+# as YAML indented by two, and more for kubectl.
 upgrade() {
-	kubectl apply -f - <<ORDER
+	kubectl apply ${4:+"$4"} -f - <<ORDER
 apiVersion: tuppr.home-operations.com/v1alpha1
 kind: TalosUpgrade
 metadata:
@@ -167,6 +175,24 @@ machines() {
 	kubectl get nodes -o json | jq -r '.items[] | "\(.metadata.name) \(.status.nodeInfo.osImage) \(.status.nodeInfo.bootID) \(.spec.unschedulable // false)"' | sort
 }
 phase() { kubectl get talosupgrade "$1" -o jsonpath='{.status.phase}: {.status.message}'; }
+# completed NAME MINUTES: it is done within them. What it says is printed as it
+# changes, and once a minute when it does not, so whoever watches sees that it
+# is at work.
+completed() {
+	local now="" before="" looked
+	for ((looked = 0; looked < $2 * 6; looked++)); do
+		# It does not answer while its one control plane restarts.
+		now="$(phase "$1" 2>/dev/null)" || now="Kubernetes does not answer"
+		if [ "$now" != "$before" ] || ((looked % 6 == 0)); then echo "$(date -u +%T) $1: $now"; fi
+		before="$now"
+		case "$now" in
+		Completed:*) return ;;
+		Failed:*) fail "Tuppr gave up on $1: $now" ;;
+		esac
+		sleep 10
+	done
+	fail "$1 was not done in $2 minutes: $now"
+}
 # untouched WHAT WAS: no machine changed since WAS, looked at for two minutes.
 untouched() {
 	for _ in {1..12}; do
@@ -188,18 +214,30 @@ is_at() {
 
 first="$(kubectl get nodes -o json | jq -er --arg at "${workers[0]}" '.items[] | select(any(.status.addresses[]; .address == $at)).metadata.name')"
 
+# Its pod is ready a moment before an order reaches it, and an order that did
+# not reach it is not one that it refused.
+for _ in {1..24}; do
+	if answer="$(upgrade answers "$TO" "" --dry-run=server 2>&1)"; then
+		answer=""
+		break
+	fi
+	sleep 5
+done
+[ -z "$answer" ] || fail "Tuppr takes no order: $answer"
+
 echo "1. A version that is not there"
 was="$(machines)"
 # Of the same minor, so what refuses it is that it is not there.
 missing="${from%.*}.99"
-if upgrade not-there "$missing"; then
+if answer="$(upgrade not-there "$missing" 2>&1)"; then
 	untouched "$missing is not there" "$was"
 	echo "nothing was touched, and it says: $(phase not-there)"
 	[ "$(kubectl get talosupgrade not-there -o jsonpath='{.status.phase}')" != Completed ] ||
 		fail "it says that it moved the machines to $missing, which is not there"
 	kubectl delete talosupgrade not-there --wait --timeout=2m
 else
-	echo "the order itself was refused"
+	grep -qF "denied the request" <<<"$answer" || fail "the order for $missing did not reach Tuppr: $answer"
+	echo "the order itself was refused: $answer"
 fi
 
 echo "2. One worker first"
@@ -215,7 +253,7 @@ upgrade rest "$TO" "  healthChecks:
       namespace: default
       expr: object.data.on == '$TO'
       description: the integration tests passed with the first worker moved"
-kubectl wait talosupgrade/first --for=jsonpath='{.status.phase}'=Completed --timeout=20m
+completed first 20
 is_at "$TO" "${workers[0]}"
 is_at "$from" "$control" "${workers[1]}"
 was="$(machines)"
@@ -224,7 +262,7 @@ echo "$first moved and the rest wait: $(phase rest)"
 
 echo "3. The rest, once the tests have passed"
 kubectl create configmap tests-passed --namespace default --from-literal="on=$TO"
-kubectl wait talosupgrade/rest --for=jsonpath='{.status.phase}'=Completed --timeout=40m
+completed rest 40
 is_at "$TO" "$control" "${workers[@]}"
 kubectl wait nodes --all --for=condition=Ready --timeout=5m
 if grep -q ' true$' <<<"$(machines)"; then fail "a machine was left without work: $(machines | paste -sd ';')"; fi

@@ -1,0 +1,9 @@
+guard: TestTheTrialOfTupprRefusesWhatASiteCouldNotBear
+file: scripts/tasks/trial/tuppr.sh
+find: 'fail "the order for $missing did not reach Tuppr: $answer"'
+replace: "true"
+mentions: "did not reach Tuppr"
+why: >
+  The first trial took an order that never reached Tuppr for one that Tuppr
+  refused, and so said that a version that is not there is refused with nothing
+  having looked. (#1520)
