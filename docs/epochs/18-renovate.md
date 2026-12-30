@@ -755,9 +755,10 @@ could hold back others with nobody knowing.
 - **The job is one of the merge gate's own (2026-12-29).** It was a workflow
   with a list of the files that start it, and nothing waited for it. Now
   `tests passed` does, and takes a mock-up that was skipped as passed only
-  when the question was answered with nothing to try. The job tries every
-  chart that has a test. Naming the ones that moved is worth its line in
-  `main-gate` once the job takes too long.
+  when the question was answered with nothing to try. It tries the charts
+  that moved (2026-12-30). It tried every chart that has a test until there
+  were four, which took 23 of its 30 minutes. A change to the mock-up itself
+  still tries them all.
 - **An update is taken back as well (2026-12-29, the operator).** What mends a
   site after a bad update is its revert, so the mock-up does that too. In order:
   the version the site runs; the update; the site's version again; the same
@@ -805,8 +806,23 @@ could hold back others with nobody knowing.
   rule that says for that pod what it needs, as a site has.
 - **An update is judged against the version of that chart it replaces
   (2026-12-30, the operator).** Whether the charts work with one another is
-  the integration tests' question, asked of the site itself. So the job is to
-  try the charts that moved and no others, in a change of its own after this.
+  the integration tests' question, asked of the site itself. So the job
+  tries the charts that moved and no others.
+- **A tool's own checker is looked at before a check is written (2026-12-30,
+  the operator).** Cilium's opens connections before a move and says
+  afterwards whether any was cut, which is how Cilium tries its own upgrades.
+  So the mock-up is to run that, and of its checks only those of what we use:
+  connections that survive the move, pods that reach each other across
+  machines, traffic between machines encrypted, and Kubernetes' own network
+  rules. The four charts before it were looked at again for one:
+  - cert-manager's asks whether the cluster would take a Certificate, and
+    makes none. Ours is given one, which asks that and more.
+  - Traefik's says that it is running, and nothing of what it answers.
+  - The monitoring chart brings none.
+  - OpenEBS keeps an upgrade test with its source. It asks what ours does. But
+    it installs a chart that is a part of the one a site has, with settings of
+    its own, and refuses an install it did not make. So it says that OpenEBS
+    can be updated, and nothing of our settings.
 - **A chart that is tried is let through (2026-12-29).** The rule says that
   main's mock-up tries it, and `tests passed` waits for whether it works, so
   a run without those jobs is refused. An update that also changes what tries
@@ -1280,6 +1296,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-29 | Traefik can be tried, the second chart that can. Reading the charts from the packages kept here was tried and taken back (#1409)                                               |
 | 2026-12-30 | The monitoring can be tried, the third, with a stand-in for what a site has before its charts (#1409)                                                                          |
 | 2026-12-30 | OpenEBS can be tried, the fourth. An update is judged against the version of its own chart, and no other chart (#1409)                                                         |
+| 2026-12-30 | The mock-up tries only the charts that moved. For Cilium it is to run Cilium's own checker (#1409)                                                                             |
 
 ## Deferred
 

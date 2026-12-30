@@ -192,7 +192,8 @@ func TestTheGatePassesOnlyWhatEveryOwedLaneSays(t *testing.T) {
 
 // The mock-up the gate above excuses is one main's gate said there is nothing
 // for. Another gate's sites, or a mock-up built for sites of its own or not
-// built at all, and an update nothing has tried is passed for one that was.
+// built at all, or told of other charts, and an update nothing has tried is
+// passed for one that was.
 func TestTheMergeGateBuildsTheMockUpThatIsOwed(t *testing.T) {
 	light(t)
 	var workflow struct {
@@ -215,12 +216,21 @@ func TestTheMergeGateBuildsTheMockUpThatIsOwed(t *testing.T) {
 	if said := workflow.Jobs["updates-to-try"].Outputs["sites"]; asked == "" || said != "${{ steps."+asked+".outputs.sites }}" {
 		t.Errorf("the sites that are owed a mock-up are %q, and are to be what main's gate:updates-to-try says", said)
 	}
+	if said := workflow.Jobs["updates-to-try"].Outputs["updates"]; said != "${{ steps."+asked+".outputs.updates }}" {
+		t.Errorf("the charts that are owed a mock-up are %q, and are to be what main's gate:updates-to-try says", said)
+	}
 	if on := workflow.Jobs["mock-up"].Strategy.Matrix["site"]; on != "${{ fromJSON(needs.updates-to-try.outputs.sites) }}" {
 		t.Errorf("a mock-up is built for %v, and is to be built for the sites that are owed one", on)
 	}
 	built := false
 	for _, s := range jobs["mock-up"].Steps {
-		built = built || (s.Run == "task mock-up" && s.If == "" && s.Env["SITE"] == "${{ matrix.site }}")
+		if s.Run != "task mock-up" || s.If != "" || s.Env["SITE"] != "${{ matrix.site }}" {
+			continue
+		}
+		built = true
+		if tries := s.Env["UPDATES"]; tries != "${{ join(fromJSON(needs.updates-to-try.outputs.updates), ' ') }}" {
+			t.Errorf("the mock-up is told to try %q, and is to try the charts that are owed one", tries)
+		}
 	}
 	if !built {
 		t.Error("the job the merge gate waits for builds no mock-up of its site")
