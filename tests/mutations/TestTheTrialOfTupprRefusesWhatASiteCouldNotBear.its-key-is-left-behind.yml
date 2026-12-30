@@ -1,0 +1,8 @@
+guard: TestTheTrialOfTupprRefusesWhatASiteCouldNotBear
+file: scripts/tasks/trial/tuppr.sh
+find: "tuppr_is 0 false"
+replace: "tuppr_is 0 true"
+mentions: "has its key with nothing to do"
+why: >
+  The key can do anything to a machine. Left there between upgrades, whoever
+  gets into the cluster finds it on any day of the year. (#1520)

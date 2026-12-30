@@ -15,7 +15,8 @@ import (
 // The trial of Tuppr says no when Tuppr does what a site could not bear
 // (#1520): a machine touched for a version that is not there, one moved before
 // our tests have passed, one that started as something else or was left without
-// work, and a configuration that a converge would put back.
+// work, a configuration that a converge would put back, and a key that is
+// there while nothing is due.
 //
 // Tuppr, the machines and the cluster are stand-ins. The files are this
 // repository's own, read as the release's.
@@ -43,6 +44,10 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"the rest do not wait at all":          {`case "$order" in rest) everyone ;; esac`, "", "does not run " + from},
 		"the rest go before the tests passed":  {`case "$*" in "get talosupgrade rest"*) ;; "get talosupgrade first"*) touch "$is/late" ;; "get nodes"*) [ ! -f "$is/late" ] || { [ ! -f "$is/later" ] || everyone; touch "$is/later"; } ;; esac`, "", "our tests have not passed, and a machine was touched"},
 		"the rest wait for something else":     {`case "$*" in "get talosupgrade rest"*) echo "Pending: Pre-pulling"; exit ;; esac`, "", "never came to wait for our tests: Pending: Pre-pulling"},
+		"its key is there before it is due":    {`case "$*" in *"wait secret/tuppr-talosconfig --for=delete"*) [ -f "$is/passed" ] || { echo "timed out waiting" >&2; exit 1; } ;; esac`, "", "has its key with nothing to do"},
+		"its key stays when it is done":        {`case "$*" in *"wait secret/tuppr-talosconfig --for=delete"*) [ ! -f "$is/passed" ] || { echo "timed out waiting" >&2; exit 1; } ;; esac`, "", "has its key with nothing to do"},
+		"it is given no key when it is due":    {`case "$*" in *"get secret tuppr-talosconfig"*) exit 1 ;; esac`, "", "was given no key"},
+		"it takes an order with no key":        {`case "$*" in *--dry-run=server*) exit ;; esac`, "", "takes an order while it is put away"},
 		"the first never finishes":             {`case "$*" in "get talosupgrade first"*) echo "Rebooting: one"; exit ;; esac`, "", "first was not done in 20 minutes: Rebooting: one"},
 		"Tuppr gives up on the first":          {`case "$*" in "get talosupgrade first"*) echo "Failed: one"; exit ;; esac`, "", "Tuppr gave up on first"},
 		"a machine is left without work":       {`case "$*" in "create configmap"*) echo true >"$is/10.6.0.3.off" ;; esac`, "", "was left without work"},
@@ -71,13 +76,17 @@ case "$file" in
 esac`,
 				"curl": `case "$*" in *talosctl*) said='` + theRelease + `' ;; *) said='` + image + `' ;; esac
 while [ "$1" != -o ]; do shift; done; printf %s "$said" >"$2"`,
-				"apt-get": "", "qemu-img": "", "helm": "", "sleep": "",
+				"apt-get": "", "qemu-img": "", "sleep": "",
+				"helm": "case \"$*\" in *talosServiceAccount.create=true*) touch " + is + "/on ;; *) rm -f " + is + "/on ;; esac",
 				"sudo": `exec "$@"`,
 				"kubectl": cluster + `order=
 [ "$*" != "apply -f -" ] || order="$(sed -n '/^kind: TalosUpgrade$/,/^spec:/ s/^  name: //p')"
 ` + c.kubectl + `
 case "$order" in first) echo ` + to + ` >"$is/10.6.0.3"; echo again >"$is/10.6.0.3.started" ;; esac
 case "$*" in
+*--dry-run=server*) [ -f "$is/on" ] || { echo "failed calling webhook" >&2; exit 1; } ;;
+*"wait secret/tuppr-talosconfig --for=delete"*) [ ! -f "$is/on" ] ;;
+*"get secret tuppr-talosconfig"*) [ -f "$is/on" ] ;;
 "create configmap tests-passed"*) everyone; touch "$is/passed" ;;
 "get talosupgrade first"*) echo "Completed: one" ;;
 "get talosupgrade rest"*) if [ -f "$is/passed" ]; then echo "Completed: two"; else echo "HealthChecking: Waiting for health checks: tests-passed"; fi ;;

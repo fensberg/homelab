@@ -10,10 +10,11 @@
 # network, and are nocloud, which the wrong installer turns into something else
 # (#1508).
 #
-# THREE QUESTIONS, in this order:
+# FOUR QUESTIONS, in this order:
 #   1. A version that is not there: no machine is touched.
 #   2. One worker goes first, and the rest wait until our tests have passed.
 #   3. Then the rest move, and each is still what it was built as.
+#   4. Its key is there while an upgrade is due, and not before or after.
 #
 # IT REACHES THE INTERNET, which the mock-up does not. Tuppr asks the registry
 # itself whether an installer is there, and waits until it is. So this is for a
@@ -152,8 +153,20 @@ VALUES
 # Its pods keep to the strictest rules Kubernetes has, or do not start.
 kubectl create namespace "$namespace"
 kubectl label namespace "$namespace" pod-security.kubernetes.io/enforce=restricted
-helm install tuppr "$chart" --version "$chart_version" --namespace "$namespace" \
-	--values "$work/values.yaml" --wait --timeout 5m
+# tuppr_is PODS KEY: how many of it run, and whether Talos makes it a key.
+tuppr_is() {
+	helm upgrade --install tuppr "$chart" --version "$chart_version" --namespace "$namespace" \
+		--values "$work/values.yaml" --set "replicaCount=$1" --set "talosServiceAccount.create=$2" \
+		--wait --timeout 5m
+}
+# Its key can do anything to a machine, and nothing less may upgrade one. So
+# with nothing due there is no key, and nothing runs that could use one.
+key=tuppr-talosconfig
+put_away() {
+	tuppr_is 0 false
+	kubectl -n "$namespace" wait "secret/$key" --for=delete --timeout=2m ||
+		fail "Tuppr has its key with nothing to do"
+}
 
 # upgrade NAME VERSION [SPEC [HOW]]: what Tuppr is asked, with more of its spec
 # as YAML indented by two, and more for kubectl.
@@ -213,6 +226,10 @@ is_at() {
 }
 
 first="$(kubectl get nodes -o json | jq -er --arg at "${workers[0]}" '.items[] | select(any(.status.addresses[]; .address == $at)).metadata.name')"
+
+put_away
+tuppr_is 1 true
+kubectl -n "$namespace" get secret "$key" -o name || fail "Tuppr is due and was given no key"
 
 # Its pod is ready a moment before an order reaches it, and an order that did
 # not reach it is not one that it refused.
@@ -280,4 +297,16 @@ for machine in "$control" "${workers[@]}"; do
 	grep -qF "$installer:$TO" <<<"$config" ||
 		fail "$machine's configuration does not name $installer:$TO, so a converge and Tuppr would each undo the other"
 done
+
+echo "4. Its key, once it is done"
+put_away
+# Whoever could still ask it for an upgrade gets no answer.
+for _ in {1..24}; do
+	answer="$(upgrade later "$TO" "" --dry-run=server 2>&1)" || break
+	answer=""
+	sleep 5
+done
+grep -qF "failed calling webhook" <<<"$answer" ||
+	fail "Tuppr takes an order while it is put away, or it was refused for something else: $answer"
+echo "its key is gone, and an order is refused: $answer"
 echo "Tuppr moved every machine from $from to $TO, one worker first."
