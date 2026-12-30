@@ -696,9 +696,12 @@ endpoints:
       Talos's Image Factory, which makes the disk image a site's machines
       start from, and the host it sends whoever asks to for the file. Talos
       publishes no checksum of these, so the image is fetched here and its
-      hash written down, and the hypervisor refuses any other (#741).
+      hash written down, and the hypervisor refuses any other (#741). cdn has
+      the files of its installers, which a site's mock-up moves its
+      machines with (#1409).
     hosts:
       - assets.factory.talos.dev:443
+      - cdn.factory.talos.dev:443
       - factory.talos.dev:443
 
   - group: version-lookup
@@ -1459,6 +1462,7 @@ egress:
       - assets.factory.talos.dev:443
       - auth.docker.io:443
       - azure.archive.ubuntu.com:80
+      - cdn.factory.talos.dev:443
       - cdn.quay.io:443
       - cdn01.quay.io:443
       - cdn02.quay.io:443
