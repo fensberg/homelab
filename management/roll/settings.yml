@@ -1,11 +1,6 @@
 ---
 # What every play of the roll reads, in one place.
 
-# The hours the roll may start a machine in, on the site's own clock: its
-# timezone in config/management.tpl.json. GitHub's timer speaks only UTC and
-# a zone may move twice a year, so the workflow fires every hour and the roll
-# decides.
-roll_window_hours: [2, 3, 4, 5]
 site_template: "{{ playbook_dir }}/../../config/management.tpl.json"
 
 # What the run is handed, by the workflow and by op run. Nothing here is a
