@@ -1,0 +1,7 @@
+guard: TestTakeDeliveryInstallsCiliumsCheckAsCilium
+file: scripts/take-delivery.sh
+find: "cilium-cli) program=cilium ;;"
+replace: "cilium-cli) program=cilium-cli ;;"
+mentions: "~/.local/bin/cilium is"
+why: >
+  The archive holds no file of the lock's name, so nothing would be installed. (#1409)
