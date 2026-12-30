@@ -1,0 +1,9 @@
+guard: TestTheTrialOfTupprRefusesWhatASiteCouldNotBear
+file: scripts/tasks/trial/tuppr.sh
+find: 'untouched "our tests have not passed" "$was"'
+replace: 'true "$was"'
+mentions: "our tests have not passed, and a machine was touched"
+why: >
+  Tuppr is asked to hold every machine but the first until the tests have
+  passed. Not looked at, it could move them all at once and the trial would
+  still say that one went first. (#1520)

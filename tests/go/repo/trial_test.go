@@ -1,0 +1,107 @@
+package repo
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"homelab/details/deliveries"
+	"homelab/tests/parsed"
+)
+
+// The trial of Tuppr says no when Tuppr does what a site could not bear
+// (#1520): a machine touched for a version that is not there, one moved before
+// our tests have passed, one that started as something else or was left without
+// work, and a configuration that a converge would put back.
+//
+// Tuppr, the machines and the cluster are stand-ins. The files are this
+// repository's own, read as the release's.
+func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
+	light(t)
+	const image, to = "the image that was ordered", "v9.9.9"
+	const theRelease = "#!/bin/bash\nexec talosctl \"$@\""
+	hash := func(of string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(of))) }
+	from := pinned(t, deliveries.TalosVersion)
+	variant, _ := repository(t).LocalIn(t, "modules/infrastructure/machine-image", "image_variant").Expr.Value(nil)
+	platform, _, _ := strings.Cut(variant.AsString(), "-")
+
+	for name, c := range map[string]struct {
+		kubectl  string // what kubectl does before what a well cluster does
+		talosctl string // and talosctl
+		refused  string // what it says when it fails; empty, it passes
+	}{
+		"Tuppr does as it should":              {"", "", ""},
+		"a version that is not there restarts": {`case "$order" in not-there) echo again >"$is/10.6.0.4.started" ;; esac`, "", "and a machine was touched"},
+		"a version that is not there is done":  {`case "$*" in "get talosupgrade not-there -o jsonpath={.status.phase}") echo Completed; exit ;; esac`, "", "which is not there"},
+		"the order itself is refused":          {`case "$order" in not-there) echo "no such version" >&2; exit 1 ;; esac`, "", ""},
+		"the rest do not wait at all":          {`case "$order" in rest) everyone ;; esac`, "", "does not run " + from},
+		"the rest go before the tests passed":  {`case "$*" in "get talosupgrade rest"*) ;; "wait talosupgrade/first"*) touch "$is/late" ;; "get nodes"*) [ ! -f "$is/late" ] || { [ ! -f "$is/later" ] || everyone; touch "$is/later"; } ;; esac`, "", "our tests have not passed, and a machine was touched"},
+		"the first never finishes":             {`case "$*" in "wait talosupgrade/first"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "", "timed out waiting"},
+		"a machine is left without work":       {`case "$*" in "create configmap"*) echo true >"$is/10.6.0.3.off" ;; esac`, "", "was left without work"},
+		"the installer was another platform's": {"", `case "$*" in *"read /proc/cmdline") echo "talos.platform=other"; exit ;; esac`, "started as something else"},
+		"the configuration names another":      {"", `case "$*" in *"get machineconfig"*) echo "image: factory.talos.dev/other:` + to + `"; exit ;; esac`, "would each undo the other"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			is := t.TempDir()
+			for _, machine := range []string{"10.6.0.2", "10.6.0.3", "10.6.0.4"} {
+				for file, holds := range map[string]string{"": from, ".started": "once", ".off": "false"} {
+					if err := os.WriteFile(filepath.Join(is, machine+file), []byte(holds+"\n"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			calls := filepath.Join(is, "calls")
+			cluster := `is=` + is + `
+everyone() { for machine in 10.6.0.2 10.6.0.3 10.6.0.4; do echo ` + to + ` >"$is/$machine"; echo again >"$is/$machine.started"; done; }
+`
+			path := fakeTools(t, map[string]string{
+				"git": `file="$PWD/${2#*:}"
+case "$file" in
+*disk-images.json) sed -E 's/"[0-9a-f]{64}"/"` + hash(image) + `"/' "$file" ;;
+*deliveries.lock) sed -E '/^# .fetch: talosctl /,/^# .end/ s/sha256:.*/sha256:` + hash(theRelease) + `/' "$file" ;;
+*) cat "$file" ;;
+esac`,
+				"curl": `case "$*" in *talosctl*) said='` + theRelease + `' ;; *) said='` + image + `' ;; esac
+while [ "$1" != -o ]; do shift; done; printf %s "$said" >"$2"`,
+				"apt-get": "", "qemu-img": "", "helm": "", "sleep": "",
+				"sudo": `exec "$@"`,
+				"kubectl": cluster + `order=
+[ "$*" != "apply -f -" ] || order="$(sed -n '/^kind: TalosUpgrade$/,/^spec:/ s/^  name: //p')"
+` + c.kubectl + `
+case "$order" in first) echo ` + to + ` >"$is/10.6.0.3"; echo again >"$is/10.6.0.3.started" ;; esac
+case "$*" in
+"create configmap tests-passed"*) everyone ;;
+"get talosupgrade"*) echo Pending ;;
+"get nodes -o json") for machine in 10.6.0.2 10.6.0.3 10.6.0.4; do
+	printf '{"metadata": {"name": "of-%s"}, "spec": {"unschedulable": %s}, "status": {"addresses": [{"address": "%s"}], "nodeInfo": {"osImage": "Talos (%s)", "bootID": "%s"}}}' \
+		"$machine" "$(cat "$is/$machine.off")" "$machine" "$(cat "$is/$machine")" "$(cat "$is/$machine.started")"
+done | jq -s '{items: .}' ;;
+esac`,
+				"talosctl": cluster + `echo "$*" >>` + calls + "\n" + c.talosctl + `
+case "$*" in
+"cluster create"*) mkdir -p "$(sed -E 's/.*--state ([^ ]+).*/\1/' <<<"$*")"; touch "$(sed -E 's/.*--talosconfig ([^ ]+).*/\1/' <<<"$*")" ;;
+*" kubeconfig "*) touch "${!#}" ;;
+*" version --short") echo "Tag: $(cat "$is/$4")" ;;
+*"read /proc/cmdline") echo "console=ttyS0 talos.platform=` + platform + ` slab_nomerge" ;;
+*"get machineconfig"*) sed -n 's/^  image: \(.*\):v.*/image: \1:` + to + `/p' "$is/named" ;;
+esac
+case "$*" in "cluster create"*) cp "$(grep -oE '[^@ ]+/installer.yaml' <<<"$*")" "$is/named" ;; esac`,
+			})
+			stdout, stderr, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + path, "SITE=site0", "TO=" + to}}, "bash", "scripts/tasks/trial/tuppr.sh")
+			said := string(stdout) + string(stderr)
+			if c.refused == "" && err != nil {
+				t.Fatalf("it failed: %v\n%s", err, said)
+			}
+			if c.refused != "" && (err == nil || !strings.Contains(said, c.refused)) {
+				t.Errorf("it did not fail saying %q: %v\n%s", c.refused, err, said)
+			}
+			// The machines are gone however it ends.
+			if asked, _ := os.ReadFile(calls); !strings.Contains(string(asked), "cluster destroy") {
+				t.Errorf("the machines were left standing:\n%s", asked)
+			}
+		})
+	}
+}

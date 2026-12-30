@@ -974,6 +974,13 @@ tasks:
     cmds:
       - SITE="{{.SITE}}" UPDATES="{{.UPDATES}}" bash scripts/tasks/mock-up.sh
 
+  trial:tuppr:
+    desc: "Have Tuppr upgrade three throwaway machines like a site's, one worker first (SITE=, TO=v1.15.0)"
+    requires:
+      vars: [SITE, TO]
+    cmds:
+      - SITE="{{.SITE}}" TO="{{.TO}}" bash scripts/tasks/trial/tuppr.sh
+
   sites:
     desc: "List the sites the config declares, as sites=<JSON list> (or SITE= alone)"
     cmds:
