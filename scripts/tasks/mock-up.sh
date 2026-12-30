@@ -186,8 +186,8 @@ for update in "${updates[@]}"; do
 		echo "$update $side: $version"
 	done
 	# The update with every image under a name nobody has. It is given up on
-	# soon, but not before a machine can say why: with no way out, that takes
-	# it a minute, two tries of thirty seconds.
+	# soon. A machine can take longer than that to say why, and is_refused
+	# waits for it.
 	gone_from "$work/$update.after.rendered" >"$work/$update.gone"
 	jq --slurpfile gone "$work/$update.gone" 'if .kind == "HelmRelease"
 		then .spec.timeout = "2m" | .spec.postRenderers += [{kustomize: {images: $gone[0]}}] else . end' \
@@ -398,8 +398,10 @@ takes_over() {
 	fi
 }
 
-# is_refused FILE: what FILE tells is given and refused, after time enough for a
-# machine to say why. Why goes in waits.
+# is_refused FILE: what FILE tells is given and refused. Why goes in waits, once
+# a machine has said that an image is not there, or has had three minutes more
+# to say it. With no way out that takes it a minute as a rule, and took longer
+# than two on 2026-12-30.
 is_refused() {
 	if [ "$update" = "$the_machines" ]; then
 		# Before anything on the machine changes, so one is enough.
@@ -412,8 +414,12 @@ is_refused() {
 	else
 		kubectl -n "$namespace" wait "helmrelease/$update" --for=condition=Ready=false --timeout=5m || return 1
 	fi
-	waits="$(kubectl -n "$namespace" get pods -o \
-		jsonpath='{.items[*].status.initContainerStatuses[*].state.waiting.reason} {.items[*].status.containerStatuses[*].state.waiting.reason}')"
+	for _ in {1..36}; do
+		waits="$(kubectl -n "$namespace" get pods -o \
+			jsonpath='{.items[*].status.initContainerStatuses[*].state.waiting.reason} {.items[*].status.containerStatuses[*].state.waiting.reason}')"
+		[[ $waits != *ImagePull* ]] || return 0
+		sleep 5
+	done
 }
 
 # put STEP SIDE: the update's chart as that side has it, which has to work.
