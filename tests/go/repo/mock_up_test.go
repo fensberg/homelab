@@ -453,17 +453,18 @@ func TestTheMonitoringWorksWhenGrafanaShowsWhatOurRulesComeTo(t *testing.T) {
 	light(t)
 	const shown = `{"data": {"result": [{"value": [1, "1"]}]}}`
 	for name, c := range map[string]struct {
-		step   string
-		shows  string
-		asked  []string // whose rule and target it is asked for
-		passes bool
+		step  string
+		shows string
+		asked []string // whose rule and target it is asked for
+		says  string   // what it says when it fails
 	}{
-		"before an update":             {"before", shown, []string{"before"}, true},
-		"after it":                     {"after", shown, []string{"after", "before"}, true},
-		"taken back":                   {"back", shown, []string{"back", "before"}, true},
-		"taken back from a broken one": {"again", shown, []string{"again", "before"}, true},
-		"nothing comes of them":        {"before", `{"data": {"result": []}}`, []string{"before"}, false},
-		"Grafana does not answer":      {"before", "", []string{"before"}, false},
+		"before an update":             {"before", shown, []string{"before"}, ""},
+		"after it":                     {"after", shown, []string{"after", "before"}, ""},
+		"taken back":                   {"back", shown, []string{"back", "before"}, ""},
+		"taken back from a broken one": {"again", shown, []string{"again", "before"}, ""},
+		"nothing comes of them":        {"before", `{"data": {"result": []}}`, []string{"before"}, "Grafana does not show"},
+		"Grafana does not answer":      {"before", "", []string{"before"}, "Its last answer: none"},
+		"its operator makes none":      {"before", "why not", nil, "the operator makes no prometheus: why not"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			calls := filepath.Join(t.TempDir(), "calls")
@@ -471,11 +472,11 @@ func TestTheMonitoringWorksWhenGrafanaShowsWhatOurRulesComeTo(t *testing.T) {
 				"date":  "echo 100",
 				"sleep": "",
 				"kubectl": `echo "$*" >>` + calls + `
-case "$1" in apply) cat >/dev/null ;; get) echo '` + c.shows + `' ;; esac`,
+case "$1 $3" in "apply "*) cat >/dev/null ;; "get "* | *" get") echo '` + c.shows + `' ;; *" wait") [ '` + c.shows + `' != "why not" ] ;; esac`,
 			})
 			out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + path}}, "bash", "scripts/tasks/mock-up/works/kube-prometheus-stack.sh", c.step)
-			if (err == nil) != c.passes {
-				t.Errorf("it passed = %v, want %v: %v\n%s%s", err == nil, c.passes, err, out, errs)
+			if passes := c.says == ""; (err == nil) != passes || !strings.Contains(string(errs), c.says) {
+				t.Errorf("it passed = %v, want %v, saying %q: %v\n%s%s", err == nil, passes, c.says, err, out, errs)
 			}
 			body, _ := os.ReadFile(calls)
 			var asked, want, awaited []string
@@ -500,6 +501,9 @@ case "$1" in apply) cat >/dev/null ;; get) echo '` + c.shows + `' ;; esac`,
 			}
 			if !slices.Equal(asked, want) {
 				t.Errorf("it was asked\n%s\nwant\n%s", strings.Join(asked, "\n"), strings.Join(want, "\n"))
+			}
+			if c.asked == nil {
+				return
 			}
 			for _, one := range []string{"prometheus", "alertmanager"} {
 				for _, wait := range []string{

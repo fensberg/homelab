@@ -16,7 +16,11 @@ since="$(date +%s)"
 # Its operator replaces these two, and says nothing to Helm of when. Until it
 # has, the version before still answers.
 for one in prometheus alertmanager; do
-	kubectl -n monitoring wait "$one/kube-prometheus-stack-$one" --for=condition=Reconciled --timeout=5m
+	if ! kubectl -n monitoring wait "$one/kube-prometheus-stack-$one" --for=condition=Reconciled --timeout=5m; then
+		echo "::error::the operator makes no $one: $(kubectl -n monitoring get "$one/kube-prometheus-stack-$one" \
+			-o jsonpath='{.status.conditions[?(@.type=="Reconciled")].message}')" >&2
+		exit 1
+	fi
 	kubectl -n monitoring rollout status "statefulset/$one-kube-prometheus-stack-$one" --timeout=5m
 done
 

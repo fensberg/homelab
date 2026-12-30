@@ -11,8 +11,17 @@ metadata:
     # As modules/infrastructure/platform/monitoring.tf has it, and why.
     pod-security.kubernetes.io/enforce: privileged
 ---
-# The disk Prometheus keeps its data on. It is on a worker's second disk
-# (worker.yaml), and says it is of the kind a site's settings ask for.
+# The kind of disk a site's settings ask for. Prometheus's operator makes no
+# Prometheus before the kind is there. Nothing makes a disk of it here.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: outlives-a-machine
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: WaitForFirstConsumer
+---
+# So this is the one there is, for Prometheus to keep its data on. It is a
+# worker's second disk (worker.yaml).
 apiVersion: v1
 kind: PersistentVolume
 metadata:
