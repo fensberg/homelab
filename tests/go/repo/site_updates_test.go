@@ -18,7 +18,7 @@ import (
 // terminal. The rule's own tests hold what it refuses; this holds that it is
 // asked, and is handed the versions as the files have them.
 func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
-	heavy(t, "runs Semgrep, OPA and Conftest over seven changes, three times each, seconds a time")
+	heavy(t, "runs Semgrep, OPA and Conftest over eight changes, three times each, seconds a time")
 	// covers: shell:scripts/tasks/gate/weakening/judge.sh
 	root := repository(t).CopyOf(t,
 		"scripts/tasks/gate/weakening.sh",
@@ -58,6 +58,12 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 	root.Write(t, versions, "# what is pinned\nGO_VERSION=1.0.0\nTALOS_VERSION=v1.0.0\n")
 	// Something says how to tell that chart x works, and nothing that the other does.
 	root.Write(t, "scripts/tasks/mock-up/works/x.sh", "true\n")
+	// The network is no chart to Flux: a converge applies the file it is in.
+	agents := func(version string) string {
+		return "apiVersion: apps/v1\nkind: DaemonSet\nmetadata:\n  name: cilium\nspec:\n  template:\n    spec:\n      containers:\n        - image: cilium:" + version + "\n"
+	}
+	root.Write(t, deliveries.NetworkPath, agents("1.0.0"))
+	root.Write(t, "scripts/tasks/mock-up/works/cilium.sh", "true\n")
 	root.Commit(t, "main")
 	main := git("rev-parse", "HEAD")
 
@@ -68,6 +74,7 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 		by               string // what is refused, as Renovate moves it
 	}{
 		{"chart", chart, at("2.0.0"), "", `["x"]`, "[]"},
+		{"network", deliveries.NetworkPath, agents("2.0.0"), "", `["cilium"]`, "[]"},
 		{"untried", untried, strings.ReplaceAll(at("2.0.0"), "name: x", "name: other"), "HelmRelease other moves to another version", "[]", `["` + untried + `"]`},
 		{"talos", versions, "GO_VERSION=1.0.0\nTALOS_VERSION=v2.0.0\n", "TALOS_VERSION moves to another version (v1.0.0 to v2.0.0)", "[]", `["TALOS_VERSION"]`},
 		{"unreadable", chart, "kind: [\n", chart + " after this change could not be read", "[]", "[]"},

@@ -820,6 +820,11 @@ could hold back others with nobody knowing.
   how many ran is counted. And it looks only for the encryption Cilium says there
   is, so that is asked first. The check's pods do not say what they need, so the
   rule that says it for OpenEBS's pods is there for these too.
+- **An update of Cilium that was tried is let through (2026-12-30).** The rule
+  let through a chart that Flux moves and nothing else, so it refused Cilium's
+  though the mock-up could try it. Now what moves in the network's own file is
+  tried. Its pin is let through only beside that file: alone, it is a version
+  nothing has run.
 - **An update is judged against the version of that chart it replaces
   (2026-12-30, the operator).** Whether the charts work with one another is
   the integration tests' question, asked of the site itself. So the job

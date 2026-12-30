@@ -156,6 +156,50 @@ test_a_change_to_what_tries_it_is_not_let_through_with_it if {
 	}
 }
 
+network := "modules/infrastructure/cluster/cni/cilium.yaml"
+
+agent(image) := {"kind": "DaemonSet", "metadata": {"name": "cilium"}, "spec": {"template": {"spec": {"containers": [{"image": image}]}}}}
+
+new_network := file(network, "M", [agent("c:1")], [agent("c:2")])
+
+new_pin := env({"CILIUM_VERSION": "1"}, {"CILIUM_VERSION": "2"})
+
+test_the_network_is_let_through_when_it_is_tried if {
+	moves := [new_network, new_pin]
+	site_updates_are_run.to_try == {"cilium"} with input as tried(moves, ["cilium"])
+	count(site_updates_are_run.deny) == 0 with input as tried(moves, ["cilium"])
+	site_updates_are_run.to_try == set() with input as tried(moves, ["traefik"])
+	count(site_updates_are_run.deny) == 2 with input as tried(moves, ["traefik"])
+}
+
+# The mock-up moves what the file has. A pin that moves without it has been
+# tried by nothing.
+test_the_networks_pin_alone_is_still_refused if {
+	site_updates_are_run.to_try == set() with input as tried([new_pin], ["cilium"])
+	says(site_updates_are_run.deny, "CILIUM_VERSION moves") with input as tried([new_pin], ["cilium"])
+	settings := file(network, "M", [agent("c:1")], [agent("c:1"), namespace])
+	says(site_updates_are_run.deny, "CILIUM_VERSION moves") with input as tried([settings, new_pin], ["cilium"])
+}
+
+test_what_moves_beside_a_tried_network_is_still_refused if {
+	other := file("infrastructure/controllers/t.yaml", "M", [pod("t:1")], [pod("t:2")])
+	denied := site_updates_are_run.deny with input as tried([new_network, other, env({"TALOS_VERSION": "v1"}, {"TALOS_VERSION": "v2"})], ["cilium", "tunnel"])
+	count(denied) == 2
+	says(denied, "Deployment tunnel moves")
+	says(denied, "TALOS_VERSION moves")
+}
+
+test_a_network_that_is_in_another_file_too_is_still_refused if {
+	other := file("infrastructure/controllers/t.yaml", "M", [agent("c:1")], [agent("c:2")])
+	says(site_updates_are_run.deny, "DaemonSet cilium moves") with input as tried([new_network, other], ["cilium"])
+}
+
+test_a_change_to_what_tries_the_network_is_not_let_through_with_it if {
+	denied := site_updates_are_run.deny with input as tried([new_network, new_pin, file("scripts/tasks/mock-up/works/cilium.sh", "M", {}, {})], ["cilium"])
+	count(denied) == 2
+	says(denied, "CILIUM_VERSION moves to another version (1 to 2), and the change also changes what tries it")
+}
+
 tried(files, names) := [{"path": "change.json", "contents": {"weakening": {"files": files, "proof_reasons": {}, "tried": names}}}]
 
 test_every_tool_no_check_uses_is_refused_when_it_moves if {

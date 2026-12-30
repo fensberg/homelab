@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: "move.by == {network_file}"
+replace: "network_file in move.by"
+mentions: "test_a_network_that_is_in_another_file_too_is_still_refused"
+why: >
+  What is in another file as well is moved there by something else, and the
+  mock-up takes the network's file alone. (#1409)
