@@ -798,6 +798,15 @@ could hold back others with nobody knowing.
   written in the tree. What Flux fills in is filled in from
   `tests/flux-substitutions.env`. So neither the storage driver nor a real alert
   is tried.
+- **OpenEBS is the fourth chart that is tried (2026-12-30).** It gives a disk
+  asked for the way the state database's is, where our settings put it, that a
+  program which is not root can write on, and it takes away the one the version
+  before it gave. It makes a disk with a pod of its own, so the mock-up has the
+  rule that says for that pod what it needs, as a site has.
+- **An update is judged against the version of that chart it replaces
+  (2026-12-30, the operator).** Whether the charts work with one another is
+  the integration tests' question, asked of the site itself. So the job is to
+  try the charts that moved and no others, in a change of its own after this.
 - **A chart that is tried is let through (2026-12-29).** The rule says that
   main's mock-up tries it, and `tests passed` waits for whether it works, so
   a run without those jobs is refused. An update that also changes what tries
@@ -1270,6 +1279,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-29 | The mock-up takes each update back, and has to refuse one that cannot start, so its green says both that it works and that a revert would (#1409)                              |
 | 2026-12-29 | Traefik can be tried, the second chart that can. Reading the charts from the packages kept here was tried and taken back (#1409)                                               |
 | 2026-12-30 | The monitoring can be tried, the third, with a stand-in for what a site has before its charts (#1409)                                                                          |
+| 2026-12-30 | OpenEBS can be tried, the fourth. An update is judged against the version of its own chart, and no other chart (#1409)                                                         |
 
 ## Deferred
 

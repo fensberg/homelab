@@ -1,0 +1,9 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "s/^ *value: "
+replace: "s/^ *none: "
+mentions: "was not fetched"
+why: >
+  A program makes pods with an image named in its environment, which no
+  manifest of the chart runs, and a machine with no way out cannot fetch it.
+  (#1409)

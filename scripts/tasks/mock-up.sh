@@ -176,16 +176,20 @@ helm show crds "$chart" --repo "$from" --version "$version" >"$work/monitoring-k
 of_the_list before '.kind == "CustomResourceDefinition"' >"$work/kinds.json"
 
 # What a site holds every pod to: its priorities, and that it says what it
-# needs.
+# needs, which is filled in for the pods that cannot say it. And what it holds
+# each namespace of the list to.
 of_the_list before '.kind == "PriorityClass"' >"$work/priorities.json"
-of_the_list before '.kind | startswith("ValidatingAdmissionPolicy")' >"$work/admission.json"
+of_the_list before '.kind | test("^(Mutating|Validating)AdmissionPolicy")' >"$work/admission.json"
+of_the_list before '.kind == "Namespace"' >"$work/namespaces.json"
 
 {
 	talosctl image k8s-bundle --k8s-version "v$kubernetes"
 	sed -nE 's/^ *(- )?image: *"?([^" ]+)"?$/\2/p' "$work/network.yaml" "$work/flux.yaml" \
 		"$work"/*.rendered
-	# One an operator is told of, for the pods it makes itself.
+	# One a program is told of, for the pods it makes itself: as an argument, or
+	# in its environment.
 	sed -nE 's/^ *- "?--[a-z-]+=([^" =]+@sha256:[0-9a-f]{64})"?$/\1/p' "$work"/*.rendered
+	sed -nE 's/^ *value: "?([a-z0-9-]+(\.[a-z0-9-]+)+\/[^" ]+:[^" ]+)"?$/\1/p' "$work"/*.rendered
 } | sort -u >"$work/images"
 talosctl image cache-create --layout flat --cosign-signatures=false \
 	--image-cache-path "$work/images-kept" --images=- <"$work/images"
@@ -231,6 +235,7 @@ kubectl wait pods --all --all-namespaces --for=condition=Ready --timeout=5m
 # What a site has before its charts. The Secret says where alerts go, and goes
 # nowhere here: each field holds its own name.
 kubectl apply -f "$here/site.yaml"
+kubectl apply -f "$work/namespaces.json"
 kubectl -n monitoring create secret generic alerting-webhook --from-literal=webhook_url=webhook_url \
 	--from-literal=heartbeat_url=heartbeat_url --from-literal=heartbeat_secret=heartbeat_secret
 

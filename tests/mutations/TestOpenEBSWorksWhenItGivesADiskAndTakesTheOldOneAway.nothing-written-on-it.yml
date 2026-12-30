@@ -1,0 +1,7 @@
+guard: TestOpenEBSWorksWhenItGivesADiskAndTakesTheOldOneAway
+file: scripts/tasks/mock-up/works/openebs.sh
+find: 'kubectl -n asked-disks wait "pod/$step"'
+replace: 'true "pod/$step"'
+mentions: "nothing was written on the disk"
+why: >
+  A disk a program cannot write on is no disk to the state database. (#1409)

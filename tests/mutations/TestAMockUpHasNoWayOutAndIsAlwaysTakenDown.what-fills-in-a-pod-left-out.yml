@@ -1,0 +1,8 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: "(Mutating|Validating)AdmissionPolicy"
+replace: "(Validating)AdmissionPolicy"
+mentions: "no MutatingAdmissionPolicy was put on"
+why: >
+  The pods OpenEBS makes a disk with cannot say what they need. Without the
+  rule that says it for them they are refused, whatever the version. (#1409)

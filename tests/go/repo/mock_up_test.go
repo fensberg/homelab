@@ -42,11 +42,13 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 	const main = "v0.0.1"
 	// An image an operator is told of, for pods it makes itself.
 	operators := "quay.io/jetstack/told-of:v1@sha256:" + hash
+	const helpers = "docker.io/jetstack/told-of-helpers:v1"
 	theList := func(side, version string) string {
 		var out strings.Builder
 		for _, object := range [][2]string{
 			{kindHelmRelease, "cert-manager"}, {kindHelmRelease, "kube-prometheus-stack"},
-			{deliveries.DefinitionKind, "httproutes.gateway.networking.k8s.io"}, {capacity.KindPriorityClass, "critical"}, {deliveries.AdmissionPolicyKind, "uncounted-pods"},
+			{deliveries.DefinitionKind, "httproutes.gateway.networking.k8s.io"}, {capacity.KindPriorityClass, "critical"}, {deliveries.AdmissionPolicyKind, "uncounted-pods"}, {"MutatingAdmissionPolicy", "volume-helpers-are-counted"},
+			{"Namespace", "openebs"},
 		} {
 			_, docs := fluxObject(t, object[0], object[1])
 			for _, doc := range docs {
@@ -121,7 +123,8 @@ esac`,
 				"helm": logged("helm") + `case "$1" in
 pull) while [ "$1" != --version ]; do shift; done; touch "$4/cert-manager-$2.tgz" ;;
 template) echo "image: \"quay.io/jetstack/of-$(basename "$3" .tgz)\""
-	echo "            - --reloader=` + operators + `" ;;
+	echo "            - --reloader=` + operators + `"
+	echo '          value: "` + helpers + `"'; echo '          value: "http://10.0.0.1:8080"' ;;
 esac`,
 				"kubectl": logged("kubectl") + `runs=` + calls + `.runs
 case "$*" in
@@ -131,6 +134,7 @@ case "$*" in
 "kustomize "*) echo 'at: ${ETCD_ENDPOINTS}, says: $labels' ;;
 *--local*/before.yaml*) cat ` + before + ` ;;
 *--local*/after.yaml*) cat "$4" >>` + calls + `.filled; cat ` + after + ` ;;
+"apply -f "*/admission.json | "apply -f "*/namespaces.json) cp "$3" ` + calls + `."$(basename "$3")" ;;
 "apply -f "*.told) jq -r 'select(.kind == "HelmRelease").spec.chart.spec.version' "$3" >"$runs"
 	jq -r 'select(.kind == "HelmRelease").spec.timeout' "$3" >"$runs.given"
 	jq -r 'select(.kind == "HelmRepository").spec.url' "$3" >>` + calls + `.from
@@ -214,6 +218,19 @@ esac`,
 			if site, update := applied("/site.yaml"), applied(".told"); update >= 0 && (site < 0 || update < site) {
 				t.Errorf("what a site has was put on at call %d and the update at %d, want what a site has first:\n%s", site, update, body)
 			}
+			// The rules a site holds a pod to come with the one that fills in what
+			// a pod made by a chart's own program cannot say.
+			for file, kinds := range map[string][]string{"/admission.json": {"MutatingAdmissionPolicy", deliveries.AdmissionPolicyKind}, "/namespaces.json": {"Namespace"}} {
+				given, _ := os.ReadFile(calls + strings.ReplaceAll(file, "/", "."))
+				for _, kind := range kinds {
+					if at := applied(file); at >= 0 && !strings.Contains(string(given), `"kind": "`+kind+`"`) {
+						t.Errorf("no %s was put on with %s", kind, file)
+					}
+				}
+				if at, update := applied(file), applied(".told"); update >= 0 && (at < 0 || update < at) {
+					t.Errorf("%s was put on at call %d and the update at %d, want it first:\n%s", file, at, update, body)
+				}
+			}
 			// What Flux fills in at a site is filled in here, and nothing else is.
 			filled, _ := os.ReadFile(calls + ".filled")
 			if got, want := string(filled), `at: ["192.0.2.10","192.0.2.11","192.0.2.12"], says: $labels`+"\n"; got != want {
@@ -250,7 +267,7 @@ esac`,
 				}
 			}
 			images, _ := os.ReadFile(calls + ".images")
-			for _, want := range []string{"quay.io/cilium/cilium:", "ghcr.io/fluxcd/source-controller@sha256:", "ghcr.io/siderolabs/kubelet:", "quay.io/jetstack/of-cert-manager-" + main, "quay.io/jetstack/of-cert-manager-v1", operators} {
+			for _, want := range []string{"quay.io/cilium/cilium:", "ghcr.io/fluxcd/source-controller@sha256:", "ghcr.io/siderolabs/kubelet:", "quay.io/jetstack/of-cert-manager-" + main, "quay.io/jetstack/of-cert-manager-v1", operators, helpers} {
 				if !strings.Contains(string(images), want) {
 					t.Errorf("%s was not fetched, and a machine with no way out cannot fetch it:\n%s", want, images)
 				}
@@ -513,6 +530,58 @@ case "$1 $3" in "apply "*) cat >/dev/null ;; "get "* | *" get") echo '` + c.show
 					if !slices.ContainsFunc(awaited, func(line string) bool { return strings.HasPrefix(line, wait) }) {
 						t.Errorf("it was asked before this was waited for: %s\n%s", wait, body)
 					}
+				}
+			}
+		})
+	}
+}
+
+// OpenEBS works when it gives a disk where our settings put it, that a program
+// which is not root can write on, and takes away the one the version before it
+// gave.
+func TestOpenEBSWorksWhenItGivesADiskAndTakesTheOldOneAway(t *testing.T) {
+	light(t)
+	for name, c := range map[string]struct {
+		step    string
+		at      string // where the disk is
+		earlier string // the step whose disk is there still
+		says    string // what it says when it fails
+	}{
+		"before an update":             {"before", "/var/mnt/storage/pvc-1", "", ""},
+		"after it":                     {"after", "/var/mnt/storage/pvc-1", "before", ""},
+		"taken back":                   {"back", "/var/mnt/storage/pvc-1", "after", ""},
+		"taken back from a broken one": {"again", "/var/mnt/storage/pvc-1", "back", ""},
+		"a disk somewhere else":        {"before", "/var/openebs/local/pvc-1", "", "our settings put it under"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			path := fakeTools(t, map[string]string{"kubectl": `echo "$*" >>` + calls + `
+case "$*" in
+*"apply -f -"*) cat >>` + calls + `.asked ;;
+*"get deployment"*) echo the-image ;;
+*"get persistentvolumeclaims -o name") printf 'persistentvolumeclaim/%s\n' ` + c.earlier + ` ` + c.step + ` ;;
+*"get persistentvolumeclaims "*) echo "disk-of-$5" ;;
+"get persistentvolume "*) echo ` + c.at + ` ;;
+esac`})
+			out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + path}}, "bash", "scripts/tasks/mock-up/works/openebs.sh", c.step)
+			if passes := c.says == ""; (err == nil) != passes || !strings.Contains(string(errs), c.says) {
+				t.Errorf("it passed = %v, want %v, saying %q: %v\n%s%s", err == nil, passes, c.says, err, out, errs)
+			}
+			body, _ := os.ReadFile(calls)
+			has := func(start string) bool {
+				return slices.ContainsFunc(strings.Split(string(body), "\n"), func(line string) bool { return strings.HasPrefix(line, start) })
+			}
+			if !has("-n asked-disks wait pod/" + c.step + " --for=jsonpath={.status.phase}=Succeeded") {
+				t.Errorf("nothing was written on the disk it gave:\n%s", body)
+			}
+			taken := has("-n asked-disks delete pod/"+c.earlier+" persistentvolumeclaim/"+c.earlier) && has("wait persistentvolume/disk-of-"+c.earlier+" --for=delete")
+			if taken != (c.earlier != "") {
+				t.Errorf("the disk of the step before was taken away and seen gone = %v, want %v:\n%s", taken, c.earlier != "", body)
+			}
+			asked, _ := os.ReadFile(calls + ".asked")
+			for _, want := range []string{"storageClassName: openebs-hostpath", "runAsNonRoot: true", "image: the-image"} {
+				if !strings.Contains(string(asked), want) {
+					t.Errorf("it was not asked with %s:\n%s", want, asked)
 				}
 			}
 		})

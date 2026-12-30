@@ -1,0 +1,7 @@
+guard: TestOpenEBSWorksWhenItGivesADiskAndTakesTheOldOneAway
+file: scripts/tasks/mock-up/works/openebs.sh
+find: 'kubectl wait "persistentvolume/$disk" --for=delete'
+replace: 'true "persistentvolume/$disk"'
+mentions: "was taken away and seen gone = false, want true"
+why: >
+  A disk that is never taken away fills the machine. (#1409)
