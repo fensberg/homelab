@@ -1,0 +1,8 @@
+guard: TestAMockUpTriesWhatAChangeMoves
+file: scripts/tasks/gate/updates-to-try.sh
+find: '":(exclude)$works"'
+replace: '":(exclude)nothing"'
+mentions: "was to try that chart alone"
+why: >
+  Every chart tried for a change to the test of one is minutes each for
+  nothing, and a red for a chart the change has no part in. (#1409)

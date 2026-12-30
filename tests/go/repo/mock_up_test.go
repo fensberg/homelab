@@ -296,9 +296,9 @@ func TestEveryTestOfAChartIsOfOneASiteRuns(t *testing.T) {
 
 // What a mock-up tries is what the rule says a change moves, asked of every
 // change that touches where the rule looks, and answered at once for the rest.
-// A change to the mock-up has every chart tried that it can try. What cannot
-// be told is no "nothing to try": that is what lets the merge gate pass a
-// change with no mock-up built.
+// A change to the mock-up has every chart tried that it can try, and one to a
+// chart's own test has that chart tried. What cannot be told is no "nothing to
+// try": that is what lets the merge gate pass a change with no mock-up built.
 func TestAMockUpTriesWhatAChangeMoves(t *testing.T) {
 	light(t)
 	const none = "updates=[]\nsites=[]"
@@ -307,6 +307,7 @@ func TestAMockUpTriesWhatAChangeMoves(t *testing.T) {
 		root := repository(t).CopyOf(t, "scripts/tasks/gate/updates-to-try.sh")
 		root.Write(t, config.TemplateRel, `{"sites": {"site1": {}, "site0": {}}}`)
 		root.Write(t, "scripts/tasks/mock-up/works/one.sh", "true\n")
+		root.Write(t, "scripts/tasks/mock-up/works/two.sh", "true\n")
 		// The rule, asked of the change's two commits by their full names.
 		root.Write(t, "scripts/tasks/gate/weakening.sh", `[ "$ASK" = updates ] && [ "$BASE" = "$(git rev-parse HEAD~1)" ] && [ "$HEAD" = "$(git rev-parse HEAD)" ] || exit 1
 echo "asked of the rule" >&2
@@ -347,12 +348,16 @@ exit "${ENDED:-0}"
 	if got, errs, err := ask(changed("docs/clusters/x.md"), `MOVED=["two"]`); err != nil || got != none || strings.Contains(errs, "asked of the rule") {
 		t.Errorf("a change to nothing a site is given said %q (%v), and was to be answered at once\n%s", got, err, errs)
 	}
-	for _, file := range []string{"scripts/tasks/mock-up.sh", "scripts/tasks/mock-up/machines.yaml"} {
-		if got, errs, err := ask(changed(file)); err != nil || got != says(`["one"]`) {
-			t.Errorf("a change to the mock-up, in %s, said %q (%v), and was to try all it can\n%s", file, got, err, errs)
+	const works = "scripts/tasks/mock-up/works/"
+	for _, files := range [][]string{{"scripts/tasks/mock-up.sh"}, {"scripts/tasks/mock-up/machines.yaml"}, {"scripts/tasks/mock-up.sh", works + "one.sh"}} {
+		if got, errs, err := ask(changed(files...)); err != nil || got != says(`["one","two"]`) {
+			t.Errorf("a change to the mock-up, in %s, said %q (%v), and was to try all it can\n%s", files, got, err, errs)
 		}
 	}
-	both := changed(fluxCore+"x.yaml", "scripts/tasks/mock-up/works/new.sh")
+	if got, errs, err := ask(changed(works + "two.sh")); err != nil || got != says(`["two"]`) {
+		t.Errorf("a change to one chart's test said %q (%v), and was to try that chart alone\n%s", got, err, errs)
+	}
+	both := changed(fluxCore+"x.yaml", works+"new.sh")
 	if got, errs, err := ask(both, `MOVED=["one"]`); err != nil || got != says(`["new","one"]`) {
 		t.Errorf("a change that moves a chart and brings a test said %q (%v), and was to try each once\n%s", got, err, errs)
 	}

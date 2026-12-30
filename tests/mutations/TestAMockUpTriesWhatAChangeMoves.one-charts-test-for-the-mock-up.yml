@@ -1,0 +1,8 @@
+guard: TestAMockUpTriesWhatAChangeMoves
+file: scripts/tasks/gate/updates-to-try.sh
+find: 'if touches scripts/tasks/mock-up.sh scripts/tasks/mock-up/ ":(exclude)$works"; then'
+replace: "if false; then"
+mentions: "was to try all it can"
+why: >
+  A change to the mock-up that also changes one chart's test would try that
+  chart alone, and break the others for their next update to find. (#1409)

@@ -10,7 +10,9 @@
 # the change, so the two cannot disagree. No list here names a chart.
 #
 # A change to the mock-up itself has it tried too, on every chart it can try,
-# or it would be the next update that finds it broken.
+# or it would be the next update that finds it broken. A change to how one chart
+# is told to work (mock-up/works/<chart>.sh) has that chart tried and no other,
+# because no other is asked by it.
 #
 # A gate, so it runs as main has it and never as the change does
 # (.github/workflows/main-gate). The change is BASE..HEAD, and BASE defaults
@@ -34,7 +36,12 @@ touches() {
 
 updates="[]"
 if touches scripts/tasks/mock-up.sh scripts/tasks/mock-up/; then
-	updates="$(git ls-tree --name-only HEAD scripts/tasks/mock-up/works/ | jq -R 'split("/") | last | rtrimstr(".sh")' | jq -cs .)"
+	works=scripts/tasks/mock-up/works/
+	tests="$(git diff --name-only --diff-filter=d "$base" HEAD -- "$works")"
+	if touches scripts/tasks/mock-up.sh scripts/tasks/mock-up/ ":(exclude)$works"; then
+		tests="$(git ls-tree --name-only HEAD "$works")"
+	fi
+	updates="$(jq -cn --arg tests "$tests" '$tests | split("\n") | map(select(. != "") | split("/") | last | rtrimstr(".sh"))')"
 fi
 # What Flux and a converge apply, which is where the rule looks. Asked first
 # because reading the change takes a minute, and few changes touch any of it.

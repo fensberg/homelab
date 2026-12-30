@@ -758,7 +758,8 @@ could hold back others with nobody knowing.
   when the question was answered with nothing to try. It tries the charts
   that moved (2026-12-30). It tried every chart that has a test until there
   were four, which took 23 of its 30 minutes. A change to the mock-up itself
-  still tries them all.
+  still tries them all, so the job is given 45. A change to how one chart is
+  told to work tries that chart (the operator).
 - **An update is taken back as well (2026-12-29, the operator).** What mends a
   site after a bad update is its revert, so the mock-up does that too. In order:
   the version the site runs; the update; the site's version again; the same
