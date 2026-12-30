@@ -198,10 +198,20 @@ spec:
         affinity: *offControlPlane
 
     alertmanager:
-      # No volume, deliberately. A restart loses silences and the notification
-      # log, and neither matters while nothing is delivered; when delivery
-      # lands, so does the argument for giving it storage.
       alertmanagerSpec:
+        # Its silences and its record of what it has sent go with it to
+        # another machine. Without a volume both were lost whenever its pod
+        # moved: the roll silences the machine it takes down, and when that
+        # was Alertmanager's own, the silence was gone when the roll came to
+        # lift it, and the roll stopped there (2026-12-30, #1523).
+        storage:
+          volumeClaimTemplate:
+            spec:
+              storageClassName: outlives-a-machine
+              accessModes: ["ReadWriteOnce"]
+              resources:
+                requests:
+                  storage: 1Gi
         # Mounted at /etc/alertmanager/secrets/<name>/<key>, which is the path
         # the receivers below read the webhook URL from.
         secrets:
