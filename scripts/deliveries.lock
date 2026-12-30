@@ -106,8 +106,8 @@ https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.8.
 https://github.com/kubernetes-sigs/kwok/releases/download/v0.8.0/kwokctl-linux-amd64 --hash=sha256:d5743166c657283d6e827c7c4c20cacfd9009fd94830f06718ca7b2c7099461f
 # [end]
 
-# [fetch: node NODE_VERSION=24.19.0]
-https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz --hash=sha256:14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647
+# [fetch: node NODE_VERSION=24.24.0]
+https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz --hash=sha256:e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
 # [end]
 
 # [fetch: opa OPA_VERSION=1.23.3]
