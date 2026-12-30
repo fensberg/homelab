@@ -1,0 +1,7 @@
+guard: TestCiliumWorksWhenItsOwnCheckSaysSoOfWhatASiteUses
+file: scripts/tasks/mock-up/works/cilium.sh
+find: 'if ! grep -qF "All $count tests (" <<<"$said"; then'
+replace: "if false; then"
+mentions: "it passed = true, want false"
+why: >
+  Cilium leaves out a test it does not know, and says the rest are green. (#1409)

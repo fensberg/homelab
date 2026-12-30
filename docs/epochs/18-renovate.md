@@ -805,6 +805,14 @@ could hold back others with nobody knowing.
   program which is not root can write on, and it takes away the one the version
   before it gave. It makes a disk with a pod of its own, so the mock-up has the
   rule that says for that pod what it needs, as a site has.
+- **Cilium is the fifth chart that is tried, and the first Flux does not move
+  (2026-12-30).** A converge gives a site its network, from a file made of the
+  chart, and starts its agents again. The mock-up does the same, and takes it
+  through the steps of the other charts. Two answers of Cilium's own check are
+  not taken as they come. It leaves out a test it does not know and passes, so
+  how many ran is counted. And it looks only for the encryption Cilium says there
+  is, so that is asked first. The check's pods do not say what they need, so the
+  rule that says it for OpenEBS's pods is there for these too.
 - **An update is judged against the version of that chart it replaces
   (2026-12-30, the operator).** Whether the charts work with one another is
   the integration tests' question, asked of the site itself. So the job
@@ -1298,6 +1306,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-30 | The monitoring can be tried, the third, with a stand-in for what a site has before its charts (#1409)                                                                          |
 | 2026-12-30 | OpenEBS can be tried, the fourth. An update is judged against the version of its own chart, and no other chart (#1409)                                                         |
 | 2026-12-30 | The mock-up tries only the charts that moved. For Cilium it is to run Cilium's own checker (#1409)                                                                             |
+| 2026-12-30 | Cilium can be tried, the fifth, with its own check of a cluster (#1409)                                                                                                        |
 
 ## Deferred
 

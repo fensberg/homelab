@@ -1,0 +1,8 @@
+guard: TestCiliumWorksWhenItsOwnCheckSaysSoOfWhatASiteUses
+file: scripts/tasks/mock-up/works/cilium.sh
+find: 'request.namespace.startsWith(\"cilium-test\")'
+replace: "true"
+mentions: "for the check's pods = false"
+why: >
+  Filled in for every pod, one of a chart's that a site would refuse is let in
+  by the mock-up. (#1409)

@@ -1,0 +1,8 @@
+guard: TestCiliumWorksWhenItsOwnCheckSaysSoOfWhatASiteUses
+file: scripts/tasks/mock-up/works/cilium.sh
+find: 'and $that_do == ."total-node-count"'
+replace: "and true"
+mentions: "it passed = true, want false"
+why: >
+  What passes to a machine that does not encrypt can be read, and the check of
+  traffic expects no better of it. (#1409)

@@ -675,7 +675,7 @@ jobs:
         with:
           # What the site runs is read from its release's tag, and from main.
           fetch-depth: 0
-          deliveries: talosctl kubectl helm
+          deliveries: talosctl kubectl helm cilium-cli
 
       - name: Try the updates on a mock-up of the site
         env:
