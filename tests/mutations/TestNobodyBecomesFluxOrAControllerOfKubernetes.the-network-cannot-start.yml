@@ -1,0 +1,8 @@
+guard: TestNobodyBecomesFluxOrAControllerOfKubernetes
+file: infrastructure/controllers/closed-system.yaml
+find: "            'system:serviceaccount:kube-system:replicaset-controller',\n            'system:serviceaccount:kube-system:daemon-set-controller'\n          ]\n"
+replace: "            'system:serviceaccount:kube-system:replicaset-controller'\n          ]\n"
+mentions: "Kubernetes makes a DaemonSet's pod, in kube-system: it was refused"
+why: >
+  The network is a DaemonSet. A machine that joins with this refused never
+  gets one.

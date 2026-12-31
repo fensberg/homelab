@@ -370,9 +370,23 @@ else whatever rights they hold
 - **Tuppr's command is named by its hash in each order.** It names one by its
   tag when the order says nothing, and that pod is refused.
 - **Tried** against a real API server, not on a cluster with Tuppr in it.
-- **Found while building it, and open:** whoever may make a pod in any namespace
-  can make one that runs as Flux, which may do everything. Three programs may
-  (#1520). So Flux's own namespace has to be closed before Tuppr is there.
+
+**Nobody becomes Flux, or one of Kubernetes' own controllers (2026-12-31, the
+operator).** Found while the namespace above was closed: whoever may make a pod
+in any namespace can make one that runs as Flux, which may do everything. Three
+programs may, and the two cloud controllers may ask for the token of any
+account. One of them taken over could have taken every rule away
+(`infrastructure/controllers/closed-system.yaml`).
+
+- **`flux-system` and `kube-system` are closed the same way,** by who makes what.
+  The operator, Talos and OpenTofu are of `system:masters` and are never
+  refused, so a rule that is wrong can be taken away.
+- **A cloud controller still gets the token of its own worker account,** which
+  it needs, and not that of Flux or of a controller that makes pods.
+- **Flux does nothing for a stranger with its own rights.** Its install lets
+  whoever runs a namespace write a release there, and a release that names no
+  account is installed as Flux. Such a one is refused.
+- **What it leaves:** Flux itself, as agreed. It does what `main` says.
 
 ### A failed converge does not get to pull this epoch forward
 

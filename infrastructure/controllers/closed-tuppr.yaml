@@ -38,8 +38,8 @@ metadata:
 #                     judges no change to a rule by a rule
 #   reading           nothing is asked when a Secret is read, so who may read
 #                     one is a matter of rights alone (#1519)
-#   the programs it   whoever makes a pod in the namespace of Flux or of
-#   names             Kubernetes' own can become one of them (#1520)
+#   the programs it   nobody becomes one of those: that is closed-system's
+#   names
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:

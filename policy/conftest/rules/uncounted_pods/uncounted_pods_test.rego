@@ -17,7 +17,11 @@ the_others := array.concat(keys(["CREATE", "UPDATE"]), upgrades(["CREATE", "UPDA
 
 keys(operations) := refusal("undeclared-talos-keys", "serviceaccounts", operations)
 
-upgrades(operations) := array.concat(refusal("closed-tuppr", "pods", operations), refusal("undeclared-upgrades", "*", ["CREATE", "UPDATE"]))
+upgrades(operations) := [doc |
+	some name, judged in {"closed-system": "pods", "closed-tuppr": "pods", "undeclared-flux-orders": "*", "undeclared-upgrades": "*"}
+	when := {"pods": operations, "*": ["CREATE", "UPDATE"]}[judged]
+	some doc in refusal(name, judged, when)
+]
 
 refusal(name, judged, operations) := [
 	{"path": "k.yaml", "contents": {"kind": "ValidatingAdmissionPolicy", "metadata": {"name": name}, "spec": {"failurePolicy": "Fail", "matchConstraints": {"resourceRules": [{"apiGroups": ["*"], "apiVersions": ["*"], "operations": operations, "resources": [judged]}]}}}},

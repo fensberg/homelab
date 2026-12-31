@@ -1,6 +1,6 @@
 # What the cluster refuses, and whether a refusal has a way round it: a pod it
 # cannot count, a key to the machines that main did not declare, and whatever
-# would start beside Tuppr's key or order an upgrade.
+# would become Flux, start beside Tuppr's key or order an upgrade.
 #
 # What each rule asks is proved against a real API server, which is offered
 # both kinds and answers. That cannot see a rule that is right and applies to
@@ -25,6 +25,8 @@ import rego.v1
 refusals := {
 	"uncounted-pods": {"judges": "pods", "when": {"CREATE"}, "one": "pod", "what": "uncounted work"},
 	"undeclared-talos-keys": {"judges": "serviceaccounts", "when": {"CREATE", "UPDATE"}, "one": "request for a key", "what": "a key nobody declared"},
+	"closed-system": {"judges": "pods", "when": {"CREATE", "UPDATE"}, "one": "pod", "what": "whoever would become Flux"},
+	"undeclared-flux-orders": {"judges": "*", "when": {"CREATE", "UPDATE"}, "one": "order", "what": "work for Flux nobody declared"},
 	"closed-tuppr": {"judges": "pods", "when": {"CREATE", "UPDATE"}, "one": "pod", "what": "a stranger beside Tuppr's key"},
 	"undeclared-upgrades": {"judges": "*", "when": {"CREATE", "UPDATE"}, "one": "order", "what": "an upgrade nobody declared"},
 }
