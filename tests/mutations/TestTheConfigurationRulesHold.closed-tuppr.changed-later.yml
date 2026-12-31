@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: uncounted_pods
+file: infrastructure/controllers/closed-tuppr.yaml
+find: "        operations: [\"CREATE\", \"UPDATE\"]\n        resources:\n          [\"pods\", "
+replace: "        operations: [\"CREATE\"]\n        resources:\n          [\"pods\", "
+mentions: "the policy does not judge a pod on UPDATE"
+why: >
+  A running pod can be given another image. Judged only as it is made, that
+  is how a stranger's program comes to run beside the key.

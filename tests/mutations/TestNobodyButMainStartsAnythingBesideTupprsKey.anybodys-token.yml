@@ -1,0 +1,8 @@
+guard: TestNobodyButMainStartsAnythingBesideTupprsKey
+file: infrastructure/controllers/closed-tuppr.yaml
+find: "|| 'system:nodes' in variables.groups || 'system:masters' in variables.groups\n"
+replace: "|| variables.groups.size() > 0\n"
+mentions: "a token for a stranger: it was let in"
+why: >
+  Whoever holds Tuppr's token is Tuppr, and Tuppr may start a Job beside the
+  key.

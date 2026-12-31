@@ -11,13 +11,17 @@ good_policy := {"failurePolicy": "Fail", "matchConstraints": {"resourceRules": [
 
 good_binding := {"policyName": "uncounted-pods", "validationActions": ["Deny"]}
 
-# the_keys is the other refusal as it should be, beside every case below that
+# the_others is each other refusal as it should be, beside every case below that
 # is about pods.
-the_keys := keys(["CREATE", "UPDATE"])
+the_others := array.concat(keys(["CREATE", "UPDATE"]), upgrades(["CREATE", "UPDATE"]))
 
-keys(operations) := [
-	{"path": "k.yaml", "contents": {"kind": "ValidatingAdmissionPolicy", "metadata": {"name": "undeclared-talos-keys"}, "spec": {"failurePolicy": "Fail", "matchConstraints": {"resourceRules": [{"apiGroups": ["talos.dev"], "apiVersions": ["*"], "operations": operations, "resources": ["serviceaccounts"]}]}}}},
-	{"path": "k.yaml", "contents": {"kind": "ValidatingAdmissionPolicyBinding", "metadata": {"name": "undeclared-talos-keys"}, "spec": {"policyName": "undeclared-talos-keys", "validationActions": ["Deny"]}}},
+keys(operations) := refusal("undeclared-talos-keys", "serviceaccounts", operations)
+
+upgrades(operations) := array.concat(refusal("closed-tuppr", "pods", operations), refusal("undeclared-upgrades", "*", ["CREATE", "UPDATE"]))
+
+refusal(name, judged, operations) := [
+	{"path": "k.yaml", "contents": {"kind": "ValidatingAdmissionPolicy", "metadata": {"name": name}, "spec": {"failurePolicy": "Fail", "matchConstraints": {"resourceRules": [{"apiGroups": ["*"], "apiVersions": ["*"], "operations": operations, "resources": [judged]}]}}}},
+	{"path": "k.yaml", "contents": {"kind": "ValidatingAdmissionPolicyBinding", "metadata": {"name": name}, "spec": {"policyName": name, "validationActions": ["Deny"]}}},
 ]
 
 denies(msgs, words) if {
@@ -26,7 +30,7 @@ denies(msgs, words) if {
 }
 
 test_the_refusal_as_it_should_be_passes if {
-	count(uncounted_pods.deny) == 0 with input as array.concat([policy(good_policy), binding(good_binding)], the_keys)
+	count(uncounted_pods.deny) == 0 with input as array.concat([policy(good_policy), binding(good_binding)], the_others)
 }
 
 test_a_refusal_turned_to_a_warning_is_refused if {
@@ -65,6 +69,14 @@ test_no_policy_is_refused if {
 
 test_a_key_that_may_be_widened_later_is_refused if {
 	denies(uncounted_pods.deny, "does not judge a request for a key on UPDATE") with input as array.concat([policy(good_policy), binding(good_binding)], keys(["CREATE"]))
+}
+
+test_a_pod_beside_tupprs_key_that_may_be_changed_later_is_refused if {
+	denies(uncounted_pods.deny, "does not judge a pod on UPDATE") with input as array.concat([policy(good_policy), binding(good_binding)], upgrades(["CREATE"]))
+}
+
+test_no_refusal_of_upgrades_is_refused if {
+	denies(uncounted_pods.deny, "0 ValidatingAdmissionPolicy named undeclared-upgrades were found") with input as [policy(good_policy), binding(good_binding)]
 }
 
 test_no_refusal_of_keys_is_refused if {

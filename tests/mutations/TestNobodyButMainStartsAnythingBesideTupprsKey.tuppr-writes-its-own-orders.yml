@@ -1,0 +1,8 @@
+guard: TestNobodyButMainStartsAnythingBesideTupprsKey
+file: infrastructure/controllers/closed-tuppr.yaml
+find: "\n        && object.spec == oldObject.spec)\n"
+replace: "\n        )\n"
+mentions: "an order changed by Tuppr: it was let in"
+why: >
+  Tuppr says how far an upgrade is. Let write what the upgrade is, a Tuppr
+  that was taken over chooses what the machines run.

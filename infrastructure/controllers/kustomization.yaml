@@ -11,6 +11,8 @@ resources:
   - uncounted-pods.yaml
   # Nobody asks Talos for a key to the machines but what main declares.
   - undeclared-talos-keys.yaml
+  # The namespace Tuppr will run in, and who may start or order anything there.
+  - closed-tuppr.yaml
   # Fills in what the volume provisioner's helper pods lack, so uncounted-pods
   # admits them. Names the critical class.
   - volume-helpers.yaml

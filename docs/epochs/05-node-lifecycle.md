@@ -350,6 +350,30 @@ only for a run. It is mostly one developer's.
 others that still can are looked at (#1519), and what they could read is
 rotated (#1521).
 
+**The nightly tests keep the admin credential until then (2026-12-31, the
+operator).** They were to be split first, so that no computer but Flux and the
+converge held everything. Only `main` can start them, as with the converge, so
+Tuppr does not wait for it. The split is #1548.
+
+**Its namespace is closed before Tuppr is there (2026-12-31).** The API server
+lets in what `main` declares and what follows from it, and refuses everybody
+else whatever rights they hold
+(`infrastructure/controllers/closed-tuppr.yaml`).
+
+- **Each link has its own list.** A pod is made by Kubernetes for a ReplicaSet,
+  and that for a Deployment. A list of who may make a pod alone would let in
+  anybody's Deployment.
+- **Nobody opens a shell there, the operator included.** Whoever has to takes
+  the rule away first.
+- **An order may not bring programs of its own,** and the three notes on a
+  machine by which Tuppr would give it something else are refused.
+- **Tuppr's command is named by its hash in each order.** It names one by its
+  tag when the order says nothing, and that pod is refused.
+- **Tried** against a real API server, not on a cluster with Tuppr in it.
+- **Found while building it, and open:** whoever may make a pod in any namespace
+  can make one that runs as Flux, which may do everything. Three programs may
+  (#1520). So Flux's own namespace has to be closed before Tuppr is there.
+
 ### A failed converge does not get to pull this epoch forward
 
 A converge that fails partway through applying leaves machines the config no
