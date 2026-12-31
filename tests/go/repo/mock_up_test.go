@@ -538,6 +538,7 @@ case "$*" in
 *"get replicasets"*) echo '{"items": [
 	{"metadata": {"annotations": {"deployment.kubernetes.io/revision": "10"}, "labels": {"pod-template-hash": "now"}}},
 	{"metadata": {"annotations": {"deployment.kubernetes.io/revision": "9"}, "labels": {"pod-template-hash": "gone"}}}]}' ;;
+*"get pods -l k8s-app=kube-dns"*) echo '{"items": [{"status": {"podIP": "192.0.2.1"}}]}' ;;
 *"get pods -l pod-template-hash="*) echo "pod/of-$(sed 's/.*hash=\([a-z]*\).*/\1/' <<<"$*")" ;;
 *"get secret"*) echo "$5 is the certificate" | base64 ;;
 "apply "*) cat >/dev/null ;;

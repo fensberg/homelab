@@ -1,0 +1,8 @@
+guard: TestTheFrontDoorMayDoWhatItsChartSaysAndOnlyWhereItLooks
+file: infrastructure/controllers/traefik.yaml
+find: "            resources: [pods]\n            verbs: [get]"
+replace: "            resources: [pods]\n            verbs: [get, delete]"
+mentions: "the front door may delete pods"
+why: >
+  It is what the outside speaks to, so whatever it may do is what is lost when
+  it is broken into.

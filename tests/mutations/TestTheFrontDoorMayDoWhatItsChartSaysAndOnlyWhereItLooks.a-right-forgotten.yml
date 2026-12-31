@@ -1,0 +1,8 @@
+guard: TestTheFrontDoorMayDoWhatItsChartSaysAndOnlyWhereItLooks
+file: infrastructure/controllers/traefik.yaml
+find: "resources: [configmaps, secrets, services]"
+replace: "resources: [configmaps, secrets]"
+mentions: "the front door may not list services"
+why: >
+  Traefik waits for every kind it watches before it serves anything, so one
+  right that is missing is a door that stays shut.
