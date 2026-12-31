@@ -18,7 +18,7 @@ the_others := array.concat(keys(["CREATE", "UPDATE"]), upgrades(["CREATE", "UPDA
 keys(operations) := refusal("undeclared-talos-keys", "serviceaccounts", operations)
 
 upgrades(operations) := [doc |
-	some name, judged in {"closed-system": "pods", "closed-tuppr": "pods", "undeclared-flux-orders": "*", "undeclared-upgrades": "*"}
+	some name, judged in {"closed-runners": "pods", "closed-system": "pods", "closed-tuppr": "pods", "undeclared-flux-orders": "*", "undeclared-upgrades": "*"}
 	when := {"pods": operations, "*": ["CREATE", "UPDATE"]}[judged]
 	some doc in refusal(name, judged, when)
 ]

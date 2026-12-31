@@ -1,0 +1,8 @@
+guard: TestNobodyBecomesFluxOrAControllerOfKubernetes
+file: infrastructure/controllers/closed-system.yaml
+find: "          'configmaps': [\n"
+replace: "          'configmaps': [\n            'system:serviceaccount:default:anybody',\n"
+mentions: "a stranger's ConfigMap, in flux-system: it was let in"
+why: >
+  Flux fills in what it applies from what is written there, so whoever writes
+  it says what Flux applies.

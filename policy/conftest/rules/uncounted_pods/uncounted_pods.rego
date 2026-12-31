@@ -26,6 +26,7 @@ refusals := {
 	"uncounted-pods": {"judges": "pods", "when": {"CREATE"}, "one": "pod", "what": "uncounted work"},
 	"undeclared-talos-keys": {"judges": "serviceaccounts", "when": {"CREATE", "UPDATE"}, "one": "request for a key", "what": "a key nobody declared"},
 	"closed-system": {"judges": "pods", "when": {"CREATE", "UPDATE"}, "one": "pod", "what": "whoever would become Flux"},
+	"closed-runners": {"judges": "pods", "when": {"CREATE", "UPDATE"}, "one": "pod", "what": "a stranger beside a converge"},
 	"undeclared-flux-orders": {"judges": "*", "when": {"CREATE", "UPDATE"}, "one": "order", "what": "work for Flux nobody declared"},
 	"closed-tuppr": {"judges": "pods", "when": {"CREATE", "UPDATE"}, "one": "pod", "what": "a stranger beside Tuppr's key"},
 	"undeclared-upgrades": {"judges": "*", "when": {"CREATE", "UPDATE"}, "one": "order", "what": "an upgrade nobody declared"},

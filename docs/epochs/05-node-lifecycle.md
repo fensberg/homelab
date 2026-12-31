@@ -387,6 +387,24 @@ account. One of them taken over could have taken every rule away
   whoever runs a namespace write a release there, and a release that names no
   account is installed as Flux. Such a one is refused.
 - **What it leaves:** Flux itself, as agreed. It does what `main` says.
+- **Their settings are closed too.** Flux fills in what it applies from the
+  Secrets and ConfigMaps beside it, and Cilium reads from one whether it holds
+  anybody to a network rule. Four programs may write those in any namespace.
+
+**Nobody starts anything beside a converge (2026-12-31, the operator).** A
+converge runs inside the cluster, in a runner's pod, with the vault's token and
+the cluster's admin credential, which every rule above lets through. The rules
+had said no program inside the cluster held it, and that was wrong: a pod or a
+shell beside a converge was the way round all of them
+(`infrastructure/controllers/closed-runners.yaml`).
+
+- **Only the runners' controller makes a runner's pod,** and only Flux and
+  Kubernetes make the controller.
+- **An order for a runner is judged in every namespace,** because each has a pod
+  started beside the controller.
+- **What is still open** was listed by reading what every program here may do:
+  who may read the key that registers a runner (#1519), who may change a webhook,
+  a definition or a volume, and what is root on a machine (#1520).
 
 ### A failed converge does not get to pull this epoch forward
 

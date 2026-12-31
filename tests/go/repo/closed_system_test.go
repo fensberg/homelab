@@ -52,6 +52,7 @@ func TestNobodyBecomesFluxOrAControllerOfKubernetes(t *testing.T) {
 	for _, namespace := range []string{"flux-system", "kube-system"} {
 		made(pod(namespace, standing, "it:1"))
 		made(runs("Deployment", namespace, standing, "it:1"))
+		made(of("v1", "ConfigMap", namespace, "cilium-config", nil))
 	}
 
 	path, docs := fluxObject(t, deliveries.AdmissionPolicyKind, "closed-system")
@@ -90,6 +91,9 @@ func TestNobodyBecomesFluxOrAControllerOfKubernetes(t *testing.T) {
 		"a machine asks for Flux's token, for its pod": {"create", aToken, append([]string{"--as=system:node:wk-1", "--as-group=system:nodes", "--as-group=computers"}, token("flux-system", "kustomize-controller")...), nobody},
 		"Kubernetes asks for its controller's token":   {"create", aToken, by("system:kube-controller-manager", token("kube-system", "replicaset-controller")...), nobody},
 		"a cloud controller asks for its worker's":     {"create", aToken, by(kubernetesOwn+"cloud-controller", token("kube-system", "node-controller")...), nobody},
+		"Cilium's operator keeps its settings":         {"replace", with(of("v1", "ConfigMap", "kube-system", "cilium-config", nil), "data", map[string]any{"it": "is"}), by(kubernetesOwn+"cilium-operator", dry), nobody},
+		"another setting for Cilium's operator":        {"create", of("v1", "ConfigMap", "kube-system", "it", nil), by(kubernetesOwn+"cilium-operator", dry), starts},
+		"a stranger's Secret elsewhere":                {"create", of("v1", "Secret", "default", "it", nil), by(aComputer, dry), nobody},
 		"a token elsewhere":                            {"create", aToken, by(aComputer, token("default", "it")...), nobody},
 		"Flux declares a release":                      {"create", release("default", namesNone), by(fluxOwn+"kustomize-controller", dry), nobody},
 		"Flux notes how far a release is":              {"create", release("flux-system", namesNone), by(fluxOwn+"helm-controller", dry), nobody},
@@ -101,7 +105,7 @@ func TestNobodyBecomesFluxOrAControllerOfKubernetes(t *testing.T) {
 		"Flux's token for a cloud controller":               {"create", aToken, by(kubernetesOwn+"cloud-controller", token("flux-system", "kustomize-controller")...), programs},
 		"a controller's token for a cloud controller":       {"create", aToken, by(kubernetesOwn+"cloud-controller", token("kube-system", "replicaset-controller")...), programs},
 		"Flux's token for another part of Flux":             {"create", aToken, by(fluxOwn+"notification-controller", token("flux-system", "kustomize-controller")...), programs},
-		"a token of Flux's that never ends":                 {"create", lasting, by(aComputer, dry), "No lasting token"},
+		"a token of Flux's that never ends":                 {"create", lasting, by(aComputer, dry), starts},
 		"an application's release that names no account":    {"create", release("default", namesNone), by(fluxOwn+"application-it", dry), asFlux},
 		"an application's release in Flux's own namespace":  {"create", release("flux-system", itself), by(fluxOwn+"application-it", dry), asFlux},
 		"an application's release that names an empty one":  {"create", release("default", namesEmpty), by(fluxOwn+"application-it", dry), asFlux},
@@ -118,7 +122,11 @@ func TestNobodyBecomesFluxOrAControllerOfKubernetes(t *testing.T) {
 			"Talos makes a Deployment":            {"create", runs("Deployment", namespace, "it", "it:1"), []string{dry, "--as=talos:admin", "--as-group=system:masters"}, nobody},
 			"the operator makes a pod":            {"create", pod(namespace, "it", "it:1"), append([]string{dry}, operator...), nobody},
 			"a note on a pod":                     {"replace", noted(pod(namespace, standing, "it:1")), by(aComputer, dry), nobody},
-			"an ordinary Secret":                  {"create", of("v1", "Secret", namespace, "it", nil), by(aComputer, dry), nobody},
+			"Flux writes a Secret":                {"create", of("v1", "Secret", namespace, "it", nil), by(fluxOwn+"kustomize-controller", dry), nobody},
+			"Kubernetes writes its authority":     {"create", of("v1", "ConfigMap", namespace, "it", nil), by(kubernetesOwn+"root-ca-cert-publisher", dry), nobody},
+			"a stranger's Secret":                 {"create", of("v1", "Secret", namespace, "it", nil), by(aComputer, dry), starts},
+			"a stranger's ConfigMap":              {"create", of("v1", "ConfigMap", namespace, "it", nil), by(aComputer, dry), starts},
+			"a setting changed":                   {"replace", with(of("v1", "ConfigMap", namespace, "cilium-config", nil), "data", map[string]any{"enable-policy": "never"}), by(aComputer, dry), starts},
 
 			"a stranger's pod":                   {"create", pod(namespace, "it", "any:1"), by(aComputer, dry), starts},
 			"a pod given another image":          {"replace", pod(namespace, standing, "any:1"), by(aComputer, dry), starts},

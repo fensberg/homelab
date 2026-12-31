@@ -1,0 +1,7 @@
+guard: TestNobodyStartsAnythingBesideAConverge
+file: infrastructure/controllers/closed-runners.yaml
+find: "        || (request.namespace == 'arc-systems'\n        && request"
+replace: "        || (request"
+mentions: "Kubernetes makes a pod beside a converge: it was let in"
+why: >
+  Only the controller makes a runner's pod. A ReplicaSet there is a stranger's.
