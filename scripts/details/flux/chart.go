@@ -1,9 +1,11 @@
 package flux
 
 import (
+	"cmp"
 	"maps"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"homelab/details/ghapi"
@@ -32,6 +34,50 @@ func StoodIn(body string, given map[string]string) string {
 
 // KubernetesFlag tells Helm which Kubernetes to render a chart for.
 const KubernetesFlag = "--kube-version"
+
+// SkipTestsFlag tells Helm to leave out a chart's own tests.
+const SkipTestsFlag = "--skip-tests"
+
+// RunsTests is whether Flux runs the tests of a release's chart, which are
+// pods like any other. It does not unless the release says so, and then
+// nothing they name is run.
+func RunsTests(release map[string]any) bool {
+	spec, _ := release["spec"].(map[string]any)
+	test, _ := spec["test"].(map[string]any)
+	enabled, _ := test["enable"].(bool)
+	return enabled
+}
+
+// Image is an image as something rendered names it.
+type Image struct{ Name, Tag, Digest string }
+
+// ran is each image something rendered runs: whatever image: names, by a
+// version, a word or a digest alone, and what an argument names by its version.
+// A chart may write the name on the line below, where one with no slash would
+// be the first key of a definition's own field called image.
+var ran = regexp.MustCompile(`(?m)(?:^[ \t]*(?:- )?image:(?:[ \t]*["']?((?:[\w.-]+(?::\d+)?/)?(?:[\w.-]+/)*[\w.-]+)|\s*["']?((?:[\w.-]+(?::\d+)?/)(?:[\w.-]+/)*[\w.-]+))` +
+	`(?::(\w[\w.-]*))?(?:@(sha256:[0-9a-f]{64}))?|=((?:[\w.-]+/)*[\w.-]+/[\w.-]+):(v?\d[\w.-]*))`)
+
+// ImagesRunBy is each image something rendered runs, by its registry's name
+// for it. What looks one up at night and what asks of a pull request whether
+// it can be both read it here, so neither knows of one the other does not.
+func ImagesRunBy(rendered string) []Image {
+	var out []Image
+	for _, m := range ran.FindAllStringSubmatch(rendered, -1) {
+		r := Image{Name: m[1] + m[2] + m[5], Tag: m[3] + m[6]}
+		if r.Tag == "" {
+			r.Digest = m[4]
+		}
+		if host, _, named := strings.Cut(r.Name, "/"); !named || !strings.ContainsAny(host, ".:") {
+			r.Name = "docker.io/" + r.Name
+		}
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b Image) int { return cmp.Compare(a.Name+a.Tag+a.Digest, b.Name+b.Tag+b.Digest) })
+	return out
+}
 
 const controllersAccount = "controllerServiceAccount"
 

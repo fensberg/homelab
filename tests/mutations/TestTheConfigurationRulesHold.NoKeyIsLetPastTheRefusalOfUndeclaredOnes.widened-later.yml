@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: uncounted_pods
+file: infrastructure/controllers/undeclared-talos-keys.yaml
+find: 'operations: ["CREATE", "UPDATE"]'
+replace: 'operations: ["CREATE"]'
+mentions: "the policy does not judge a request for a key on UPDATE"
+why: >
+  Judged only as it is made, the approver's own request can be given the
+  role that does everything a moment later.

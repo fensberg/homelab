@@ -1,0 +1,8 @@
+guard: TestGrafanaIsToldWhereItsDataIsBeforeItStarts
+file: infrastructure/controllers/kube-prometheus-stack.yaml
+find: "          skipReload: true"
+replace: "          skipReload: false"
+mentions: "calls Grafana, which starts only after it"
+why: >
+  The chart has this container call Grafana when it has written the file.
+  Grafana is not there yet, and would let nobody in if it were.

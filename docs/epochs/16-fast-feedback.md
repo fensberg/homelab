@@ -1233,6 +1233,25 @@ layer, unverified and with no network.
    - _#1134 passes with the bypass_, as the last one. The operator chose
      that over rebuilding it.
 
+   _A replacement is not a weakening, 2026-12-30._ Three more bypasses in
+   five days (#1312, #1474, #1541). The operator: "Bypasses should not be a
+   standard thing to deploy. They should be rare." Decided:
+
+   - _A proof replaced has not gone._ Proofs are counted by what they prove:
+     the guard, with the rule the proof names or else the file it changes.
+     Fewer is still a weakening, and each removal still says why. The cost,
+     accepted: a strong proof can give way to a weak one of the same thing,
+     as a test already can.
+   - _Another definition from a folder already approved is the same
+     approval._ A definition is what a validator reads and nothing runs, and
+     the lock holds its bytes. A new folder, a new source, or anything that
+     runs is still more allowed.
+   - _A new action still needs the bypass_, as #1312 did: it allows
+     something new, and `supplier_actions` refuses an approval nothing uses,
+     so it cannot come first.
+
+   Read again by the new rule, #1474 and #1541 pass and #1312 is refused.
+
    **scan / workflows runs twice, 2026-12-18 (#1104).** Decided:
 
    - _`scan / workflows (offline)`_ is the change's own zizmor, in the image

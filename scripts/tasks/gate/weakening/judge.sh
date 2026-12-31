@@ -10,11 +10,13 @@
 #     (go-tests.yml) - each test by name, and its assertions;
 #   - a rule (.rego): OPA's parser - its package, and its rules by name;
 #   - OpenTofu (.tf, .tftest.hcl), YAML, TOML, JSON and scripts/versions.env:
-#     Conftest's parsers.
+#     Conftest's parsers, and uv.lock, which is TOML.
 #
 # The same document says which versions the change moves, so the rule that a
 # site takes none that nothing has run is judged from it as well
-# (policy/conftest/rules/site_updates_are_run, #1409).
+# (policy/conftest/rules/site_updates_are_run, #1409), and the rule that a
+# major version does not arrive unseen in a lock
+# (policy/conftest/rules/majors_are_named, #1439).
 #
 # Everything else is handed over unparsed. Which files are which kind, and
 # what counts as a weakening, is the rule's to say and nobody else's.
@@ -152,6 +154,7 @@ parse() {
 		conftest parse --combine "$file" 2>/dev/null | jq '[.[].contents]' || echo null
 		;;
 	scripts/versions.env) conftest parse --combine --parser dotenv "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
+	uv.lock | */uv.lock) conftest parse --combine --parser toml "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
 	*.yaml | *.yml | *.toml | *.json) conftest parse --combine "$file" 2>/dev/null | jq '.[0].contents' || echo null ;;
 	*) echo null ;;
 	esac
@@ -198,5 +201,5 @@ if [ -n "$asked" ]; then
 fi
 
 echo "read $(jq length "$scratch/files.json") file(s), from ${before} to ${HEAD}, judged by ${RULES_FROM}"
-conftest test --no-color --combine --namespace rules.weakening --namespace rules.site_updates_are_run \
+conftest test --no-color --combine --namespace rules.weakening --namespace rules.site_updates_are_run --namespace rules.majors_are_named \
 	--policy "$scratch/judge/policy/conftest" "$scratch/change.json"

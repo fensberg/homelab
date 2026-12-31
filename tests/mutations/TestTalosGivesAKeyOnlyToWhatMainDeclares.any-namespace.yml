@@ -1,0 +1,8 @@
+guard: TestTalosGivesAKeyOnlyToWhatMainDeclares
+file: infrastructure/controllers/undeclared-talos-keys.yaml
+find: "request.namespace == 'kube-system'\n        && "
+replace: "request.namespace != ''\n        && "
+mentions: "the approver's name, elsewhere: a key that main does not declare was given"
+why: >
+  A name says nothing without its namespace: whoever may write in another
+  one is handed the key there.

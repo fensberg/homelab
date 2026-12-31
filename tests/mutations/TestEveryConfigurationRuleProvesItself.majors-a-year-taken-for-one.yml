@@ -1,0 +1,9 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/majors_are_named/majors_are_named.rego
+find: "by_the_year(m) if m > 1900"
+replace: "by_the_year(m) if m > 9000"
+mentions: "test_a_new_year_is_no_major"
+why: >
+  certifi and tzdata are numbered by the year. Read as major versions, every
+  January refuses the lock for nothing, and needs a bypass that is meant to be
+  rare.

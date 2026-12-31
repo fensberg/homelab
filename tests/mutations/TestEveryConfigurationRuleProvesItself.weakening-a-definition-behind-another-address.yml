@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/weakening/replaced.rego
+find: "`/[A-Za-z0-9_-][A-Za-z0-9._-]*$`"
+replace: "`/[^/]*$`"
+mentions: "test_a_definition_from_another_place_is_refused"
+why: >
+  An encoded slash or a query leads somewhere other than the folder the
+  address reads as, so only a plain file name counts as being in it.

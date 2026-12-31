@@ -1017,7 +1017,7 @@ func TestARollRefusesToReplaceWhatIsNotAWorkerOfTheSite(t *testing.T) {
 // One roll: a worker behind its pool is replaced, and machines behind on the
 // version are upgraded, in the same run. The replaced one is not upgraded too.
 func TestARollUpgradesAndReplacesInOneRun(t *testing.T) {
-	extraHeavy(t, rollIsHeavy)
+	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
 	c := baseRollCase()
 	c.replace = []string{"201"}

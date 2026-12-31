@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/weakening/replaced.rego
+find: "\tentry[2] == \"schema\"\n"
+replace: "\ttrue\n"
+mentions: "test_another_file_of_a_tool_that_runs_is_refused"
+why: >
+  Nothing runs a definition. A program from the same folder is run, so
+  another one is more allowed however near it lies.

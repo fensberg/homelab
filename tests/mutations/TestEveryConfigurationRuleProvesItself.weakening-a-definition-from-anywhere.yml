@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/weakening/replaced.rego
+find: "\t\tfolder(url) in folders\n"
+replace: "\t\tfolder(url) != \"\"\n"
+mentions: "test_a_definition_from_another_place_is_refused"
+why: >
+  Only a folder the source is approved for already is the same approval. From
+  any other, a new publisher or a moving branch comes in beside other work.

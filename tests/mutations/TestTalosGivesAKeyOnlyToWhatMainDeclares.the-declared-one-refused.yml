@@ -1,0 +1,8 @@
+guard: TestTalosGivesAKeyOnlyToWhatMainDeclares
+file: infrastructure/controllers/undeclared-talos-keys.yaml
+find: "'kubelet-certificate-approver-talos-secrets'"
+replace: "'kubelet-certificate-approver'"
+mentions: "a key that main declares was refused"
+why: >
+  Refused, the approver has no key, and no machine that joins has its
+  certificate approved.

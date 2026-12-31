@@ -17,7 +17,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -40,24 +39,6 @@ type carrier struct {
 	later func() ([]published, error)
 }
 
-// ran is each image something rendered runs, at the version it runs it at.
-var ran = regexp.MustCompile(`(?m)(?:\bimage:\s*["']?|=)((?:[\w.-]+/)*[\w.-]+/[\w.-]+):(v?\d[\w.-]*)`)
-
-func imagesRunBy(rendered string) []reference {
-	var out []reference
-	for _, m := range ran.FindAllStringSubmatch(rendered, -1) {
-		r := reference{Name: m[1], Tag: m[2]}
-		if host, _, _ := strings.Cut(r.Name, "/"); !strings.ContainsAny(host, ".:") {
-			r.Name = "docker.io/" + r.Name
-		}
-		if !slices.Contains(out, r) {
-			out = append(out, r)
-		}
-	}
-	slices.SortFunc(out, func(a, b reference) int { return strings.Compare(a.Name+a.Tag, b.Name+b.Tag) })
-	return out
-}
-
 // chartHolds is what a release's chart runs at a version, with our values and
 // none of the images they pin: those are of the chart we have now.
 func chartHolds(r helmRelease, render renderFunc) func(string) ([]reference, error) {
@@ -75,7 +56,7 @@ func chartHolds(r helmRelease, render renderFunc) func(string) ([]reference, err
 		at.Version = version
 		at.Values = flux.Answered(r.Chart, r.Values)
 		out, err := render(at)
-		return imagesRunBy(out), err
+		return flux.ImagesRunBy(out), err
 	}
 }
 
@@ -221,7 +202,7 @@ func carriersIn(root string, render renderFunc, lists listsFunc, read readFunc, 
 		Name: fluxProject, At: pins[deliveries.FluxVersion], File: versionsPath,
 		holds: func(version string) ([]reference, error) {
 			install, err := read(fluxPublisher + strings.TrimPrefix(version, "v") + "/install.yaml")
-			return imagesRunBy(install), err
+			return flux.ImagesRunBy(install), err
 		},
 		later: func() ([]published, error) { return releases(ask, fluxProject) },
 	})

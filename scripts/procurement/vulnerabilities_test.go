@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"homelab/details/deliveries"
+	"homelab/details/flux"
 	"homelab/details/suppliers"
 )
 
@@ -247,7 +248,7 @@ func TestWhatACarrierRunsIsLookedUp(t *testing.T) {
 				if runs[v] == "" {
 					return nil, errors.New("no chart " + v)
 				}
-				return imagesRunBy("image: " + strings.ReplaceAll(runs[v], " ", "\nimage: ")), nil
+				return flux.ImagesRunBy("image: " + strings.ReplaceAll(runs[v], " ", "\nimage: ")), nil
 			},
 			later: func() ([]published, error) {
 				var out []string

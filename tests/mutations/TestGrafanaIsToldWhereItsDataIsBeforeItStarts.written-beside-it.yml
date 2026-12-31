@@ -1,0 +1,8 @@
+guard: TestGrafanaIsToldWhereItsDataIsBeforeItStarts
+file: infrastructure/controllers/kube-prometheus-stack.yaml
+find: "          initDatasources: true"
+replace: "          initDatasources: false"
+mentions: "writes where Grafana's data is while Grafana starts"
+why: >
+  A file a moment late is never read, and every dashboard is empty until the
+  next start (#1338).
