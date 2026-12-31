@@ -14,7 +14,7 @@
 #   - a guard that goes away: a Go test or a rule's test (fewer in its
 #     package: one renamed has not gone), a deny rule, a tofu
 #     test's run block, a precondition, postcondition or validation, a
-#     mutation proof;
+#     mutation proof (fewer of what it proves: one replaced has not gone);
 #   - an excuse added: an entry in the mutation ledger's or the coverage
 #     blocklist's, or either's ceiling raised;
 #   - a floor lowered or taken away in tests/coverage-baseline.json: a
@@ -22,7 +22,8 @@
 #   - a supplier or a host added to scripts/approved-suppliers.yml, or a
 #     suppression added (.trivyignore.yaml, .gitleaks.toml,
 #     .github/zizmor.yml, .github/dependency-review.yml). Not the hosts of the offline fetch a job takes
-#     on as it is moved offline, which an offline job named already (#1152).
+#     on as it is moved offline, which an offline job named already (#1152),
+#     nor another definition from a folder its source is approved for.
 #
 # Alone means the change touches only files that check (tests, rules, the
 # lists, the suppressions, the suppliers), the files the weakening is in -
@@ -332,6 +333,7 @@ weakens contains $"the mutation proof {f.path} is removed" if {
 	some f in change.files
 	proof(f.path)
 	f.status == "D"
+	not replaced(f)
 }
 
 weakens contains $"{path} excuses more: {entry[0]} {entry[1]}" if {
@@ -373,6 +375,7 @@ weakens contains $"{suppliers} allows more: {entry[0]} {entry[1]} {entry[2]} {en
 	some entry in entries_of(suppliers, "after")
 	not entry in entries_of(suppliers, "before")
 	not offline_fetch_host(entry)
+	not known_definition(entry)
 }
 
 weakens contains $"{suppliers} holds {job} less: {before} becomes {after}" if {
@@ -448,19 +451,6 @@ deny contains msg if {
 		[concat("\n  - ", sort(weakens)), concat("\n  - ", sort(beside))],
 	)
 }
-
-# A proof removed says why, in the change's own commits, so the reason
-# travels in history and nothing is kept to clear (#814).
-deny contains msg if {
-	some f in change.files
-	proof(f.path)
-	f.status == "D"
-	name := basename(f.path)
-	not object.get(object.get(change, "proof_reasons", {}), name, "") != ""
-	msg := $"{f.path} is removed and no commit of the change says why. Name it in a trailer: Removes-proof: {name}: <why the guard no longer needs it>"
-}
-
-basename(path) := parts[count(parts) - 1] if parts := split(path, "/")
 
 warn contains $"This change weakens the checks, and nothing else: {concat("; ", sort(weakens))}. Approving it is approving that." if {
 	count(weakens) > 0

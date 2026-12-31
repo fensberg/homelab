@@ -21,6 +21,7 @@ func TestAWeakeningComesAlone(t *testing.T) {
 		"scripts/tasks/gate/weakening/judge.sh",
 		"scripts/tasks/gate/weakening/go-tests.yml",
 		"policy/conftest/lib/lib.rego",
+		"policy/conftest/rules/weakening/replaced.rego",
 		"policy/conftest/rules/weakening/weakening.rego",
 		"policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego",
 	)

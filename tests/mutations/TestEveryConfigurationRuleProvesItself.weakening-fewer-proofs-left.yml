@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/weakening/replaced.rego
+find: 'count(proofs_of("after", proves)) >= count(proofs_of("before", proves))'
+replace: 'count(proofs_of("after", proves)) > 0'
+mentions: "test_two_proofs_replaced_by_one_is_refused"
+why: >
+  A replacement leaves as many as there were. One new proof standing for two
+  old ones is a proof fewer.
