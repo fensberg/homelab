@@ -478,6 +478,35 @@ echo "$first moved and the rest wait: $(phase rest)"
 
 echo "3. The rest, once the tests have passed"
 kubectl create configmap tests-passed --namespace default --from-literal="on=$TO"
+# An upgrade that takes too long loses its key and whoever would use it. That
+# may come at the worst moment, so it is done at that one: with a machine being
+# changed. The site has to stand then, whatever version each machine is at.
+for _ in {1..90}; do
+	at="$(phase rest 2>/dev/null)" || at=""
+	case "$at" in Draining:* | Upgrading:* | Rebooting:* | Completed:* | Failed:*) break ;; esac
+	sleep 5
+done
+case "$at" in
+Draining:* | Upgrading:* | Rebooting:*) echo "cut off while it says: $at" ;;
+*) fail "no machine was being changed, so nothing was cut off: $at" ;;
+esac
+put_away
+same=0 before=""
+for _ in {1..60}; do
+	now="$(machines 2>/dev/null)" || now=""
+	ready="$(kubectl get nodes -o json 2>/dev/null | jq '[.items[].status.conditions[] | select(.type == "Ready") | .status == "True"] | all')" || ready=false
+	if [ "$ready" = true ] && [ -n "$now" ] && [ "$now" = "$before" ]; then same=$((same + 1)); else same=0; fi
+	before="$now"
+	[ "$same" -lt 12 ] || break
+	sleep 10
+done
+[ "$same" -ge 12 ] || fail "cut off halfway, the machines did not come to rest: $(paste -sd ';' <<<"$before")"
+for machine in "$control" "${workers[@]}"; do
+	runs="$(ask "$machine" version --short)"
+	grep -qwF -e "$from" -e "$TO" <<<"$runs" || fail "cut off halfway, $machine runs neither $from nor $TO: $runs"
+done
+echo "cut off, every machine is there and works: $(paste -sd ';' <<<"$before")"
+tuppr_is 1 true
 completed rest 40
 is_at "$TO" "$control" "${workers[@]}"
 kubectl wait nodes --all --for=condition=Ready --timeout=5m
@@ -487,6 +516,14 @@ for machine in "$control" "${workers[@]}"; do
 	grep -qF "$installer:$TO" <<<"$config" ||
 		fail "$machine's configuration does not name $installer:$TO, so a converge and Tuppr would each undo the other"
 done
+
+# A thief takes it while it is there, and has a longer one made with it.
+umask 077
+kubectl -n "$namespace" get secret "$key" -o jsonpath='{.data.config}' | base64 -d >"$work/stolen"
+thief() { "$work/talosctl" --talosconfig "$work/$1" --endpoints "$control" --nodes "$control" "${@:2}"; }
+thief stolen version --short >/dev/null || fail "the stolen key opens nothing, so nothing is shown by it"
+thief stolen config new "$work/made" --roles os:admin --crt-ttl 8760h
+cp "$KUBECONFIG" "$work/old-kubeconfig"
 
 echo "4. Its key, once it is done"
 put_away
@@ -499,4 +536,34 @@ done
 grep -qF "failed calling webhook" <<<"$answer" ||
 	fail "Tuppr takes an order while it is put away, or it was refused for something else: $answer"
 echo "its key is gone, and an order is refused: $answer"
+
+echo "5. Its key was stolen"
+thief made version --short >/dev/null || fail "the key made with the stolen one opens nothing"
+echo "putting Tuppr away takes nothing from a thief: the key made with the stolen one is good for a year"
+began=$SECONDS
+ask "$control" rotate-ca --dry-run=false --with-docs=false --with-examples=false \
+	--control-plane-nodes "$control" --worker-nodes "$(paste -sd , < <(printf '%s\n' "${workers[@]}"))" \
+	--output "$work/talosconfig.new"
+export TALOSCONFIG="$work/talosconfig.new"
+ask "$control" kubeconfig --force "$KUBECONFIG"
+echo "both signing authorities were replaced in $((SECONDS - began)) seconds"
+for one in stolen made; do
+	if said="$(thief "$one" version --short 2>&1)"; then fail "the $one key still opens a machine"; fi
+	grep -qiE 'x509|certificate|tls:' <<<"$said" || fail "the $one key was refused for something else: $said"
+done
+if said="$(kubectl --kubeconfig "$work/old-kubeconfig" get nodes 2>&1)"; then fail "the old admin credential still opens the cluster"; fi
+grep -qiE 'x509|certificate|tls:|logged in|Unauthorized' <<<"$said" || fail "the old admin credential was refused for something else: $said"
+echo "the stolen key, the one made with it and the old admin credential are all refused"
+# What runs trusts the new one too, or the site is not there any more.
+kubectl wait nodes --all --for=condition=Ready --timeout=5m
+for of in flux-system kube-system; do
+	kubectl -n "$of" rollout restart deployment
+	kubectl -n "$of" rollout status deployment --timeout=5m
+done
+kubectl -n kube-system rollout restart daemonset
+kubectl -n kube-system rollout status daemonset --timeout=5m
+tuppr_is 1 true
+kubectl -n "$namespace" wait "secret/$key" --for=create --timeout=2m
+put_away
+echo "the cluster works on the new ones, $((SECONDS - began)) seconds after it began, and Tuppr is given a new key"
 echo "Tuppr moved every machine from $from to $TO, one worker first."

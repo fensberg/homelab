@@ -53,6 +53,12 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"the rest do not wait at all":          {`case "$order" in rest) everyone ;; esac`, "", "does not run " + from},
 		"the rest go before the tests passed":  {`case "$*" in "get talosupgrade rest"*) ;; "get talosupgrade first"*) touch "$is/late" ;; "get nodes"*) [ ! -f "$is/late" ] || { [ ! -f "$is/later" ] || everyone; touch "$is/later"; } ;; esac`, "", "our tests have not passed, and a machine was touched"},
 		"the rest wait for something else":     {`case "$*" in "get talosupgrade rest"*) echo "Pending: Pre-pulling"; exit ;; esac`, "", "never came to wait for our tests: Pending: Pre-pulling"},
+		"nothing was cut off":                  {`case "$*" in "get talosupgrade rest"*) [ ! -f "$is/passed" ] || { echo "Completed: two"; exit; } ;; esac`, "", "nothing was cut off"},
+		"a machine is lost halfway":            {`case "$*" in "get nodes -o json") [ ! -f "$is/cut" ] || { echo '{"items": [{"metadata": {"name": "it"}, "spec": {}, "status": {"conditions": [{"type": "Ready", "status": "False"}], "nodeInfo": {}}}]}'; exit; } ;; esac`, "", "did not come to rest"},
+		"a machine is neither one halfway":     {"", `case "$*" in *" version --short") [ ! -f "$is/cut" ] || { echo "Tag: v0.0.1"; exit; } ;; esac`, "runs neither"},
+		"a stolen key outlives its authority":  {"", `case "$*" in "--talosconfig "*) exit ;; esac`, "key still opens a machine"},
+		"a stolen key is refused by the wire":  {"", `case "$*" in "--talosconfig "*) [ ! -f "$is/replaced" ] || { echo "no route to host" >&2; exit 1; } ;; esac`, "refused for something else"},
+		"the old credential opens the cluster": {`case "$*" in "--kubeconfig "*) exit ;; esac`, "", "old admin credential still opens"},
 		"its key is there before it is due":    {`case "$*" in *"wait secret/tuppr-talosconfig --for=delete"*) [ -f "$is/passed" ] || { echo "timed out waiting" >&2; exit 1; } ;; esac`, "", "has its key with nothing to do"},
 		"its key stays when it is done":        {`case "$*" in *"wait secret/tuppr-talosconfig --for=delete"*) [ ! -f "$is/passed" ] || { echo "timed out waiting" >&2; exit 1; } ;; esac`, "", "has its key with nothing to do"},
 		"it is given no key when it is due":    {`case "$*" in *"get secret tuppr-talosconfig"*) exit 1 ;; esac`, "", "was given no key"},
@@ -86,7 +92,7 @@ esac`,
 				"curl": `case "$*" in *talosctl*) said='` + theRelease + `' ;; *) said='` + image + `' ;; esac
 while [ "$1" != -o ]; do shift; done; printf %s "$said" >"$2"`,
 				"apt-get": "", "qemu-img": "", "sleep": "",
-				"helm": "case \"$*\" in *talosServiceAccount.create=true*) touch " + is + "/on ;; *) rm -f " + is + "/on ;; esac",
+				"helm": "case \"$*\" in *talosServiceAccount.create=true*) touch " + is + "/on ;; *) rm -f " + is + "/on; [ ! -f " + is + "/passed ] || touch " + is + "/cut ;; esac",
 				"sudo": `exec "$@"`,
 				"kubectl": cluster + `order=
 [ "$*" != "apply -f -" ] || order="$(sed -n '/^kind: TalosUpgrade$/,/^spec:/ s/^  name: //p')"
@@ -102,23 +108,27 @@ case "$*" in
 *"get pod asks-"*) cut -d' ' -f1 "$is/answer" ;;
 *" logs asks-"*) cut -d' ' -f2 -s "$is/answer" ;;
 --as=*"token node-controller"*) ;;
+"--kubeconfig "*old-kubeconfig*) [ ! -f "$is/replaced" ] || { echo "x509: certificate signed by unknown authority" >&2; exit 1; } ;;
 --as=*) echo "ValidatingAdmissionPolicy 'closed-system' 'closed-runners' 'closed-tuppr' denied request" >&2; exit 1 ;;
 *"get deployment notification-controller"*) echo 10 ;;
 "create -f -") echo "denied the request: main declares no such key" >&2; exit 1 ;;
 *--dry-run=server*) [ -f "$is/on" ] || { echo "failed calling webhook" >&2; exit 1; } ;;
 *"wait secret/tuppr-talosconfig --for=delete"*) [ ! -f "$is/on" ] ;;
 *"get secret tuppr-talosconfig"*) [ -f "$is/on" ] ;;
-"create configmap tests-passed"*) everyone; touch "$is/passed" ;;
+"create configmap tests-passed"*) touch "$is/passed" ;;
 "get talosupgrade first"*) echo "Completed: one" ;;
-"get talosupgrade rest"*) if [ -f "$is/passed" ]; then echo "Completed: two"; else echo "HealthChecking: Waiting for health checks: tests-passed"; fi ;;
+"get talosupgrade rest"*) if [ -f "$is/cut" ]; then everyone; echo "Completed: two"; elif [ -f "$is/passed" ]; then echo "Upgrading: 1 nodes"; else echo "HealthChecking: Waiting for health checks: tests-passed"; fi ;;
 "get talosupgrade"*) echo Pending ;;
 "get nodes -o json") for machine in 10.6.0.2 10.6.0.3 10.6.0.4; do
-	printf '{"metadata": {"name": "of-%s"}, "spec": {"unschedulable": %s}, "status": {"addresses": [{"address": "%s"}], "nodeInfo": {"osImage": "Talos (%s)", "bootID": "%s"}}}' \
+	printf '{"metadata": {"name": "of-%s"}, "spec": {"unschedulable": %s}, "status": {"conditions": [{"type": "Ready", "status": "True"}], "addresses": [{"address": "%s"}], "nodeInfo": {"osImage": "Talos (%s)", "bootID": "%s"}}}' \
 		"$machine" "$(cat "$is/$machine.off")" "$machine" "$(cat "$is/$machine")" "$(cat "$is/$machine.started")"
 done | jq -s '{items: .}' ;;
 esac`,
 				"talosctl": cluster + `echo "$*" >>` + calls + "\n" + c.talosctl + `
 case "$*" in
+"--talosconfig "*" config new "*) ;;
+"--talosconfig "*) [ ! -f "$is/replaced" ] || { echo "x509: certificate signed by unknown authority" >&2; exit 1; } ;;
+*" rotate-ca "*) touch "$is/replaced" ;;
 "cluster create"*) mkdir -p "$(sed -E 's/.*--state ([^ ]+).*/\1/' <<<"$*")"; touch "$(sed -E 's/.*--talosconfig ([^ ]+).*/\1/' <<<"$*")" ;;
 *" kubeconfig "*) touch "${!#}" ;;
 *" version --short") echo "Tag: $(cat "$is/$4")" ;;
