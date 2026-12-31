@@ -208,6 +208,14 @@ Owned elsewhere:
       running `task fix`.** From [06](06-consolidation.md).
 - [ ] **8. A tool that moves reaches the runners with one pull request.**
 - [ ] **9. A check downloads only what its change moves** (#490).
+- [ ] **10. A package only a lock names gets its major version offered by
+      name** (#1439). With such a package a major version behind, a run opens a
+      pull request that names the package and both versions, and nobody had to
+      write its name down first. The lock's own refresh still brings every
+      smaller update, without that major version, and is green. A major version
+      its tool cannot take is on the issue of what is held back. The pull
+      request is green only if a check ran what uses the package. For uv's lock
+      and for pnpm's. Refusing a hidden one is built; offering it is not.
 
 ## Decisions
 
@@ -670,8 +678,9 @@ could hold back others with nobody knowing.
   - **Go is not read.** A major version of a Go package is another package.
   - **What it held when it was made.** Of nine changes to a lock it refused one,
     #1380.
-  - **Not built:** a lock that stays below a new major version by itself. Until
-    then one such package holds back that lock's other updates.
+  - **Not built, and set aside for Tuppr (the operator):** what then offers the
+    major version. Until it is, one such package holds back that lock's other
+    updates, and naming it by hand is the only way in. It is acceptance test 10.
 
 ### An update a site runs is red until something has run it
 
