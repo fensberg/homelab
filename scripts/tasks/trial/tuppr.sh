@@ -50,6 +50,8 @@ finish() {
 			echo "What was asked of Tuppr, what it said, and what Kubernetes warned of:"
 			kubectl get talosupgrades,kubernetesupgrades -o yaml || true
 			kubectl -n "$namespace" logs deployment/tuppr --tail=200 || true
+			echo "What its jobs said last, the newest first:"
+			find "$work" -name 'said-*' -printf '%T@ %p\n' | sort -rn | head -n 3 | cut -d' ' -f2 | xargs -r tail -n 60 || true
 			kubectl get pods --all-namespaces --output wide || true
 			kubectl get events --all-namespaces --field-selector type=Warning || true
 			echo "What each container that keeps stopping said before it did:"
@@ -371,6 +373,10 @@ look() {
 		bytes="$(kubectl get --raw "/api/v1/nodes/$machine/proxy/stats/summary" 2>/dev/null </dev/null |
 			jq -r --arg pod "$pod" '.pods[] | select(.podRef.name == $pod) | .memory.workingSetBytes // 0')" || bytes=""
 		echo "$machine $kind $pod ${bytes:-0} $stopped" >>"$work/seen"
+		# Tuppr takes a job away with what it said, so that is kept.
+		if [ "$kind" = Job ] && kubectl -n "$namespace" logs "$pod" --tail=60 >"$work/now" 2>/dev/null </dev/null && [ -s "$work/now" ]; then
+			mv "$work/now" "$work/said-$pod"
+		fi
 	done < <(kubectl -n "$namespace" get pods -o json 2>/dev/null | jq -r '.items[] | select(.spec.nodeName) |
 		"\(.spec.nodeName) \(if any(.metadata.ownerReferences[]?; .kind == "Job") then "Job" else "Deployment" end) \(.metadata.name) \(any(.status.containerStatuses[]?; .lastState.terminated.reason == "OOMKilled" or .state.terminated.reason == "OOMKilled"))"')
 }
@@ -563,6 +569,9 @@ for machine in "${controls[@]}" "${workers[@]}"; do
 done
 
 echo "4. Kubernetes, $kubernetes to $kubernetes_to"
+# With the talosctl of what the machines run now: an older one refuses a Talos
+# that it does not know, before it changes anything.
+talosctl="$TO@sha256:b11cfd5c80686481e074072dfa07c4588336285be0de42dde7e67f047f857533"
 was="$(machines)"
 kubectl apply -f - <<ORDER
 apiVersion: tuppr.home-operations.com/v1alpha1
