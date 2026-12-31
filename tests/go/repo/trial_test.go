@@ -58,6 +58,7 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"a machine is neither one halfway":     {"", `case "$*" in *" version --short") [ ! -f "$is/cut" ] || { echo "Tag: v0.0.1"; exit; } ;; esac`, "runs neither"},
 		"a stolen key outlives its authority":  {"", `case "$*" in "--talosconfig "*) exit ;; esac`, "key still opens a machine"},
 		"a stolen key is refused by the wire":  {"", `case "$*" in "--talosconfig "*) [ ! -f "$is/replaced" ] || { echo "no route to host" >&2; exit 1; } ;; esac`, "refused for something else"},
+		"the authorities are not replaced":     {"", `case "$*" in *" rotate-ca "*) echo "  key: aPrivateKey"; echo "no quorum" >&2; exit 1 ;; esac`, "the authorities were not replaced: no quorum"},
 		"the old credential opens the cluster": {`case "$*" in "--kubeconfig "*) exit ;; esac`, "", "old admin credential still opens"},
 		"its key is there before it is due":    {`case "$*" in *"wait secret/tuppr-talosconfig --for=delete"*) [ -f "$is/passed" ] || { echo "timed out waiting" >&2; exit 1; } ;; esac`, "", "has its key with nothing to do"},
 		"its key stays when it is done":        {`case "$*" in *"wait secret/tuppr-talosconfig --for=delete"*) [ ! -f "$is/passed" ] || { echo "timed out waiting" >&2; exit 1; } ;; esac`, "", "has its key with nothing to do"},
@@ -128,7 +129,7 @@ esac`,
 case "$*" in
 "--talosconfig "*" config new "*) ;;
 "--talosconfig "*) [ ! -f "$is/replaced" ] || { echo "x509: certificate signed by unknown authority" >&2; exit 1; } ;;
-*" rotate-ca "*) touch "$is/replaced" ;;
+*" rotate-ca "*) echo "  key: aPrivateKey" | tee /dev/stderr; touch "$is/replaced" ;;
 "cluster create"*) mkdir -p "$(sed -E 's/.*--state ([^ ]+).*/\1/' <<<"$*")"; touch "$(sed -E 's/.*--talosconfig ([^ ]+).*/\1/' <<<"$*")" ;;
 *" kubeconfig "*) touch "${!#}" ;;
 *" version --short") echo "Tag: $(cat "$is/$4")" ;;
@@ -144,6 +145,9 @@ case "$*" in "cluster create"*) cp "$(grep -oE '[^@ ]+/installer.yaml' <<<"$*")"
 			}
 			if c.refused != "" && (err == nil || !strings.Contains(said, c.refused)) {
 				t.Errorf("it did not fail saying %q: %v\n%s", c.refused, err, said)
+			}
+			if strings.Contains(said, "aPrivateKey") {
+				t.Errorf("a private key is in the log:\n%s", said)
 			}
 			// The machines are gone however it ends.
 			if asked, _ := os.ReadFile(calls); !strings.Contains(string(asked), "cluster destroy") {

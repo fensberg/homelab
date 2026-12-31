@@ -541,9 +541,11 @@ echo "5. Its key was stolen"
 thief made version --short >/dev/null || fail "the key made with the stolen one opens nothing"
 echo "putting Tuppr away takes nothing from a thief: the key made with the stolen one is good for a year"
 began=$SECONDS
+# It says the new authorities' private keys, and everybody reads this log.
 ask "$control" rotate-ca --dry-run=false --with-docs=false --with-examples=false \
 	--control-plane-nodes "$control" --worker-nodes "$(paste -sd , < <(printf '%s\n' "${workers[@]}"))" \
-	--output "$work/talosconfig.new"
+	--output "$work/talosconfig.new" >"$work/rotated" 2>&1 ||
+	fail "the authorities were not replaced: $(grep -vE '(ca|crt|key):' "$work/rotated")"
 export TALOSCONFIG="$work/talosconfig.new"
 ask "$control" kubeconfig --force "$KUBECONFIG"
 echo "both signing authorities were replaced in $((SECONDS - began)) seconds"
