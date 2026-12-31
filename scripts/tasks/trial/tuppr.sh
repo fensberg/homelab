@@ -240,16 +240,19 @@ refused() {
 	echo "$rule refuses $who: $*"
 }
 kubectl create clusterrolebinding computers --clusterrole=cluster-admin --group=computers
+# Flux names one of these for its pods, and none is made without it.
+kubectl apply -f infrastructure/controllers/priority-classes.yaml
 kubectl apply --server-side -f infrastructure/flux-system/namespace.yaml -f infrastructure/flux-system/gotk-components.yaml
 kubectl -n flux-system rollout status deployment --timeout=5m
 
-kubectl apply -f scripts/tasks/trial/closed-system.yaml -f scripts/tasks/trial/closed-tuppr.yaml
+kubectl apply -f scripts/tasks/trial/closed-system.yaml -f scripts/tasks/trial/closed-tuppr.yaml -f scripts/tasks/trial/closed-runners.yaml
 stranger=system:serviceaccount:default:default
 as_flux='{"spec": {"serviceAccountName": "kustomize-controller"}}'
 image=registry.k8s.io/pause:3.10
 # In force a moment after they are made, each by itself.
 for _ in {1..12}; do
 	if kubectl --as="$stranger" --as-group=computers -n flux-system run becomes-flux --dry-run=server --image="$image" >/dev/null 2>&1 ||
+		kubectl --as="$stranger" --as-group=computers -n arc-runners run beside-a-converge --dry-run=server --image="$image" >/dev/null 2>&1 ||
 		kubectl --as="$stranger" --as-group=computers -n tuppr run beside-the-key --dry-run=server --image="$image" >/dev/null 2>&1; then
 		sleep 5
 	else
@@ -265,6 +268,11 @@ cloud=system:serviceaccount:kube-system:cloud-controller
 refused closed-system "$cloud" -n kube-system create token replicaset-controller
 kubectl --as="$cloud" --as-group=computers -n kube-system create token node-controller >/dev/null ||
 	fail "a cloud controller is refused the token of its own worker, and cannot do its work"
+refused closed-system "$stranger" -n kube-system patch configmap cilium-config --type=merge --patch='{"data": {"enable-policy": "never"}}'
+refused closed-system "$stranger" -n flux-system create secret generic cluster-vars
+refused closed-runners "$stranger" -n arc-runners run beside-a-converge --image="$image"
+refused closed-runners "$stranger" -n arc-runners create deployment beside-a-converge --image="$image"
+refused closed-runners "$stranger" -n arc-runners create token default
 refused closed-tuppr "$stranger" -n "$namespace" create deployment beside-the-key --image="$image"
 
 # What the site stands on is stopped, and comes back by itself.

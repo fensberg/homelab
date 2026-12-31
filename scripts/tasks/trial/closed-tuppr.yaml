@@ -26,8 +26,8 @@ metadata:
 #   an order  Tuppr makes the Job, Kubernetes the pod
 #
 # WHO ELSE. Whoever is of system:masters, which is Talos's own admin: the
-# operator, and what main starts from outside the cluster. No program inside
-# the cluster is one.
+# operator, and what main starts. A converge is main's, and runs in the cluster
+# as a runner's pod, so nobody gets beside one: that is closed-runners'.
 #
 # NO MATTER WHAT RIGHTS IT HOLDS. A program that may do everything in the
 # cluster is refused here like any other.

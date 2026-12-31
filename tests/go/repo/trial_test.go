@@ -101,7 +101,7 @@ case "$*" in
 *"get pod asks-"*) cut -d' ' -f1 "$is/answer" ;;
 *" logs asks-"*) cut -d' ' -f2 -s "$is/answer" ;;
 --as=*"token node-controller"*) ;;
---as=*) echo "ValidatingAdmissionPolicy 'closed-system' 'closed-tuppr' denied request" >&2; exit 1 ;;
+--as=*) echo "ValidatingAdmissionPolicy 'closed-system' 'closed-runners' 'closed-tuppr' denied request" >&2; exit 1 ;;
 *"get deployment notification-controller"*) echo 10 ;;
 "create -f -") echo "denied the request: main declares no such key" >&2; exit 1 ;;
 *--dry-run=server*) [ -f "$is/on" ] || { echo "failed calling webhook" >&2; exit 1; } ;;
