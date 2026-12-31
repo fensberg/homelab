@@ -10,6 +10,8 @@
 # network, and are nocloud, which the wrong installer turns into something else
 # (#1508).
 #
+# FIRST THE FENCE, with nothing behind it: the Talos API is closed, nobody is
+# given a key, and nobody becomes Flux or starts anything beside Tuppr. Then
 # FOUR QUESTIONS, in this order:
 #   1. A version that is not there: no machine is touched.
 #   2. One worker goes first, and the rest wait until our tests have passed.
@@ -179,7 +181,7 @@ kubectl create serviceaccount "$approver" --namespace default
 everywhere=("$control:50000" "${workers[0]}:50000" "${workers[1]}:50000" "talos.default.svc.cluster.local:50000")
 for where in "${everywhere[@]}"; do held open default default "$where"; done
 
-kubectl apply -f scripts/tasks/trial/closed-talos-api.yaml
+kubectl apply -f infrastructure/controllers/closed-talos-api.yaml
 # It is in force on a machine a moment after it is made.
 for _ in {1..12}; do
 	reaches default default "$control:50000"
@@ -198,7 +200,7 @@ held open default default "$control:6443"
 held open default default "kubernetes.default.svc.cluster.local:443"
 
 kubectl create namespace asks-for-a-key
-kubectl apply -f scripts/tasks/trial/undeclared-talos-keys.yaml
+kubectl apply -f infrastructure/controllers/undeclared-talos-keys.yaml
 key_asked() {
 	kubectl create -f - <<KEY
 apiVersion: talos.dev/v1alpha1
@@ -223,7 +225,95 @@ grep -qF "main declares no such key" <<<"$said" || fail "a key that main does no
 echo "a key that main does not declare is refused"
 
 # Tuppr is not named in either yet, so both make way for what follows.
-kubectl delete -f scripts/tasks/trial/undeclared-talos-keys.yaml -f scripts/tasks/trial/closed-talos-api.yaml
+kubectl delete -f infrastructure/controllers/undeclared-talos-keys.yaml -f infrastructure/controllers/closed-talos-api.yaml
+
+# --- Flux, and nobody else ----------------------------------------------------
+
+echo "0b. Nobody becomes Flux, and all of it still starts"
+# refused RULE WHO ASKS...: somebody who may do everything asks, and that rule
+# says no.
+refused() {
+	local rule="$1" who="$2" said
+	shift 2
+	if said="$(kubectl --as="$who" --as-group=computers "$@" 2>&1)"; then fail "$who was let do this: $*"; fi
+	grep -qF "'$rule'" <<<"$said" || fail "$who was refused, and not by $rule: $said"
+	echo "$rule refuses $who: $*"
+}
+kubectl create clusterrolebinding computers --clusterrole=cluster-admin --group=computers
+kubectl apply --server-side -f infrastructure/flux-system/namespace.yaml -f infrastructure/flux-system/gotk-components.yaml
+kubectl -n flux-system rollout status deployment --timeout=5m
+
+kubectl apply -f scripts/tasks/trial/closed-system.yaml -f scripts/tasks/trial/closed-tuppr.yaml
+stranger=system:serviceaccount:default:default
+as_flux='{"spec": {"serviceAccountName": "kustomize-controller"}}'
+image=registry.k8s.io/pause:3.10
+# In force a moment after they are made, each by itself.
+for _ in {1..12}; do
+	if kubectl --as="$stranger" --as-group=computers -n flux-system run becomes-flux --dry-run=server --image="$image" >/dev/null 2>&1 ||
+		kubectl --as="$stranger" --as-group=computers -n tuppr run beside-the-key --dry-run=server --image="$image" >/dev/null 2>&1; then
+		sleep 5
+	else
+		break
+	fi
+done
+refused closed-system "$stranger" -n flux-system run becomes-flux --image="$image" --overrides="$as_flux"
+refused closed-system "$stranger" -n kube-system run becomes-a-controller --image="$image"
+refused closed-system "$stranger" -n flux-system create deployment becomes-flux --image="$image"
+refused closed-system "$stranger" -n flux-system exec deployment/kustomize-controller -- true
+refused closed-system "$stranger" -n flux-system create token kustomize-controller
+cloud=system:serviceaccount:kube-system:cloud-controller
+refused closed-system "$cloud" -n kube-system create token replicaset-controller
+kubectl --as="$cloud" --as-group=computers -n kube-system create token node-controller >/dev/null ||
+	fail "a cloud controller is refused the token of its own worker, and cannot do its work"
+refused closed-tuppr "$stranger" -n "$namespace" create deployment beside-the-key --image="$image"
+
+# What the site stands on is stopped, and comes back by itself.
+kubectl -n flux-system delete pods --all --wait --timeout=3m
+kubectl -n kube-system delete pods --selector k8s-app=cilium --wait --timeout=3m
+kubectl -n kube-system rollout restart deployment
+for of in flux-system kube-system; do kubectl -n "$of" rollout status deployment --timeout=5m; done
+kubectl -n kube-system rollout status daemonset --timeout=5m
+kubectl wait nodes --all --for=condition=Ready --timeout=5m
+
+# Flux keeps itself, from this public repository, as it does on a site. One
+# setting is changed by hand, and Flux puts it back.
+grace() { kubectl -n flux-system get deployment notification-controller -o jsonpath='{.spec.template.spec.terminationGracePeriodSeconds}'; }
+declared="$(grace)"
+kubectl -n flux-system patch deployment notification-controller --type=merge \
+	--patch "{\"spec\": {\"template\": {\"spec\": {\"terminationGracePeriodSeconds\": $((declared + 7))}}}}"
+kubectl apply -f - <<SOURCE
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: trial
+  namespace: flux-system
+spec:
+  interval: 1m
+  url: https://github.com/fensberg/homelab
+  ref:
+    branch: main
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: trial
+  namespace: flux-system
+spec:
+  interval: 1m
+  path: ./infrastructure/flux-system
+  prune: false
+  sourceRef:
+    kind: GitRepository
+    name: trial
+SOURCE
+for _ in {1..30}; do
+	[ "$(grace)" != "$declared" ] || break
+	sleep 10
+done
+[ "$(grace)" = "$declared" ] ||
+	fail "Flux did not put back what was changed by hand: $(kubectl -n flux-system get kustomization.kustomize.toolkit.fluxcd.io trial -o jsonpath='{.status.conditions}')"
+kubectl -n flux-system rollout status deployment --timeout=5m
+echo "Flux and the network came back, and Flux keeps itself, with both rules in force. They stay for all that follows."
 
 # --- Tuppr --------------------------------------------------------------------
 
@@ -236,9 +326,6 @@ rbac:
       resources: [configmaps]
       verbs: [get, list, watch]
 VALUES
-# Its pods keep to the strictest rules Kubernetes has, or do not start.
-kubectl create namespace "$namespace"
-kubectl label namespace "$namespace" pod-security.kubernetes.io/enforce=restricted
 # tuppr_is PODS KEY: how many of it run, and whether Talos makes it a key.
 tuppr_is() {
 	helm upgrade --install tuppr "$chart" --version "$chart_version" --namespace "$namespace" \
@@ -254,6 +341,8 @@ put_away() {
 		fail "Tuppr has its key with nothing to do"
 }
 
+# By its hash, or closed-tuppr refuses its pod: Tuppr names it by its tag.
+talosctl="$from@sha256:e7059c6a91efeaa29613dc45ce1a0fa48573e74c2fecd4dbfb74606d2af289d9"
 # upgrade NAME VERSION [SPEC [HOW]]: what Tuppr is asked, with more of its spec
 # as YAML indented by two, and more for kubectl.
 upgrade() {
@@ -265,6 +354,10 @@ metadata:
 spec:
   talos:
     version: $2
+  talosctl:
+    image:
+      repository: ghcr.io/siderolabs/talosctl
+      tag: $talosctl
 ${3:-}
 ORDER
 }

@@ -40,10 +40,14 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"the order itself is refused":          {`case "$order" in not-there) echo "the webhook denied the request: no such version" >&2; exit 1 ;; esac`, "", ""},
 		"the order does not reach Tuppr":       {`case "$order" in not-there) echo "failed calling webhook" >&2; exit 1 ;; esac`, "", "did not reach Tuppr"},
 		"Kubernetes is away for a while":       {`case "$*" in "get talosupgrade rest"*) [ ! -f "$is/passed" ] || [ -f "$is/back" ] || { touch "$is/back"; exit 1; } ;; esac`, "", ""},
-		"the network closes nothing":           {`case "$*" in "apply -f scripts/tasks/trial/closed-talos-api.yaml") exit ;; esac`, "", "and it has to be refused"},
+		"the network closes nothing":           {`case "$*" in "apply -f infrastructure/controllers/closed-talos-api.yaml") exit ;; esac`, "", "and it has to be refused"},
 		"the network closes everything":        {`case "$*" in *" run asks-"*) [ ! -f "$is/closed" ] || { echo "Failed TIMEOUT" >"$is/answer"; exit; } ;; esac`, "", "and it has to be open"},
 		"a pod cannot say what it reaches":     {`case "$*" in *" run asks-"*) echo "Failed DNS" >"$is/answer"; exit ;; esac`, "", "did not say whether it reaches"},
 		"anybody is given a key":               {`case "$*" in "create -f -") exit ;; esac`, "", "a key that main does not declare was not refused"},
+		"a stranger becomes Flux":              {`case "$*" in --as=*"create token kustomize-controller"*) exit ;; esac`, "", "was let do this"},
+		"something else refuses a stranger":    {`case "$*" in --as=*) echo "no such account" >&2; exit 1 ;; esac`, "", "and not by closed-system"},
+		"a cloud controller cannot work":       {`case "$*" in --as=*"token node-controller"*) exit 1 ;; esac`, "", "cannot do its work"},
+		"Flux cannot keep itself":              {`case "$*" in *"get deployment notification-controller"*) if [ -f "$is/changed" ]; then echo 17; else echo 10; fi; exit ;; *"patch deployment"*) touch "$is/changed" ;; esac`, "", "did not put back"},
 		"Tuppr never takes an order":           {`case "$*" in *--dry-run=server*) echo "no route to host" >&2; exit 1 ;; esac`, "", "Tuppr takes no order"},
 		"the rest do not wait at all":          {`case "$order" in rest) everyone ;; esac`, "", "does not run " + from},
 		"the rest go before the tests passed":  {`case "$*" in "get talosupgrade rest"*) ;; "get talosupgrade first"*) touch "$is/late" ;; "get nodes"*) [ ! -f "$is/late" ] || { [ ! -f "$is/later" ] || everyone; touch "$is/later"; } ;; esac`, "", "our tests have not passed, and a machine was touched"},
@@ -88,7 +92,7 @@ while [ "$1" != -o ]; do shift; done; printf %s "$said" >"$2"`,
 ` + c.kubectl + `
 case "$order" in first) echo ` + to + ` >"$is/10.6.0.3"; echo again >"$is/10.6.0.3.started" ;; esac
 case "$*" in
-"apply -f scripts/tasks/trial/closed-talos-api.yaml") touch "$is/closed" ;;
+"apply -f infrastructure/controllers/closed-talos-api.yaml") touch "$is/closed" ;;
 *" run asks-"*)
 	echo Succeeded >"$is/answer"
 	if [ -f "$is/closed" ]; then case "$*" in
@@ -96,6 +100,9 @@ case "$*" in
 	esac; fi ;;
 *"get pod asks-"*) cut -d' ' -f1 "$is/answer" ;;
 *" logs asks-"*) cut -d' ' -f2 -s "$is/answer" ;;
+--as=*"token node-controller"*) ;;
+--as=*) echo "ValidatingAdmissionPolicy 'closed-system' 'closed-tuppr' denied request" >&2; exit 1 ;;
+*"get deployment notification-controller"*) echo 10 ;;
 "create -f -") echo "denied the request: main declares no such key" >&2; exit 1 ;;
 *--dry-run=server*) [ -f "$is/on" ] || { echo "failed calling webhook" >&2; exit 1; } ;;
 *"wait secret/tuppr-talosconfig --for=delete"*) [ ! -f "$is/on" ] ;;

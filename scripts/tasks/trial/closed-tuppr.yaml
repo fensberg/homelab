@@ -1,0 +1,223 @@
+---
+# The namespace Tuppr will run in, closed before it is there.
+#
+# Tuppr upgrades Talos and Kubernetes, and needs a key that may do anything to
+# a machine: nothing less may upgrade one. A pod in its namespace can read that
+# key. So what may start there is what main declared, and what Tuppr itself
+# makes of it, and nothing else (#1520).
+#
+# Nothing runs here yet.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tuppr
+  labels:
+    # Kubernetes' strictest rules for a pod: no part of its machine, no root.
+    pod-security.kubernetes.io/enforce: restricted
+---
+# Who may make what in Tuppr's namespace.
+#
+# A pod is made by whoever makes it, or by a program of Kubernetes' own on
+# behalf of something else: a Deployment has a ReplicaSet made for it, and that
+# has a pod made. So each link has its own list, or a Deployment of anybody's
+# would end in a pod that a trusted program made:
+#
+#   main      Flux makes the Deployment, Kubernetes the ReplicaSet and the pod
+#   an order  Tuppr makes the Job, Kubernetes the pod
+#
+# WHO ELSE. Whoever is of system:masters, which is Talos's own admin: the
+# operator, and what main starts from outside the cluster. No program inside
+# the cluster is one.
+#
+# NO MATTER WHAT RIGHTS IT HOLDS. A program that may do everything in the
+# cluster is refused here like any other.
+#
+# WHAT IT DOES NOT HOLD:
+#
+#   the rule itself   whoever may do everything can delete it. Kubernetes
+#                     judges no change to a rule by a rule
+#   reading           nothing is asked when a Secret is read, so who may read
+#                     one is a matter of rights alone (#1519)
+#   the programs it   nobody becomes one of those: that is closed-system's
+#   names
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: closed-tuppr
+spec:
+  # A rule that cannot be evaluated refuses.
+  failurePolicy: Fail
+  matchConstraints:
+    # Every version, so that a new one is not a way round it.
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources:
+          ["pods", "replicationcontrollers", "replicationcontrollers/scale"]
+      - apiGroups: ["apps"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["*", "*/scale"]
+      - apiGroups: ["batch"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["*"]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "CONNECT"]
+        resources: ["pods/exec", "pods/attach", "pods/ephemeralcontainers"]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE"]
+        resources: ["serviceaccounts/token"]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["secrets"]
+  variables:
+    - name: elsewhere
+      expression: request.namespace != 'tuppr'
+    - name: who
+      expression: request.userInfo.username
+    - name: groups
+      expression: "has(request.userInfo.groups) ? request.userInfo.groups : []"
+    - name: subresource
+      expression: "has(request.subResource) ? request.subResource : ''"
+    - name: makers
+      expression: >-
+        {
+          'deployments': [
+            'system:serviceaccount:flux-system:helm-controller',
+            'system:serviceaccount:flux-system:kustomize-controller',
+            'system:serviceaccount:kube-system:deployment-controller'
+          ],
+          'replicasets': ['system:serviceaccount:kube-system:deployment-controller'],
+          'jobs': ['system:serviceaccount:tuppr:tuppr'],
+          'pods': [
+            'system:serviceaccount:kube-system:replicaset-controller',
+            'system:serviceaccount:kube-system:job-controller'
+          ]
+        }
+    # Kubernetes takes the note of an owner that is gone off what it owned.
+    - name: tidies
+      expression: >-
+        request.operation == 'UPDATE' && variables.subresource == ''
+        && variables.who == 'system:serviceaccount:kube-system:generic-garbage-collector'
+        && object.spec == oldObject.spec
+  validations:
+    # What has no list may be made by nobody: Tuppr is a Deployment, and its
+    # work is Jobs.
+    - expression: >-
+        variables.elsewhere
+        || variables.subresource in ['exec', 'attach', 'ephemeralcontainers', 'token']
+        || request.resource.resource == 'secrets'
+        || 'system:masters' in variables.groups
+        || (request.resource.resource in variables.makers
+        && variables.who in variables.makers[request.resource.resource])
+        || variables.tidies
+      message: >-
+        This namespace holds the key to every machine, and only what main
+        declares may start anything in it. Who may make what is in
+        closed-tuppr.
+    # Two programs, each by the hash main names. A tag is whatever its
+    # publisher last put there.
+    - expression: >-
+        variables.elsewhere || request.resource.resource != 'pods' || variables.subresource != ''
+        || (!has(object.spec.initContainers) && !has(object.spec.ephemeralContainers)
+        && object.spec.containers.all(c, c.image.matches(
+        '^ghcr[.]io/(home-operations/tuppr|siderolabs/talosctl)(:[A-Za-z0-9_.-]+)?@sha256:[0-9a-f]{64}$')))
+      message: >-
+        Only Tuppr and Talos's own command run in this namespace, each named by
+        its hash.
+    # Nobody, the operator included. Whoever has to look inside takes this rule
+    # away first, and that is seen.
+    - expression: >-
+        variables.elsewhere || !(variables.subresource in ['exec', 'attach', 'ephemeralcontainers'])
+      message: >-
+        Nobody goes into a pod of this namespace: it can read the key to every
+        machine.
+    # A token makes whoever holds it Tuppr, and Tuppr may make a Job. A
+    # machine asks for one for the pod it runs.
+    - expression: >-
+        variables.elsewhere || variables.subresource != 'token'
+        || 'system:nodes' in variables.groups || 'system:masters' in variables.groups
+      message: >-
+        Only the machine that runs a pod of this namespace may ask for its
+        token.
+    # The older way to a token, which never ends.
+    - expression: >-
+        variables.elsewhere || request.resource.resource != 'secrets'
+        || !has(object.type) || object.type != 'kubernetes.io/service-account-token'
+      message: >-
+        No lasting token is made for an account of this namespace.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: closed-tuppr
+spec:
+  policyName: closed-tuppr
+  validationActions: ["Deny"]
+---
+# Nobody orders an upgrade that main did not declare.
+#
+# An order is an object of Tuppr's, and what it says is done to the machines.
+# So Flux writes one, because main says so, and so may the operator.
+#
+# TWO WAYS ROUND AN ORDER are closed as well. An order may name programs to run
+# before and after it, in Tuppr's namespace. And Tuppr reads three notes on a
+# machine, which change the version or the image that machine is given whatever
+# the order says.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: undeclared-upgrades
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["tuppr.home-operations.com"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["*"]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["nodes"]
+  variables:
+    - name: order
+      expression: request.resource.group == 'tuppr.home-operations.com'
+  validations:
+    # Tuppr writes on an order how far it is, and never what it says.
+    - expression: >-
+        !variables.order
+        || request.userInfo.username == 'system:serviceaccount:flux-system:kustomize-controller'
+        || (has(request.userInfo.groups) && 'system:masters' in request.userInfo.groups)
+        || (request.operation == 'UPDATE'
+        && request.userInfo.username == 'system:serviceaccount:tuppr:tuppr'
+        && object.spec == oldObject.spec)
+      message: >-
+        This orders an upgrade that main does not declare.
+    - expression: >-
+        !variables.order || !has(object.spec) || !has(object.spec.hooks)
+      message: >-
+        This order names programs to run around an upgrade, where the key to
+        every machine is.
+    - expression: >-
+        variables.order || !has(object.metadata.annotations)
+        || !object.metadata.annotations.exists(note, note in [
+        'tuppr.home-operations.com/version',
+        'tuppr.home-operations.com/factory-url',
+        'tuppr.home-operations.com/schematic'])
+      message: >-
+        This note has Tuppr give the machine something other than what main
+        declares.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: undeclared-upgrades
+spec:
+  policyName: undeclared-upgrades
+  validationActions: ["Deny"]
