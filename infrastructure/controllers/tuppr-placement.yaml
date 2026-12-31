@@ -1,0 +1,56 @@
+---
+# Whatever runs in Tuppr's namespace runs on a control plane.
+#
+# Tuppr and each upgrade it starts hold a key that may do anything to every
+# machine (#1520). On a worker that key would lie beside what the site shows to
+# the world, for whoever breaks out of a container there. A control plane holds
+# every key already, so there it adds nothing.
+#
+# Tuppr's own pod could be told by its chart. The pods of an upgrade could not:
+# Tuppr builds them with no setting for where they go (0.5.18, buildJob), and
+# only keeps them off the machine being upgraded. So the namespace is told, and
+# both are held to it. This adds to what a pod says of that, and takes nothing.
+#
+# It asks for no taint and moves nothing else: why control planes are kept
+# clear otherwise is in docs/epochs/02-abstraction.md.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: tuppr-runs-on-control-planes
+spec:
+  # A pod that cannot be told where to go does not start.
+  failurePolicy: Fail
+  reinvocationPolicy: Never
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: in-tupprs-namespace
+      expression: request.namespace == 'tuppr'
+  mutations:
+    # Kubernetes lets nobody merge into a pod's nodeSelector, so it is patched:
+    # one more line where there is one, and a new one where there is none.
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >-
+          has(object.spec.nodeSelector)
+          ? [JSONPatch{
+              op: 'add',
+              path: '/spec/nodeSelector/' + jsonpatch.escapeKey('node-role.kubernetes.io/control-plane'),
+              value: ''
+            }]
+          : [JSONPatch{
+              op: 'add',
+              path: '/spec/nodeSelector',
+              value: {'node-role.kubernetes.io/control-plane': ''}
+            }]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: tuppr-runs-on-control-planes
+spec:
+  policyName: tuppr-runs-on-control-planes
