@@ -55,6 +55,10 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"the rest wait for something else":     {`case "$*" in "get talosupgrade rest"*) echo "Pending: Pre-pulling"; exit ;; esac`, "", "never came to wait for our tests: Pending: Pre-pulling"},
 		"Tuppr is not on a control plane":      {`case "$*" in *"-n tuppr get pods -o json") echo '{"items": [{"metadata": {"name": "tuppr-1"}, "spec": {"nodeName": "of-10.6.0.5"}}]}'; exit ;; esac`, "", "Tuppr is not on a control plane: of-10.6.0.5"},
 		"a job of its uses too much memory":    {`case "$*" in *"-n tuppr get pods -o json") echo '{"items": [{"metadata": {"name": "tuppr-1"}, "spec": {"nodeName": "of-10.6.0.2"}, "status": {"containerStatuses": [{"lastState": {"terminated": {"reason": "OOMKilled"}}}]}}]}'; exit ;; esac`, "", "stopped for using too much memory"},
+		"a job of its is on a worker":          {`case "$*" in *"-n tuppr get pods -o json") [ ! -f "$is/passed" ] || { echo '{"items": [{"metadata": {"name": "job-1", "ownerReferences": [{"kind": "Job"}]}, "spec": {"nodeName": "of-10.6.0.5"}}]}'; exit; } ;; esac`, "", "on a machine that is no control plane"},
+		"Kubernetes is never done":             {`case "$*" in "get kubernetesupgrade"*) echo "Failed: no such image"; exit ;; esac`, "", "Tuppr gave up on kubernetes"},
+		"an API server stays where it was":     {`case "$*" in *"10.6.0.4:6443 version -o json") echo '{"serverVersion": {"gitVersion": "v1.0.0"}}'; exit ;; esac`, "", "the API server of 10.6.0.4 is not"},
+		"a machine restarts for Kubernetes":    {`case "$*" in "get kubernetesupgrade"*) echo thrice >"$is/10.6.0.4.started" ;; esac`, "", "a machine started again"},
 		"nothing was cut off":                  {`case "$*" in "get talosupgrade rest"*) [ ! -f "$is/passed" ] || { echo "Completed: two"; exit; } ;; esac`, "", "nothing was cut off"},
 		"a machine is lost halfway":            {`case "$*" in "get nodes -o json") [ ! -f "$is/cut" ] || { echo '{"items": [{"metadata": {"name": "it"}, "spec": {}, "status": {"conditions": [{"type": "Ready", "status": "False"}], "nodeInfo": {}}}]}'; exit; } ;; esac`, "", "did not come to rest"},
 		"a machine is neither one halfway":     {"", `case "$*" in *" version --short") [ ! -f "$is/cut" ] || { echo "Tag: v0.0.1"; exit; } ;; esac`, "runs neither"},
@@ -120,6 +124,8 @@ case "$*" in
 *"get secret tuppr-talosconfig"*) [ -f "$is/on" ] ;;
 "create configmap tests-passed"*) touch "$is/passed" ;;
 "get talosupgrade first"*) echo "Completed: one" ;;
+"get kubernetesupgrade kubernetes"*) echo "Completed: all" ;;
+*" version -o json") echo '{"serverVersion": {"gitVersion": "v1.37.4"}}' ;;
 "get talosupgrade rest"*) if [ -f "$is/cut" ]; then everyone; echo "Completed: two"; elif [ -f "$is/passed" ]; then echo "Upgrading: 1 nodes"; else echo "HealthChecking: Waiting for health checks: tests-passed"; fi ;;
 "get talosupgrade"*) echo Pending ;;
 "get nodes -l node-role.kubernetes.io/control-plane -o name") printf 'node/of-10.6.0.%s\n' 2 3 4 ;;
@@ -127,7 +133,7 @@ case "$*" in
 *"/proxy/stats/summary") echo '{"pods": [{"podRef": {"name": "tuppr-1"}, "memory": {"workingSetBytes": 31457280}}]}' ;;
 *"get --raw /metrics") printf 'etcd_request_duration_seconds_sum{operation="get"} 1.5\netcd_request_duration_seconds_count{operation="get"} 300\n' ;;
 "get nodes -o json") for machine in 10.6.0.2 10.6.0.3 10.6.0.4 10.6.0.5; do
-	printf '{"metadata": {"name": "of-%s"}, "spec": {"unschedulable": %s}, "status": {"conditions": [{"type": "Ready", "status": "True"}], "addresses": [{"address": "%s"}], "nodeInfo": {"osImage": "Talos (%s)", "bootID": "%s"}}}' \
+	printf '{"metadata": {"name": "of-%s"}, "spec": {"unschedulable": %s}, "status": {"conditions": [{"type": "Ready", "status": "True"}], "addresses": [{"address": "%s"}], "nodeInfo": {"kubeletVersion": "v1.37.4", "osImage": "Talos (%s)", "bootID": "%s"}}}' \
 		"$machine" "$(cat "$is/$machine.off")" "$machine" "$(cat "$is/$machine")" "$(cat "$is/$machine.started")"
 done | jq -s '{items: .}' ;;
 esac`,

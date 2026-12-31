@@ -12,11 +12,12 @@
 #
 # FIRST THE FENCE, with nothing behind it: the Talos API is closed, nobody is
 # given a key, and nobody becomes Flux or starts anything beside Tuppr. Then
-# FOUR QUESTIONS, in this order:
+# FIVE QUESTIONS, in this order:
 #   1. A version that is not there: no machine is touched.
 #   2. One worker goes first, and the rest wait until our tests have passed.
 #   3. Then the rest move, and each is still what it was built as.
-#   4. Its key is there while an upgrade is due, and not before or after.
+#   4. Then Kubernetes moves, and no machine restarts for it.
+#   5. Its key is there while an upgrade is due, and not before or after.
 #
 # IT REACHES THE INTERNET, which the mock-up does not. Tuppr asks the registry
 # itself whether an installer is there, and waits until it is. So this is for a
@@ -47,7 +48,7 @@ finish() {
 	if [ -d "$work/state" ]; then
 		if [ "$ended" != 0 ] && [ -f "$work/kubeconfig" ]; then
 			echo "What was asked of Tuppr, what it said, and what Kubernetes warned of:"
-			kubectl get talosupgrades -o yaml || true
+			kubectl get talosupgrades,kubernetesupgrades -o yaml || true
 			kubectl -n "$namespace" logs deployment/tuppr --tail=200 || true
 			kubectl get pods --all-namespaces --output wide || true
 			kubectl get events --all-namespaces --field-selector type=Warning || true
@@ -77,7 +78,7 @@ release="$(jq -er --arg site "$SITE" '.[$site].platform | split("@")[0]' managem
 of_release() { git show "$release:$1"; }
 pinned() { of_release scripts/versions.env | sed -n "s/^$1=//p" | grep .; }
 from="$(pinned TALOS_VERSION)"
-kubernetes="$(pinned KUBERNETES_VERSION)"
+kubernetes="$(pinned KUBERNETES_VERSION)" kubernetes_to=1.37.4
 schematic="$(of_release "$image_file" | sed -nE 's/^  dmz_schematic_id = "([0-9a-f]{64})"$/\1/p' | grep .)"
 platform="$(of_release "$image_file" | sed -nE 's/^  image_variant = "([a-z]+)-[a-z0-9]+"$/\1/p' | grep .)"
 installer="factory.talos.dev/$platform-installer/$schematic"
@@ -248,7 +249,8 @@ kubectl apply -f infrastructure/controllers/priority-classes.yaml
 kubectl apply --server-side -f infrastructure/flux-system/namespace.yaml -f infrastructure/flux-system/gotk-components.yaml
 kubectl -n flux-system rollout status deployment --timeout=5m
 
-kubectl apply -f scripts/tasks/trial/closed-system.yaml -f scripts/tasks/trial/closed-tuppr.yaml -f scripts/tasks/trial/closed-runners.yaml
+kubectl apply -f scripts/tasks/trial/closed-system.yaml -f scripts/tasks/trial/closed-tuppr.yaml -f scripts/tasks/trial/closed-runners.yaml \
+	-f scripts/tasks/trial/tuppr-placement.yaml
 stranger=system:serviceaccount:default:default
 as_flux='{"spec": {"serviceAccountName": "kustomize-controller"}}'
 image=registry.k8s.io/pause:3.10
@@ -336,10 +338,8 @@ rbac:
     - apiGroups: [""]
       resources: [configmaps]
       verbs: [get, list, watch]
-# On a control plane, which holds every key already, and with a ceiling: those
-# machines are small, and hold the cluster's own database.
-nodeSelector:
-  node-role.kubernetes.io/control-plane: ""
+# With a ceiling, because its namespace sends it to the control planes, which
+# are small and hold the cluster's own database.
 resources:
   requests:
     cpu: 10m
@@ -408,7 +408,8 @@ ORDER
 machines() {
 	kubectl get nodes -o json | jq -r '.items[] | "\(.metadata.name) \(.status.nodeInfo.osImage) \(.status.nodeInfo.bootID) \(.spec.unschedulable // false)"' | sort
 }
-phase() { kubectl get talosupgrade "$1" -o jsonpath='{.status.phase}: {.status.message}'; }
+kind=talosupgrade
+phase() { kubectl get "$kind" "$1" -o jsonpath='{.status.phase}: {.status.message}'; }
 # completed NAME MINUTES: it is done within them. What it says is printed as it
 # changes, and once a minute when it does not, so whoever watches sees that it
 # is at work.
@@ -553,9 +554,6 @@ echo "cut off, every machine is there and works: $(paste -sd ';' <<<"$before")"
 tuppr_is 1 true
 completed rest 40
 is_at "$TO" "${controls[@]}" "${workers[@]}"
-if grep ' true$' "$work/seen"; then fail "Tuppr or a job of its was stopped for using too much memory"; fi
-echo "where they ran, and the most each used:"
-awk '{key = $2 " on " $1; if ($4 + 0 > most[key] + 0) most[key] = $4; else most[key] += 0} END {for (key in most) printf "%s: %d MiB\n", key, most[key] / 1048576}' "$work/seen" | sort
 kubectl wait nodes --all --for=condition=Ready --timeout=5m
 if grep -q ' true$' <<<"$(machines)"; then fail "a machine was left without work: $(machines | paste -sd ';')"; fi
 for machine in "${controls[@]}" "${workers[@]}"; do
@@ -563,6 +561,40 @@ for machine in "${controls[@]}" "${workers[@]}"; do
 	grep -qF "$installer:$TO" <<<"$config" ||
 		fail "$machine's configuration does not name $installer:$TO, so a converge and Tuppr would each undo the other"
 done
+
+echo "4. Kubernetes, $kubernetes to $kubernetes_to"
+was="$(machines)"
+kubectl apply -f - <<ORDER
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: KubernetesUpgrade
+metadata:
+  name: kubernetes
+spec:
+  kubernetes:
+    version: v$kubernetes_to
+  talosctl:
+    image:
+      repository: ghcr.io/siderolabs/talosctl
+      tag: $talosctl
+ORDER
+kind=kubernetesupgrade
+completed kubernetes 20
+kubectl wait nodes --all --for=condition=Ready --timeout=5m
+runs="$(kubectl get nodes -o json | jq -r '.items[].status.nodeInfo.kubeletVersion' | sort -u)"
+[ "$runs" = "v$kubernetes_to" ] || fail "a machine's Kubernetes is not v$kubernetes_to: $(paste -sd ' ' <<<"$runs")"
+for machine in "${controls[@]}"; do
+	runs="$(kubectl --server "https://$machine:6443" version -o json | jq -r .serverVersion.gitVersion)"
+	[ "$runs" = "v$kubernetes_to" ] || fail "the API server of $machine is not v$kubernetes_to: $runs"
+done
+# It moves programs and not machines: none of them starts again for it.
+[ "$(machines)" = "$was" ] || fail "a machine started again, or was left without work: $(machines | paste -sd ';')"
+echo "Kubernetes is at v$kubernetes_to on every machine, and none of them restarted"
+
+if grep ' true$' "$work/seen"; then fail "Tuppr or a job of its was stopped for using too much memory"; fi
+echo "where they ran, and the most each used:"
+awk '{key = $2 " on " $1; if ($4 + 0 > most[key] + 0) most[key] = $4; else most[key] += 0} END {for (key in most) printf "%s: %d MiB\n", key, most[key] / 1048576}' "$work/seen" | sort
+allowed="$(kubectl get nodes -l node-role.kubernetes.io/control-plane -o name | cut -d/ -f2)"
+if grep -vwFf <(printf '%s\n' "$allowed") "$work/seen"; then fail "Tuppr's key was on a machine that is no control plane"; fi
 
 # A thief takes it while it is there, and has a longer one made with it.
 umask 077
@@ -572,7 +604,7 @@ thief stolen version --short >/dev/null || fail "the stolen key opens nothing, s
 thief stolen config new "$work/made" --roles os:admin --crt-ttl 8760h
 cp "$KUBECONFIG" "$work/old-kubeconfig"
 
-echo "4. Its key, once it is done"
+echo "5. Its key, once it is done"
 put_away
 # Whoever could still ask it for an upgrade gets no answer.
 for _ in {1..24}; do
@@ -584,7 +616,7 @@ grep -qF "failed calling webhook" <<<"$answer" ||
 	fail "Tuppr takes an order while it is put away, or it was refused for something else: $answer"
 echo "its key is gone, and an order is refused: $answer"
 
-echo "5. Its key was stolen"
+echo "6. Its key was stolen"
 thief made version --short >/dev/null || fail "the key made with the stolen one opens nothing"
 echo "putting Tuppr away takes nothing from a thief: the key made with the stolen one is good for a year"
 began=$SECONDS
