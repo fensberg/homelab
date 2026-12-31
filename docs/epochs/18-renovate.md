@@ -656,6 +656,23 @@ could hold back others with nobody knowing.
   goes in steps.
 - **The shared pull request keeps its mix,** a new minor version of Go with it.
 
+- **A major version does not arrive unseen in a lock (2026-12-31, the operator,
+  #1439).** A lock made again takes any version the package above allows, and
+  its pull request says "all locks refreshed" and no more. #1380 took
+  `python-dateutil` from 2.9 to 4.0 so, and every check was green.
+  `policy/conftest/rules/majors_are_named` refuses it under
+  `scan / weakening`, in uv's lock and in pnpm's, unless something our own files
+  name moved in the same change and brings it. Then the change says what it
+  updates, and what that needs is its publisher's to choose.
+  - **Its way in is to be named.** Once a file of ours names the package,
+    Renovate proposes its major versions by themselves, as it does any other.
+  - **A year is no major version.** `certifi` and `tzdata` are numbered by it.
+  - **Go is not read.** A major version of a Go package is another package.
+  - **What it held when it was made.** Of nine changes to a lock it refused one,
+    #1380.
+  - **Not built:** a lock that stays below a new major version by itself. Until
+    then one such package holds back that lock's other updates.
+
 ### An update a site runs is red until something has run it
 
 - **Refused until its kind is run (2026-12-28, the operator, #1409).** A

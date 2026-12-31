@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/majors_are_named/majors_are_named.rego
+find: "\tcount(unread) > 0\n"
+replace: "\tcount(unread) > 99\n"
+mentions: "test_a_lock_that_was_not_read_is_refused"
+why: >
+  A lock no parser could read holds no package, so nothing in it goes up, and
+  the change would pass for having hidden what it takes.
