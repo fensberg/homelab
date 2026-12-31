@@ -53,6 +53,8 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"the rest do not wait at all":          {`case "$order" in rest) everyone ;; esac`, "", "does not run " + from},
 		"the rest go before the tests passed":  {`case "$*" in "get talosupgrade rest"*) ;; "get talosupgrade first"*) touch "$is/late" ;; "get nodes"*) [ ! -f "$is/late" ] || { [ ! -f "$is/later" ] || everyone; touch "$is/later"; } ;; esac`, "", "our tests have not passed, and a machine was touched"},
 		"the rest wait for something else":     {`case "$*" in "get talosupgrade rest"*) echo "Pending: Pre-pulling"; exit ;; esac`, "", "never came to wait for our tests: Pending: Pre-pulling"},
+		"Tuppr is not on a control plane":      {`case "$*" in *"-n tuppr get pods -o json") echo '{"items": [{"metadata": {"name": "tuppr-1"}, "spec": {"nodeName": "of-10.6.0.5"}}]}'; exit ;; esac`, "", "Tuppr is not on a control plane: of-10.6.0.5"},
+		"a job of its uses too much memory":    {`case "$*" in *"-n tuppr get pods -o json") echo '{"items": [{"metadata": {"name": "tuppr-1"}, "spec": {"nodeName": "of-10.6.0.2"}, "status": {"containerStatuses": [{"lastState": {"terminated": {"reason": "OOMKilled"}}}]}}]}'; exit ;; esac`, "", "stopped for using too much memory"},
 		"nothing was cut off":                  {`case "$*" in "get talosupgrade rest"*) [ ! -f "$is/passed" ] || { echo "Completed: two"; exit; } ;; esac`, "", "nothing was cut off"},
 		"a machine is lost halfway":            {`case "$*" in "get nodes -o json") [ ! -f "$is/cut" ] || { echo '{"items": [{"metadata": {"name": "it"}, "spec": {}, "status": {"conditions": [{"type": "Ready", "status": "False"}], "nodeInfo": {}}}]}'; exit; } ;; esac`, "", "did not come to rest"},
 		"a machine is neither one halfway":     {"", `case "$*" in *" version --short") [ ! -f "$is/cut" ] || { echo "Tag: v0.0.1"; exit; } ;; esac`, "runs neither"},
@@ -72,7 +74,7 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			is := t.TempDir()
-			for _, machine := range []string{"10.6.0.2", "10.6.0.3", "10.6.0.4"} {
+			for _, machine := range []string{"10.6.0.2", "10.6.0.3", "10.6.0.4", "10.6.0.5"} {
 				for file, holds := range map[string]string{"": from, ".started": "once", ".off": "false"} {
 					if err := os.WriteFile(filepath.Join(is, machine+file), []byte(holds+"\n"), 0o600); err != nil {
 						t.Fatal(err)
@@ -81,7 +83,7 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 			}
 			calls := filepath.Join(is, "calls")
 			cluster := `is=` + is + `
-everyone() { for machine in 10.6.0.2 10.6.0.3 10.6.0.4; do echo ` + to + ` >"$is/$machine"; echo again >"$is/$machine.started"; done; }
+everyone() { for machine in 10.6.0.2 10.6.0.3 10.6.0.4 10.6.0.5; do echo ` + to + ` >"$is/$machine"; echo again >"$is/$machine.started"; done; }
 `
 			path := fakeTools(t, map[string]string{
 				"git": `file="$PWD/${2#*:}"
@@ -98,7 +100,7 @@ while [ "$1" != -o ]; do shift; done; printf %s "$said" >"$2"`,
 				"kubectl": cluster + `order=
 [ "$*" != "apply -f -" ] || order="$(sed -n '/^kind: TalosUpgrade$/,/^spec:/ s/^  name: //p')"
 ` + c.kubectl + `
-case "$order" in first) echo ` + to + ` >"$is/10.6.0.3"; echo again >"$is/10.6.0.3.started" ;; esac
+case "$order" in first) echo ` + to + ` >"$is/10.6.0.5"; echo again >"$is/10.6.0.5.started" ;; esac
 case "$*" in
 "apply -f infrastructure/controllers/closed-talos-api.yaml") touch "$is/closed" ;;
 *" run asks-"*)
@@ -120,7 +122,11 @@ case "$*" in
 "get talosupgrade first"*) echo "Completed: one" ;;
 "get talosupgrade rest"*) if [ -f "$is/cut" ]; then everyone; echo "Completed: two"; elif [ -f "$is/passed" ]; then echo "Upgrading: 1 nodes"; else echo "HealthChecking: Waiting for health checks: tests-passed"; fi ;;
 "get talosupgrade"*) echo Pending ;;
-"get nodes -o json") for machine in 10.6.0.2 10.6.0.3 10.6.0.4; do
+"get nodes -l node-role.kubernetes.io/control-plane -o name") printf 'node/of-10.6.0.%s\n' 2 3 4 ;;
+"-n tuppr get pods -o json") echo '{"items": [{"metadata": {"name": "tuppr-1", "ownerReferences": [{"kind": "ReplicaSet"}]}, "spec": {"nodeName": "of-10.6.0.2"}, "status": {"containerStatuses": [{"lastState": {}, "state": {"running": {}}}]}}]}' ;;
+*"/proxy/stats/summary") echo '{"pods": [{"podRef": {"name": "tuppr-1"}, "memory": {"workingSetBytes": 31457280}}]}' ;;
+*"get --raw /metrics") printf 'etcd_request_duration_seconds_sum{operation="get"} 1.5\netcd_request_duration_seconds_count{operation="get"} 300\n' ;;
+"get nodes -o json") for machine in 10.6.0.2 10.6.0.3 10.6.0.4 10.6.0.5; do
 	printf '{"metadata": {"name": "of-%s"}, "spec": {"unschedulable": %s}, "status": {"conditions": [{"type": "Ready", "status": "True"}], "addresses": [{"address": "%s"}], "nodeInfo": {"osImage": "Talos (%s)", "bootID": "%s"}}}' \
 		"$machine" "$(cat "$is/$machine.off")" "$machine" "$(cat "$is/$machine")" "$(cat "$is/$machine.started")"
 done | jq -s '{items: .}' ;;

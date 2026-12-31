@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # task trial:tuppr SITE=<site>: whether Tuppr can upgrade machines like a
-# site's (#1520). It builds three, has Tuppr move them, and removes them. It
+# site's (#1520). It builds four, has Tuppr move them, and removes them. It
 # goes when Tuppr is chosen or refused: what is worth keeping of it moves to
 # the mock-up (scripts/tasks/mock-up.sh).
 #
@@ -28,7 +28,10 @@ set -euo pipefail
 
 name=trial
 network=10.6.0
-control="$network.2" workers=("$network.3" "$network.4")
+# As many control planes as a site has: Tuppr runs on them, so it has somewhere
+# to go while its own is upgraded.
+controls=("$network.2" "$network.3" "$network.4") workers=("$network.5")
+control="${controls[0]}"
 image_file=modules/infrastructure/machine-image/machine-image.tf
 # By its version alone: the chart names its image by hash itself, and prints its
 # own when it is fetched.
@@ -126,7 +129,7 @@ cluster create dev \
 	--config-patch "@scripts/tasks/mock-up/machines.yaml" --config-patch "@$work/installer.yaml" \
 	--config-patch-control-plane "@scripts/tasks/mock-up/control-plane.yaml" \
 	--config-patch-control-plane "@$work/access.yaml" \
-	--controlplanes 1 --memory 4GB --workers "${#workers[@]}" --memory-workers 4GB \
+	--controlplanes "${#controls[@]}" --memory 4GB --workers "${#workers[@]}" --memory-workers 3GB \
 	--disk 20480 --disk-preallocate=false \
 	--with-cluster-discovery=false --skip-k8s-node-readiness-check --wait-timeout 10m \
 	--talosconfig "$work/talosconfig" --skip-kubeconfig
@@ -178,7 +181,7 @@ kubectl create serviceaccount "$approver" --namespace kube-system
 kubectl create serviceaccount "$approver" --namespace default
 # Open first, or a refusal afterwards says nothing. By Talos's own Service too,
 # which a rule on addresses alone would miss.
-everywhere=("$control:50000" "${workers[0]}:50000" "${workers[1]}:50000" "talos.default.svc.cluster.local:50000")
+everywhere=("$control:50000" "${controls[1]}:50000" "${workers[0]}:50000" "talos.default.svc.cluster.local:50000")
 for where in "${everywhere[@]}"; do held open default default "$where"; done
 
 kubectl apply -f infrastructure/controllers/closed-talos-api.yaml
@@ -333,6 +336,16 @@ rbac:
     - apiGroups: [""]
       resources: [configmaps]
       verbs: [get, list, watch]
+# On a control plane, which holds every key already, and with a ceiling: those
+# machines are small, and hold the cluster's own database.
+nodeSelector:
+  node-role.kubernetes.io/control-plane: ""
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 128Mi
 VALUES
 # tuppr_is PODS KEY: how many of it run, and whether Talos makes it a key.
 tuppr_is() {
@@ -348,6 +361,27 @@ put_away() {
 	kubectl -n "$namespace" wait "secret/$key" --for=delete --timeout=2m ||
 		fail "Tuppr has its key with nothing to do"
 }
+
+# look: where Tuppr and its jobs are now, what each uses, and whether one was
+# stopped for using too much. Kept in $work/seen, as
+# "MACHINE Deployment|Job POD BYTES STOPPED".
+look() {
+	local machine kind pod stopped bytes
+	while read -r machine kind pod stopped; do
+		bytes="$(kubectl get --raw "/api/v1/nodes/$machine/proxy/stats/summary" 2>/dev/null </dev/null |
+			jq -r --arg pod "$pod" '.pods[] | select(.podRef.name == $pod) | .memory.workingSetBytes // 0')" || bytes=""
+		echo "$machine $kind $pod ${bytes:-0} $stopped" >>"$work/seen"
+	done < <(kubectl -n "$namespace" get pods -o json 2>/dev/null | jq -r '.items[] | select(.spec.nodeName) |
+		"\(.spec.nodeName) \(if any(.metadata.ownerReferences[]?; .kind == "Job") then "Job" else "Deployment" end) \(.metadata.name) \(any(.status.containerStatuses[]?; .lastState.terminated.reason == "OOMKilled" or .state.terminated.reason == "OOMKilled"))"')
+}
+# asked: how long the first control plane's API server waited for etcd so far,
+# in seconds, and how often it asked.
+asked() {
+	kubectl --server "https://$control:6443" get --raw /metrics |
+		awk '/^etcd_request_duration_seconds_sum/ {sum += $NF} /^etcd_request_duration_seconds_count/ {count += $NF} END {print sum + 0, count + 0}'
+}
+# etcd_took WAS NOW: the mean between two of those.
+etcd_took() { awk '{asked = $4 - $2; if (asked > 0) printf "%.1f ms over %d requests", ($3 - $1) * 1000 / asked, asked; else print "nothing was asked"}' <<<"$1 $2"; }
 
 # By its hash, or closed-tuppr refuses its pod: Tuppr names it by its tag.
 talosctl="$from@sha256:e7059c6a91efeaa29613dc45ce1a0fa48573e74c2fecd4dbfb74606d2af289d9"
@@ -381,8 +415,9 @@ phase() { kubectl get talosupgrade "$1" -o jsonpath='{.status.phase}: {.status.m
 completed() {
 	local now="" before="" looked
 	for ((looked = 0; looked < $2 * 6; looked++)); do
-		# It does not answer while its one control plane restarts.
+		# It does not answer while the control plane that is asked restarts.
 		now="$(phase "$1" 2>/dev/null)" || now="Kubernetes does not answer"
+		look
 		if [ "$now" != "$before" ] || ((looked % 6 == 0)); then echo "$(date -u +%T) $1: $now"; fi
 		before="$now"
 		case "$now" in
@@ -415,7 +450,14 @@ is_at() {
 first="$(kubectl get nodes -o json | jq -er --arg at "${workers[0]}" '.items[] | select(any(.status.addresses[]; .address == $at)).metadata.name')"
 
 put_away
+before="$(asked)"
+sleep 60
+echo "without Tuppr, etcd answers in $(etcd_took "$before" "$(asked)")"
 tuppr_is 1 true
+look
+on="$(cut -d' ' -f1 "$work/seen" | sort -u)"
+grep -qxF "node/$on" <<<"$(kubectl get nodes -l node-role.kubernetes.io/control-plane -o name)" ||
+	fail "Tuppr is not on a control plane: $on"
 kubectl -n "$namespace" get secret "$key" -o name || fail "Tuppr is due and was given no key"
 
 # Its pod is ready a moment before an order reaches it, and an order that did
@@ -434,7 +476,9 @@ was="$(machines)"
 # Of the same minor, so what refuses it is that it is not there.
 missing="${from%.*}.99"
 if answer="$(upgrade not-there "$missing" 2>&1)"; then
+	before="$(asked)"
 	untouched "$missing is not there" "$was"
+	echo "with Tuppr trying again and again, etcd answers in $(etcd_took "$before" "$(asked)")"
 	# One that cannot begin touches nothing either, and that is not an answer.
 	[ -n "$(kubectl get talosupgrade not-there -o jsonpath='{.status.phase}')" ] ||
 		fail "Tuppr never took up the order for $missing, so nothing was tried"
@@ -462,7 +506,7 @@ upgrade rest "$TO" "  healthChecks:
       description: the integration tests passed with the first worker moved"
 completed first 20
 is_at "$TO" "${workers[0]}"
-is_at "$from" "$control" "${workers[1]}"
+is_at "$from" "${controls[@]}"
 was="$(machines)"
 # Tuppr rests of itself for two minutes after another order, and then fetches.
 # Neither is our tests holding it, so it is seen to wait for them first.
@@ -501,17 +545,20 @@ for _ in {1..60}; do
 	sleep 10
 done
 [ "$same" -ge 12 ] || fail "cut off halfway, the machines did not come to rest: $(paste -sd ';' <<<"$before")"
-for machine in "$control" "${workers[@]}"; do
+for machine in "${controls[@]}" "${workers[@]}"; do
 	runs="$(ask "$machine" version --short)"
 	grep -qwF -e "$from" -e "$TO" <<<"$runs" || fail "cut off halfway, $machine runs neither $from nor $TO: $runs"
 done
 echo "cut off, every machine is there and works: $(paste -sd ';' <<<"$before")"
 tuppr_is 1 true
 completed rest 40
-is_at "$TO" "$control" "${workers[@]}"
+is_at "$TO" "${controls[@]}" "${workers[@]}"
+if grep ' true$' "$work/seen"; then fail "Tuppr or a job of its was stopped for using too much memory"; fi
+echo "where they ran, and the most each used:"
+awk '{key = $2 " on " $1; if ($4 + 0 > most[key] + 0) most[key] = $4; else most[key] += 0} END {for (key in most) printf "%s: %d MiB\n", key, most[key] / 1048576}' "$work/seen" | sort
 kubectl wait nodes --all --for=condition=Ready --timeout=5m
 if grep -q ' true$' <<<"$(machines)"; then fail "a machine was left without work: $(machines | paste -sd ';')"; fi
-for machine in "$control" "${workers[@]}"; do
+for machine in "${controls[@]}" "${workers[@]}"; do
 	config="$(ask "$machine" get machineconfig v1alpha1 -o jsonpath='{.spec}')"
 	grep -qF "$installer:$TO" <<<"$config" ||
 		fail "$machine's configuration does not name $installer:$TO, so a converge and Tuppr would each undo the other"
@@ -543,7 +590,7 @@ echo "putting Tuppr away takes nothing from a thief: the key made with the stole
 began=$SECONDS
 # It says the new authorities' private keys, and everybody reads this log.
 ask "$control" rotate-ca --dry-run=false --with-docs=false --with-examples=false \
-	--control-plane-nodes "$control" --worker-nodes "$(paste -sd , < <(printf '%s\n' "${workers[@]}"))" \
+	--control-plane-nodes "$(paste -sd , < <(printf '%s\n' "${controls[@]}"))" --worker-nodes "$(paste -sd , < <(printf '%s\n' "${workers[@]}"))" \
 	--output "$work/talosconfig.new" >"$work/rotated" 2>&1 ||
 	fail "the authorities were not replaced: $(grep -vE '(ca|crt|key):' "$work/rotated")"
 export TALOSCONFIG="$work/talosconfig.new"
