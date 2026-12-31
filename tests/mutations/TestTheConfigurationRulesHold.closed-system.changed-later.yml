@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: uncounted_pods
+file: infrastructure/controllers/closed-system.yaml
+find: "        operations: [\"CREATE\", \"UPDATE\"]\n        resources:\n          [\n            \"pods\",\n"
+replace: "        operations: [\"CREATE\"]\n        resources:\n          [\n            \"pods\",\n"
+mentions: "the policy does not judge a pod on UPDATE"
+why: >
+  A running pod can be given another image. Judged only as it is made, that
+  is how a stranger's program comes to run as Flux.

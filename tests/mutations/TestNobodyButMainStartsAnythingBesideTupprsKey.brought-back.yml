@@ -1,0 +1,8 @@
+guard: TestNobodyButMainStartsAnythingBesideTupprsKey
+file: infrastructure/controllers/closed-tuppr.yaml
+find: 'resources: ["*", "*/scale"]'
+replace: 'resources: ["*"]'
+mentions: "the Deployment brought back: it was let in"
+why: >
+  Tuppr is put away between upgrades. Whoever may change how many of it run
+  brings it back.

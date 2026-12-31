@@ -1,0 +1,8 @@
+guard: TestNobodyBecomesFluxOrAControllerOfKubernetes
+file: infrastructure/controllers/closed-system.yaml
+find: "\n        && 'system:nodes' in variables.groups)"
+replace: "\n        && 'system:node' in variables.groups)"
+mentions: "a machine shows what it runs, in kube-system: it was refused"
+why: >
+  The API server and its store are run by the machine itself, and seen only as
+  pods it makes.

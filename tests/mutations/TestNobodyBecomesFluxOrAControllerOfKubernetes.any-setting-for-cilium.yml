@@ -1,0 +1,7 @@
+guard: TestNobodyBecomesFluxOrAControllerOfKubernetes
+file: infrastructure/controllers/closed-system.yaml
+find: "&& request.name == 'cilium-config'"
+replace: "&& true"
+mentions: "another setting for Cilium's operator: it was let in"
+why: >
+  The names a pod looks up are answered from a ConfigMap beside Cilium's.

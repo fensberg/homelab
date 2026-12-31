@@ -1,0 +1,8 @@
+guard: TestNobodyStartsAnythingBesideAConverge
+file: infrastructure/controllers/closed-runners.yaml
+find: "variables.free || !(variables.subresource in ['exec', 'attach', 'ephemeralcontainers'])"
+replace: "variables.free || !(variables.subresource in ['attach', 'ephemeralcontainers'])"
+mentions: "a shell, in arc-runners: it was refused, and not with"
+why: >
+  CloudNativePG may open a shell in any pod, and a converge's holds what main
+  holds.

@@ -1,0 +1,7 @@
+guard: TestNobodyButMainStartsAnythingBesideTupprsKey
+file: infrastructure/controllers/closed-tuppr.yaml
+find: "'^ghcr[.]io/(home-operations/tuppr"
+replace: "'ghcr[.]io/(home-operations/tuppr"
+mentions: "another program that ends like Tuppr's: it was let in"
+why: >
+  A name that only has to hold Tuppr's lets in one that is somebody else's.

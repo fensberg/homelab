@@ -1,0 +1,8 @@
+guard: TestNobodyStartsAnythingBesideAConverge
+file: infrastructure/controllers/closed-runners.yaml
+find: " && object.spec == oldObject.spec)"
+replace: " )"
+mentions: "a pod given another image, in arc-runners: it was let in"
+why: >
+  A pod that runs can be given another image, and that is a stranger's program
+  beside a converge.

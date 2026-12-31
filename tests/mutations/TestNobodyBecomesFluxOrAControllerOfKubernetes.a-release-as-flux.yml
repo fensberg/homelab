@@ -1,0 +1,8 @@
+guard: TestNobodyBecomesFluxOrAControllerOfKubernetes
+file: infrastructure/controllers/closed-system.yaml
+find: " && has(object.spec.serviceAccountName) && object.spec.serviceAccountName != ''"
+replace: " && true"
+mentions: "an application's release that names no account: it was let in"
+why: >
+  Flux installs a release that names no account with its own rights, which are
+  everything.

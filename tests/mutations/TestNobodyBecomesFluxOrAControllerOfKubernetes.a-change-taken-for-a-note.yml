@@ -1,0 +1,8 @@
+guard: TestNobodyBecomesFluxOrAControllerOfKubernetes
+file: infrastructure/controllers/closed-system.yaml
+find: " && object.spec == oldObject.spec)"
+replace: " )"
+mentions: "a pod given another image, in flux-system: it was let in"
+why: >
+  A pod that runs can be given another image. That is not a note, and it is a
+  stranger's program with Flux's rights.

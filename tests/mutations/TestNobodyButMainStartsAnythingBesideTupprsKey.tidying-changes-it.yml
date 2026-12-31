@@ -1,0 +1,8 @@
+guard: TestNobodyButMainStartsAnythingBesideTupprsKey
+file: infrastructure/controllers/closed-tuppr.yaml
+find: "\n        && object.spec == oldObject.spec\n  validations:"
+replace: "\n  validations:"
+mentions: "tidying up that gives another image: it was let in"
+why: >
+  Kubernetes takes a note off an object, and nothing else. Let change more, it
+  is a way to give a running pod another program.

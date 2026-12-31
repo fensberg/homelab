@@ -1,0 +1,8 @@
+guard: TestNobodyButMainStartsAnythingBesideTupprsKey
+file: infrastructure/controllers/closed-tuppr.yaml
+find: "          'pods': [\n"
+replace: "          'pods': [\n            'system:serviceaccount:flux-system:helm-controller',\n"
+mentions: "a pod of Flux's: it was let in"
+why: >
+  A pod is made by Kubernetes for what main declares. One made directly
+  skips the Deployment that says what it is.

@@ -350,6 +350,66 @@ only for a run. It is mostly one developer's.
 others that still can are looked at (#1519), and what they could read is
 rotated (#1521).
 
+**The nightly tests keep the admin credential until then (2026-12-31, the
+operator).** They were to be split first, so that no computer but Flux and the
+converge held everything. Only `main` can start them, as with the converge, so
+Tuppr does not wait for it. The split is #1548.
+
+**Its namespace is closed before Tuppr is there (2026-12-31).** The API server
+lets in what `main` declares and what follows from it, and refuses everybody
+else whatever rights they hold
+(`infrastructure/controllers/closed-tuppr.yaml`).
+
+- **Each link has its own list.** A pod is made by Kubernetes for a ReplicaSet,
+  and that for a Deployment. A list of who may make a pod alone would let in
+  anybody's Deployment.
+- **Nobody opens a shell there, the operator included.** Whoever has to takes
+  the rule away first.
+- **An order may not bring programs of its own,** and the three notes on a
+  machine by which Tuppr would give it something else are refused.
+- **Tuppr's command is named by its hash in each order.** It names one by its
+  tag when the order says nothing, and that pod is refused.
+- **Tuppr may change an order, and makes none.** It was held to leaving one as it
+  is, and the trial showed that it first writes back what the order leaves out,
+  so no upgrade began. A Tuppr that was taken over has the key to every machine,
+  so holding it to an order's words protected nothing.
+- **Tried** against a real API server, not on a cluster with Tuppr in it.
+
+**Nobody becomes Flux, or one of Kubernetes' own controllers (2026-12-31, the
+operator).** Found while the namespace above was closed: whoever may make a pod
+in any namespace can make one that runs as Flux, which may do everything. Three
+programs may, and the two cloud controllers may ask for the token of any
+account. One of them taken over could have taken every rule away
+(`infrastructure/controllers/closed-system.yaml`).
+
+- **`flux-system` and `kube-system` are closed the same way,** by who makes what.
+  The operator, Talos and OpenTofu are of `system:masters` and are never
+  refused, so a rule that is wrong can be taken away.
+- **A cloud controller still gets the token of its own worker account,** which
+  it needs, and not that of Flux or of a controller that makes pods.
+- **Flux does nothing for a stranger with its own rights.** Its install lets
+  whoever runs a namespace write a release there, and a release that names no
+  account is installed as Flux. Such a one is refused.
+- **What it leaves:** Flux itself, as agreed. It does what `main` says.
+- **Their settings are closed too.** Flux fills in what it applies from the
+  Secrets and ConfigMaps beside it, and Cilium reads from one whether it holds
+  anybody to a network rule. Four programs may write those in any namespace.
+
+**Nobody starts anything beside a converge (2026-12-31, the operator).** A
+converge runs inside the cluster, in a runner's pod, with the vault's token and
+the cluster's admin credential, which every rule above lets through. The rules
+had said no program inside the cluster held it, and that was wrong: a pod or a
+shell beside a converge was the way round all of them
+(`infrastructure/controllers/closed-runners.yaml`).
+
+- **Only the runners' controller makes a runner's pod,** and only Flux and
+  Kubernetes make the controller.
+- **An order for a runner is judged in every namespace,** because each has a pod
+  started beside the controller.
+- **What is still open** was listed by reading what every program here may do:
+  who may read the key that registers a runner (#1519), who may change a webhook,
+  a definition or a volume, and what is root on a machine (#1520).
+
 ### A failed converge does not get to pull this epoch forward
 
 A converge that fails partway through applying leaves machines the config no
