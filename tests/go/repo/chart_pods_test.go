@@ -13,6 +13,7 @@ import (
 	"homelab/details/capacity"
 	"homelab/details/deliveries"
 	"homelab/details/flux"
+	supplierslist "homelab/details/suppliers"
 	"homelab/tests/parsed"
 )
 
@@ -146,15 +147,12 @@ func chartReleases(t *testing.T) []chartRelease {
 		}
 		var release struct {
 			Metadata struct{ Name, Namespace string }
-			Spec     struct {
-				Values map[string]any
-				Test   struct{ Enable bool }
-			}
+			Spec     struct{ Values map[string]any }
 		}
 		if err := yaml.Unmarshal([]byte(flux.StoodIn(string(written), given)), &release); err != nil {
 			t.Fatal(err)
 		}
-		out = append(out, chartRelease{release.Metadata.Name, release.Metadata.Namespace, flux.ChartOf(doc, docs), release.Spec.Values, release.Spec.Test.Enable})
+		out = append(out, chartRelease{release.Metadata.Name, release.Metadata.Namespace, flux.ChartOf(doc, docs), release.Spec.Values, flux.RunsTests(doc)})
 	}
 	if len(out) == 0 {
 		t.Fatal("Flux applies no HelmRelease, so this found nothing to ask")
@@ -259,8 +257,46 @@ func TestEveryPodAChartMakesKeepsOurRules(t *testing.T) {
 	}
 }
 
-// rendered is what a release's chart makes of our settings.
+// Every image a chart runs has somewhere its flaws are announced.
+//
+// A chart brings programs nobody chose, and an update can bring a new one.
+// The night looks each up, and one with nowhere to look fails it, which is
+// after the merge that brought it (2026-12-31). So the pull request is asked
+// first: replace the program, or say whose project speaks for it.
+func TestEveryImageAChartRunsHasSomewhereItsFlawsAreAnnounced(t *testing.T) {
+	light(t)
+	tree := repository(t)
+	entries := tree.Announcements(t)
+	kubernetes := settingsOf(t, tree, versionPins)[deliveries.KubernetesVersion]
+	for _, r := range chartReleases(t) {
+		images := flux.ImagesRunBy(madeOf(t, tree, r, kubernetes))
+		if len(images) == 0 {
+			t.Errorf("%s runs no image that could be read, so none was asked about", r.Name)
+		}
+		for _, image := range images {
+			if _, known := supplierslist.PlaceOf("docker", image.Name, entries); !known {
+				t.Errorf("%s runs %s %s, and nowhere its vulnerabilities are announced is known.\n\nReplace it, or name its project under advisories: in %s.",
+					r.Name, image.Name, image.Tag, supplierslist.Path)
+			}
+		}
+	}
+}
+
+// rendered is what a release's chart makes of our settings, each object by
+// itself.
 func rendered(t *testing.T, tree *parsed.Tree, r chartRelease, kubernetes string) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, doc := range fixtureDocuments(t, madeOf(t, tree, r, kubernetes)) {
+		if m, ok := doc.(map[string]any); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// madeOf is what a release's chart makes of our settings, as Helm writes it.
+func madeOf(t *testing.T, tree *parsed.Tree, r chartRelease, kubernetes string) string {
 	t.Helper()
 	settings, err := yaml.Marshal(flux.Answered(r.Chart.Name, r.Values))
 	if err != nil {
@@ -269,20 +305,14 @@ func rendered(t *testing.T, tree *parsed.Tree, r chartRelease, kubernetes string
 	args := []string{"template", r.Name, parsed.Here(r.Chart.Package()), "--namespace", r.Namespace, "--values", "-",
 		flux.KubernetesFlag, kubernetes, "--api-versions", "monitoring.coreos.com/v1"}
 	if !r.Tests {
-		args = append(args, "--skip-tests")
+		args = append(args, flux.SkipTestsFlag)
 	}
 	made, errs, err := tree.Invoke(parsed.Run{Stdin: string(settings)}, "helm", args...)
 	if err != nil {
 		t.Errorf("%s does not render with our settings: %v\n%s", r.Name, err, errs)
-		return nil
+		return ""
 	}
-	var out []map[string]any
-	for _, doc := range fixtureDocuments(t, string(made)) {
-		if m, ok := doc.(map[string]any); ok {
-			out = append(out, m)
-		}
-	}
-	return out
+	return string(made)
 }
 
 func within(doc map[string]any, at []string) map[string]any {

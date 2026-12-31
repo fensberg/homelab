@@ -1,0 +1,9 @@
+guard: TestEveryImageAChartRunsHasSomewhereItsFlawsAreAnnounced
+file: infrastructure/controllers/kube-prometheus-stack.yaml
+find: "\n  values:\n"
+replace: "\n  test:\n    enable: true\n  values:\n"
+mentions: "kube-prometheus-stack runs docker.io/bats/bats"
+why: >
+  A chart's own tests are left out because Flux runs none. Where a release
+  asks for them they run on the site, and what they bring has to be known like
+  any other program (#1338).
