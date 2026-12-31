@@ -1,0 +1,8 @@
+guard: TestAMajorVersionOnlyALockNamesIsRefused
+file: scripts/tasks/gate/weakening/judge.sh
+find: " --namespace rules.majors_are_named"
+replace: " --namespace rules.weakening"
+mentions: "nested goes from 2 to 4 in x/uv.lock"
+why: >
+  The gate asks each rule by name. One it does not name says nothing, and the
+  check is green.

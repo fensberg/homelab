@@ -208,6 +208,14 @@ Owned elsewhere:
       running `task fix`.** From [06](06-consolidation.md).
 - [ ] **8. A tool that moves reaches the runners with one pull request.**
 - [ ] **9. A check downloads only what its change moves** (#490).
+- [ ] **10. A package only a lock names gets its major version offered by
+      name** (#1439). With such a package a major version behind, a run opens a
+      pull request that names the package and both versions, and nobody had to
+      write its name down first. The lock's own refresh still brings every
+      smaller update, without that major version, and is green. A major version
+      its tool cannot take is on the issue of what is held back. The pull
+      request is green only if a check ran what uses the package. For uv's lock
+      and for pnpm's. Refusing a hidden one is built; offering it is not.
 
 ## Decisions
 
@@ -655,6 +663,24 @@ could hold back others with nobody knowing.
   offered and refused: the operator would rather be handed each. Nothing else
   goes in steps.
 - **The shared pull request keeps its mix,** a new minor version of Go with it.
+
+- **A major version does not arrive unseen in a lock (2026-12-31, the operator,
+  #1439).** A lock made again takes any version the package above allows, and
+  its pull request says "all locks refreshed" and no more. #1380 took
+  `python-dateutil` from 2.9 to 4.0 so, and every check was green.
+  `policy/conftest/rules/majors_are_named` refuses it under
+  `scan / weakening`, in uv's lock and in pnpm's, unless something our own files
+  name moved in the same change and brings it. Then the change says what it
+  updates, and what that needs is its publisher's to choose.
+  - **Its way in is to be named.** Once a file of ours names the package,
+    Renovate proposes its major versions by themselves, as it does any other.
+  - **A year is no major version.** `certifi` and `tzdata` are numbered by it.
+  - **Go is not read.** A major version of a Go package is another package.
+  - **What it held when it was made.** Of nine changes to a lock it refused one,
+    #1380.
+  - **Not built, and set aside for Tuppr (the operator):** what then offers the
+    major version. Until it is, one such package holds back that lock's other
+    updates, and naming it by hand is the only way in. It is acceptance test 10.
 
 ### An update a site runs is red until something has run it
 

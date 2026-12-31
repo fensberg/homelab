@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/majors_are_named/majors_are_named.rego
+find: "\tnot to in before\n"
+replace: "\tto > max(before) + 1\n"
+mentions: "test_a_major_only_pnpms_lock_names_is_refused"
+why: >
+  The next major version is a major version like any later one, and the one
+  most likely to come.

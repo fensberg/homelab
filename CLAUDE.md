@@ -652,6 +652,8 @@ lives beside its reader (#962).
   that kind over the version before
   (`policy/conftest/rules/site_updates_are_run`, #1409), and an update of a
   provider, an action or a tool that no check of a pull request uses (#1466).
+  It refuses a major version that only a lock names, too
+  (`policy/conftest/rules/majors_are_named`, #1439).
 - `integration-tests.yml` — the test tiers that need a real estate, on the
   self-hosted runner: nightly, plus manual dispatch. Not reachable from a
   pull request, deliberately. The nightly run exists mostly for one

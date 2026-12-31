@@ -1,0 +1,8 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/majors_are_named/majors_are_named.rego
+find: "\tnot [name, at] in named_by_us(f.before)\n"
+replace: "\ttrue\n"
+mentions: "test_a_major_only_the_lock_names_is_refused"
+why: >
+  Every package is brought by something we name. Only what this change moves
+  explains a major version, or a lock made again explains them all.
