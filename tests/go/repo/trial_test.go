@@ -37,6 +37,7 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"Tuppr does as it should":              {"", "", ""},
 		"a version that is not there restarts": {`case "$order" in not-there) echo again >"$is/10.6.0.4.started" ;; esac`, "", "and a machine was touched"},
 		"a version that is not there is done":  {`case "$*" in "get talosupgrade not-there -o jsonpath={.status.phase}") echo Completed; exit ;; esac`, "", "which is not there"},
+		"Tuppr never takes up an order":        {`case "$*" in "get talosupgrade not-there -o jsonpath={.status.phase}") exit ;; esac`, "", "never took up the order"},
 		"the order itself is refused":          {`case "$order" in not-there) echo "the webhook denied the request: no such version" >&2; exit 1 ;; esac`, "", ""},
 		"the order does not reach Tuppr":       {`case "$order" in not-there) echo "failed calling webhook" >&2; exit 1 ;; esac`, "", "did not reach Tuppr"},
 		"Kubernetes is away for a while":       {`case "$*" in "get talosupgrade rest"*) [ ! -f "$is/passed" ] || [ -f "$is/back" ] || { touch "$is/back"; exit 1; } ;; esac`, "", ""},

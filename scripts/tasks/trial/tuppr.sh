@@ -435,6 +435,9 @@ was="$(machines)"
 missing="${from%.*}.99"
 if answer="$(upgrade not-there "$missing" 2>&1)"; then
 	untouched "$missing is not there" "$was"
+	# One that cannot begin touches nothing either, and that is not an answer.
+	[ -n "$(kubectl get talosupgrade not-there -o jsonpath='{.status.phase}')" ] ||
+		fail "Tuppr never took up the order for $missing, so nothing was tried"
 	echo "nothing was touched, and it says: $(phase not-there)"
 	[ "$(kubectl get talosupgrade not-there -o jsonpath='{.status.phase}')" != Completed ] ||
 		fail "it says that it moved the machines to $missing, which is not there"
