@@ -110,8 +110,12 @@ spec:
     # One way of being told what to route, the Gateway API, and the class a
     # Gateway names to be this proxy's.
     providers:
+      # The namespaces it looks in: the Gateway's own, and one for each route
+      # through it. It reads the Secrets of every namespace it looks in, so
+      # what it may read below is for these and no other.
       kubernetesGateway:
         enabled: true
+        namespaces: [traefik, monitoring]
       kubernetesCRD:
         enabled: false
       kubernetesIngress:
@@ -151,6 +155,119 @@ spec:
     certificatesResolvers: {}
     persistence:
       enabled: false
+
+    # WHAT IT MAY READ IS WRITTEN HERE AND NOT BY THE CHART. The chart gives it
+    # the Secrets of every namespace, and has no narrower setting for a Gateway.
+    # Among those is the key that registers a runner, which leads to the vault
+    # (#1519). It is what the outside speaks to, so it is the likeliest to be
+    # broken into, and what it can read is what is lost then.
+    #
+    # The same rights otherwise: tests/go/repo holds the two to each other, so
+    # one a new version needs is seen before it is merged.
+    #
+    # WHAT IT STILL READS is monitoring's Secrets, because Grafana's route is
+    # there and it cannot look in a namespace without them.
+    rbac:
+      enabled: false
+    extraObjects:
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRole
+        metadata:
+          name: front-door
+        rules:
+          - apiGroups: [""]
+            resources: [nodes]
+            verbs: [get, list, watch]
+          - apiGroups: [""]
+            resources: [namespaces]
+            verbs: [list, watch]
+          - apiGroups: [certificates.k8s.io]
+            resources: [clustertrustbundles]
+            verbs: [list, watch]
+          - apiGroups: [gateway.networking.k8s.io]
+            resources: [gatewayclasses]
+            verbs: [get, list, watch]
+          - apiGroups: [gateway.networking.k8s.io]
+            resources: [gatewayclasses/status]
+            verbs: [update]
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRoleBinding
+        metadata:
+          name: front-door
+        roleRef:
+          {
+            apiGroup: rbac.authorization.k8s.io,
+            kind: ClusterRole,
+            name: front-door,
+          }
+        subjects: &itself
+          - { kind: ServiceAccount, name: traefik, namespace: traefik }
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: Role
+        metadata:
+          name: front-door
+          namespace: traefik
+        rules:
+          # Its own pod, which it names in what it reports.
+          - apiGroups: [""]
+            resources: [pods]
+            verbs: [get]
+          - &reads
+            apiGroups: [""]
+            resources: [configmaps, secrets, services]
+            verbs: [get, list, watch]
+          - &endpoints
+            apiGroups: [discovery.k8s.io]
+            resources: [endpointslices]
+            verbs: [list, watch]
+          - &routes
+            apiGroups: [gateway.networking.k8s.io]
+            resources:
+              - backendtlspolicies
+              - gateways
+              - grpcroutes
+              - httproutes
+              - listenersets
+              - referencegrants
+              - tcproutes
+              - tlsroutes
+            verbs: [get, list, watch]
+          - &says
+            apiGroups: [gateway.networking.k8s.io]
+            resources:
+              - backendtlspolicies/status
+              - gateways/status
+              - grpcroutes/status
+              - httproutes/status
+              - listenersets/status
+              - tcproutes/status
+              - tlsroutes/status
+            verbs: [update]
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: RoleBinding
+        metadata:
+          name: front-door
+          namespace: traefik
+        roleRef:
+          &role {
+            apiGroup: rbac.authorization.k8s.io,
+            kind: Role,
+            name: front-door,
+          }
+        subjects: *itself
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: Role
+        metadata:
+          name: front-door
+          namespace: monitoring
+        rules: [*reads, *endpoints, *routes, *says]
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: RoleBinding
+        metadata:
+          name: front-door
+          namespace: monitoring
+        roleRef: *role
+        subjects: *itself
 
     global:
       checkNewVersion: false

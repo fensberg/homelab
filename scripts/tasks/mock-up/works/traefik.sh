@@ -9,7 +9,9 @@
 # Told the way a site's is (infrastructure/configs/private-access.yaml): a
 # Gateway with one listener for one name, and a route beside what it leads to.
 # What it leads to is what the cluster's own names server says of itself,
-# because that runs here already.
+# because that runs here already. It is reached as something of monitoring's,
+# where the site's route is: Traefik looks there and beside itself, and nowhere
+# else.
 set -euo pipefail
 step="$1"
 name="$step.example.com"
@@ -26,6 +28,8 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 
 	-subj "/CN=$name" -addext "subjectAltName=DNS:$name" \
 	-keyout "$keys/key.pem" -out "$keys/certificate.pem"
 kubectl -n traefik create secret tls "asked-$step" --cert "$keys/certificate.pem" --key "$keys/key.pem"
+behind="$(kubectl -n kube-system get pods -l k8s-app=kube-dns -o json |
+	jq -ce '[.items[] | {addresses: [.status.podIP // empty], conditions: {ready: true}} | select(.addresses != [])] | select(. != [])')"
 kubectl apply -f - <<ASKED
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
@@ -48,13 +52,13 @@ spec:
           from: Selector
           selector:
             matchLabels:
-              kubernetes.io/metadata.name: kube-system
+              kubernetes.io/metadata.name: monitoring
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: asked-$step
-  namespace: kube-system
+  namespace: monitoring
 spec:
   parentRefs:
     - name: asked-$step
@@ -63,8 +67,29 @@ spec:
     - $name
   rules:
     - backendRefs:
-        - name: kube-dns
+        - name: asked-$step
           port: 9153
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: asked-$step
+  namespace: monitoring
+spec:
+  ports:
+    - port: 9153
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: asked-$step
+  namespace: monitoring
+  labels:
+    kubernetes.io/service-name: asked-$step
+addressType: IPv4
+endpoints: $behind
+ports:
+  - port: 9153
 ASKED
 
 # The pod of the version it is at now. Another may still be on its way out, and
