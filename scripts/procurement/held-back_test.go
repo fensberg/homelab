@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"homelab/details/deliveries"
+	"homelab/details/flux"
 	"homelab/details/suppliers"
 )
 
@@ -42,7 +43,7 @@ func TestWhatIsHeldBackIsHandedOnWithWhatHoldsIt(t *testing.T) {
 				if runs[v] == "" {
 					return nil, needsOther{">= 1.38.0-0", "v1.37.1"}
 				}
-				return imagesRunBy("image: a/tool:" + runs[v]), nil
+				return flux.ImagesRunBy("image: a/tool:" + runs[v]), nil
 			},
 			later: func() ([]published, error) { return undated("1.1.0", "1.2.0"), nil }}
 	}

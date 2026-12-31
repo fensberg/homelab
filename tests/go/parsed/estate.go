@@ -274,6 +274,17 @@ func (r *Tree) Tools(t testing.TB) []supplierslist.Tool {
 	return tools
 }
 
+// Announcements is whose project speaks for each thing whose name does not
+// say so, as the suppliers list declares it.
+func (r *Tree) Announcements(t testing.TB) []supplierslist.Announced {
+	t.Helper()
+	a, err := supplierslist.Announcements(r.suppliers(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
 // Work is what kind of work each job on the estate's runners says it is, as
 // the suppliers list declares it.
 func (r *Tree) Work(t testing.TB) []harness.Work {

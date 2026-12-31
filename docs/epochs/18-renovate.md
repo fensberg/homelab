@@ -984,6 +984,11 @@ does not wait, and neither does a fix for a vulnerability.
   - A version with nowhere to look is one to replace, and
     `validate / updates` refuses it. There is no list to put it on. A
     project that has a place and has announced nothing is not one.
+  - **What a chart runs is asked on the pull request too (2026-12-31).** #1338
+    was green and brought `bats`, with nowhere to look, and the night failed
+    on it after the merge. Both now read the same images: those the site runs,
+    which leaves out a chart's own tests unless its release asks for them.
+    `bats` was one of those, so it fails neither.
   - A place that cannot be read fails the run at its end, after every other
     fix is proposed. So does a fix Renovate was told of and did not propose.
     A hole with no fix yet, and an announcement that is not clear about the
@@ -1353,6 +1358,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-30 | Talos can be tried, by its own tools, and each update goes through four steps and not five (#1409, #1495)                                                                             |
 | 2026-12-30 | Proxmox is to be updated by the engine as well, by the host itself, after Kubernetes (#1499)                                                                                          |
 | 2026-12-30 | The first run with every mock-up: Cilium, Traefik, the monitoring and OpenEBS were tried and let through. Talos stopped at a broken download, whose second fetch never worked (#1442) |
+| 2026-12-31 | A chart's images are asked about on its pull request, and a test pod Flux never runs no longer fails the night (#1338)                                                                |
 
 ## Deferred
 

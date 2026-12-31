@@ -1,6 +1,7 @@
 package flux
 
 import (
+	"fmt"
 	"testing"
 
 	"homelab/details/ghapi"
@@ -73,6 +74,45 @@ func TestAReleaseSaysWhichChartItInstalls(t *testing.T) {
 		}
 		if got := ChartName(c.release); got != c.want.Name {
 			t.Errorf("%s: named %q, want %q", name, got, c.want.Name)
+		}
+	}
+}
+
+// Images as charts and installs write them, however they name one, and none
+// twice.
+func TestEveryWayOfNamingAnImageIsRead(t *testing.T) {
+	got := fmt.Sprint(ImagesRunBy(`
+image: "quay.io/a/one:v1.2.3@sha256:abc"
+        image: b/two:2.0
+      - image: 'ghcr.io/c/three:3.1.0-distroless'
+image: "quay.io/a/one:v1.2.3"
+args:
+  - --prometheus-config-reloader=quay.io/a/reloader:v0.9.1
+  - --listen=0.0.0.0:8080
+image: d/latest:latest
+image: quay.io/e/pinned@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+image: "ghcr.io/f/word:latest@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+image: alone:1.0
+      - image:
+          ghcr.io/h/below:latest
+        image:
+          description: g/described:1.0
+`))
+	if want := "[{docker.io/alone 1.0 } {docker.io/b/two 2.0 } {docker.io/d/latest latest } {ghcr.io/c/three 3.1.0-distroless } {ghcr.io/f/word latest } {ghcr.io/h/below latest } {quay.io/a/one v1.2.3 } {quay.io/a/reloader v0.9.1 } {quay.io/e/pinned  sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}]"; got != want {
+		t.Errorf("%s, want %s", got, want)
+	}
+}
+
+// A chart's own tests are pods, which nothing makes unless the release asks.
+func TestAChartsTestsRunOnlyWhereTheReleaseSaysSo(t *testing.T) {
+	for want, spec := range map[bool][]map[string]any{
+		false: {nil, {"test": nil}, {"test": map[string]any{"enable": false}}, {"test": map[string]any{"ignoreFailures": true}}},
+		true:  {{"test": map[string]any{"enable": true}}},
+	} {
+		for _, s := range spec {
+			if got := RunsTests(map[string]any{"spec": s}); got != want {
+				t.Errorf("a release with %v runs its chart's tests: %v, want %v", s, got, want)
+			}
 		}
 	}
 }

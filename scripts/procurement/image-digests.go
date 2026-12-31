@@ -51,6 +51,9 @@ type helmRelease struct {
 	// Definitions asks for what the chart defines too, which Flux installs
 	// unless the release says to skip them.
 	Definitions, SkipsDefinitions bool
+	// Tests is whether Flux runs the chart's own tests. The images of those it
+	// does not run are not run here.
+	Tests bool
 	// Kubernetes is the one it has to run on, where that is asked.
 	Kubernetes string
 }
@@ -63,7 +66,7 @@ type chartImage struct {
 }
 
 // reference is an image as a rendered chart names it.
-type reference struct{ Name, Tag, Digest string }
+type reference = flux.Image
 
 // renderFunc is a chart rendered with the values it is given.
 type renderFunc func(r helmRelease) (string, error)
@@ -251,7 +254,7 @@ func releasesIn(body string, stand map[string]string) ([]helmRelease, error) {
 		out = append(out, helmRelease{
 			Name: text(doc, "metadata", "name"), Namespace: text(doc, "metadata", "namespace"),
 			Chart: chart.Name, Version: chart.Version, Repository: chart.Repository, Values: values,
-			SkipsDefinitions: text(doc, "spec", "install", "crds") == "Skip",
+			SkipsDefinitions: text(doc, "spec", "install", "crds") == "Skip", Tests: flux.RunsTests(doc),
 		})
 	}
 	return out, nil
@@ -312,7 +315,7 @@ func namedOnce(rendered, repository string) (reference, error) {
 		`)(?::(\w[\w.-]*))?(?:@(sha256:[0-9a-f]{64}))?`)
 	var found []reference
 	for _, m := range named.FindAllStringSubmatch(rendered, -1) {
-		if r := (reference{m[1], m[2], m[3]}); r.Tag+r.Digest != "" && !slices.Contains(found, r) {
+		if r := (reference{Name: m[1], Tag: m[2], Digest: m[3]}); r.Tag+r.Digest != "" && !slices.Contains(found, r) {
 			found = append(found, r)
 		}
 	}
@@ -394,7 +397,11 @@ func renderChart(r helmRelease) (string, error) {
 		return "", err
 	}
 	cmd := exec.Command("bash", "./scripts/tasks/render/chart.sh", deliveries.ImageDigestsVerb, out,
-		r.Name, r.Chart, r.Version, r.Repository, "--namespace", r.Namespace, "--values", in)
+		r.Name, r.Chart, r.Version, r.Repository, "--namespace", r.Namespace)
+	if !r.Tests {
+		cmd.Args = append(cmd.Args, flux.SkipTestsFlag)
+	}
+	cmd.Args = append(cmd.Args, "--values", in)
 	if r.Definitions && !r.SkipsDefinitions {
 		cmd.Args = append(cmd.Args, "--include-crds")
 	}

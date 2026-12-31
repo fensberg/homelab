@@ -16,9 +16,10 @@ import (
 	"homelab/details/ghapi"
 )
 
-// Images as charts and installs write them, and none twice.
+// Images as charts write them, read as the night reads a chart, and none twice.
 func TestWhatSomethingRunsIsReadFromWhatItRenders(t *testing.T) {
-	got := fmt.Sprint(imagesRunBy(`
+	runs, err := chartHolds(helmRelease{Chart: "thing", Version: "1.0.0"}, func(helmRelease) (string, error) {
+		return `
 image: "quay.io/a/one:v1.2.3@sha256:abc"
         image: b/two:2.0
       - image: 'ghcr.io/c/three:3.1.0-distroless'
@@ -27,9 +28,10 @@ args:
   - --prometheus-config-reloader=quay.io/a/reloader:v0.9.1
   - --listen=0.0.0.0:8080
 image: d/latest:latest
-`))
-	if want := "[{docker.io/b/two 2.0 } {ghcr.io/c/three 3.1.0-distroless } {quay.io/a/one v1.2.3 } {quay.io/a/reloader v0.9.1 }]"; got != want {
-		t.Errorf("%s, want %s", got, want)
+`, nil
+	})("1.0.0")
+	if want := "[{docker.io/b/two 2.0 } {docker.io/d/latest latest } {ghcr.io/c/three 3.1.0-distroless } {quay.io/a/one v1.2.3 } {quay.io/a/reloader v0.9.1 }]"; err != nil || fmt.Sprint(runs) != want {
+		t.Errorf("%v, %v, want %s", runs, err, want)
 	}
 }
 

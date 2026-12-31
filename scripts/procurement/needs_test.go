@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"homelab/details/deliveries"
+	"homelab/details/flux"
 )
 
 const ourPins = deliveries.GoVersion + "=1.26.12\n" + deliveries.NodeVersion + "=24.19.0\n" + deliveries.KubernetesVersion + "=v1.37.1\n"
@@ -73,7 +74,7 @@ func TestAChartThatNeedsAnotherKubernetesIsLeftOut(t *testing.T) {
 				if runs[v] == "" {
 					return nil, fmt.Errorf("rendering chart %s: %w", v, needsOther{">= 1.38.0-0", "v1.37.1"})
 				}
-				return imagesRunBy("image: " + runs[v]), nil
+				return flux.ImagesRunBy("image: " + runs[v]), nil
 			},
 			later: func() ([]published, error) {
 				var out []string
@@ -112,7 +113,7 @@ func TestAnOlderChartThatDoesNotRunHereIsNotNamed(t *testing.T) {
 			if v == "0.9.0" {
 				return nil, needsOther{"< 1.30.0-0", "v1.37.1"}
 			}
-			return imagesRunBy("image: a/front:" + v), nil
+			return flux.ImagesRunBy("image: a/front:" + v), nil
 		},
 		later: func() ([]published, error) { return undated("0.9.0", "1.0.0"), nil }}
 	got, err := lookInto(c, aLibrary(), "chart", "")
@@ -157,6 +158,14 @@ func TestAChartIsRenderedForOurKubernetesWhereItIsAskedFor(t *testing.T) {
 		asked, err := renderChart(helmRelease{Name: "a", Chart: "a", Kubernetes: on})
 		if err != nil || strings.Contains(asked, "--kube-version v1.37.1") != want {
 			t.Errorf("for %q: asked %q, %v", on, asked, err)
+		}
+	}
+	// What nothing runs is not looked up: a chart's own tests, unless Flux
+	// runs them.
+	for tests, want := range map[bool]bool{false: true, true: false} {
+		asked, err := renderChart(helmRelease{Name: "a", Chart: "a", Tests: tests})
+		if err != nil || strings.Contains(asked, flux.SkipTestsFlag) != want {
+			t.Errorf("with its tests run %v: asked %q, %v", tests, asked, err)
 		}
 	}
 	var needs needsOther

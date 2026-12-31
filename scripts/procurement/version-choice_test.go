@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"homelab/details/deliveries"
+	"homelab/details/flux"
 	"homelab/details/suppliers"
 )
 
@@ -233,7 +234,7 @@ func TestAChartsFixIsTheLatestSafeOne(t *testing.T) {
 				if runs[v] == "" {
 					return nil, errors.New("no chart " + v)
 				}
-				return imagesRunBy("image: a/tool:" + runs[v]), nil
+				return flux.ImagesRunBy("image: a/tool:" + runs[v]), nil
 			},
 			later: func() ([]published, error) { return later, nil }}, l, "chart", "")
 		if err != nil || got.rule == nil || got.rule.Force.AllowedVersions != exactly("", c.want) {
@@ -330,7 +331,7 @@ func TestALaterChartWithASeriousFlawIsLeftOut(t *testing.T) {
 				if runs[v] == "" {
 					return nil, errors.New("no chart " + v)
 				}
-				return imagesRunBy("image: " + strings.ReplaceAll(runs[v], " ", "\nimage: ")), nil
+				return flux.ImagesRunBy("image: " + strings.ReplaceAll(runs[v], " ", "\nimage: ")), nil
 			},
 			later: func() ([]published, error) {
 				var out []string

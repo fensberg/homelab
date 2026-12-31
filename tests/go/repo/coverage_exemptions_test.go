@@ -335,7 +335,7 @@ func untestedFunctions(fset *token.FileSet, file *ast.File, blocks []coverageBlo
 }
 
 func TestEveryUncoveredFunctionIsDeclared(t *testing.T) {
-	extraHeavy(t, "runs every module's tests with coverage")
+	heavy(t, "runs every module's tests with coverage")
 	var declared coverageExemptions
 	repository(t).YAMLInto(t, "tests/coverage-exemptions.yml", &declared)
 	if len(declared.Files) == 0 {

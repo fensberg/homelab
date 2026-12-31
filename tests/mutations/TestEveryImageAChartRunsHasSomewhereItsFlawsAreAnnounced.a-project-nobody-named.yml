@@ -1,0 +1,9 @@
+guard: TestEveryImageAChartRunsHasSomewhereItsFlawsAreAnnounced
+file: scripts/approved-suppliers.yml
+find: "  - of: quay.io/jetstack/\n"
+replace: "  - of: quay.io/another/\n"
+mentions: "cert-manager runs quay.io/jetstack/"
+why: >
+  An image's name does not say whose project it is, on any registry but
+  GitHub's. Without the entry nobody is asked about its flaws, and the night
+  is the first to say so, after the merge that brought it.
