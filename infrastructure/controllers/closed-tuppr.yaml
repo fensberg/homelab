@@ -189,14 +189,15 @@ spec:
     - name: order
       expression: request.resource.group == 'tuppr.home-operations.com'
   validations:
-    # Tuppr writes on an order how far it is, and never what it says.
+    # Tuppr writes an order back with what it leaves out filled in, so what it
+    # says does change. It makes none: with none there it has nothing to do. One
+    # that was taken over is not held by this, for it has the key itself.
     - expression: >-
         !variables.order
         || request.userInfo.username == 'system:serviceaccount:flux-system:kustomize-controller'
         || (has(request.userInfo.groups) && 'system:masters' in request.userInfo.groups)
         || (request.operation == 'UPDATE'
-        && request.userInfo.username == 'system:serviceaccount:tuppr:tuppr'
-        && object.spec == oldObject.spec)
+        && request.userInfo.username == 'system:serviceaccount:tuppr:tuppr')
       message: >-
         This orders an upgrade that main does not declare.
     - expression: >-

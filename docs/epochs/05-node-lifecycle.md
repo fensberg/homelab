@@ -369,6 +369,10 @@ else whatever rights they hold
   machine by which Tuppr would give it something else are refused.
 - **Tuppr's command is named by its hash in each order.** It names one by its
   tag when the order says nothing, and that pod is refused.
+- **Tuppr may change an order, and makes none.** It was held to leaving one as it
+  is, and the trial showed that it first writes back what the order leaves out,
+  so no upgrade began. A Tuppr that was taken over has the key to every machine,
+  so holding it to an order's words protected nothing.
 - **Tried** against a real API server, not on a cluster with Tuppr in it.
 
 **Nobody becomes Flux, or one of Kubernetes' own controllers (2026-12-31, the

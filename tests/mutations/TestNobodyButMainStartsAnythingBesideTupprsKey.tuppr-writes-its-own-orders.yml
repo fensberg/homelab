@@ -1,8 +1,7 @@
 guard: TestNobodyButMainStartsAnythingBesideTupprsKey
 file: infrastructure/controllers/closed-tuppr.yaml
-find: "\n        && object.spec == oldObject.spec)\n"
-replace: "\n        )\n"
-mentions: "an order changed by Tuppr: it was let in"
+find: "(request.operation == 'UPDATE'\n        && request.userInfo.username == 'system:serviceaccount:tuppr:tuppr')"
+replace: "(request.userInfo.username == 'system:serviceaccount:tuppr:tuppr')"
+mentions: "an order of Tuppr's own: it was let in"
 why: >
-  Tuppr says how far an upgrade is. Let write what the upgrade is, a Tuppr
-  that was taken over chooses what the machines run.
+  With no order there is nothing for Tuppr to do, and main is who gives one.
