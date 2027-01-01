@@ -164,7 +164,8 @@ locals {
   # writes it from the version, the schematics and the variant above
   # (scripts/procurement/order-images.go), so an image any of the three was
   # changed for has no hash here until it is ordered.
-  ordered_images = jsondecode(file("${path.module}/disk-images.json")).sha256
+  ordered        = jsondecode(file("${path.module}/disk-images.json"))
+  ordered_images = local.ordered.sha256
   image_url      = "https://factory.talos.dev/image/${local.schematic_id}/${local.talos_version}/${local.image_variant}.qcow2"
   dmz_image_url  = "https://factory.talos.dev/image/${local.dmz_schematic_id}/${local.talos_version}/${local.image_variant}.qcow2"
 }
@@ -195,6 +196,13 @@ output "dmz_schematic_id" {
 # for bare metal.
 output "installer_image" {
   value = "factory.talos.dev/${split("-", local.image_variant)[0]}-installer/${local.schematic_id}:${local.talos_version}"
+}
+
+# The talosctl of this same Talos, as the tag of its image with its digest: what
+# has a running machine upgrade itself. One of an older Talos refuses to upgrade
+# the Kubernetes on machines of a newer one (#1520).
+output "talosctl_tag" {
+  value = "${local.talos_version}@${local.ordered.upgrades["ghcr.io/siderolabs/talosctl:${local.talos_version}"]}"
 }
 
 # The disk image a trusted machine's template is built from, and the hash the

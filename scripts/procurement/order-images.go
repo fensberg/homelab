@@ -1,4 +1,5 @@
-// The hash of each Talos disk image a site's machines are made from.
+// The hash of each Talos disk image a site's machines are made from, and of
+// what upgrades a machine that runs.
 //
 // Talos publishes no checksum of an image without a licence, so ours is taken
 // here when a version is ordered: the hypervisor then refuses an image that is
@@ -8,6 +9,12 @@
 // By the image's address, which says the version, the schematic and the
 // variant. A change to any of the three is another address with no hash, and
 // the machine-image module refuses it until this has run.
+//
+// An upgrade runs two images of the same Talos: the installer, which it writes
+// on a machine, and talosctl, which has it do so. Each is asked for by its
+// digest when the version is ordered, so a Talos that lacks one of them stops
+// the order, and no pull request proposes it (#1520). Tuppr would try one that
+// is not there without end.
 package main
 
 import (
@@ -24,6 +31,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"homelab/details/deliveries"
@@ -38,9 +46,11 @@ var (
 	aVariant   = regexp.MustCompile(`(?m)^\s*image_variant\s*=\s*"([a-z0-9-]+)"$`)
 )
 
-// orderImages writes the hash of each image the pinned Talos is used as. One
-// the file holds already is not downloaded again: it is a third of a gigabyte.
-func orderImages(root string, fetch fetchFunc) error {
+// orderImages writes the hash of each image the pinned Talos is used as. A disk
+// image the file holds already is not downloaded again: it is a third of a
+// gigabyte. Nor is a digest asked for again, so that one pushed again under the
+// same version is not taken for the one that was ordered.
+func orderImages(root string, fetch fetchFunc, digest digestFunc) error {
 	pins, err := os.ReadFile(filepath.Join(root, versionsPath))
 	if err != nil {
 		return err
@@ -65,8 +75,9 @@ func orderImages(root string, fetch fetchFunc) error {
 		return fmt.Errorf("%s: %w", deliveries.DiskImagesPath, err)
 	}
 	ordered := deliveries.DiskImages{
-		Comment: "GENERATED - do not edit. The SHA-256 of each Talos disk image a site's machines are made from, as it was when it was ordered. Written by task order-deliveries",
-		SHA256:  map[string]string{},
+		Comment:  "GENERATED - do not edit. The SHA-256 of each Talos disk image a site's machines are made from, and the digest of what upgrades one that runs, as each was when it was ordered. Written by task order-deliveries",
+		SHA256:   map[string]string{},
+		Upgrades: map[string]string{},
 	}
 	for _, schematic := range schematics {
 		image := fmt.Sprintf("https://factory.talos.dev/image/%s/%s/%s.qcow2", schematic[1], talos, variants[0][1])
@@ -78,6 +89,25 @@ func orderImages(root string, fetch fetchFunc) error {
 			fmt.Printf("%s: %s is %s\n", deliveries.DiskImagesPath, image, sum)
 		}
 		ordered.SHA256[image] = sum
+	}
+	platform, _, _ := strings.Cut(string(variants[0][1]), "-")
+	runs := []string{deliveries.TalosctlImage}
+	for _, schematic := range schematics {
+		// The untrusted zone's machines are made again and not upgraded.
+		if !bytes.Contains(schematic[0], []byte("dmz_")) {
+			runs = append(runs, deliveries.InstallerImage(platform, string(schematic[1])))
+		}
+	}
+	for _, name := range runs {
+		image := name + ":" + talos
+		sum := held.Upgrades[image]
+		if sum == "" {
+			if sum, err = digest(name, talos); err != nil {
+				return fmt.Errorf("%s, which an upgrade runs: %w", image, err)
+			}
+			fmt.Printf("%s: %s is %s\n", deliveries.DiskImagesPath, image, sum)
+		}
+		ordered.Upgrades[image] = sum
 	}
 	said, err := json.MarshalIndent(ordered, "", "  ")
 	if err != nil {

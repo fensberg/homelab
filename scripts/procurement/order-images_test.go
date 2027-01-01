@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -43,7 +44,7 @@ func modulesAt(t *testing.T, versions, module string) string {
 	return root
 }
 
-func hashesIn(t *testing.T, root string) map[string]string {
+func hashesIn(t *testing.T, root string) deliveries.DiskImages {
 	t.Helper()
 	var file deliveries.DiskImages
 	body, err := os.ReadFile(filepath.Join(root, deliveries.DiskImagesPath))
@@ -53,7 +54,7 @@ func hashesIn(t *testing.T, root string) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return file.SHA256
+	return file
 }
 
 // Both images are ordered by their address, one that is held is not downloaded
@@ -62,14 +63,28 @@ func TestEachDiskImageIsOrderedByItsAddress(t *testing.T) {
 	root := modulesAt(t, aTalosPinned, aModule(bothSchematics(), "metal-arm64"))
 	var asked []string
 	fetch := func(url string) (string, error) { asked = append(asked, url); return "hash of " + url, nil }
+	digest := func(name, tag string) (string, error) {
+		asked = append(asked, name+":"+tag)
+		return "digest of " + name + " " + tag, nil
+	}
 	for _, version := range []string{"v1.9.7", "v1.9.7", "v1.9.8"} {
 		if err := os.WriteFile(filepath.Join(root, versionsPath), []byte(deliveries.TalosVersion+"="+version+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := orderImages(root, fetch); err != nil {
+		if err := orderImages(root, fetch, digest); err != nil {
 			t.Fatal(err)
 		}
-		held := hashesIn(t, root)
+		// The cluster's installer and no other: the zone's machines are made
+		// again and not upgraded.
+		upgrades := hashesIn(t, root).Upgrades
+		want := map[string]string{}
+		for _, name := range []string{deliveries.TalosctlImage, "factory.talos.dev/metal-installer/" + ofTheCluster} {
+			want[name+":"+version] = "digest of " + name + " " + version
+		}
+		if !maps.Equal(upgrades, want) {
+			t.Errorf("at %s an upgrade runs %v, want %v", version, upgrades, want)
+		}
+		held := hashesIn(t, root).SHA256
 		if len(held) != 2 {
 			t.Errorf("at %s the file holds %v, want the two images of that version", version, held)
 		}
@@ -79,31 +94,43 @@ func TestEachDiskImageIsOrderedByItsAddress(t *testing.T) {
 			}
 		}
 	}
-	if len(asked) != 4 {
-		t.Errorf("downloaded %d images, want two for each of two versions: %v", len(asked), asked)
+	if len(asked) != 8 {
+		t.Errorf("asked for %d things, want two disk images and what upgrades them for each of two versions: %v", len(asked), asked)
 	}
 }
 
 // What cannot be told is refused, and what was ordered before stays as it was.
 func TestADiskImageThatCannotBeOrderedStopsTheOrder(t *testing.T) {
 	fine := func(string) (string, error) { return "a hash", nil }
+	there := func(string, string) (string, error) { return "a digest", nil }
+	lacks := func(what string) digestFunc {
+		return func(name, _ string) (string, error) {
+			if strings.Contains(name, what) {
+				return "", errors.New("the registry answered 404")
+			}
+			return "a digest", nil
+		}
+	}
 	for name, c := range map[string]struct {
 		versions, module, held string
 		fetch                  fetchFunc
 		says                   string
+		digest                 digestFunc
 	}{
-		"no Talos is pinned":     {"OTHER=1\n", aModule(bothSchematics(), "metal-arm64"), "{}", fine, `pins Talos ""`},
-		"a schematic is missing": {aTalosPinned, aModule("  schematic_id = \""+ofTheCluster+"\"\n", "metal-arm64"), "{}", fine, "names 1 schematics"},
-		"the file is not one":    {aTalosPinned, aModule(bothSchematics(), "metal-arm64"), "not json", fine, deliveries.DiskImagesPath},
+		"no Talos is pinned":     {"OTHER=1\n", aModule(bothSchematics(), "metal-arm64"), "{}", fine, `pins Talos ""`, there},
+		"a schematic is missing": {aTalosPinned, aModule("  schematic_id = \""+ofTheCluster+"\"\n", "metal-arm64"), "{}", fine, "names 1 schematics", there},
+		"the file is not one":    {aTalosPinned, aModule(bothSchematics(), "metal-arm64"), "not json", fine, deliveries.DiskImagesPath, there},
 		"the download fails": {aTalosPinned, aModule(bothSchematics(), "metal-arm64"), "{}",
-			func(string) (string, error) { return "", errors.New("no route") }, "no route"},
+			func(string) (string, error) { return "", errors.New("no route") }, "no route", there},
+		"this Talos has no installer": {aTalosPinned, aModule(bothSchematics(), "metal-arm64"), "{}", fine, "metal-installer/" + ofTheCluster + ":" + aTalos + ", which an upgrade runs: the registry answered 404", lacks("installer")},
+		"this Talos has no talosctl":  {aTalosPinned, aModule(bothSchematics(), "metal-arm64"), "{}", fine, deliveries.TalosctlImage + ":" + aTalos + ", which an upgrade runs", lacks("talosctl")},
 	} {
 		root := modulesAt(t, c.versions, c.module)
 		file := filepath.Join(root, deliveries.DiskImagesPath)
 		if err := os.WriteFile(file, []byte(c.held), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := orderImages(root, c.fetch); err == nil || !strings.Contains(err.Error(), c.says) {
+		if err := orderImages(root, c.fetch, c.digest); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: %v, want it to say %q", name, err, c.says)
 		}
 		if body, _ := os.ReadFile(file); string(body) != c.held {
@@ -111,10 +138,10 @@ func TestADiskImageThatCannotBeOrderedStopsTheOrder(t *testing.T) {
 		}
 	}
 	bare := pinsAt(t, aTalosPinned)
-	if err := orderImages(bare, fine); err == nil {
+	if err := orderImages(bare, fine, there); err == nil {
 		t.Error("ordered images for a module that is not there")
 	}
-	if err := orderImages(t.TempDir(), fine); err == nil {
+	if err := orderImages(t.TempDir(), fine, there); err == nil {
 		t.Error("ordered images with no versions to order")
 	}
 }

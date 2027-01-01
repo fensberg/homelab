@@ -176,6 +176,17 @@ run "the_cluster_is_told_what_its_machines_should_run" {
     condition     = kubernetes_config_map.machine_image.data.installer_image == "factory.talos.dev/nocloud-installer/${module.machine_image.schematic_id}:${module.machine_image.talos_version}"
     error_message = "the installer the machines are rolled to is not the trusted image's schematic and platform at the declared release, so a roll would drop the extensions the machines were built with, or start them as another platform"
   }
+  assert {
+    condition = (
+      kubernetes_secret.cluster_vars.data.TALOS_VERSION == kubernetes_config_map.machine_image.data.talos_version &&
+      kubernetes_secret.cluster_vars.data.KUBERNETES_VERSION == kubernetes_config_map.machine_image.data.kubernetes_version
+    )
+    error_message = "an upgrade would be ordered to other versions than the site's release declares"
+  }
+  assert {
+    condition     = can(regex("^${module.machine_image.talos_version}@sha256:[0-9a-f]{64}$", kubernetes_secret.cluster_vars.data.TALOSCTL_TAG))
+    error_message = "the talosctl that upgrades the machines is not that of the Talos they should run, by its digest, so what closes Tuppr's namespace refuses its pod or talosctl refuses the machines"
+  }
 }
 
 run "the_sites_alerting_is_given_where_to_ring_and_what_with" {

@@ -93,6 +93,13 @@ resource "kubernetes_secret" "cluster_vars" {
     # the queries that tell such a machine from the estate's own.
     UNTRUSTED_ZONE = local.untrusted_zone.key
 
+    # What the machines should run, and the talosctl that moves them there. They
+    # are this release's, so a site is ordered to upgrade when its release moves
+    # and by nothing else, and no version is written a second time.
+    TALOS_VERSION      = module.machine_image.talos_version
+    TALOSCTL_TAG       = module.machine_image.talosctl_tag
+    KUBERNETES_VERSION = module.machine_image.kubernetes_version
+
     OBJECT_STORAGE_BUCKET   = local.object_storage.database.bucket
     OBJECT_STORAGE_ENDPOINT = local.object_storage_endpoint
     STATE_DB_NAMESPACE      = local.state_db_namespace
