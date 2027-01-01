@@ -43,7 +43,7 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 	variant, _ := repository(t).LocalIn(t, "modules/infrastructure/machine-image", "image_variant").Expr.Value(nil)
 	platform, _, _ := strings.Cut(variant.AsString(), "-")
 	talos := pinned(t, deliveries.TalosVersion)
-	installer := "factory.talos.dev/" + platform + "-installer/" + zone + ":" + talos
+	installer := deliveries.InstallerImage(platform, zone) + ":" + talos
 
 	// What the cluster's list comes to, as kubectl hands it over. Before the
 	// update cert-manager is at a version of this test's, so there is a move.

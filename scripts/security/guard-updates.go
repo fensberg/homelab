@@ -185,7 +185,8 @@ var atAVersion = regexp.MustCompile(`:\$\{([A-Z0-9_]+)\}[^\s@]*@sha256:`)
 // orderedWith is the keys of versions.env whose version Renovate moves and
 // then has procurement order: that writes the fingerprint of every image a
 // Dockerfile starts from at one, of Node's files, of the image a cloud
-// controller runs, of Flux's controllers, and of an image our manifests run.
+// controller runs, of Flux's controllers, of what upgrades a machine to a
+// Talos, and of an image our manifests run.
 func orderedWith(rules []rule, moved reading, versions string) map[string]bool {
 	keys := map[string]bool{}
 	for _, m := range sourced.FindAllStringSubmatch(versions, -1) {
@@ -367,6 +368,9 @@ func immovable(everything, moved reading, rules []rule, found []fingerprint, sig
 		if f.file == deliveries.FluxRenderPath && besideAnImage.MatchString(f.text) && ordered[deliveries.FluxVersion] {
 			continue
 		}
+		if f.file == deliveries.DiskImagesPath && runsAnUpgrade.MatchString(f.text) && ordered[deliveries.TalosVersion] {
+			continue
+		}
 		if image := orderedImage(f, ordered); image != "" {
 			if slices.ContainsFunc(moved, func(d dependency) bool {
 				return d.identity() == [2]string{f.file, image} && !d.left() && !heldStill(rules, d)
@@ -473,6 +477,10 @@ func movesWithAnother(rule map[string]any, ordered map[string]bool, versions str
 		return len(keys[name]) == 0 || slices.ContainsFunc(keys[name], func(key string) bool { return !ordered[deliveries.Follows[key]] })
 	})
 }
+
+// runsAnUpgrade is an image the order writes beside the disk images of a Talos:
+// what upgrades a machine to it, by its name and version.
+var runsAnUpgrade = regexp.MustCompile(`^"[a-z0-9./-]+:v[0-9][^"\s]*": "sha256:[0-9a-f]{64}",?$`)
 
 // orderedImage is the image a fingerprint is of, where the order writes it
 // into a manifest at its version in versions.env, or nothing.

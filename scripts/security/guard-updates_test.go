@@ -312,6 +312,34 @@ func TestFluxsControllersMoveWithItsVersion(t *testing.T) {
 	}
 }
 
+// What upgrades a machine to a Talos is written where that Talos is ordered,
+// in the one file that holds its images.
+func TestWhatUpgradesAMachineMovesWithItsTalos(t *testing.T) {
+	const versions = "# renovate: datasource=x depName=talos\n" + deliveries.TalosVersion + "=v1\n"
+	const orders = `{"matchFileNames":["scripts/versions.env"],"postUpgradeTasks":{"commands":["/p/procurement order"]}}`
+	talos := reading{from("regex", versionsPath, dependency{Name: "talos", Version: "v1", Datasource: "x"})}
+	const image, closes = `"r.example/theirs:v1.2.3": "sha256:`, `",`
+	for name, c := range map[string]struct {
+		rules, file, by string
+		gap             bool
+	}{
+		"moved, and ordered":           {orders, deliveries.DiskImagesPath, image, false},
+		"moved, and nothing orders it": {`{"matchManagers":["flux"]}`, deliveries.DiskImagesPath, image, true},
+		"switched off":                 {orders + `,{"matchDepNames":["talos"],"enabled":false}`, deliveries.DiskImagesPath, image, true},
+		"what names no version":        {orders, deliveries.DiskImagesPath, `"r.example/theirs": "sha256:`, true},
+		"in another file":              {orders, "other/disk-images.json", image, true},
+	} {
+		rules, err := rulesIn([]byte(`{"packageRules":[` + c.rules + `]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := []fingerprint{{c.file, "3", oneHash, c.by + oneHash + closes}}
+		if got := immovable(nil, talos, rules, at, "r/ours/runner:latest", func(string) string { return versions }); (len(got) == 1) != c.gap {
+			t.Errorf("%s: lists %q, want a gap: %v", name, got, c.gap)
+		}
+	}
+}
+
 // A rule may switch off the images charts ship for as long as each version it
 // matches is moved by something else.
 func TestImagesThatMoveWithTheirChartMayBeSwitchedOff(t *testing.T) {
