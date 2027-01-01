@@ -126,8 +126,8 @@ https://github.com/opentofu/opentofu/releases/download/v1.13.14/tofu_1.13.14_lin
 https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_amd64.tar.gz --hash=sha256:a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6
 # [end]
 
-# [fetch: pnpm PNPM_VERSION=12.30.1]
-https://github.com/pnpm/pnpm/releases/download/v12.30.1/pnpm-linux-x64.tar.gz --hash=sha256:49bb526fbc273538be733746d044ac016f20b12c74bf57dd35f5296c433ca2c2
+# [fetch: pnpm PNPM_VERSION=12.31.0]
+https://github.com/pnpm/pnpm/releases/download/v12.31.0/pnpm-linux-x64.tar.gz --hash=sha256:d944b01e5fd762fef32b70e8ffcfbf52ff59d3c4d68f3c0b0122a4d24ca07c6a
 # [end]
 
 # [fetch: rclone RCLONE_DEB_VERSION=1.76.1]
