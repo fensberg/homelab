@@ -1,0 +1,24 @@
+guard: TestAnUpgradeGoesOneStepAtATime
+file: clusters/site0/upgrades.yaml
+find: |2
+          dep.spec.postBuild.substitute == self.spec.postBuild.substitute
+    interval: 30m
+    retryInterval: 1m
+    timeout: 10m
+    sourceRef:
+      kind: GitRepository
+      name: flux-system
+    path: ./infrastructure/upgrade-kubernetes
+replace: |2
+          true
+    interval: 30m
+    retryInterval: 1m
+    timeout: 10m
+    sourceRef:
+      kind: GitRepository
+      name: flux-system
+    path: ./infrastructure/upgrade-kubernetes
+mentions: "may go before its turn"
+why: >-
+  The step before is still done from the last upgrade when new versions come.
+  Kubernetes moved before the machines in the trial, which was green. (#1520)

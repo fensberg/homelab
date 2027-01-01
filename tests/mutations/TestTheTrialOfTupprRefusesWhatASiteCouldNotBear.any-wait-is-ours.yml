@@ -1,0 +1,9 @@
+guard: TestTheTrialOfTupprRefusesWhatASiteCouldNotBear
+file: scripts/tasks/trial/tuppr.sh
+find: 'fail "the first machine never came to wait for the database: $waits"'
+replace: "true"
+mentions: "never came to wait for the database"
+why: >
+  The first trial that passed called the machines held by our tests while Tuppr
+  was only resting between two orders. Any wait taken for the one that is asked
+  about says nothing of whether a database a copy short can hold it. (#1520)

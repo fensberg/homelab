@@ -1,0 +1,51 @@
+name: "Trial"
+
+# Whether Tuppr can upgrade machines like a site's (#1520). It runs on the
+# pull request that carries the trial, and goes when Tuppr is chosen or
+# refused. Nothing waits for it and no merge needs it.
+#
+# IT IS ADMINISTRATOR OF ITS MACHINE, which virtual machines need, and unlike
+# the mock-up's its machines reach the internet: Tuppr asks the registry
+# itself. So it holds no secret, reads nothing but this public repository, and
+# neither reads nor keeps anything in the cache.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/trial.yml"
+      - "scripts/tasks/trial/**"
+
+permissions:
+  contents: read
+cache-mode: none
+
+concurrency:
+  group: trial-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tuppr:
+    name: "Trial of Tuppr"
+    runs-on: ubuntu-24.04
+    # Bounded so a stuck job cannot bill a metered vendor for six hours,
+    # which is what GitHub's default timeout allows. The machines take five
+    # minutes to build, and each upgrade a few more.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+        with:
+          # What the site runs is read from its release's tag.
+          fetch-depth: 0
+          deliveries: kubectl helm
+
+      - name: Have Tuppr upgrade three machines like a site's
+        env:
+          SITE: site0
+          TO: v1.15.0
+        run: task trial:tuppr

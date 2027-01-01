@@ -10,6 +10,13 @@
 # The versions are those of the release the site runs, and are written in no
 # order. So what upgrades a site is its release moving, and nothing else.
 #
+# EACH STEP HOLDS THE VALUES ITSELF, all of them, and not from the secret. Flux
+# sees that a definition changed and not that a secret did, so a step would take
+# the one before it for done on the strength of the last upgrade. In the trial
+# Kubernetes moved before the machines (#1520). `readyExpr` asks that the step
+# before is done with the same values; it is asked in place of Flux's own
+# question, so it holds what matters of that too.
+#
 # NOTHING WAITS FOR THESE. Tuppr is switched on after a converge, so a step is
 # unfinished while one is due, and a converge that waited for it would wait for
 # what comes after itself. The label is how the converge, the roll, the tests
@@ -55,9 +62,12 @@ spec:
       current: has(status.phase) && status.phase == 'Completed'
       failed: has(status.phase) && status.phase == 'Failed'
   postBuild:
-    substituteFrom:
-      - kind: Secret
-        name: cluster-vars
+    substitute:
+      TALOS_VERSION: ${TALOS_VERSION}
+      TALOSCTL_TAG: ${TALOSCTL_TAG}
+      KUBERNETES_VERSION: ${KUBERNETES_VERSION}
+      UPGRADED_FIRST: ${UPGRADED_FIRST}
+      UNTRUSTED_ZONE: ${UNTRUSTED_ZONE}
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -70,6 +80,12 @@ spec:
   suspend: true
   dependsOn:
     - name: upgrade-first-machine
+      readyExpr: >-
+        has(dep.status.observedGeneration) &&
+        dep.status.observedGeneration == dep.metadata.generation &&
+        has(dep.status.conditions) &&
+        dep.status.conditions.exists(c, c.type == 'Ready' && c.status == 'True') &&
+        dep.spec.postBuild.substitute == self.spec.postBuild.substitute
   interval: 30m
   retryInterval: 1m
   timeout: 10m
@@ -85,9 +101,12 @@ spec:
       current: has(status.phase) && status.phase == 'Completed'
       failed: has(status.phase) && status.phase == 'Failed'
   postBuild:
-    substituteFrom:
-      - kind: Secret
-        name: cluster-vars
+    substitute:
+      TALOS_VERSION: ${TALOS_VERSION}
+      TALOSCTL_TAG: ${TALOSCTL_TAG}
+      KUBERNETES_VERSION: ${KUBERNETES_VERSION}
+      UPGRADED_FIRST: ${UPGRADED_FIRST}
+      UNTRUSTED_ZONE: ${UNTRUSTED_ZONE}
 ---
 # After the machines: what moves Kubernetes is the talosctl of the Talos they
 # run, and an older one refuses a Talos it does not know.
@@ -102,6 +121,12 @@ spec:
   suspend: true
   dependsOn:
     - name: upgrade-other-machines
+      readyExpr: >-
+        has(dep.status.observedGeneration) &&
+        dep.status.observedGeneration == dep.metadata.generation &&
+        has(dep.status.conditions) &&
+        dep.status.conditions.exists(c, c.type == 'Ready' && c.status == 'True') &&
+        dep.spec.postBuild.substitute == self.spec.postBuild.substitute
   interval: 30m
   retryInterval: 1m
   timeout: 10m
@@ -117,6 +142,9 @@ spec:
       current: has(status.phase) && status.phase == 'Completed'
       failed: has(status.phase) && status.phase == 'Failed'
   postBuild:
-    substituteFrom:
-      - kind: Secret
-        name: cluster-vars
+    substitute:
+      TALOS_VERSION: ${TALOS_VERSION}
+      TALOSCTL_TAG: ${TALOSCTL_TAG}
+      KUBERNETES_VERSION: ${KUBERNETES_VERSION}
+      UPGRADED_FIRST: ${UPGRADED_FIRST}
+      UNTRUSTED_ZONE: ${UNTRUSTED_ZONE}

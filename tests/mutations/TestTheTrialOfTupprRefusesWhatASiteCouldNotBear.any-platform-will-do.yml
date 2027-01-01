@@ -1,0 +1,9 @@
+guard: TestTheTrialOfTupprRefusesWhatASiteCouldNotBear
+file: scripts/tasks/trial/tuppr.sh
+find: 'fail "$machine was built as $platform, and started as something else"'
+replace: "true"
+mentions: "started as something else"
+why: >
+  A machine moved with another platform's installer comes back on the right
+  version and as another kind of machine, which is how a worker was lost in
+  #1508. The version alone does not show it. (#1520)
