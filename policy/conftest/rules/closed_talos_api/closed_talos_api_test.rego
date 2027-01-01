@@ -11,7 +11,7 @@ everybody_but(namespaces) := {"enableDefaultDeny": off, "endpointSelector": {"ma
 
 the_systems_but(accounts) := {"enableDefaultDeny": off, "endpointSelector": {"matchExpressions": [{"key": "k8s:io.kubernetes.pod.namespace", "operator": "In", "values": ["kube-system"]}, {"key": "k8s:io.cilium.k8s.policy.serviceaccount", "operator": "NotIn", "values": accounts}]}, "egressDeny": refuses}
 
-first := everybody_but(["arc-runners", "kube-system"])
+first := everybody_but(["arc-runners", "kube-system", "tuppr"])
 
 second := the_systems_but(["approver"])
 
@@ -50,7 +50,11 @@ test_a_part_that_refuses_some_machines_is_refused if {
 }
 
 test_another_namespace_let_through_is_refused if {
-	denies(closed_talos_api.deny, "lets the namespaces arc-runners, kube-system, monitoring past") with input as given([everybody_but(["arc-runners", "kube-system", "monitoring"]), second])
+	denies(closed_talos_api.deny, "lets the namespaces arc-runners, kube-system, monitoring, tuppr past") with input as given([everybody_but(["arc-runners", "kube-system", "monitoring", "tuppr"]), second])
+}
+
+test_tuppr_locked_out_is_refused if {
+	denies(closed_talos_api.deny, "lets the namespaces arc-runners, kube-system past") with input as given([everybody_but(["arc-runners", "kube-system"]), second])
 }
 
 test_an_account_that_is_nobodys_is_refused if {

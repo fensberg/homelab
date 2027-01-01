@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: closed_talos_api
 file: infrastructure/controllers/closed-talos-api.yaml
-find: "values: [arc-runners, kube-system]"
-replace: "values: [arc-runners, kube-system, monitoring]"
-mentions: "lets the namespaces arc-runners, kube-system, monitoring past its first part"
+find: "values: [arc-runners, kube-system, tuppr]"
+replace: "values: [arc-runners, kube-system, monitoring, tuppr]"
+mentions: "lets the namespaces arc-runners, kube-system, monitoring, tuppr past its first part"
 why: >
   Whoever gets into Grafana would be a key away from the machines.

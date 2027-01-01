@@ -192,6 +192,21 @@ locals {
         kind        = "ResolverConfig"
         nameservers = [for server in local.dns_resolvers : { address = server }]
       }),
+      # The installer of the image the machine was built from. Nothing is
+      # installed by this. It is read by what upgrades the machine: Tuppr
+      # works its installer out from here, and writes the new one back (#1520).
+      # Left to Talos's generator it is the one for bare metal, without our
+      # extensions, and a worker that was given that came back as another kind
+      # of machine (#1508). The disk is named too, because naming the image
+      # alone takes away the one the generator names.
+      yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = "UnattendedInstallConfig"
+        installer = {
+          image = local.kind_of_machine[k] == "untrusted" ? module.machine_image.dmz_installer_image : module.machine_image.installer_image
+        }
+        provisioning = { diskSelector = { match = "system_disk" } }
+      }),
       # KubePrism, declared rather than assumed.
       #
       # Talos enables this by default, which is exactly why it is written down.
@@ -346,11 +361,9 @@ data "talos_machine_configuration" "controlplane" {
   # from a pre-installed Talos disk image rather than an installer ISO -
   # Talos's own install process reliably corrupted the node's network config
   # the moment it ran (full diagnosis in the epoch record's "Blocked"
-  # section). There is nothing left for install to do here, so there is
-  # nothing to configure it with. The generator's own default stays, as
-  # `machine.install` did before Talos v1.14 and UnattendedInstallConfig does
-  # from it: a machine that is installed already does not install again,
-  # and the roll names its image to `talosctl upgrade` (management/roll).
+  # section). There is nothing left for install to do here: a machine that is
+  # installed already does not install again. Its installer is named all the
+  # same (machine_patches), for what upgrades it later.
   #
   # The configuration is the one Talos v1.14 writes, named by
   # talos_version: each concern in a document of its own, and a v1alpha1
@@ -479,16 +492,24 @@ locals {
       }
     }),
 
-    # The kubelet certificate approver reads the Talos API, with the least
-    # role there is, from the one namespace it runs in. Served by the control
-    # planes, so set on theirs.
+    # Who Talos gives a key to its API. Two programs: the kubelet certificate
+    # approver reads it, from the system's namespace, and Tuppr upgrades the
+    # machines, which takes everything there is, from its own (#1520). Served
+    # by the control planes, so set on theirs.
+    #
+    # Talos keeps the roles and the namespaces as two lists and does not join
+    # them, so by this alone either namespace may be given either role. Which
+    # program gets which is the rule undeclared-talos-keys
+    # (infrastructure/controllers), and Tuppr's is made only for the length of
+    # an upgrade.
+    #
     # The document is the switch in Talos v1.14: access is on while it is
     # present.
     yamlencode({
       apiVersion                  = "v1alpha1"
       kind                        = "KubeTalosAPIAccessConfig"
-      allowedRoles                = ["os:reader"]
-      allowedKubernetesNamespaces = ["kube-system"]
+      allowedRoles                = ["os:reader", "os:admin"]
+      allowedKubernetesNamespaces = ["kube-system", "tuppr"]
     }),
 
     # Flux, created once (#963). Talos applies a cluster's inline manifests

@@ -98,6 +98,38 @@ func TestTalosGivesAKeyOnlyToWhatMainDeclares(t *testing.T) {
 		}
 	}
 
+	// Tuppr's is made for the length of an upgrade, so no file declares one.
+	// It may do anything to a machine, so only main's own jobs, which hold
+	// Talos's admin identity, and the operator may ask for it. What Talos
+	// writes back into it is an update, by whoever Talos is.
+	const tupprs = "tuppr-talosconfig"
+	program := []string{"--as=system:serviceaccount:flux-system:kustomize-controller", "--as-group=computers"}
+	for _, object := range []map[string]any{
+		{"apiVersion": "v1", "kind": "Namespace", "metadata": map[string]any{"name": "tuppr"}},
+		{
+			"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "ClusterRoleBinding", "metadata": map[string]any{"name": "computers"},
+			"roleRef":  map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "cluster-admin"},
+			"subjects": []any{map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "Group", "name": "computers"}},
+		},
+	} {
+		if out, err := offered("create", object); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	if out, err := offered("create", talosKey("tuppr", tupprs, "os:admin"), append(program, capacity.DryRunOnServer)...); err == nil {
+		t.Errorf("Tuppr's key was given to a program that may do everything:\n%s", out)
+	} else if !strings.Contains(out, "undeclared-talos-keys") {
+		t.Errorf("Tuppr's key was refused to a program, and not by the rule: %s", out)
+	}
+	if out, err := offered("create", talosKey("tuppr", tupprs, "os:admin")); err != nil {
+		t.Fatalf("Tuppr's key was refused to main's own job, so nothing can be upgraded: %v\n%s", err, out)
+	}
+	answered := talosKey("tuppr", tupprs, "os:admin")
+	answered["status"] = map[string]any{"failureReason": "none"}
+	if out, err := offered("replace", answered, program...); err != nil {
+		t.Errorf("Talos may not write its answer into a request for Tuppr's key: %v\n%s", err, out)
+	}
+
 	const approvers = "kubelet-certificate-approver-talos-secrets"
 	for name, tc := range map[string]struct {
 		verb string
@@ -110,6 +142,9 @@ func TestTalosGivesAKeyOnlyToWhatMainDeclares(t *testing.T) {
 		"the approver's own, made wider":       {"replace", talosKey("kube-system", approvers, "os:admin")},
 		"the approver's own, with one more":    {"replace", talosKey("kube-system", approvers, "os:reader", "os:admin")},
 		"the approver's own, with none at all": {"replace", talosKey("kube-system", approvers)},
+		"Tuppr's role, where the approver is":  {"create", talosKey("kube-system", tupprs, "os:admin")},
+		"Tuppr's role, for another":            {"create", talosKey("tuppr", "somebody", "os:admin")},
+		"Tuppr's own, with one more":           {"replace", talosKey("tuppr", tupprs, "os:admin", "os:reader")},
 	} {
 		out, err := offered(tc.verb, tc.key, capacity.DryRunOnServer)
 		if err == nil {

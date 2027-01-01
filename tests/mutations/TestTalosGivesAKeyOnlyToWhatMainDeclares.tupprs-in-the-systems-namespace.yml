@@ -1,0 +1,8 @@
+guard: TestTalosGivesAKeyOnlyToWhatMainDeclares
+file: infrastructure/controllers/undeclared-talos-keys.yaml
+find: "(request.namespace == 'tuppr'\n        && "
+replace: "(request.namespace != ''\n        && "
+mentions: "Tuppr's role, where the approver is: a key that main does not declare was given"
+why: >
+  Talos allows the system's namespace too, and more runs there than Tuppr.
+  (#1520)

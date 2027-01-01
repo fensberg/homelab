@@ -461,6 +461,17 @@ from the release the site runs. They are held until something switches Tuppr on.
   its order names, up or down, and looks again each time it starts. The order for
   the others would have taken the first one back while it was being tested.
 
+**The machines let Tuppr in, and name their own installer (2027-01-01).**
+Talos gives a key in Tuppr's namespace now, and Tuppr's pods reach the machines'
+API. Neither gives anybody a key: that is made for the length of an upgrade, by
+the job that switches Tuppr on, and no program of the cluster's may ask for it.
+
+- **Each machine's configuration names the installer of its own image.** Left
+  to Talos's generator it was the one for bare metal without our extensions,
+  which is what cost a worker in #1508.
+- **None of it restarts a machine.** Talos v1.14 applies every configuration to
+  a machine as it runs.
+
 ### A failed converge does not get to pull this epoch forward
 
 A converge that fails partway through applying leaves machines the config no
