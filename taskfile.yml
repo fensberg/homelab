@@ -975,7 +975,7 @@ tasks:
       - SITE="{{.SITE}}" UPDATES="{{.UPDATES}}" bash scripts/tasks/mock-up.sh
 
   trial:tuppr:
-    desc: "Have Tuppr upgrade three throwaway machines like a site's, one worker first (SITE=, TO=v1.15.0)"
+    desc: "Have Tuppr upgrade four throwaway machines by a site's own steps (SITE=, TO=v1.15.0)"
     requires:
       vars: [SITE, TO]
     cmds:

@@ -1,8 +1,8 @@
 guard: TestTheTrialOfTupprRefusesWhatASiteCouldNotBear
 file: scripts/tasks/trial/tuppr.sh
-find: 'fail "the order for $missing did not reach Tuppr: $answer"'
+find: 'fail "Flux did not order $1 to $2: $now"'
 replace: "true"
-mentions: "did not reach Tuppr"
+mentions: "did not order talosupgrades/first-machine"
 why: >
   The first trial took an order that never reached Tuppr for one that Tuppr
   refused, and so said that a version that is not there is refused with nothing
