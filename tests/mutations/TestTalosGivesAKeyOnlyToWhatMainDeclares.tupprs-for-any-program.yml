@@ -1,0 +1,8 @@
+guard: TestTalosGivesAKeyOnlyToWhatMainDeclares
+file: infrastructure/controllers/undeclared-talos-keys.yaml
+find: "|| 'system:masters' in request.userInfo.groups"
+replace: "|| true"
+mentions: "Tuppr's key was given to a program"
+why: >
+  The key does everything to every machine. A program that may write in
+  Tuppr's namespace could ask for one on any day of the year. (#1520)

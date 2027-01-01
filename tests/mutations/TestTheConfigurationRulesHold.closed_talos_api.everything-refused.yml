@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: closed_talos_api
 file: infrastructure/controllers/closed-talos-api.yaml
-find: "  - description: Every pod outside the system's namespace and the runners'\n    enableDefaultDeny:\n      egress: false\n"
-replace: "  - description: Every pod outside the system's namespace and the runners'\n    enableDefaultDeny:\n      egress: true\n"
+find: "  - description: Every pod outside the system's namespace, the runners' and Tuppr's\n    enableDefaultDeny:\n      egress: false\n"
+replace: "  - description: Every pod outside the system's namespace, the runners' and Tuppr's\n    enableDefaultDeny:\n      egress: true\n"
 mentions: "so every pod it holds loses all egress"
 why: >
   One word, and no pod of the site reaches anything.

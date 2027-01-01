@@ -71,12 +71,13 @@ deny contains msg if {
 	msg := $"{p.path}: a part of {policy_name} does not refuse TCP 50000 to all, so its pods reach the machines' API"
 }
 
-# A namespace let through whole, that no other part narrows, is the runners'.
+# A namespace let through whole, that no other part narrows, is the runners' or
+# Tuppr's.
 deny contains msg if {
 	namespaces := let_through("k8s:io.kubernetes.pod.namespace")
-	want := {lib.facts["runner-namespaces"].runners, "kube-system"}
+	want := {lib.facts["runner-namespaces"].runners, "kube-system", "tuppr"}
 	namespaces != want
-	msg := $"{policy_name} lets the namespaces {concat(", ", sort(namespaces))} past its first part, and that is for {concat(", ", sort(want))}: the runners, and the system's own, which its second part holds"
+	msg := $"{policy_name} lets the namespaces {concat(", ", sort(namespaces))} past its first part, and that is for {concat(", ", sort(want))}: the runners, Tuppr, and the system's own, which its second part holds"
 }
 
 deny contains msg if {

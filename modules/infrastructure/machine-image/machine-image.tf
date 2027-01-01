@@ -198,6 +198,12 @@ output "installer_image" {
   value = "factory.talos.dev/${split("-", local.image_variant)[0]}-installer/${local.schematic_id}:${local.talos_version}"
 }
 
+# The same for an untrusted machine's. Nothing upgrades one in place: it is
+# built again.
+output "dmz_installer_image" {
+  value = "factory.talos.dev/${split("-", local.image_variant)[0]}-installer/${local.dmz_schematic_id}:${local.talos_version}"
+}
+
 # The talosctl of this same Talos, as the tag of its image with its digest: what
 # has a running machine upgrade itself. One of an older Talos refuses to upgrade
 # the Kubernetes on machines of a newer one (#1520).

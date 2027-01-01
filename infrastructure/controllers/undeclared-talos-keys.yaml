@@ -11,7 +11,7 @@
 # BY WHAT IT IS, AND NOT BY WHO ASKS. The API server cannot tell a person
 # from a program that holds the same identity (#1520). So a key that main
 # declares is one of the names below, in its namespace, with its roles, and
-# every other is refused, whoever asks.
+# every other is refused, whoever asks. Tuppr's is held to who asks as well.
 #
 # UPDATED TOO. One that was let in could otherwise be given a wider role a
 # moment later.
@@ -38,10 +38,21 @@ spec:
   validations:
     # The approver of the machines' certificates reads which machines there
     # are (modules/infrastructure/cluster/cloud-controllers).
+    #
+    # Tuppr upgrades the machines, which takes the role that does everything.
+    # Its key is there while an upgrade is under way and no longer, so here it
+    # does matter who asks: Talos's own admin, which is what main's jobs and
+    # the operator are, and no program of the cluster's. Talos writes its
+    # answer into the request, which is an update and gives nothing more.
     - expression: >-
-        request.namespace == 'kube-system'
+        (request.namespace == 'kube-system'
         && object.metadata.name == 'kubelet-certificate-approver-talos-secrets'
-        && object.spec.roles == ['os:reader']
+        && object.spec.roles == ['os:reader'])
+        || (request.namespace == 'tuppr'
+        && object.metadata.name == 'tuppr-talosconfig'
+        && object.spec.roles == ['os:admin']
+        && (request.operation == 'UPDATE'
+        || 'system:masters' in request.userInfo.groups))
       message: >-
         This asks Talos for a key to the machines, and main declares no such
         key. A program that needs one is named in undeclared-talos-keys, with

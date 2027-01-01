@@ -89,11 +89,11 @@ run "the_api_server_checks_kubelets_and_the_approver_can_read_talos" {
       for cp in data.talos_machine_configuration.controlplane : anytrue([
         for p in cp.config_patches :
         try(yamldecode(p).kind, "") == "KubeTalosAPIAccessConfig" &&
-        try(yamldecode(p).allowedRoles, []) == ["os:reader"] &&
-        try(yamldecode(p).allowedKubernetesNamespaces, []) == ["kube-system"]
+        try(yamldecode(p).allowedRoles, []) == ["os:reader", "os:admin"] &&
+        try(yamldecode(p).allowedKubernetesNamespaces, []) == ["kube-system", "tuppr"]
       ])
     ])
-    error_message = "a control plane does not let the kubelet certificate approver read the Talos API, or lets it do more than read, or from more than its own namespace"
+    error_message = "a control plane does not give a key to its API to the kubelet certificate approver and to Tuppr, or gives one in another namespace; who gets which is the rule undeclared-talos-keys"
   }
 }
 

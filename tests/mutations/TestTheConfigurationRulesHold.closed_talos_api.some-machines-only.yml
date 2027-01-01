@@ -1,8 +1,8 @@
 guard: TestTheConfigurationRulesHold
 rule: closed_talos_api
 file: infrastructure/controllers/closed-talos-api.yaml
-find: "          values: [arc-runners, kube-system]\n    egressDeny:\n      - toEntities: [all]\n"
-replace: "          values: [arc-runners, kube-system]\n    egressDeny:\n      - toEntities: [host]\n"
+find: "          values: [arc-runners, kube-system, tuppr]\n    egressDeny:\n      - toEntities: [all]\n"
+replace: "          values: [arc-runners, kube-system, tuppr]\n    egressDeny:\n      - toEntities: [host]\n"
 mentions: "does not refuse TCP 50000 to all"
 why: >
   A pod would be kept from the machine it is on and from no other.

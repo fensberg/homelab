@@ -18,6 +18,9 @@
 #
 #   the runners   by their namespace: a converge asks the machines, and so do
 #                 the roll and the integration tests
+#   Tuppr         by its namespace, where only main puts a pod
+#                 (closed-tuppr): it upgrades the machines, and has a key only
+#                 while it does
 #   the approver  by its account, of the machines' certificates
 #                 (modules/infrastructure/cluster/cloud-controllers)
 #
@@ -28,7 +31,7 @@ kind: CiliumClusterwideNetworkPolicy
 metadata:
   name: closed-talos-api
 specs:
-  - description: Every pod outside the system's namespace and the runners'
+  - description: Every pod outside the system's namespace, the runners' and Tuppr's
     enableDefaultDeny:
       egress: false
       ingress: false
@@ -36,7 +39,7 @@ specs:
       matchExpressions:
         - key: k8s:io.kubernetes.pod.namespace
           operator: NotIn
-          values: [arc-runners, kube-system]
+          values: [arc-runners, kube-system, tuppr]
     egressDeny:
       - toEntities: [all]
         toPorts:
