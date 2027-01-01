@@ -76,9 +76,13 @@ spec:
       digest: sha256:0037c93ce51f72b6f91674ab58ff51cc04eb21802544acfc18b37d19d7969c83
     # The chart lets it read every kind there is, each Secret of the site
     # among them, for what an order may have it look at between two machines.
-    # It may read the machines without this, and that is what ours look at.
+    # Ours look at the machines, which it may read without this, and at the
+    # databases.
     rbac:
-      healthCheckRules: []
+      healthCheckRules:
+        - apiGroups: [postgresql.cnpg.io]
+          resources: [clusters]
+          verbs: [get, list, watch]
     # A machine is half way through an upgrade while it runs.
     priorityClassName: critical
     # With a ceiling, which nothing else here has: it runs on the control

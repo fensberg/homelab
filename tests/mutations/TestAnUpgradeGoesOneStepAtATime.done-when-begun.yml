@@ -1,0 +1,11 @@
+guard: TestAnUpgradeGoesOneStepAtATime
+file: clusters/site0/upgrades.yaml
+find: |2
+        kind: KubernetesUpgrade
+        current: has(status.phase) && status.phase == 'Completed'
+replace: |2
+        kind: KubernetesUpgrade
+        current: has(status.phase)
+mentions: "so one that has only begun would do"
+why: >-
+  An order says something of itself from the moment Tuppr takes it up.

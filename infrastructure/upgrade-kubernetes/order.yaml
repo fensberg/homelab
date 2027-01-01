@@ -1,0 +1,15 @@
+---
+# Kubernetes to the version the site's release declares, once every machine
+# runs the Talos that carries it (#1520). No machine starts again for it.
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: KubernetesUpgrade
+metadata:
+  name: kubernetes
+spec:
+  kubernetes:
+    version: v${KUBERNETES_VERSION}
+  # By its hash, or closed-tuppr refuses the pod that runs it.
+  talosctl:
+    image:
+      repository: ghcr.io/siderolabs/talosctl
+      tag: ${TALOSCTL_TAG}

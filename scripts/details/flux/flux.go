@@ -34,6 +34,12 @@ const (
 	// Kustomizations is the kind above as kubectl is asked for it, said in
 	// full: Kubernetes' own kustomize has a kind of the same short name.
 	Kustomizations = "kustomizations.kustomize.toolkit.fluxcd.io"
+	// PartOf is the label that says what an object belongs to, and Upgrades
+	// what it says on a step of an upgrade (clusters/<site>/upgrades.yaml). A
+	// step is unfinished while an upgrade is due, and what ends it comes after
+	// a converge. So nothing that asks whether the site is well may wait for one.
+	PartOf   = "app.kubernetes.io/part-of"
+	Upgrades = "upgrades"
 	// Force is the annotation that has Flux replace an object - delete it
 	// and make it again - when an edit of it is refused, and only then; and
 	// Forced is its value that says so.
