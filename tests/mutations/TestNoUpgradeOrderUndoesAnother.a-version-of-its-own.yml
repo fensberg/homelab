@@ -1,0 +1,8 @@
+guard: TestNoUpgradeOrderUndoesAnother
+file: infrastructure/upgrade-kubernetes/order.yaml
+find: "version: v${KUBERNETES_VERSION}"
+replace: "version: v1.37.4"
+mentions: "and not for what the site's release declares"
+why: >-
+  A version written here is a second place to move, and moves the site on a
+  merge and not with its release.

@@ -342,6 +342,11 @@ func fluxObject(kind, namespace, name, ready, message string) string {
 	return `{"kind":"` + kind + `","metadata":{"name":"` + name + `","namespace":"` + namespace + `"},"status":{"conditions":[{"type":"Ready","status":"` + ready + `","message":"` + message + `"}]}}`
 }
 
+// aStep is a layer that is not ready, part of something, held or not.
+func aStep(of, held string) string {
+	return `{"kind":"Kustomization","metadata":{"name":"a-step","namespace":"flux-system","labels":{"app.kubernetes.io/part-of":` + of + `}},"spec":{"suspend":` + held + `},"status":{"conditions":[{"type":"Ready","status":"False","message":"the order is not done"}]}}`
+}
+
 const coreReady = `{"kind":"Kustomization","metadata":{"name":"the-core","namespace":"flux-system"},"status":{"conditions":[{"type":"Ready","status":"True"}]}}`
 
 // The build gates on the core and never on the site's work (#581): an
@@ -366,6 +371,12 @@ func TestHealthGatesOnTheCoreAndNotOnTheSitesWork(t *testing.T) {
 			fluxObject(flux.Kustomization, "flux-system", "slipped-in", "False", "nobody declared this")}, "nobody declared this", 0},
 		"the work's name on another kind": {[]string{coreReady,
 			fluxObject(flux.HelmRelease, "flux-system", "alpha", "False", "the name is not the object")}, "the name is not the object", 0},
+		"an upgrade that is due": {[]string{coreReady,
+			aStep(`"upgrades"`, "false")}, "", 1},
+		"an upgrade that is held": {[]string{coreReady,
+			aStep(`"upgrades"`, "true")}, "", 0},
+		"a layer that is part of something else": {[]string{coreReady,
+			aStep(`"flux"`, "false")}, "the order is not done", 0},
 		"only work, and no core at all": {[]string{
 			fluxObject(flux.Kustomization, "flux-system", "alpha-runs", "True", "")}, "no Kustomizations or HelmReleases", 0},
 	} {

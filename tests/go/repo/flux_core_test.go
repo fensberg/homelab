@@ -194,7 +194,7 @@ func (f fluxFacts) problems() []string {
 func fluxsOwnInstall(doc map[string]any) bool {
 	meta, _ := doc["metadata"].(map[string]any)
 	labels, _ := meta["labels"].(map[string]any)
-	if labels["app.kubernetes.io/part-of"] == "flux" {
+	if labels[flux.PartOf] == "flux" {
 		return true
 	}
 	switch doc["kind"] {

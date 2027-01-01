@@ -1,0 +1,8 @@
+guard: TestAnUpgradeGoesOneStepAtATime
+file: clusters/site0/upgrades.yaml
+find: "name: tests-passed-${TALOS_VERSION}"
+replace: "name: tests-passed"
+mentions: "is done before the site's tests have passed"
+why: >-
+  A word that names no version is still there from the upgrade before. Every
+  machine would then follow the first one at once.

@@ -1,0 +1,12 @@
+guard: TestAnUpgradeGoesOneStepAtATime
+file: clusters/site0/infrastructure.yaml
+find: |2
+    dependsOn:
+      - name: infra-controllers
+replace: |2
+    dependsOn:
+      - name: upgrade-kubernetes
+mentions: "which is not done until after a converge"
+why: >-
+  The converge waits for the site's own layers, and Tuppr is switched on after
+  it. Each would wait for the other for good.

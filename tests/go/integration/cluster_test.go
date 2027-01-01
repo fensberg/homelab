@@ -151,6 +151,9 @@ func TestTheControlPlaneCountIsOdd(t *testing.T) {
 // least once and is not failing" is the single most useful integration
 // assertion there is: it covers the operator, the manifests, and the
 // substitutions from cluster-vars all at once.
+//
+// But the steps of an upgrade: these tests are run halfway through one, and the
+// step they are run for is done when they have passed.
 func TestFluxKustomizationsAreReconciled(t *testing.T) {
 	t.Parallel()
 	opts := k8s.NewKubectlOptions("", kubeconfig(t), "flux-system")
@@ -160,7 +163,7 @@ func TestFluxKustomizationsAreReconciled(t *testing.T) {
 	// reason that is not a defect.
 	retry.DoWithRetry(t, "wait for the Flux Kustomizations to report Ready", 30, 10*time.Second, func() (string, error) {
 		out, err := k8s.RunKubectlAndGetOutputE(t, opts,
-			"get", flux.Kustomizations, "-A",
+			"get", flux.Kustomizations, "-A", "-l", flux.PartOf+"!="+flux.Upgrades,
 			"-o", "jsonpath={range .items[*]}{.metadata.name}={.status.conditions[?(@.type=='Ready')].status}{'\\n'}{end}")
 		if err != nil {
 			return "", err

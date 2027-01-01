@@ -433,8 +433,28 @@ and it has no key (`infrastructure/controllers/tuppr.yaml`).
   nothing. So an order is let through while it is off, and Tuppr still judges it
   while it runs. The chart's setting to leave this out was no way: without it
   Tuppr 0.5.18 stops as it starts.
-- **What Tuppr would have said of an order** has to be asked of the pull request
-  instead, which comes with the orders.
+- **What Tuppr would have said of an order** is asked before it is given. Renovate
+  offers one minor version at a time, and a Kubernetes our Talos does not run is
+  refused on the pull request. A jump made by hand is not seen there: the job
+  that switches Tuppr on has to ask it.
+
+**The orders are Flux's, one step at a time (2027-01-01).** The first worker, then
+our tests, then the other machines, then Kubernetes
+(`clusters/<site>/upgrades.yaml`). Flux applies a step when the one before it is
+done, so a later order keeps its old version until then. They take their versions
+from the release the site runs. They are held until something switches Tuppr on.
+
+- **Rejected:** all of them at once. An order that waits for our tests counts as
+  under way in Tuppr, and would hold up the one the tests are for.
+- **Rejected:** the job giving them. An order is then gone when the job's own
+  worker restarts, and a second program could order an upgrade.
+- **Nothing waits for a step.** One is unfinished while an upgrade is due, and
+  what ends it comes after the converge. The converge, the integration tests, the
+  roll and the alert on a layer leave them out by their label, and one unfinished
+  for two hours has an alert of its own.
+- **No two orders pick the same machine.** Tuppr takes a machine to the version
+  its order names, up or down, and looks again each time it starts. The order for
+  the others would have taken the first one back while it was being tested.
 
 ### A failed converge does not get to pull this epoch forward
 

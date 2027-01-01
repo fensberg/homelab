@@ -662,6 +662,10 @@ func checkFlux(ctx *run.Context, kubeconfig string) error {
 // Told apart by what the site's own file declares (applications.SiteWork),
 // not by what anything is named. Whatever that does not hold is the core, so
 // an object nobody declared holds the build rather than slipping past it.
+//
+// A STEP OF AN UPGRADE IS NEITHER THE CORE'S TO WAIT FOR (flux.Upgrades). What
+// ends one is switched on after the converge, so it is reported with the work.
+// One that is held has nothing to report.
 func coreAndWork(ctx *run.Context, body []byte) (core, work []fluxItem, err error) {
 	var list struct {
 		Items []fluxItem `json:"items"`
@@ -674,6 +678,12 @@ func coreAndWork(ctx *run.Context, body []byte) (core, work []fluxItem, err erro
 		return nil, nil, fmt.Errorf("reading what work %s was given: %w", ctx.Site, err)
 	}
 	for _, it := range list.Items {
+		if it.Kind == flux.Kustomization && it.Metadata.Labels[flux.PartOf] == flux.Upgrades {
+			if !it.Spec.Suspend {
+				work = append(work, it)
+			}
+			continue
+		}
 		if given.Holds(it.Kind, it.Metadata.Namespace, it.Metadata.Name) {
 			work = append(work, it)
 			continue
@@ -757,9 +767,11 @@ type fluxItem struct {
 	Metadata struct {
 		Name      string `json:"name"`
 		Namespace string `json:"namespace"`
+		Labels    map[string]string
 	} `json:"metadata"`
 	Spec struct {
-		Type string `json:"type"`
+		Type    string `json:"type"`
+		Suspend bool   `json:"suspend"`
 	} `json:"spec"`
 	Status struct {
 		Conditions []struct {

@@ -1,0 +1,122 @@
+# site0's upgrades: the orders Tuppr is given, one step at a time (#1520).
+#
+# A step is applied when the one before it is done. Until then its order keeps
+# the version it had, so a bad version stops with one machine moved:
+#
+#   1  the first machine   done when it has moved and our tests passed with it
+#   2  the other machines  done when each has moved
+#   3  Kubernetes          done when it has moved
+#
+# The versions are those of the release the site runs, and are written in no
+# order. So what upgrades a site is its release moving, and nothing else.
+#
+# NOTHING WAITS FOR THESE. Tuppr is switched on after a converge, so a step is
+# unfinished while one is due, and a converge that waited for it would wait for
+# what comes after itself. The label is how the converge, the roll, the tests
+# and the alert on a layer that is not applied each know one
+# (scripts/details/flux). One that is never done has an alert of its own.
+#
+# HELD, like Tuppr itself: nothing switches it on yet, so nothing would end
+# them. `suspend` goes when something does.
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: upgrade-first-machine
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: upgrades
+spec:
+  suspend: true
+  # What may order an upgrade, and the kind an order is, come with these.
+  dependsOn:
+    - name: infra-configs
+  interval: 30m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infrastructure/upgrade-first-machine
+  prune: true
+  # Both, and not `wait`, which looks only at what the step applies. The word
+  # is written by what ran the tests, and names the version they passed on.
+  healthChecks:
+    - apiVersion: tuppr.home-operations.com/v1alpha1
+      kind: TalosUpgrade
+      name: first-machine
+    - apiVersion: v1
+      kind: ConfigMap
+      name: tests-passed-${TALOS_VERSION}
+      namespace: tuppr
+  healthCheckExprs:
+    - apiVersion: tuppr.home-operations.com/v1alpha1
+      kind: TalosUpgrade
+      current: has(status.phase) && status.phase == 'Completed'
+      failed: has(status.phase) && status.phase == 'Failed'
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-vars
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: upgrade-other-machines
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: upgrades
+spec:
+  suspend: true
+  dependsOn:
+    - name: upgrade-first-machine
+  interval: 30m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infrastructure/upgrade-other-machines
+  prune: true
+  wait: true
+  healthCheckExprs:
+    - apiVersion: tuppr.home-operations.com/v1alpha1
+      kind: TalosUpgrade
+      current: has(status.phase) && status.phase == 'Completed'
+      failed: has(status.phase) && status.phase == 'Failed'
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-vars
+---
+# After the machines: what moves Kubernetes is the talosctl of the Talos they
+# run, and an older one refuses a Talos it does not know.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: upgrade-kubernetes
+  namespace: flux-system
+  labels:
+    app.kubernetes.io/part-of: upgrades
+spec:
+  suspend: true
+  dependsOn:
+    - name: upgrade-other-machines
+  interval: 30m
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./infrastructure/upgrade-kubernetes
+  prune: true
+  wait: true
+  healthCheckExprs:
+    - apiVersion: tuppr.home-operations.com/v1alpha1
+      kind: KubernetesUpgrade
+      current: has(status.phase) && status.phase == 'Completed'
+      failed: has(status.phase) && status.phase == 'Failed'
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-vars
