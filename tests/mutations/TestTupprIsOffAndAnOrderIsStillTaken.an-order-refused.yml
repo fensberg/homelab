@@ -1,0 +1,12 @@
+guard: TestTupprIsOffAndAnOrderIsStillTaken
+file: infrastructure/controllers/tuppr.yaml
+find: |2
+                  path: /webhooks/1/failurePolicy
+                  value: Ignore
+replace: |2
+                  path: /webhooks/1/failurePolicy
+                  value: Fail
+mentions: "main can order no upgrade"
+why: >-
+  Nothing answers while Tuppr is off. One of the two left as the chart has it
+  refuses that kind of order, and with it all else Flux applies beside it.
