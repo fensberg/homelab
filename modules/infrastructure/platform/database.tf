@@ -100,6 +100,15 @@ resource "kubernetes_secret" "cluster_vars" {
     TALOSCTL_TAG       = module.machine_image.talosctl_tag
     KUBERNETES_VERSION = module.machine_image.kubernetes_version
 
+    # Which machine is upgraded before the others, so that the site is tested
+    # with one moved. By name, because an order picks a machine by its name,
+    # and a name is the site's own. A worker, or a control plane on a site
+    # that has none.
+    UPGRADED_FIRST = concat(
+      [for key in sort(keys(local.net.workers)) : local.net.workers[key].name],
+      [for key in sort(keys(local.net.control_planes)) : local.net.control_planes[key].name],
+    )[0]
+
     OBJECT_STORAGE_BUCKET   = local.object_storage.database.bucket
     OBJECT_STORAGE_ENDPOINT = local.object_storage_endpoint
     STATE_DB_NAMESPACE      = local.state_db_namespace
