@@ -19,8 +19,11 @@
 - name: Ask etcd
   ansible.builtin.include_tasks: etcd.yml
 
+# But the steps of an upgrade, which end after the roll does
+# (clusters/<site>/upgrades.yaml).
 - name: Wait for every Flux layer to be ready
   kubernetes.core.k8s_info:
+    label_selectors: [app.kubernetes.io/part-of!=upgrades]
     api_version: "{{ item }}"
     kind: "{{ 'Kustomization' if item.startswith('kustomize') else 'HelmRelease' }}"
   register: flux

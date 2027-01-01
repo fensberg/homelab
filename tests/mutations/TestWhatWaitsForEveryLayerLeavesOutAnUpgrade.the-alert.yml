@@ -1,0 +1,9 @@
+guard: TestWhatWaitsForEveryLayerLeavesOutAnUpgrade
+file: infrastructure/configs/running.yaml
+find: ', part_of!="upgrades"'
+replace: ', name!="upgrades"'
+mentions: "and would fire whenever one is due"
+why: >-
+  It is told by its label and not by a name, which each step has its own of. A
+  step is unfinished from the merge until Tuppr is done. That is an alert
+  for every upgrade that goes well.

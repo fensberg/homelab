@@ -1,0 +1,112 @@
+---
+# Tuppr: upgrades Talos and Kubernetes on the machines, one machine at a time,
+# to the versions main declares (#1520).
+#
+# INSTALLED, AND SWITCHED OFF. No pod of it runs, and it has no key to the
+# machines. Its key may do anything to every one of them, so neither is there
+# but while an upgrade is under way.
+#
+# Its namespace, who may start anything in it and who may order an upgrade are
+# in closed-tuppr.yaml, and where its pods go is in tuppr-placement.yaml.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: tuppr
+  namespace: flux-system
+spec:
+  interval: 24h
+  url: oci://ghcr.io/home-operations/charts/tuppr
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    tag: "0.5.18"
+    digest: sha256:c91e9e2db3631bb853aad2ec13b48c918b4c71203e7aa9e547510627d0f97b25
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: tuppr
+  namespace: tuppr
+spec:
+  interval: 30m
+  chartRef:
+    kind: OCIRepository
+    name: tuppr
+    namespace: flux-system
+  # Retried and not remediated, for the reason every release here is
+  # (actions-runner-controller.yaml).
+  install:
+    crds: Create
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
+  upgrade:
+    crds: CreateReplace
+    strategy:
+      name: RetryOnFailure
+      retryInterval: 5m
+  # Kubernetes asks Tuppr of every order, and as the chart has it refuses one
+  # when Tuppr does not answer. Tuppr is switched off nearly always, so main
+  # could then order nothing, and the whole layer would stand refused. It is
+  # asked while it runs, and an order is let through while it does not.
+  #
+  # The chart's own setting for this is no way out: without it Tuppr stops with
+  # an error as it starts (0.5.18).
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              kind: ValidatingWebhookConfiguration
+            patch: |
+              - op: replace
+                path: /webhooks/0/failurePolicy
+                value: Ignore
+              - op: replace
+                path: /webhooks/1/failurePolicy
+                value: Ignore
+  values:
+    # Off: no pod, and no key asked of Talos.
+    replicaCount: 0
+    talosServiceAccount:
+      create: false
+    image:
+      repository: ghcr.io/home-operations/tuppr
+      tag: 0.5.18
+      digest: sha256:0037c93ce51f72b6f91674ab58ff51cc04eb21802544acfc18b37d19d7969c83
+    # The chart lets it read every kind there is, each Secret of the site
+    # among them, for what an order may have it look at between two machines.
+    # Ours look at the machines, which it may read without this, and at the
+    # databases.
+    rbac:
+      healthCheckRules:
+        - apiGroups: [postgresql.cnpg.io]
+          resources: [clusters]
+          verbs: [get, list, watch]
+    # A machine is half way through an upgrade while it runs.
+    priorityClassName: critical
+    # With a ceiling, which nothing else here has: it runs on the control
+    # planes, which are small and hold the cluster's own database. It used 44
+    # MiB at most in the trial of 2026-12-31.
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+    # Written here, as the chart has them, for the reason cert-manager.yaml
+    # gives.
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 65532
+      runAsGroup: 65532
+      fsGroup: 65532
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+      runAsUser: 65532

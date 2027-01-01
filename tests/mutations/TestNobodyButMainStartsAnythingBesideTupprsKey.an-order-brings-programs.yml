@@ -1,0 +1,7 @@
+guard: TestNobodyButMainStartsAnythingBesideTupprsKey
+file: infrastructure/controllers/closed-tuppr.yaml
+find: "|| !has(object.spec.hooks)"
+replace: "|| true"
+mentions: "an order that brings programs: it was let in"
+why: >
+  An order may name any program to run in the namespace that holds the key.

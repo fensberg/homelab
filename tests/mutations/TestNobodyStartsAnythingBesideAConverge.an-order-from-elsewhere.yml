@@ -1,0 +1,8 @@
+guard: TestNobodyStartsAnythingBesideAConverge
+file: infrastructure/controllers/closed-runners.yaml
+find: "(!variables.order && !(request"
+replace: "(!(request"
+mentions: "a stranger's order from its own namespace: it was let in"
+why: >
+  The controller starts a listener beside itself for an order of any namespace,
+  and the order says what pod that is.

@@ -1,0 +1,199 @@
+---
+# Nobody becomes Flux, or one of Kubernetes' own controllers.
+#
+# Flux may do everything in the cluster, because it does what main says.
+# Kubernetes' controllers make a pod for whoever may ask for one. A pod is
+# whichever account it names, so whoever makes a pod in either's namespace is
+# that program, with its rights. Several programs here may make a pod in any
+# namespace, and the two cloud controllers may ask for the token of any account
+# (#1520).
+#
+# THE TWO NAMESPACES hold what the cluster itself stands on. What runs there is
+# made by Talos as a machine starts, by OpenTofu or by Flux, and Kubernetes
+# makes what follows from it. Each of those is named below, for what it makes.
+# Talos, OpenTofu and the operator are of system:masters. OpenTofu runs in a
+# runner's pod, so nobody gets beside one: that is closed-runners'.
+#
+# THEIR SETTINGS TOO. Flux fills in what it applies from the Secrets and
+# ConfigMaps beside it, and Cilium reads from one whether it holds anybody to a
+# network rule. Whoever writes them has the program do as they say.
+#
+# WHAT IS NOT REFUSED. A change that leaves what an object says as it is: a
+# note, or an owner that is gone. It starts nothing.
+#
+# IF THIS ONE IS WRONG, Flux or the network may not start again. The operator is
+# never refused, and takes it away:
+#
+#   task kubectl SITE=site0 -- kubectl delete validatingadmissionpolicybinding closed-system
+#
+# WHAT IT DOES NOT HOLD. Whoever may do everything can delete it: Kubernetes
+# judges no change to a rule by a rule. With this in force that is Flux, the
+# operator and what main starts.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: closed-system
+spec:
+  # A rule that cannot be evaluated refuses.
+  failurePolicy: Fail
+  matchConstraints:
+    # Every version, so that a new one is not a way round it.
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources:
+          [
+            "pods",
+            "secrets",
+            "configmaps",
+            "replicationcontrollers",
+            "replicationcontrollers/scale",
+          ]
+      - apiGroups: ["apps"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["*", "*/scale"]
+      - apiGroups: ["batch"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["*"]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE", "CONNECT"]
+        resources: ["pods/exec", "pods/attach", "pods/ephemeralcontainers"]
+      - apiGroups: [""]
+        apiVersions: ["*"]
+        operations: ["CREATE"]
+        resources: ["serviceaccounts/token"]
+  variables:
+    - name: groups
+      expression: "has(request.userInfo.groups) ? request.userInfo.groups : []"
+    # Whom this never refuses.
+    - name: free
+      expression: >-
+        !(request.namespace in ['flux-system', 'kube-system'])
+        || 'system:masters' in variables.groups
+    - name: who
+      expression: request.userInfo.username
+    - name: subresource
+      expression: "has(request.subResource) ? request.subResource : ''"
+    - name: makers
+      expression: >-
+        {
+          'deployments': [
+            'system:serviceaccount:flux-system:kustomize-controller',
+            'system:serviceaccount:kube-system:deployment-controller'
+          ],
+          'replicasets': ['system:serviceaccount:kube-system:deployment-controller'],
+          'daemonsets': ['system:serviceaccount:flux-system:kustomize-controller'],
+          'controllerrevisions': ['system:serviceaccount:kube-system:daemon-set-controller'],
+          'pods': [
+            'system:serviceaccount:kube-system:replicaset-controller',
+            'system:serviceaccount:kube-system:daemon-set-controller'
+          ],
+          'secrets': ['system:serviceaccount:flux-system:kustomize-controller'],
+          'configmaps': [
+            'system:serviceaccount:flux-system:kustomize-controller',
+            'system:serviceaccount:kube-system:root-ca-cert-publisher'
+          ]
+        }
+  validations:
+    # A machine shows what it runs by itself as a pod that is only a picture of
+    # it, and may make no other (NodeRestriction).
+    - expression: >-
+        variables.free
+        || variables.subresource in ['exec', 'attach', 'ephemeralcontainers', 'token']
+        || (request.resource.resource in variables.makers
+        && variables.who in variables.makers[request.resource.resource])
+        || (request.resource.resource == 'configmaps' && request.name == 'cilium-config'
+        && variables.who == 'system:serviceaccount:kube-system:cilium-operator')
+        || (request.resource.resource == 'pods' && variables.subresource == ''
+        && 'system:nodes' in variables.groups)
+        || (request.operation == 'UPDATE' && variables.subresource == ''
+        && has(object.spec) && has(oldObject.spec) && object.spec == oldObject.spec)
+      message: >-
+        What runs in this namespace may do everything in the cluster, or stands
+        under all of it, and only what main declares starts there or sets it. Who
+        may make what is in closed-system.
+    - expression: >-
+        variables.free || !(variables.subresource in ['exec', 'attach', 'ephemeralcontainers'])
+      message: >-
+        Only the operator goes into a pod of this namespace.
+    # The machine that runs a pod asks for its token, and Kubernetes for those
+    # of its own controllers. In kube-system only the controllers that make
+    # something are held to it: the cloud controllers ask for the token of
+    # another account there to do their work.
+    - expression: >-
+        variables.free || variables.subresource != 'token'
+        || 'system:nodes' in variables.groups
+        || variables.who == 'system:kube-controller-manager'
+        || (request.namespace == 'kube-system' && !(request.name in [
+        'clusterrole-aggregation-controller',
+        'cronjob-controller',
+        'daemon-set-controller',
+        'deployment-controller',
+        'generic-garbage-collector',
+        'job-controller',
+        'replicaset-controller',
+        'replication-controller',
+        'statefulset-controller']))
+      message: >-
+        Whoever holds this account's token is the program it is for. Only the
+        machine that runs it may ask for one.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: closed-system
+spec:
+  policyName: closed-system
+  validationActions: ["Deny"]
+---
+# Nobody has Flux do something main did not declare.
+#
+# Flux does what its own objects say, with rights that are everything, unless
+# the object names an account to do it as. Its install lets whoever runs a
+# namespace write such an object there, and an application runs its own. So an
+# object of a stranger's names an account, and Flux's own namespace, where what
+# it reads is declared, takes none of theirs.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: undeclared-flux-orders
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - helm.toolkit.fluxcd.io
+          - image.toolkit.fluxcd.io
+          - kustomize.toolkit.fluxcd.io
+          - notification.toolkit.fluxcd.io
+          - source.extensions.fluxcd.io
+          - source.toolkit.fluxcd.io
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["*"]
+  validations:
+    - expression: >-
+        (has(request.userInfo.groups) && 'system:masters' in request.userInfo.groups)
+        || request.userInfo.username in [
+        'system:serviceaccount:flux-system:helm-controller',
+        'system:serviceaccount:flux-system:kustomize-controller',
+        'system:serviceaccount:flux-system:notification-controller',
+        'system:serviceaccount:flux-system:source-controller']
+        || (request.namespace != 'flux-system'
+        && (!(request.resource.resource in ['helmreleases', 'kustomizations'])
+        || (has(object.spec) && has(object.spec.serviceAccountName) && object.spec.serviceAccountName != '')))
+      message: >-
+        Flux would do this with rights that are everything. Name the account of
+        this namespace to do it as, in spec.serviceAccountName.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: undeclared-flux-orders
+spec:
+  policyName: undeclared-flux-orders
+  validationActions: ["Deny"]

@@ -1,0 +1,7 @@
+guard: TestWhatWaitsForEveryLayerLeavesOutAnUpgrade
+file: management/roll/tasks/health.yml
+find: "app.kubernetes.io/part-of!=upgrades"
+replace: "app.kubernetes.io/part-of!=upgrade"
+mentions: "it would wait for an upgrade that comes after it"
+why: >-
+  One letter, and the roll waits ten minutes for what begins when it has ended.

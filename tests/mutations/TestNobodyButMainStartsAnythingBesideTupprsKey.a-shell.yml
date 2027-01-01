@@ -1,0 +1,7 @@
+guard: TestNobodyButMainStartsAnythingBesideTupprsKey
+file: infrastructure/controllers/closed-tuppr.yaml
+find: 'resources: ["pods/exec", "pods/attach"'
+replace: 'resources: ["pods/attach"'
+mentions: 'a shell: it was refused, and not with "Nobody goes into a pod"'
+why: >
+  A shell in a pod that holds the key is the key.

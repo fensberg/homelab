@@ -1,0 +1,7 @@
+guard: TestNobodyStartsAnythingBesideAConverge
+file: infrastructure/controllers/closed-runners.yaml
+find: " && variables.controller)"
+replace: " && false)"
+mentions: "the controller makes a runner's pod: it was refused"
+why: >
+  No job would start, and a converge is one.

@@ -26,10 +26,12 @@ spec:
       rules:
         # Ten minutes, which is the time a layer is given to apply. Less than
         # that is a layer still being applied.
+        #
+        # But the steps of an upgrade, which are unfinished while one is due.
         - alert: ALayerOfTheSiteHasNotBeenApplied
           expr: >-
             max by (exported_namespace, name, why) (
-              flux_object_info{customresource_kind="Kustomization", ready!="True"}
+              flux_object_info{customresource_kind="Kustomization", part_of!="upgrades", ready!="True"}
             ) == 1
           for: 10m
           labels:
@@ -45,6 +47,30 @@ spec:
               change has not changed, and every layer that waits on it is
               waiting too. What was already running is untouched. The
               layer's own message says what it refused:
+              `kubectl -n flux-system get kustomization {{ $labels.name }}`.
+
+        # Two hours, which is longer than a step takes with the converge that
+        # comes before it. A step that waits for the one before it is not
+        # named: that one is.
+        - alert: AnUpgradeHasNotFinished
+          expr: >-
+            max by (exported_namespace, name) (
+              flux_object_info{customresource_kind="Kustomization", part_of="upgrades", ready=~"False|Unknown", why!="DependencyNotReady"}
+            ) == 1
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            first_step: >-
+              Run `kubectl get talosupgrades,kubernetesupgrades` and read what
+              the order says it waits for.
+            summary: The step {{ $labels.name }} of an upgrade has not finished in two hours.
+            description: >-
+              The site's release declares a version that the step
+              {{ $labels.name }} has not brought its machines to. They go on
+              running what they ran, and no step after it begins. Either
+              nothing switched Tuppr on, or Tuppr is waiting or has given up,
+              or the site's tests did not pass with the first machine moved:
               `kubectl -n flux-system get kustomization {{ $labels.name }}`.
 
         - alert: AReleaseIsNotInstalled

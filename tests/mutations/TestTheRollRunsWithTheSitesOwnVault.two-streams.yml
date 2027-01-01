@@ -1,0 +1,8 @@
+guard: TestTheRollRunsWithTheSitesOwnVault
+file: scripts/tasks/upgrade.sh
+find: 'exec "$@" 2>&1'
+replace: 'exec "$@"'
+mentions: "op was given a second stream to mask"
+why: >-
+  Ansible warns beside what it prints. Both at the same moment stop op, and the
+  roll with a machine half way.

@@ -152,6 +152,10 @@ func TestDeployedWorkloadsAreOffTheControlPlane(t *testing.T) {
 
 	var trespassers []string
 	for _, pod := range p.pods {
+		// Held to the opposite, by TestWhatHoldsTupprsKeyIsOnAControlPlane.
+		if pod.Namespace == tupprNamespace {
+			continue
+		}
 		if p.role[pod.Spec.NodeName] != "control-plane" || p.isDatabase(pod) {
 			continue
 		}
@@ -182,6 +186,32 @@ worker while the pod is not on one. Check the path against the pinned chart's
 own values.yaml. The pods as the pinned chart makes them are held to the same
 rules before a merge, by tests/go/repo/chart_pods_test.go.`,
 		len(trespassers), strings.Join(trespassers, "\n  "))
+}
+
+// tupprNamespace is where what upgrades the machines runs, while it does.
+const tupprNamespace = "tuppr"
+
+// What holds a key to every machine is never beside what a worker shows to the
+// world. Nearly always nothing runs there, and then there is nothing to ask.
+func TestWhatHoldsTupprsKeyIsOnAControlPlane(t *testing.T) {
+	t.Parallel()
+	p := readPlacement(t)
+
+	var strays []string
+	for _, pod := range p.pods {
+		if pod.Namespace == tupprNamespace && p.role[pod.Spec.NodeName] == "worker" {
+			strays = append(strays, p.where(pod))
+		}
+	}
+	sort.Strings(strays)
+
+	assert.Empty(t, strays, `%d pod(s) with a key to every machine are on a worker:
+
+  %s
+
+The namespace sends its pods to the control planes
+(infrastructure/controllers/tuppr-placement.yaml), so that rule is not in force.`,
+		len(strays), strings.Join(strays, "\n  "))
 }
 
 // Requests are declared in the same values as the placement, through the same

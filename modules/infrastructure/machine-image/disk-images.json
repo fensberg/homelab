@@ -1,7 +1,11 @@
 {
-  "_comment": "GENERATED - do not edit. The SHA-256 of each Talos disk image a site's machines are made from, as it was when it was ordered. Written by task order-deliveries",
+  "_comment": "GENERATED - do not edit. The SHA-256 of each Talos disk image a site's machines are made from, and the digest of what upgrades one that runs, as each was when it was ordered. Written by task order-deliveries",
   "sha256": {
     "https://factory.talos.dev/image/6e810eb45767cfabcdb7a45e389eee803045af7a9467faebde5c91164861883a/v1.14.9/nocloud-amd64.qcow2": "aefb3c9cdbbabce96e74f8891795aa59336937c04b8622ff1c91b9f89d22e043",
     "https://factory.talos.dev/image/70d243b7e2cbe699e4db5e73356a2add6b4bb8e34eadba9db22c823110e79099/v1.14.9/nocloud-amd64.qcow2": "96b63e64c31ceaceaf42f93f439370c748986c6cfe5be2405db29b1c015d2fe7"
+  },
+  "upgrades": {
+    "factory.talos.dev/nocloud-installer/6e810eb45767cfabcdb7a45e389eee803045af7a9467faebde5c91164861883a:v1.14.9": "sha256:dfd4a6f86f8697fa776f760e66b148198a229bdbf8a559075fc8aeffac60f15d",
+    "ghcr.io/siderolabs/talosctl:v1.14.9": "sha256:e7059c6a91efeaa29613dc45ce1a0fa48573e74c2fecd4dbfb74606d2af289d9"
   }
 }

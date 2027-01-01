@@ -127,7 +127,7 @@ func order(args []string) int {
 	}
 	if err := errors.Join(orderBases(root, registryDigest), orderManifests(root, registryDigest), orderTrust(root, trustPublisher),
 		orderControllers(root, renderChart, registryDigest), orderFlux(root, readText, registryDigest),
-		orderImages(root, diskImageHash)); err != nil {
+		orderImages(root, diskImageHash, registryDigest)); err != nil {
 		return orderRefuses(err.Error())
 	}
 	if err := orderRenders(root, body, readText, ownScripts); err != nil {

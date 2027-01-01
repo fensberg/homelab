@@ -1601,6 +1601,19 @@ in the cluster, which is wider than the certificates it serves; and
 cert-manager is under no policy at all. Each is a refusal that would sit
 under a guard, and none is what the guard rests on.
 
+**The front door reads two namespaces' Secrets (#1519, 2026-12-31, the
+operator).** It read every one, and among them is the key that registers a runner,
+which leads to the vault. It is what the outside speaks to, so what it can read
+is what is lost when it is broken into.
+
+- **Its rights are written here and not by its chart,** which has nothing
+  narrower for a Gateway. They travel in the release, and a test holds them to
+  the chart's own, so one a new version needs is seen before it is merged.
+- **It still reads monitoring's.** It reads the Secrets of every namespace it
+  looks in, and Grafana's route is there. Without them it serves nothing: tried.
+- **Tried** with the version the site runs against a real API server, as its own
+  account: it served a name over HTTPS, and was refused the runners' Secrets.
+
 **Traefik, over Cilium's own gateway.** Cilium can route web traffic and
 is already on every machine, and it was the first proposal. Checked
 against its documentation, it wanted the agent restarted on every machine,

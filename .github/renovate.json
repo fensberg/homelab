@@ -288,6 +288,16 @@
       "enabled": true
     },
     {
+      "description": "Tuppr's chart, dated the same way",
+      "matchManagers": ["flux"],
+      "matchDepNames": ["ghcr.io/home-operations/charts/tuppr"],
+      "overrideDatasource": "custom.github-packages",
+      "overridePackageName": "home-operations/packages/container/charts%2Ftuppr",
+      "versioning": "semver",
+      "sourceUrl": "https://github.com/home-operations/tuppr",
+      "enabled": true
+    },
+    {
       "description": "The storage driver's chart, dated the same way",
       "matchManagers": ["flux"],
       "matchDepNames": ["ghcr.io/sergelogvinov/charts/proxmox-csi-plugin"],

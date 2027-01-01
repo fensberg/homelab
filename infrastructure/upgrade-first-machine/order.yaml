@@ -1,0 +1,29 @@
+---
+# One machine to the Talos the site's release declares, before any other, so
+# that the site is tested with one moved (#1520).
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: TalosUpgrade
+metadata:
+  name: first-machine
+spec:
+  talos:
+    version: ${TALOS_VERSION}
+  # By its hash, or closed-tuppr refuses the pod that runs it.
+  talosctl:
+    image:
+      repository: ghcr.io/siderolabs/talosctl
+      tag: ${TALOSCTL_TAG}
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/hostname: ${UPGRADED_FIRST}
+  # Looked at before each machine: a database with a copy short would be one
+  # machine away from stopping.
+  healthChecks:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      expr: has(status.readyInstances) && status.readyInstances == object.spec.instances
+      description: every database has every copy ready
+  policy:
+    # A machine that starts again with a volume still attached leaves it held
+    # by a pod that is gone, and the pod that follows waits for it.
+    waitForVolumeDetach: true

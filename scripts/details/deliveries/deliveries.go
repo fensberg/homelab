@@ -146,14 +146,25 @@ var Follows = map[string]string{
 }
 
 // DiskImagesPath is the hash of each Talos disk image a site's machines are
-// made from. In the module that names the image, because a release of the
-// platform holds the modules whole.
+// made from, and of what upgrades one that runs. In the module that names the
+// image, because a release of the platform holds the modules whole.
 const DiskImagesPath = "modules/infrastructure/machine-image/disk-images.json"
 
-// DiskImages is that file: each image's SHA-256, by its address.
+// DiskImages is that file: each disk image's SHA-256, by its address, and the
+// digest of each image an upgrade to the same Talos runs, by its name and tag.
 type DiskImages struct {
-	Comment string            `json:"_comment"`
-	SHA256  map[string]string `json:"sha256"`
+	Comment  string            `json:"_comment"`
+	SHA256   map[string]string `json:"sha256"`
+	Upgrades map[string]string `json:"upgrades"`
+}
+
+// TalosctlImage is Talos's own command as an image, published with each Talos.
+const TalosctlImage = "ghcr.io/siderolabs/talosctl"
+
+// InstallerImage is what an upgrade writes on a machine: Talos's installer for
+// a platform, by the schematic that says which extensions it holds.
+func InstallerImage(platform, schematic string) string {
+	return "factory.talos.dev/" + platform + "-installer/" + schematic
 }
 
 // CarriedPath is what each version carries, as its publisher says. The order

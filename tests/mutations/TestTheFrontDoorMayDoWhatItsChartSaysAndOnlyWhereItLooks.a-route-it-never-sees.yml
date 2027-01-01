@@ -1,0 +1,8 @@
+guard: TestTheFrontDoorMayDoWhatItsChartSaysAndOnlyWhereItLooks
+file: infrastructure/controllers/traefik.yaml
+find: "namespaces: [traefik, monitoring]"
+replace: "namespaces: [traefik]"
+mentions: "the front door looks in [traefik]"
+why: >
+  A route in a namespace the front door does not look in is served by nobody,
+  and nothing says so.

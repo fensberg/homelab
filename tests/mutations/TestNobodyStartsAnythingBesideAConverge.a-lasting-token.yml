@@ -1,0 +1,8 @@
+guard: TestNobodyStartsAnythingBesideAConverge
+file: infrastructure/controllers/closed-runners.yaml
+find: "object.type != 'kubernetes.io/service-account-token'"
+replace: "object.type != 'none'"
+mentions: "a token that never ends, in arc-systems: it was let in"
+why: >
+  A Secret of this kind is filled with a token by Kubernetes itself, and nobody
+  asks for that one.

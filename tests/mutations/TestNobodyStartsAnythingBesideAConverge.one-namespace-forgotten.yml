@@ -1,0 +1,8 @@
+guard: TestNobodyStartsAnythingBesideAConverge
+file: infrastructure/controllers/closed-runners.yaml
+find: "in ['arc-runners', 'arc-systems']))"
+replace: "in ['arc-systems']))"
+mentions: "a stranger's pod, in arc-runners: it was let in"
+why: >
+  A converge runs there, with the vault's token and the cluster's own admin
+  credential.

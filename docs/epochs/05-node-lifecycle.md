@@ -350,6 +350,112 @@ only for a run. It is mostly one developer's.
 others that still can are looked at (#1519), and what they could read is
 rotated (#1521).
 
+**The nightly tests keep the admin credential until then (2026-12-31, the
+operator).** They were to be split first, so that no computer but Flux and the
+converge held everything. Only `main` can start them, as with the converge, so
+Tuppr does not wait for it. The split is #1548.
+
+**Its namespace is closed before Tuppr is there (2026-12-31).** The API server
+lets in what `main` declares and what follows from it, and refuses everybody
+else whatever rights they hold
+(`infrastructure/controllers/closed-tuppr.yaml`).
+
+- **Each link has its own list.** A pod is made by Kubernetes for a ReplicaSet,
+  and that for a Deployment. A list of who may make a pod alone would let in
+  anybody's Deployment.
+- **Nobody opens a shell there, the operator included.** Whoever has to takes
+  the rule away first.
+- **An order may not bring programs of its own,** and the three notes on a
+  machine by which Tuppr would give it something else are refused.
+- **Tuppr's command is named by its hash in each order.** It names one by its
+  tag when the order says nothing, and that pod is refused.
+- **Tuppr may change an order, and makes none.** It was held to leaving one as it
+  is, and the trial showed that it first writes back what the order leaves out,
+  so no upgrade began. A Tuppr that was taken over has the key to every machine,
+  so holding it to an order's words protected nothing.
+- **Tried** against a real API server, not on a cluster with Tuppr in it.
+
+**Nobody becomes Flux, or one of Kubernetes' own controllers (2026-12-31, the
+operator).** Found while the namespace above was closed: whoever may make a pod
+in any namespace can make one that runs as Flux, which may do everything. Three
+programs may, and the two cloud controllers may ask for the token of any
+account. One of them taken over could have taken every rule away
+(`infrastructure/controllers/closed-system.yaml`).
+
+- **`flux-system` and `kube-system` are closed the same way,** by who makes what.
+  The operator, Talos and OpenTofu are of `system:masters` and are never
+  refused, so a rule that is wrong can be taken away.
+- **A cloud controller still gets the token of its own worker account,** which
+  it needs, and not that of Flux or of a controller that makes pods.
+- **Flux does nothing for a stranger with its own rights.** Its install lets
+  whoever runs a namespace write a release there, and a release that names no
+  account is installed as Flux. Such a one is refused.
+- **What it leaves:** Flux itself, as agreed. It does what `main` says.
+- **Their settings are closed too.** Flux fills in what it applies from the
+  Secrets and ConfigMaps beside it, and Cilium reads from one whether it holds
+  anybody to a network rule. Four programs may write those in any namespace.
+
+**Nobody starts anything beside a converge (2026-12-31, the operator).** A
+converge runs inside the cluster, in a runner's pod, with the vault's token and
+the cluster's admin credential, which every rule above lets through. The rules
+had said no program inside the cluster held it, and that was wrong: a pod or a
+shell beside a converge was the way round all of them
+(`infrastructure/controllers/closed-runners.yaml`).
+
+- **Only the runners' controller makes a runner's pod,** and only Flux and
+  Kubernetes make the controller.
+- **An order for a runner is judged in every namespace,** because each has a pod
+  started beside the controller.
+- **What is still open** was listed by reading what every program here may do:
+  who may read the key that registers a runner (#1519), who may change a webhook,
+  a definition or a volume, and what is root on a machine (#1520).
+
+**What holds Tuppr's key runs on a control plane (2026-12-31).** Beside Traefik
+or a runner, the key would be there for whoever broke out of a container, and a
+control plane holds every key already. The namespace tells every pod, because
+Tuppr builds an upgrade's pods with no setting for where they go
+(`infrastructure/controllers/tuppr-placement.yaml`).
+
+- **It does not cancel why control planes are kept clear** (epoch 02): Tuppr
+  runs there only while an upgrade is due, and with a ceiling on its memory.
+- **Flux stays on the workers for now.** Moved alone it would close one way of
+  several, since a converge brings the admin key to a worker (#1552).
+
+**Tuppr is installed switched off, and switched on for the length of an
+upgrade (2027-01-01, the operator).** The job that runs after a converge will
+start it, wait for the machines and stop it again. No pod of it runs until then
+and it has no key (`infrastructure/controllers/tuppr.yaml`).
+
+- **Rejected:** Tuppr always on, as most have it. Its key would be usable all
+  day for an upgrade that is there a few times a month.
+- **Kubernetes asks Tuppr of every order, and as its chart has it refuses one
+  that Tuppr does not answer for.** Switched off, `main` could then order
+  nothing. So an order is let through while it is off, and Tuppr still judges it
+  while it runs. The chart's setting to leave this out was no way: without it
+  Tuppr 0.5.18 stops as it starts.
+- **What Tuppr would have said of an order** is asked before it is given. Renovate
+  offers one minor version at a time, and a Kubernetes our Talos does not run is
+  refused on the pull request. A jump made by hand is not seen there: the job
+  that switches Tuppr on has to ask it.
+
+**The orders are Flux's, one step at a time (2027-01-01).** The first worker, then
+our tests, then the other machines, then Kubernetes
+(`clusters/<site>/upgrades.yaml`). Flux applies a step when the one before it is
+done, so a later order keeps its old version until then. They take their versions
+from the release the site runs. They are held until something switches Tuppr on.
+
+- **Rejected:** all of them at once. An order that waits for our tests counts as
+  under way in Tuppr, and would hold up the one the tests are for.
+- **Rejected:** the job giving them. An order is then gone when the job's own
+  worker restarts, and a second program could order an upgrade.
+- **Nothing waits for a step.** One is unfinished while an upgrade is due, and
+  what ends it comes after the converge. The converge, the integration tests, the
+  roll and the alert on a layer leave them out by their label, and one unfinished
+  for two hours has an alert of its own.
+- **No two orders pick the same machine.** Tuppr takes a machine to the version
+  its order names, up or down, and looks again each time it starts. The order for
+  the others would have taken the first one back while it was being tested.
+
 ### A failed converge does not get to pull this epoch forward
 
 A converge that fails partway through applying leaves machines the config no

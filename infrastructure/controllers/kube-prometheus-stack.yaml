@@ -497,6 +497,7 @@ spec:
                         labelsFromPath:
                           name: [metadata, name]
                     labelsFromPath:
+                      part_of: [metadata, labels, app.kubernetes.io/part-of]
                       exported_namespace: [metadata, namespace]
                       ready: [status, conditions, "[type=Ready]", status]
                       why: [status, conditions, "[type=Ready]", reason]

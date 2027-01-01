@@ -1,0 +1,8 @@
+guard: TestNoUpgradeOrderUndoesAnother
+file: infrastructure/upgrade-other-machines/order.yaml
+find: "operator: NotIn"
+replace: "operator: In"
+mentions: "the machine that went first, and would take it back"
+why: >-
+  Tuppr takes a machine to the version its order names, up or down. This order
+  names the old one while the site is tested with the first machine moved.

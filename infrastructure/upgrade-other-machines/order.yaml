@@ -1,0 +1,37 @@
+---
+# Every other machine, one at a time, once the site passed its tests with the
+# first one moved (#1520).
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: TalosUpgrade
+metadata:
+  name: other-machines
+spec:
+  talos:
+    version: ${TALOS_VERSION}
+  # By its hash, or closed-tuppr refuses the pod that runs it.
+  talosctl:
+    image:
+      repository: ghcr.io/siderolabs/talosctl
+      tag: ${TALOSCTL_TAG}
+  nodeSelector:
+    matchExpressions:
+      # Not the one that goes first. This order names the old version until the
+      # tests have passed, and Tuppr takes a machine to the version its order
+      # names, up or down: it would put the first one back.
+      - key: kubernetes.io/hostname
+        operator: NotIn
+        values: ["${UPGRADED_FIRST}"]
+      # Nor an untrusted zone's, which is built again and never upgraded.
+      - key: ${UNTRUSTED_ZONE}
+        operator: DoesNotExist
+  # Looked at before each machine: a database with a copy short would be one
+  # machine away from stopping.
+  healthChecks:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      expr: has(status.readyInstances) && status.readyInstances == object.spec.instances
+      description: every database has every copy ready
+  policy:
+    # A machine that starts again with a volume still attached leaves it held
+    # by a pod that is gone, and the pod that follows waits for it.
+    waitForVolumeDetach: true

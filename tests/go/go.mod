@@ -29,7 +29,7 @@ go 1.27.0
 require (
 	github.com/gruntwork-io/terratest v1.0.1
 	github.com/hashicorp/hcl/v2 v2.26.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.0
 	github.com/stretchr/testify v1.12.1
 	github.com/yuin/goldmark/v2 v2.2.1
 	github.com/zclconf/go-cty v1.20.1

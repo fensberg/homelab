@@ -1,0 +1,8 @@
+guard: TestNobodyButMainStartsAnythingBesideTupprsKey
+file: infrastructure/controllers/closed-tuppr.yaml
+find: "request.userInfo.username == 'system:serviceaccount:tuppr:tuppr')"
+replace: "request.userInfo.username == 'system:serviceaccount:tuppr:tuppr' && object.spec == oldObject.spec)"
+mentions: "Tuppr fills in what an order leaves out: it was refused"
+why: >
+  Tuppr writes an order back before it does anything with it. Refused, it never
+  begins, and says nothing on the order. The trial on #1526 stopped at this.

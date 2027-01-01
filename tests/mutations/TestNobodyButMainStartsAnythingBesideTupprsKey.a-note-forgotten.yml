@@ -1,0 +1,7 @@
+guard: TestNobodyButMainStartsAnythingBesideTupprsKey
+file: infrastructure/controllers/closed-tuppr.yaml
+find: "        'tuppr.home-operations.com/factory-url',\n"
+replace: "        'tuppr.home-operations.com/forgotten',\n"
+mentions: "a machine told another place for it: it was let in"
+why: >
+  Any of the three notes has a machine take something main never named.

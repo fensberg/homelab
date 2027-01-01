@@ -1,0 +1,8 @@
+guard: TestNobodyBecomesFluxOrAControllerOfKubernetes
+file: infrastructure/controllers/closed-system.yaml
+find: "        'replicaset-controller',\n        'replication-controller',"
+replace: "        'replication-controller',"
+mentions: "a controller's token for a cloud controller: it was let in"
+why: >
+  Whoever holds that account's token makes pods anywhere, in Flux's namespace
+  too.

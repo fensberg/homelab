@@ -1,0 +1,8 @@
+guard: TestNobodyButMainStartsAnythingBesideTupprsKey
+file: infrastructure/controllers/closed-tuppr.yaml
+find: 'resources: ["*", "*/scale"]'
+replace: 'resources: ["replicasets", "*/scale"]'
+mentions: "a stranger's Deployment: it was let in"
+why: >
+  Kubernetes itself makes the pod of a Deployment, so a pod that a trusted
+  program made may still be a stranger's.

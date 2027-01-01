@@ -122,11 +122,16 @@ runs:
         # through the masking before they are this step's. The step summary
         # and the job's environment are not handed to it: nothing it writes
         # reaches the record except through 1Password.
+        #
+        # It prints in one stream before 1Password has it. 1Password hides
+        # values in the output and the errors at once, with one table for both,
+        # and stops dead when both are written in the same moment. A
+        # converge was cut off by it on 2027-01-01.
         outputs="$here/outputs"
         : > "$outputs"
         set +e
         env -u GITHUB_STEP_SUMMARY -u GITHUB_ENV -u GITHUB_PATH GITHUB_OUTPUT="$outputs" op run --env-file "$refs" -- \
-          bash --noprofile --norc -eo pipefail -c "$MASKED_RUN" 2>&1 | tee "${MASKED_RECORD:-/dev/null}"
+          bash --noprofile --norc -eo pipefail -c "exec 2>&1"$'\n'"$MASKED_RUN" 2>&1 | tee "${MASKED_RECORD:-/dev/null}"
         code="${PIPESTATUS[0]}"
         set -e
         if ! op run --env-file "$refs" -- cat "$outputs" |

@@ -1175,24 +1175,38 @@ func TestARollWaitsForADisruptionBudgetToAllowTheDrain(t *testing.T) {
 // removed after. A site must be named.
 func TestRetiringWorkersOnlyRetiresWithTheSitesOwnVault(t *testing.T) {
 	light(t)
+	theRollIsRunByOp(t, "scripts/tasks/scale-down.sh", "true")
+}
+
+// And an upgrade does the same, and is not told to retire.
+func TestTheRollRunsWithTheSitesOwnVault(t *testing.T) {
+	light(t)
+	theRollIsRunByOp(t, "scripts/tasks/upgrade.sh", "")
+}
+
+func theRollIsRunByOp(t *testing.T, script, retire string) {
+	t.Helper()
 	logs := t.TempDir()
-	root := repository(t).CopyOf(t, "scripts/tasks/scale-down.sh")
+	root := repository(t).CopyOf(t, script)
 	path := fakeTools(t, map[string]string{
 		"op": `while [ "$1" != -- ]; do [ "$1" = --env-file ] && { cp "$2" "` + logs + `/vault.env"; echo "$2" > "` + logs + `/env-file"; }; shift; done
 shift
-exec "$@"
+"$@" 2>"` + logs + `/beside"
 `,
-		"ansible-playbook": `echo "$* retire=$ROLL_RETIRE_ONLY workdir=$([ -d "$ROLL_WORKDIR" ] && echo there)" >> "` + logs + `/ansible"`,
+		"ansible-playbook": `echo warns >&2; echo "$* retire=$ROLL_RETIRE_ONLY workdir=$([ -d "$ROLL_WORKDIR" ] && echo there)" >> "` + logs + `/ansible"`,
 	})
 	read := func(name string) string {
 		b, _ := os.ReadFile(filepath.Join(logs, name))
 		return string(b)
 	}
-	if out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "SITE=site3"}}, "bash", "scripts/tasks/scale-down.sh"); err != nil {
+	if out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "SITE=site3"}}, "bash", script); err != nil {
 		t.Fatalf("%v\n%s%s", err, out, errs)
 	}
-	if got := read("ansible"); got != "management/roll/talos-upgrade.yml retire=true workdir=there\n" {
+	if got := read("ansible"); got != "management/roll/talos-upgrade.yml retire="+retire+" workdir=there\n" {
 		t.Errorf("the playbook was run as %q", got)
+	}
+	if got := read("beside"); got != "" {
+		t.Errorf("op was given a second stream to mask, and it crashes on two: %s", got)
 	}
 	if got := read("vault.env"); got != "TALOS_ACCESS=op://site3/talos/talosconfig\n" {
 		t.Errorf("op was handed %q", got)
@@ -1200,7 +1214,7 @@ exec "$@"
 	if _, err := os.Stat(strings.TrimSpace(read("env-file"))); err == nil {
 		t.Error("the file op read was left behind")
 	}
-	if _, _, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path}}, "bash", "scripts/tasks/scale-down.sh"); err == nil {
-		t.Error("with no site named, workers were retired")
+	if _, _, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path}}, "bash", script); err == nil {
+		t.Error("with no site named, machines were rolled")
 	}
 }

@@ -78,3 +78,12 @@ func TestALineThatRunsAnImageIsRead(t *testing.T) {
 		}
 	}
 }
+
+// The installer is Talos's own for a platform and a schematic: one of another
+// platform starts the machine as something it is not.
+func TestAnInstallerIsNamedByItsPlatformAndSchematic(t *testing.T) {
+	const want = "factory.talos.dev/metal-installer/abc"
+	if got := InstallerImage("metal", "abc"); got != want {
+		t.Errorf("the installer is %s, want %s", got, want)
+	}
+}

@@ -25,7 +25,6 @@ var secretReaders = map[string]string{
 
 	"cloudnative-pg ClusterRole/cloudnative-pg":                        "it makes each database's credentials beside the database, in any namespace (#1519)",
 	"kube-prometheus-stack ClusterRole/kube-prometheus-stack-operator": "it writes each Prometheus and Alertmanager its settings as a Secret, and the chart has no setting for its role (#1519)",
-	"traefik ClusterRole/traefik-traefik":                              "it serves the certificates a Gateway names, and the chart cannot narrow it with the Gateway provider (#1519)",
 }
 
 // No chart gives what it installs the Secrets of every namespace, unless it

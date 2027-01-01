@@ -1,0 +1,7 @@
+guard: TestNobodyStartsAnythingBesideAConverge
+file: infrastructure/controllers/closed-runners.yaml
+find: " || variables.subresource != 'token' || 'system:nodes' in variables.groups"
+replace: " || true"
+mentions: "a stranger's token, in arc-systems: it was let in"
+why: >
+  Whoever holds the controller's token is let make any pod beside a converge.

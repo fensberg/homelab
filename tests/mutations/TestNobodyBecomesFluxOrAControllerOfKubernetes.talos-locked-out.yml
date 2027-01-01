@@ -1,0 +1,8 @@
+guard: TestNobodyBecomesFluxOrAControllerOfKubernetes
+file: infrastructure/controllers/closed-system.yaml
+find: "        || 'system:masters' in variables.groups\n    - name: who"
+replace: "        || variables.groups.size() > 100\n    - name: who"
+mentions: "Talos makes a Deployment, in flux-system: it was refused"
+why: >
+  Talos makes Flux as a site is built, and the operator is who mends one.
+  Refused, nobody could do either.
