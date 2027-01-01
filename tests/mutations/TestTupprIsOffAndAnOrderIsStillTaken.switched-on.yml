@@ -1,0 +1,8 @@
+guard: TestTupprIsOffAndAnOrderIsStillTaken
+file: infrastructure/controllers/tuppr.yaml
+find: "replicaCount: 0"
+replace: "replicaCount: 1"
+mentions: "and main declares it off"
+why: >-
+  One number starts the program that may do anything to every machine, and it
+  would then run all day and not for the length of an upgrade.

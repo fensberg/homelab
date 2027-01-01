@@ -421,6 +421,21 @@ Tuppr builds an upgrade's pods with no setting for where they go
 - **Flux stays on the workers for now.** Moved alone it would close one way of
   several, since a converge brings the admin key to a worker (#1552).
 
+**Tuppr is installed switched off, and switched on for the length of an
+upgrade (2027-01-01, the operator).** The job that runs after a converge will
+start it, wait for the machines and stop it again. No pod of it runs until then
+and it has no key (`infrastructure/controllers/tuppr.yaml`).
+
+- **Rejected:** Tuppr always on, as most have it. Its key would be usable all
+  day for an upgrade that is there a few times a month.
+- **Kubernetes asks Tuppr of every order, and as its chart has it refuses one
+  that Tuppr does not answer for.** Switched off, `main` could then order
+  nothing. So an order is let through while it is off, and Tuppr still judges it
+  while it runs. The chart's setting to leave this out was no way: without it
+  Tuppr 0.5.18 stops as it starts.
+- **What Tuppr would have said of an order** has to be asked of the pull request
+  instead, which comes with the orders.
+
 ### A failed converge does not get to pull this epoch forward
 
 A converge that fails partway through applying leaves machines the config no

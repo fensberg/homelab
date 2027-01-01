@@ -136,6 +136,12 @@
         "basis": "Little, on purpose: work that can wait is owed almost no reservation and runs in what is free. The memory ceiling is a guess at what a nightly test run needs, and has not been seen under load."
       }
     },
+    "HelmRelease/tuppr": {
+      "*": {
+        "kind": "estimate",
+        "basis": "Used 44 MiB at most while it upgraded Talos and Kubernetes on a cluster made for the trial, 2026-12-31. Not yet looked at on a running site."
+      }
+    },
     "HelmRelease/cert-manager": {
       "*": {
         "kind": "estimate",

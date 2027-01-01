@@ -1,0 +1,8 @@
+guard: TestTupprIsOffAndAnOrderIsStillTaken
+file: infrastructure/controllers/tuppr.yaml
+find: "      create: false"
+replace: "      create: true"
+mentions: "asks Talos for a key to the machines"
+why: >-
+  The chart asks for the key by itself. It would be there with nothing running
+  that needs it, for whoever can read a Secret of the namespace.

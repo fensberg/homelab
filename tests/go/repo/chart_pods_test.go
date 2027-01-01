@@ -118,6 +118,9 @@ var apart = map[string]map[string]excuse{
 		isNotRoot:   {[]string{"storage-driver-node", "csi-node-driver-registrar", "liveness-probe"}, theDriver},
 		cannotRise:  {[]string{"storage-driver-node"}, theDriver},
 	},
+	"tuppr Deployment/tuppr": {
+		leavesControlPlanes: {[]string{thePod}, "it holds a key to every machine, as the control planes do and the workers must not, and its namespace sends it there (TestWhatHoldsTupprsKeyGoesToAControlPlane)"},
+	},
 }
 
 // chartRelease is a HelmRelease as Flux applies it, with what it installs.
