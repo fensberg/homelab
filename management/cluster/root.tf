@@ -97,6 +97,21 @@ variable "hardware" {
   EOT
 }
 
+variable "running" {
+  type = object({
+    talos      = string
+    kubernetes = string
+    images     = map(map(string))
+  })
+  default     = null
+  description = <<-EOT
+    What the site's machines run now, read off them by the contractor and
+    handed over, so that a converge writes each one the versions it has. See
+    the module. Null only where no machine runs yet, or in a plan of a site no
+    record has this for.
+  EOT
+}
+
 module "cluster" {
   # Fetched by the digest of the package, which is the contents.
   # policy/semgrep/released-modules.yml and
@@ -107,6 +122,7 @@ module "cluster" {
   config_path        = var.config_path
   offline            = var.offline
   overlay_key_wanted = var.overlay_key_wanted
+  running            = var.running
 }
 
 # The module's outputs, under the names the contractor and the platform root
@@ -156,4 +172,9 @@ output "workers_behind_their_pool" {
 # the module had anywhere to take it would not plan.
 output "hardware" {
   value = var.hardware
+}
+
+# What the machines run, as it was handed in, for the same reason.
+output "running" {
+  value = var.running
 }

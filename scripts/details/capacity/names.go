@@ -48,4 +48,6 @@ const (
 	// change is tried with, by the names they are published and run under.
 	APIServer = "kube-apiserver"
 	Scheduler = "kube-scheduler"
+	// ControllerManager is the one that keeps what runs at what was asked.
+	ControllerManager = "kube-controller-manager"
 )

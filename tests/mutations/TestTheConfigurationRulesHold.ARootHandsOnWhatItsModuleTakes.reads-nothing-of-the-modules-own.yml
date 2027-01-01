@@ -1,0 +1,9 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_variables_handed_on
+file: policy/conftest/rules/plan_variables_handed_on/plan_variables_handed_on.rego
+find: 'some name, _ in object.get(object.get(call, "module", {}), "variables", {})'
+replace: 'some name, _ in object.get(object.get(call, "modules", {}), "variables", {})'
+mentions: "so none was held to being handed on"
+why: >
+  Read from a key no plan has, what a module takes is nothing, and every root
+  would pass for handing all of it on.

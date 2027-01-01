@@ -383,11 +383,11 @@ resource "terraform_data" "object_storage_keys_not_aws" {
   }
 }
 
-# Every check above, as one thing to plan. A test of the config targets this,
+# Every check of this module, as one thing to plan. A test of the config targets this,
 # which plans every check and none of the machines: a config the tests refuse
 # would otherwise fail somewhere in compute.tf before its check is asked.
 # Holds no check of its own. tests/go/repo refuses a test that targets
-# objects and leaves out one of its module's checks, so a check added above
+# objects and leaves out one of its module's checks, so a check added
 # and not here fails the pull request.
 resource "terraform_data" "every_check" {
   depends_on = [
@@ -416,5 +416,9 @@ resource "terraform_data" "every_check" {
     terraform_data.tunnel_vendor_matches,
     terraform_data.certificates_vendor_matches,
     terraform_data.object_storage_keys_not_aws,
+    # Held in talos.tf, on each configuration as it is generated.
+    data.talos_machine_configuration.controlplane,
+    data.talos_machine_configuration.worker,
+    data.talos_machine_configuration.dmz,
   ]
 }

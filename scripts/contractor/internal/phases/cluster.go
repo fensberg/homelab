@@ -110,7 +110,7 @@ func recordWhatWasDeleted(ctx, in *run.Context, st steps.Step) error {
 func rootFor(ctx *run.Context, name string, tofu asbuilt.Tofu) (*run.Context, error) {
 	switch name {
 	case config.ClusterRoot:
-		if err := handOverHardware(ctx); err != nil {
+		if err := handOverReadings(ctx); err != nil {
 			return nil, err
 		}
 		return ctx.In(ctx.Cluster), nil

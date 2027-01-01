@@ -7,6 +7,10 @@
 # because the contractor's Go makes no address plan of its own to hold to
 # them.
 
+# Every check is asked, and the ones on a machine's configuration need these.
+mock_provider "talos" {}
+mock_provider "tailscale" {}
+
 variables {
   site        = "site0"
   config_path = "./tests/fixtures/valid.json"

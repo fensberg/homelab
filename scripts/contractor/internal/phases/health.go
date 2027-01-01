@@ -928,11 +928,17 @@ func databaseInstances(body []byte) (ready, want int, err error) {
 // left in the home directory. Sterilize would not catch that one, because it
 // is not in the workspace.
 func writeKubeconfig(ctx *run.Context) (path string, cleanup func(), err error) {
-	raw, err := run.TofuOutputRaw(ctx, "kubeconfig")
+	return writeAccess(ctx, "kubeconfig")
+}
+
+// writeAccess is writeKubeconfig for either of the cluster root's two: the
+// output named, in a file of its own until cleanup.
+func writeAccess(ctx *run.Context, output string) (path string, cleanup func(), err error) {
+	raw, err := run.TofuOutputRaw(ctx, output)
 	if err != nil {
-		return "", func() {}, fmt.Errorf("could not read the kubeconfig output. Has the Cluster phase run? (%w)", err)
+		return "", func() {}, fmt.Errorf("could not read the %s output. Has the Cluster phase run? (%w)", output, err)
 	}
-	f, err := os.CreateTemp("", "ignite-kubeconfig-*")
+	f, err := os.CreateTemp("", "ignite-"+output+"-*")
 	if err != nil {
 		return "", func() {}, err
 	}

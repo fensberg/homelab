@@ -21,11 +21,11 @@ import (
 // converge.
 const hardwareInput = "hardware"
 
-// handOverHardware asks each of the site's hypervisors what it has and puts
-// the answers where every tofu run in the cluster root will find them. Once
-// for a run: a converge reaches the root step by step, and the hardware does
-// not change between steps.
-func handOverHardware(ctx *run.Context) error {
+// handOverReadings asks each of the site's hypervisors what it has, and its
+// machines what they run, and puts the answers where every tofu run in the
+// cluster root will find them. Once for a run: a converge reaches the root
+// step by step, and neither changes between steps.
+func handOverReadings(ctx *run.Context) error {
 	if os.Getenv(hardwareAsked) == ctx.Site {
 		return nil
 	}
@@ -48,6 +48,9 @@ Nothing has been changed`, err)
 	}
 	if err := budget.Refusal(lines); err != nil {
 		return fmt.Errorf("%w.\n\nNothing has been changed", err)
+	}
+	if err := handOverRunning(ctx, hosts, site); err != nil {
+		return err
 	}
 	return handOver(ctx, hosts)
 }

@@ -291,16 +291,18 @@ func planRoots(ctx *run.Context, recordDir string, tpl []byte, tofu asbuilt.Tofu
 				return "", nil, err
 			}
 		}
-		// The hardware's facts, as the record holds them from the last
-		// converge. A record taken before they were read has none, and the
-		// root's own default stands for it.
+		// The hardware's facts and what the machines run, as the record
+		// holds them from the last converge. A record taken before either
+		// was read has none, and the root's own default stands for it.
 		if root.Name == config.ClusterRoot {
 			state, _, _, err := asbuilt.Read(filepath.Join(recordDir, root.Name))
 			if err != nil {
 				return "", nil, err
 			}
-			if facts, err := asbuilt.OutputVars(state, hardwareInput); err == nil {
-				inputs.Vars[hardwareInput] = facts[hardwareInput]
+			for _, reading := range []string{hardwareInput, runningInput} {
+				if facts, err := asbuilt.OutputVars(state, reading); err == nil {
+					inputs.Vars[reading] = facts[reading]
+				}
 			}
 		}
 		if modules != "" {
