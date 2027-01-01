@@ -335,6 +335,21 @@ charts:
       (#1073). Kubernetes approves no such request itself, and the
       alternatives were approvers from parties the estate takes nothing
       else from.
+  - url: oci://ghcr.io/home-operations/charts/tuppr
+    reason: >-
+      Tuppr: upgrades Talos and Kubernetes on the machines, one machine at a
+      time, by Talos's own command (#1520). It is kept by a group of people
+      who run Talos at home, and mostly by two of them. It replaces the
+      site's own roll of its machines (docs/epochs/05-node-lifecycle.md).
+
+      This one chart is approved and not the registry it is in, which holds
+      many others.
+
+      What it runs with: a key that may do anything to every machine, for no
+      less may upgrade one. So it is there only while an upgrade is under
+      way, only main and the operator may order one, nothing else starts in
+      its namespace, and its pods run on the control planes
+      (infrastructure/controllers/closed-tuppr.yaml, tuppr-placement.yaml).
   - url: https://kubernetes-sigs.github.io/descheduler
     reason: >-
       Rebalances pods that were scheduled correctly and are now in the wrong
@@ -2348,6 +2363,8 @@ advisories:
     project: kubernetes-csi/external-provisioner
   - of: registry.k8s.io/sig-storage/csi-resizer
     project: kubernetes-csi/external-resizer
+  - of: ghcr.io/home-operations/tuppr
+    project: home-operations/tuppr
   - of: registry.k8s.io/sig-storage/livenessprobe
     project: kubernetes-csi/livenessprobe
   - of: ghcr.io/actions/gha-runner-scale-set-controller
