@@ -33,8 +33,8 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: "0.5.12"
-    digest: sha256:bbd954924333b2c6dd0a01ed6b347f0798c4ed9f2de99b0c3d0bcef3e9f9efdd
+    tag: "0.5.19"
+    digest: sha256:a447bbaaa1d21e272daec75d23d79e13430e1ebbb1ff66f265ea2f2868a5a755
 ---
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
@@ -132,7 +132,7 @@ spec:
       plugin:
         image:
           repository: ghcr.io/sergelogvinov/proxmox-csi-controller
-          tag: v0.20.0@sha256:95ef74cce03e89a1706d9b32888a84bf44e0db439c4fe2a4334ce123728d4c3b
+          tag: v0.23.0@sha256:11dcf6c087015b3df5db17fe47bd7a6e499a15471cdbbfdfd53ab52dab83399b
         resources: &small
           requests:
             cpu: 10m
@@ -140,17 +140,17 @@ spec:
       attacher:
         image:
           repository: registry.k8s.io/sig-storage/csi-attacher
-          tag: v4.12.0@sha256:b9dc9a714a484ccdeeb6f86d88d4db9b7a5ecfc5a55da6db3a60bb3fa33c278a
+          tag: v4.13.1@sha256:b398d0f5a30202b5261412023b24057bc5a493d8b2b5dad25ebf5c89966e1559
         resources: *small
       provisioner:
         image:
           repository: registry.k8s.io/sig-storage/csi-provisioner
-          tag: v6.3.0@sha256:a4b0b1a37605b7b04a293e136edf7006ec1786a8eb3f4e5a945f81d667dcc371
+          tag: v6.4.1@sha256:9e76a2c599ffd7a66f08feeb62ddec61e3545eaa442f8f8f6a495569c0b06829
         resources: *small
       resizer:
         image:
           repository: registry.k8s.io/sig-storage/csi-resizer
-          tag: v2.2.1@sha256:ea1d25e23479000c7e8eeb92d827df66258df4e482ca054c5e7ce3fc0f5c41a5
+          tag: v2.3.1@sha256:d5b040c2f6ffb25127169feeb845aaf1fa3279e510d71fbebe386b5becc625cc
         resources: *small
       # Snapshots of a volume are not something anything here asks for.
       snapshotter:
@@ -176,12 +176,12 @@ spec:
       plugin:
         image:
           repository: ghcr.io/sergelogvinov/proxmox-csi-node
-          tag: v0.20.0@sha256:e0151137a1c5fa4faea9b4622436b203f1dc246ea37a3a77d09d3855c70aabd1
+          tag: v0.23.0@sha256:923d079346c411c8f6f64225941638be45a59f61071df9dffadebf97b728fb1b
         resources: *small
       driverRegistrar:
         image:
           repository: registry.k8s.io/sig-storage/csi-node-driver-registrar
-          tag: v2.17.0@sha256:f9de845b170155199f2a2a3f9531cf13d78e31235e9db6b6582a8b0db0a50dad
+          tag: v2.18.0@sha256:b7fefd08651f00ac4df1a196ed4c621c2451fbb899297fe9fad9e36c667af0c0
         resources: *small
 
     storageClass:
