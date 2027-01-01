@@ -187,6 +187,10 @@ run "the_cluster_is_told_what_its_machines_should_run" {
     condition     = can(regex("^${module.machine_image.talos_version}@sha256:[0-9a-f]{64}$", kubernetes_secret.cluster_vars.data.TALOSCTL_TAG))
     error_message = "the talosctl that upgrades the machines is not that of the Talos they should run, by its digest, so what closes Tuppr's namespace refuses its pod or talosctl refuses the machines"
   }
+  assert {
+    condition     = kubernetes_secret.cluster_vars.data.UPGRADED_FIRST == local.net.workers[sort(keys(local.net.workers))[0]].name
+    error_message = "the machine ordered to upgrade before the others is not the site's first worker, so the tests between the two orders would be of no machine, or of a control plane"
+  }
 }
 
 run "the_sites_alerting_is_given_where_to_ring_and_what_with" {
