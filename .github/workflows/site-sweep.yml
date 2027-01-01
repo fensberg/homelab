@@ -43,7 +43,7 @@ defaults:
 jobs:
   sweep:
     name: "Site Sweep"
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       # read to ask what is queued and what is in the cache; write to cancel
       # a run whose branch is gone, and to delete an entry nothing reads
