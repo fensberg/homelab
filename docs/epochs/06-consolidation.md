@@ -1154,6 +1154,12 @@ prints. The action's own proof then showed a machine's name as
   unique octets, stays in code as the stated exception. It is the same goal as
   the "two config-contract implementations" entry in `docs/ideas.md`. Found in
   epoch 02's abstraction review, 2026-09-27.
+- **1Password's masking can crash the command it masks (2027-01-01).** Its
+  `op run` hides values in the output and in the errors at once, with one table
+  for both. Both written in the same moment stop it with "concurrent map read
+  and map write", and the command under it goes with it. It cut off a converge
+  that had changed nothing (#1564). So whatever runs under it writes one
+  stream. No release of theirs was found that says it mends this.
 - **One mask for everything a job publishes (#970).** Today each published
   file keeps vault values out its own way: the as-built record refuses one
   that "holds anything real", the converge and the roll quote their logs

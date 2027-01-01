@@ -14,7 +14,9 @@ set -euo pipefail
 
 workdir="$(mktemp -d)"
 trap 'rm -rf "$workdir"' EXIT
+# One stream, because op crashes when it hides values in two at the same moment
+# (.github/workflows/masked/action.yml).
 printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" >"$workdir/vault.env"
 ROLL_RETIRE_ONLY=true \
 	ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
-	ansible-playbook management/roll/talos-upgrade.yml
+	bash -c 'exec "$@" 2>&1' one-stream ansible-playbook management/roll/talos-upgrade.yml
