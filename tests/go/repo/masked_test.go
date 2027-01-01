@@ -39,7 +39,7 @@ case "$1 ${2:-}" in
       word) pattern="\\b$value\\b" ;;
     esac
     set +e
-    "$@" 2>&1 | sed -uE "s/$pattern/<concealed by 1Password>/g"
+    "$@" 2>>"$HOME/beside" | sed -uE "s/$pattern/<concealed by 1Password>/g"
     exit "${PIPESTATUS[0]}" ;;
   *) echo "the stand-in vault does not answer: $*" >&2; exit 1 ;;
 esac
@@ -71,7 +71,7 @@ func maskedRun(t *testing.T, env ...string) (code int, ran bool, said, record, l
 		"GITHUB_OUTPUT="+filepath.Join(scratch, "output"),
 		"MASKED_RECORD=record",
 		"OP_SERVICE_ACCOUNT_TOKEN=x",
-		`MASKED_RUN=touch ran; echo "machine $MASKED_1-wk-201"; echo "machine=$MASKED_1-wk-201" >> "$GITHUB_OUTPUT"; exit 3`)}
+		`MASKED_RUN=touch ran; echo "machine $MASKED_1-wk-201"; echo "warns" >&2; echo "machine=$MASKED_1-wk-201" >> "$GITHUB_OUTPUT"; exit 3`)}
 	stdout, stderr, runErr := repository(t).Invoke(run, "bash", "-eo", "pipefail", "-c", action.Runs.Steps[0].Run)
 	// The step's exit is what it says; failing to run it at all is the test's.
 	var exit *exec.ExitError
@@ -104,6 +104,11 @@ func maskedRun(t *testing.T, env ...string) (code int, ran bool, said, record, l
 		if strings.HasPrefix(e.Name(), "masked.") {
 			t.Errorf("the action left %s behind: the references it read stay on the runner", e.Name())
 		}
+	}
+	// op hides values in two streams at once, and stops dead when both write in
+	// the same moment: a converge was cut off by it on 2027-01-01.
+	if beside := written("beside"); beside != "" {
+		t.Errorf("1Password was given a second stream to mask, and it crashes on two:\n%s", beside)
 	}
 	return code, statErr == nil, output, kept, string(stdout) + string(stderr)
 }
