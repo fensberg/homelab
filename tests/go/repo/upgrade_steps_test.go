@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"homelab/details/capacity"
+	"homelab/details/deliveries"
 	"homelab/details/flux"
 )
 
@@ -47,6 +48,15 @@ const orderIsDone = "has(status.phase) && status.phase == 'Completed'"
 // The word that what ran the site's tests leaves, for the version they passed on.
 const testsPassed = "tests-passed-${TALOS_VERSION}"
 
+// What a step has to say of the one before it. Flux itself asks only that it is
+// done and that its definition is the one that was applied. New versions arrive
+// as values, so an upgrade before this one would do, and Kubernetes moved before
+// the machines in the trial (#1520). So each step holds its versions in its
+// definition, and the one before it is done only with the same ones.
+const doneWithTheSame = "has(dep.status.observedGeneration) && dep.status.observedGeneration == dep.metadata.generation" +
+	" && has(dep.status.conditions) && dep.status.conditions.exists(c, c.type == 'Ready' && c.status == 'True')" +
+	" && dep.spec.postBuild.substitute == self.spec.postBuild.substitute"
+
 type checked struct{ Kind, Name, Current string }
 
 type fluxLayer struct {
@@ -58,9 +68,16 @@ type fluxLayer struct {
 	Spec struct {
 		Path      string
 		Wait      bool
-		DependsOn []struct{ Name string } `yaml:"dependsOn"`
-		Checks    []checked               `yaml:"healthChecks"`
-		Exprs     []checked               `yaml:"healthCheckExprs"`
+		DependsOn []struct {
+			Name  string
+			Ready string `yaml:"readyExpr"`
+		} `yaml:"dependsOn"`
+		PostBuild struct {
+			Substitute     map[string]string
+			SubstituteFrom []any `yaml:"substituteFrom"`
+		} `yaml:"postBuild"`
+		Checks []checked `yaml:"healthChecks"`
+		Exprs  []checked `yaml:"healthCheckExprs"`
 	}
 }
 
@@ -103,6 +120,9 @@ func stepProblems(layers []fluxLayer, orders map[string][]map[string]any) []stri
 		for _, d := range l.Spec.DependsOn {
 			if steps[d.Name] {
 				after = append(after, d.Name)
+				if l.step() && d.Ready != doneWithTheSame {
+					say("%s takes %s for done as it was before the versions changed, so it may go before its turn", name, d.Name)
+				}
 			}
 		}
 		if !l.step() {
@@ -110,6 +130,14 @@ func stepProblems(layers []fluxLayer, orders map[string][]map[string]any) []stri
 				say("%s waits for %s, which is not done until after a converge, and a converge waits for it", name, strings.Join(after, ", "))
 			}
 			continue
+		}
+		if len(l.Spec.PostBuild.SubstituteFrom) > 0 {
+			say("%s reads values that are not in its definition, and the step after it cannot tell that they changed", name)
+		}
+		for _, v := range []string{deliveries.TalosVersion, "TALOSCTL_TAG", deliveries.KubernetesVersion} {
+			if got := l.Spec.PostBuild.Substitute[v]; got != "${"+v+"}" {
+				say("%s holds %q as its %s, and not what the site's release declares", name, got, v)
+			}
 		}
 		switch len(after) {
 		case 0:

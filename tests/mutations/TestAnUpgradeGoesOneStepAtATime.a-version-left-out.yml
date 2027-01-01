@@ -1,0 +1,17 @@
+guard: TestAnUpgradeGoesOneStepAtATime
+file: clusters/site0/upgrades.yaml
+find: |2-
+        KUBERNETES_VERSION: ${KUBERNETES_VERSION}
+        UPGRADED_FIRST: ${UPGRADED_FIRST}
+        UNTRUSTED_ZONE: ${UNTRUSTED_ZONE}
+  ---
+  # After the machines
+replace: |2-
+        UPGRADED_FIRST: ${UPGRADED_FIRST}
+        UNTRUSTED_ZONE: ${UNTRUSTED_ZONE}
+  ---
+  # After the machines
+mentions: "as its KUBERNETES_VERSION"
+why: >-
+  A step is compared with the one before it by the versions both hold. One that
+  leaves a version out never matches, or hides that it changed. (#1520)

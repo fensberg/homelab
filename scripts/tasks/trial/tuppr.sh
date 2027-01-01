@@ -19,7 +19,7 @@
 #      take the first one back, however often it starts.
 #   4. Then the rest move, also when it is cut off halfway, and each is still
 #      what it was built as.
-#   5. Then Kubernetes moves, and no machine restarts for it.
+#   5. Then Kubernetes moves, not before, and no machine restarts for it.
 #
 # Earlier trials asked about the fence around Tuppr and about a stolen key. What
 # they found is on #1520.
@@ -258,16 +258,13 @@ switch_off() {
 	kubectl -n "$namespace" scale deployment/tuppr --replicas=0
 }
 
-# released TALOS TALOSCTL KUBERNETES: the site's release says so, as the platform
-# writes it, and Flux is asked to look. The trial takes the place of the layer
-# that applies the steps: it fills in the version, and lets them go.
+# released TALOS TALOSCTL KUBERNETES: the site's release says so. The trial takes
+# the place of the layer that applies the steps: it fills in the values, and lets
+# them go.
 released() {
-	kubectl -n flux-system create secret generic cluster-vars --dry-run=client -o yaml \
-		--from-literal="TALOS_VERSION=$1" --from-literal="TALOSCTL_TAG=$2" --from-literal="KUBERNETES_VERSION=$3" \
-		--from-literal="UPGRADED_FIRST=$first" --from-literal=UNTRUSTED_ZONE=trial/untrusted |
-		kubectl apply -f -
-	sed -e '/^  suspend: true$/d' -e "s/\${TALOS_VERSION}/$1/" "clusters/$SITE/upgrades.yaml" | kubectl apply -f -
-	kubectl -n flux-system annotate --overwrite --all "$layers" "reconcile.fluxcd.io/requestedAt=$(date +%s%N)"
+	sed -e '/^  suspend: true$/d' -e "s|\${TALOS_VERSION}|$1|" -e "s|\${TALOSCTL_TAG}|$2|" \
+		-e "s|\${KUBERNETES_VERSION}|$3|" -e "s|\${UPGRADED_FIRST}|$first|;s|\${UNTRUSTED_ZONE}|trial/untrusted|" \
+		"clusters/$SITE/upgrades.yaml" | kubectl apply -f -
 }
 # passed TALOS: our tests did, with the first machine at that version.
 passed() { kubectl -n "$namespace" create configmap "tests-passed-$1"; }
@@ -294,11 +291,20 @@ look() {
 machines() {
 	kubectl get nodes -o json | jq -r '.items[] | "\(.metadata.name) \(.status.nodeInfo.osImage) \(.status.nodeInfo.bootID) \(.spec.unschedulable // false)"' | sort
 }
+# kubernetes_is VERSION WHY: every machine's is. The first trial that passed had
+# Kubernetes moved before the machines, and said that it came last (#1520).
+kubernetes_is() {
+	local runs
+	runs="$(kubectl get nodes -o json | jq -r '.items[].status.nodeInfo.kubeletVersion' | sort -u)"
+	[ "$runs" = "v$1" ] || fail "$2: $(paste -sd ' ' <<<"$runs")"
+}
+early="Kubernetes moved before its turn"
 # untouched WHY WAS: no machine changed since WAS, looked at for two minutes.
 untouched() {
 	for _ in {1..12}; do
 		sleep 10
 		[ "$(machines)" = "$2" ] || fail "$1, and a machine was touched: $(machines | paste -sd ';')"
+		kubernetes_is "$kubernetes" "$early"
 	done
 }
 is_at() {
@@ -440,9 +446,11 @@ for machine in "${controls[@]}" "${workers[@]}"; do
 	runs="$(ask "$machine" version --short)"
 	grep -qwF -e "$from" -e "$TO" <<<"$runs" || fail "cut off halfway, $machine runs neither $from nor $TO: $runs"
 done
+kubernetes_is "$kubernetes" "$early"
 echo "cut off, every machine is there and works: $(paste -sd ';' <<<"$before")"
 switch_on
 completed "$rest" "$TO" 40
+kubernetes_is "$kubernetes" "$early"
 is_at "$TO" "${controls[@]}" "${workers[@]}"
 kubectl wait nodes --all --for=condition=Ready --timeout=5m
 was="$(machines)"
@@ -456,8 +464,7 @@ done
 echo "5. Kubernetes, $kubernetes to $kubernetes_to"
 completed "$then" "v$kubernetes_to" 25
 kubectl wait nodes --all --for=condition=Ready --timeout=5m
-runs="$(kubectl get nodes -o json | jq -r '.items[].status.nodeInfo.kubeletVersion' | sort -u)"
-[ "$runs" = "v$kubernetes_to" ] || fail "a machine's Kubernetes is not v$kubernetes_to: $(paste -sd ' ' <<<"$runs")"
+kubernetes_is "$kubernetes_to" "a machine's Kubernetes is not v$kubernetes_to"
 for machine in "${controls[@]}"; do
 	runs="$(kubectl --server "https://$machine:6443" version -o json | jq -r .serverVersion.gitVersion)"
 	[ "$runs" = "v$kubernetes_to" ] || fail "the API server of $machine is not v$kubernetes_to: $runs"

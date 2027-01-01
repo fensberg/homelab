@@ -1,0 +1,8 @@
+guard: TestTheTrialOfTupprRefusesWhatASiteCouldNotBear
+file: scripts/tasks/trial/tuppr.sh
+find: 'early="Kubernetes moved before its turn"'
+replace: 'early="" kubernetes_is() { :; }'
+mentions: "moved before its turn"
+why: >
+  The first trial that passed looked at which Talos each machine ran and not at
+  its Kubernetes, and so was green with Kubernetes moved first. (#1520)

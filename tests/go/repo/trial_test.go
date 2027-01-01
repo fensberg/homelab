@@ -49,7 +49,7 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"Flux gives no order":                  {order(one, "exit 1"), "", "Flux did not order " + one},
 		"a machine moves while it is off":      {nodes(`[ -f "$is/on" ] || [ ! -f "$is/talos" ] || echo again >"$is/10.6.0.4.started"`), "", "Tuppr is off, and a machine was touched"},
 		"every step is given at once":          {`case "$*" in "get ` + rest + `") exit ;; esac`, "", "ordered before the first is done"},
-		"what is there already is moved":       {nodes(`[ ! -s "$is/then.done" ] || echo again >"$is/10.6.0.4.started"`), "", "every machine runs what was ordered, and one was touched"},
+		"what is there already is moved":       {nodes(`[ ! -s "$is/rest.done" ] || echo again >"$is/10.6.0.4.started"`), "", "every machine runs what was ordered, and one was touched"},
 		"the database is not looked at":        {`echo 2 >"$is/database"`, "", "never came to wait for the database"},
 		"it goes on with a copy short":         {nodes(`[ "$(cat "$is/database")" = 2 ] || [ ! -f "$is/on" ] || { [ ! -f "$is/late" ] || echo again >"$is/10.6.0.4.started"; touch "$is/late"; }`), "", "a database has a copy short, and a machine was touched"},
 		"the first is taken back":              {`case "$*" in *"scale deployment/tuppr --replicas=1") [ "$(cat "$is/one.done")" != ` + to + ` ] || [ -f "$is/passed-` + to + `" ] || echo back >"$is/10.6.0.5.started" ;; esac`, "", "our tests have not passed, and a machine was touched"},
@@ -66,6 +66,9 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 		"the configuration names another":      {"", `case "$*" in *"get machineconfig"*) echo "image: factory.talos.dev/other:` + to + `"; exit ;; esac`, "would each undo the other"},
 		"Kubernetes is never done":             {order(then, `[ "$(cat "$is/rest.done")" != `+to+` ] || `+said("v1.37.4", "Failed: no such image")), "", "Tuppr gave up on " + then},
 		"an API server stays where it was":     {`case "$*" in *"10.6.0.4:6443 version -o json") echo '{"serverVersion": {"gitVersion": "v1.0.0"}}'; exit ;; esac`, "", "the API server of 10.6.0.4 is not"},
+		"Kubernetes goes while the rest wait":  {nodes(`has one.done ` + to + ` && [ ! -f "$is/passed-` + to + `" ] && echo v1.37.4 >"$is/then.done"`), "", "Kubernetes moved before its turn"},
+		"Kubernetes goes among the machines":   {nodes(`[ -f "$is/cut" ] && echo v1.37.4 >"$is/then.done"`), "", "Kubernetes moved before its turn"},
+		"Kubernetes goes just before the end":  {order(rest, `[ -f "$is/cut" ] && [ -f "$is/on" ] && echo v1.37.4 >"$is/then.done"`), "", "Kubernetes moved before its turn"},
 		"a machine restarts for Kubernetes":    {nodes(`[ "$(cat "$is/then.done")" != v1.37.4 ] || echo thrice >"$is/10.6.0.4.started"`), "", "a machine started again"},
 		"Flux does not say it is done":         {`case "$*" in *"/upgrade-kubernetes --for=condition=Ready"*) exit 1 ;; esac`, "", "Flux does not say that upgrade-kubernetes is done"},
 		"its key stays when it is done":        {`case "$*" in *"wait secret/tuppr-talosconfig --for=delete"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "", "has its key with nothing to do"},
@@ -81,10 +84,13 @@ func TestTheTrialOfTupprRefusesWhatASiteCouldNotBear(t *testing.T) {
 					}
 				}
 			}
-			for _, empty := range []string{"one.done", "rest.done", "then.done", "database"} {
+			for _, empty := range []string{"one.done", "rest.done", "database"} {
 				if err := os.WriteFile(filepath.Join(is, empty), nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if err := os.WriteFile(filepath.Join(is, "then.done"), []byte("v"+pinned(t, deliveries.KubernetesVersion)+"\n"), 0o600); err != nil {
+				t.Fatal(err)
 			}
 			calls := filepath.Join(is, "calls")
 			cluster := `is=` + is + `
@@ -112,10 +118,12 @@ has() { [ "$(cat "$is/$1")" = "$2" ]; }
 talos="$(cat "$is/talos" 2>/dev/null)" on=false
 [ ! -f "$is/on" ] || on=true
 case "$*" in
-*"create secret generic cluster-vars"*)
-	grep -oE 'TALOS_VERSION=[^ ]+' <<<"$*" | cut -d= -f2 >"$is/talos"
-	grep -oE 'KUBERNETES_VERSION=[^ ]+' <<<"$*" | cut -d= -f2 >"$is/kubernetes" ;;
-"apply -f -") ready="$(sed -n 's/^  readyInstances: //p')"; [ -z "$ready" ] || echo "$ready" >"$is/database" ;;
+"apply -f -")
+	given="$(cat)"
+	value() { sed -nE "s/^ +$1: (.*)/\\1/p" <<<"$given" | head -n 1; }
+	ready="$(value readyInstances)"
+	[ -z "$ready" ] || echo "$ready" >"$is/database"
+	[ -z "$(value TALOS_VERSION)" ] || { value TALOS_VERSION >"$is/talos"; value KUBERNETES_VERSION >"$is/kubernetes"; } ;;
 *"create configmap tests-passed-"*) touch "$is/passed-${!##tests-passed-}" ;;
 *"scale deployment/tuppr --replicas=1") touch "$is/on" ;;
 *"scale deployment/tuppr --replicas=0") rm -f "$is/on"; [ ! -f "$is/moving" ] || touch "$is/cut" ;;
@@ -143,9 +151,9 @@ case "$*" in
 "get nodes -l node-role.kubernetes.io/control-plane -o name") printf 'node/of-10.6.0.%s\n' 2 3 4 ;;
 "-n tuppr get pods -o json") echo '{"items": [{"metadata": {"name": "tuppr-1", "ownerReferences": [{"kind": "ReplicaSet"}]}, "spec": {"nodeName": "of-10.6.0.2"}, "status": {"containerStatuses": [{"lastState": {}, "state": {"running": {}}}]}}]}' ;;
 *"/proxy/stats/summary") echo '{"pods": [{"podRef": {"name": "tuppr-1"}, "memory": {"workingSetBytes": 31457280}}]}' ;;
-"get nodes -o json") for machine in 10.6.0.2 10.6.0.3 10.6.0.4 10.6.0.5; do
-	printf '{"metadata": {"name": "of-%s"}, "spec": {"unschedulable": %s}, "status": {"conditions": [{"type": "Ready", "status": "True"}], "addresses": [{"address": "%s"}], "nodeInfo": {"kubeletVersion": "v1.37.4", "osImage": "Talos (%s)", "bootID": "%s"}}}' \
-		"$machine" "$(cat "$is/$machine.off")" "$machine" "$(cat "$is/$machine")" "$(cat "$is/$machine.started")"
+"get nodes -o json") kubelet="$(cat "$is/then.done")"; for machine in 10.6.0.2 10.6.0.3 10.6.0.4 10.6.0.5; do
+	printf '{"metadata": {"name": "of-%s"}, "spec": {"unschedulable": %s}, "status": {"conditions": [{"type": "Ready", "status": "True"}], "addresses": [{"address": "%s"}], "nodeInfo": {"kubeletVersion": "%s", "osImage": "Talos (%s)", "bootID": "%s"}}}' \
+		"$machine" "$(cat "$is/$machine.off")" "$machine" "$kubelet" "$(cat "$is/$machine")" "$(cat "$is/$machine.started")"
 done | jq -s '{items: .}' ;;
 esac`,
 				"talosctl": cluster + `echo "$*" >>` + calls + "\n" + c.talosctl + `
