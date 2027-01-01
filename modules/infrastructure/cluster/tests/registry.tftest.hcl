@@ -14,6 +14,10 @@
 # the config and none of the machines. So a run that expects one check to
 # refuse fails if that check passes or if any other refuses too.
 
+# Every check is asked, and the ones on a machine's configuration need these.
+mock_provider "talos" {}
+mock_provider "tailscale" {}
+
 variables {
   site        = "site0"
   config_path = "./tests/fixtures/valid.json"
