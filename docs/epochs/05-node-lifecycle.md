@@ -485,6 +485,16 @@ proposes a version, a merge approves it, and Tuppr carries it out.
 - **A converge builds and configures, on what the site runs.** It reads what each
   machine runs and writes that back. A new machine starts there too, and a site
   that runs nothing yet starts at its release.
+- **It stops when it cannot tell.** A machine that stands and does not answer
+  stops a converge before anything is changed, and so does a configuration that
+  names another version than its machine runs. A machine that is gone is built
+  again at what the others run.
+- **Only a converge asks.** A plan, a record and the nightly check are handed
+  what the last converge recorded. Asked afresh, an upgrade since would read as
+  a change nobody made.
+- **No new Kubernetes merges yet.** A pull request that changes it for a site
+  that stands is refused, as it has been since Renovate began to offer one. That
+  rule goes with the switch, when Tuppr can carry one out.
 - **Rejected:** keeping the version out of the configuration. Left out, Talos
   takes its own default, which moves the machine as well.
 - **What goes:** the roll's own Talos upgrade and the revert that puts a version

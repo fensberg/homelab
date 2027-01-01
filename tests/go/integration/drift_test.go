@@ -36,11 +36,11 @@ func TestDeployedEstateMatchesTheCode(t *testing.T) {
 			// the code directly.
 			//
 			// Planned as the converge plans it: the cluster root is handed
-			// the hardware its state records, or the plan reports the
+			// the readings its state records, or the plan reports the
 			// check's own omission as a change to the estate.
 			terraform.Init(t, opts)
 			if root == config.ClusterRoot {
-				harness.HandOverRecordedHardware(t, opts)
+				harness.HandOverRecorded(t, opts)
 			}
 			code := terraform.PlanExitCode(t, opts)
 

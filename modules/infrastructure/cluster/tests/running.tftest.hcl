@@ -37,8 +37,34 @@ run "a_site_that_runs_nothing_is_built_at_the_release" {
   }
 }
 
+# A configuration is generated, and held, once the secrets in it are known.
+# A site that stands has them, so those are made here, and nothing else is.
+run "a_site_stands" {
+  command = apply
+
+  plan_options {
+    target = [talos_machine_secrets.this, tailscale_tailnet_key.nodes]
+  }
+}
+
 run "a_site_that_runs_keeps_its_versions" {
   command = plan
+
+  override_data {
+    target = data.talos_machine_configuration.controlplane
+    values = { machine_configuration = <<-EOT
+      version: v1alpha1
+      ---
+      apiVersion: v1alpha1
+      kind: KubeletConfig
+      image: kubelet:old
+      ---
+      apiVersion: v1alpha1
+      kind: KubeAPIServerConfig
+      image: apiserver:moved-already
+    EOT
+    }
+  }
 
   variables {
     running = {
@@ -80,4 +106,63 @@ run "half_an_answer_is_refused" {
   }
 
   expect_failures = [var.running]
+}
+
+# One of the two documents names what the machine runs and the other does not.
+run "a_configuration_that_would_move_a_machine_is_refused" {
+  command = plan
+
+  override_data {
+    target = data.talos_machine_configuration.controlplane
+    values = { machine_configuration = <<-EOT
+      version: v1alpha1
+      ---
+      apiVersion: v1alpha1
+      kind: KubeletConfig
+      image: kubelet:old
+      ---
+      apiVersion: v1alpha1
+      kind: KubeAPIServerConfig
+      image: apiserver:new
+    EOT
+    }
+  }
+
+  variables {
+    running = {
+      talos      = "v0.1.2"
+      kubernetes = "0.3.4"
+      images     = { "100" = { KubeletConfig = "kubelet:old", KubeAPIServerConfig = "apiserver:moved-already" } }
+    }
+  }
+
+  expect_failures = [data.talos_machine_configuration.controlplane]
+}
+
+run "a_worker_is_held_too" {
+  command = plan
+
+  variables {
+    running = {
+      talos      = "v0.1.2"
+      kubernetes = "0.3.4"
+      images     = { "200" = { KubeletConfig = "kubelet:old" } }
+    }
+  }
+
+  expect_failures = [data.talos_machine_configuration.worker]
+}
+
+run "a_zones_machine_is_held_too" {
+  command = plan
+
+  variables {
+    running = {
+      talos      = "v0.1.2"
+      kubernetes = "0.3.4"
+      images     = { "example-100" = { KubeletConfig = "kubelet:old" } }
+    }
+  }
+
+  expect_failures = [data.talos_machine_configuration.dmz]
 }

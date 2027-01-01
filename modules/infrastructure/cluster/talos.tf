@@ -382,6 +382,21 @@ data "talos_machine_configuration" "controlplane" {
   # field beside the document that replaced it is refused when the machine
   # validates it. So every patch here is in the documents' form.
   config_patches = concat(local.control_plane_patches, local.machine_patches[each.key])
+
+  # Held on what was generated and not on what was asked for, and before any
+  # machine is sent it: a patch written here later could name an image too, and
+  # the last one wins.
+  lifecycle {
+    postcondition {
+      condition = alltrue([
+        for kind, image in try(var.running.images[each.key], {}) : contains([
+          for document in split("\n---\n", self.machine_configuration) :
+          try(yamldecode(document).image, "") if try(yamldecode(document).kind, "") == kind
+        ], image)
+      ])
+      error_message = "the configuration for machine ${each.key} names another version than the machine runs, so sending it would move the machine. Only Tuppr moves a machine (#1520)"
+    }
+  }
 }
 
 locals {
@@ -618,6 +633,19 @@ data "talos_machine_configuration" "worker" {
   # The cluster's network, as every machine's kubelet needs it (#578), and
   # none of the control planes' own patches, which only a control plane reads.
   config_patches = concat([local.cluster_network_patch], local.machine_patches[each.key])
+
+  # As the control planes are held.
+  lifecycle {
+    postcondition {
+      condition = alltrue([
+        for kind, image in try(var.running.images[each.key], {}) : contains([
+          for document in split("\n---\n", self.machine_configuration) :
+          try(yamldecode(document).image, "") if try(yamldecode(document).kind, "") == kind
+        ], image)
+      ])
+      error_message = "the configuration for machine ${each.key} names another version than the machine runs, so sending it would move the machine. Only Tuppr moves a machine (#1520)"
+    }
+  }
 }
 
 resource "talos_machine_configuration_apply" "worker" {
@@ -651,6 +679,19 @@ data "talos_machine_configuration" "dmz" {
   # machine leaves the overlay out and adds its taint and its label. The
   # cluster's network as every machine's kubelet needs it (#578).
   config_patches = concat([local.cluster_network_patch], local.machine_patches[each.key])
+
+  # As the control planes are held.
+  lifecycle {
+    postcondition {
+      condition = alltrue([
+        for kind, image in try(var.running.images[each.key], {}) : contains([
+          for document in split("\n---\n", self.machine_configuration) :
+          try(yamldecode(document).image, "") if try(yamldecode(document).kind, "") == kind
+        ], image)
+      ])
+      error_message = "the configuration for machine ${each.key} names another version than the machine runs, so sending it would move the machine. Only Tuppr moves a machine (#1520)"
+    }
+  }
 }
 
 resource "talos_machine_configuration_apply" "dmz" {

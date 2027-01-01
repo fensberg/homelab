@@ -150,15 +150,16 @@ environment to whatever it runs - so run the tier through it:
 That needs a vault session (OP_SERVICE_ACCOUNT_TOKEN, or an op signin).`, Site())
 }
 
-// hardwareVariable is what the cluster root is handed its hypervisors' facts
-// in.
-const hardwareVariable = "TF_VAR_hardware"
+// readings is each variable of the cluster root that the contractor fills in
+// with what it read off the site, and the root outputs again under the same
+// name: what the hypervisors have, and what the machines run.
+var readings = []string{"hardware", "running"}
 
-// HandOverRecordedHardware gives a plan of the cluster root the hardware its
-// state already records, and does nothing for a root that records none.
+// HandOverRecorded gives a plan of the cluster root the readings its state
+// already records, and does nothing for one it records none of.
 //
-// The contractor asks each hypervisor what it has before any run in the
-// cluster root and hands the answer over; the root outputs it unchanged so
+// The contractor asks each hypervisor and each machine before any run in the
+// cluster root and hands the answers over; the root outputs them unchanged so
 // that the state holds it. A plan made beside the contractor hands nothing
 // over, so the root's output goes from what was recorded to nothing, and the
 // plan says the estate has changed when it has not. That is what the drift
@@ -166,29 +167,31 @@ const hardwareVariable = "TF_VAR_hardware"
 // that was only the check's own.
 //
 // What is handed over is what the last converge recorded, not a fresh look at
-// the host. The question a drift check asks is whether the estate matches the
-// code, and what the host has is neither.
+// the site. The question a drift check asks is whether the estate matches the
+// code, and what a host has or an upgrade moved since is neither.
 //
 // The root must already be initialised.
-func HandOverRecordedHardware(t *testing.T, opts *terraform.Options) {
+func HandOverRecorded(t *testing.T, opts *terraform.Options) {
 	t.Helper()
-	recorded, err := terraform.OutputJsonE(t, opts, "hardware")
-	if err != nil {
-		// A state from before the facts were recorded has no such output,
-		// and a plan of it is handed nothing, as its converge was.
-		return
-	}
-	if handed, ok := HardwareToHandOver(recorded); ok {
-		if opts.EnvVars == nil {
-			opts.EnvVars = map[string]string{}
+	for _, reading := range readings {
+		recorded, err := terraform.OutputJsonE(t, opts, reading)
+		if err != nil {
+			// A state from before this was read has no such output, and a
+			// plan of it is handed nothing, as its converge was.
+			continue
 		}
-		opts.EnvVars[hardwareVariable] = handed
+		if handed, ok := RecordedToHandOver(recorded); ok {
+			if opts.EnvVars == nil {
+				opts.EnvVars = map[string]string{}
+			}
+			opts.EnvVars["TF_VAR_"+reading] = handed
+		}
 	}
 }
 
-// HardwareToHandOver is a root's recorded hardware as the value to hand back
-// to it, and whether there is any: a root that recorded nothing says null.
-func HardwareToHandOver(output string) (string, bool) {
+// RecordedToHandOver is what a root recorded as the value to hand back to it,
+// and whether there is any: a root that recorded nothing says null.
+func RecordedToHandOver(output string) (string, bool) {
 	trimmed := strings.TrimSpace(output)
 	if trimmed == "" || trimmed == "null" {
 		return "", false

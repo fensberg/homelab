@@ -86,6 +86,11 @@ func TestEveryPlannedMachineHasAHypervisorAndASizeAndTheSitesIdsAreKnown(t *test
 		if m.MemoryBytes != want || m.MemoryBytes == 0 {
 			t.Errorf("machine %d, a %s, is given %d bytes", m.VMID, m.Role, m.MemoryBytes)
 		}
+		// The cluster module's resources for a machine are under its key,
+		// which ends as its address does.
+		if last := m.IP[strings.LastIndex(m.IP, ".")+1:]; last == "" || !strings.HasSuffix(m.Key, last) {
+			t.Errorf("machine %d is under the key %q, at the address %q", m.VMID, m.Key, m.IP)
+		}
 		if !reserved[m.VMID] {
 			t.Errorf("machine %d is the site's and is not among its ids", m.VMID)
 		}

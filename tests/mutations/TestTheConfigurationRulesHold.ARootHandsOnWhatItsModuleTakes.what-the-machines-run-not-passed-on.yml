@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: plan_variables_handed_on
+file: management/cluster/root.tf
+find: "  running            = var.running"
+replace: "  running            = null"
+mentions: 'declares "running" and so does the module cluster'
+why: >
+  The contractor reads what every machine runs and hands it to the root. A root
+  that keeps it to itself applies cleanly, and the module writes the release's
+  Kubernetes into every machine's configuration, which moves them all at once.

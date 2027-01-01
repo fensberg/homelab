@@ -57,13 +57,14 @@ func Compute(ctx *run.Context) error {
 	// Gated on TakenOverOK so it runs on a converge and not on an ignition,
 	// which starts from an empty state where there is nothing to rename.
 	//
-	// And the hardware is held against the site BEFORE it: settling writes
+	// And the hardware is held against the site, and what its machines run is
+	// read, BEFORE it: settling writes
 	// state, and a site its hypervisor cannot hold is refused having changed
 	// nothing. Asked after, the refusal was true and the converge's own
 	// verdict said otherwise - "it had already written to the estate's
 	// state" - because the settling had moved the state's serial. So no
 	// revert was offered for a merge that could never be built.
-	if err := handOverHardware(ctx); err != nil {
+	if err := handOverReadings(ctx); err != nil {
 		return err
 	}
 	if ctx.TakenOverOK {

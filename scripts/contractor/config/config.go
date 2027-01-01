@@ -462,7 +462,11 @@ type SiteNetwork struct {
 // hypervisor it is on by that hypervisor's key in the config, and the memory
 // it is given.
 type PlannedMachine struct {
-	Role        MachineRole
+	Role MachineRole
+	// Key is the machine's in the address plan, which the cluster module's
+	// resources for it are under.
+	Key         string
+	IP          string
 	VMID        int
 	Hypervisor  string
 	MemoryBytes int64
@@ -860,8 +864,8 @@ func ResolveSiteNetwork(cfg *Config, name string) (*SiteNetwork, error) {
 	var machines []PlannedMachine
 	var reserved []int
 	for role, of := range map[MachineRole]map[string]machine{ControlPlane: plan.ControlPlanes, Worker: plan.Workers, Untrusted: plan.DMZ} {
-		for _, m := range inHostOrder(of) {
-			machines = append(machines, PlannedMachine{Role: role, VMID: m.VMID, Hypervisor: m.Hypervisor, MemoryBytes: memoryOf(role, m)})
+		for key, m := range of {
+			machines = append(machines, PlannedMachine{Role: role, Key: key, IP: m.IP, VMID: m.VMID, Hypervisor: m.Hypervisor, MemoryBytes: memoryOf(role, m)})
 			reserved = append(reserved, m.VMID)
 		}
 	}

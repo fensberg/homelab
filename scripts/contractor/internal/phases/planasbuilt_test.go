@@ -301,10 +301,10 @@ func TestTheCheckoutsOwnModulesArePlacedWhereARootReadsThem(t *testing.T) {
 	}
 }
 
-// A pull request's plan can ask no hypervisor what it has. It is handed the
-// facts the record holds from the last converge, and a record taken before
-// there were any is planned with none, not refused.
-func TestAPlanIsHandedTheHardwareTheRecordHolds(t *testing.T) {
+// A pull request's plan can ask no hypervisor what it has, and no machine what
+// it runs. It is handed the facts the record holds from the last converge, and
+// a record taken before there were any is planned with none, not refused.
+func TestAPlanIsHandedTheReadingsTheRecordHolds(t *testing.T) {
 	for name, c := range map[string]struct {
 		recorded string
 		want     bool
@@ -330,16 +330,18 @@ func TestAPlanIsHandedTheHardwareTheRecordHolds(t *testing.T) {
 				t.Fatal(err)
 			}
 			state["outputs"].(map[string]any)[hardwareInput] = map[string]any{"value": facts}
+			state["outputs"].(map[string]any)[runningInput] = map[string]any{"value": map[string]any{"talos": "v0.1.2"}}
 			if err := asbuilt.Write(filepath.Join(record, config.ClusterRoot), &asbuilt.Result{Quiet: true, State: state, Config: cfg}, meta); err != nil {
 				t.Fatal(err)
 			}
 		}
-		handed := false
+		handed, running := false, false
 		tofu := func(_ string, env []string, args ...string) ([]byte, []byte, error) {
 			for _, e := range env {
 				if strings.HasPrefix(e, "TF_VAR_"+hardwareInput+"=") && strings.Contains(e, `"memory_bytes":68719476736`) {
 					handed = true
 				}
+				running = running || e == "TF_VAR_"+runningInput+`={"talos":"v0.1.2"}`
 			}
 			if args[0] != "show" {
 				return nil, nil, nil
@@ -352,6 +354,9 @@ func TestAPlanIsHandedTheHardwareTheRecordHolds(t *testing.T) {
 		}
 		if handed != c.want {
 			t.Errorf("%s: the plan was handed the recorded hardware = %v", name, handed)
+		}
+		if running != c.want {
+			t.Errorf("%s: the plan was handed what the machines ran = %v", name, running)
 		}
 	}
 }

@@ -71,11 +71,11 @@ func TestTheAsBuiltRecordIsQuietAndHoldsNothingReal(t *testing.T) {
 		opts := harness.TofuOptions(t, name, nil)
 		terraform.Init(t, opts)
 		if name == config.ClusterRoot {
-			harness.HandOverRecordedHardware(t, opts)
+			harness.HandOverRecorded(t, opts)
 		}
 		// The real plan Take makes needs what the options carry: for the
 		// platform root, the cluster's real access, and for the cluster's
-		// the hardware its state records.
+		// the readings its state records.
 		for k, v := range opts.EnvVars {
 			t.Setenv(k, v)
 		}
