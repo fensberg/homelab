@@ -452,6 +452,11 @@ from the release the site runs. They are held until something switches Tuppr on.
   what ends it comes after the converge. The converge, the integration tests, the
   roll and the alert on a layer leave them out by their label, and one unfinished
   for two hours has an alert of its own.
+- **Each step holds its versions itself.** Flux takes a step for done while its
+  definition is unchanged, and does not see that a secret it reads has changed.
+  In the trial that passed first, Kubernetes moved before the machines, and only
+  the times in the log showed it. A step now goes when the one before it is done
+  with the same versions.
 - **No two orders pick the same machine.** Tuppr takes a machine to the version
   its order names, up or down, and looks again each time it starts. The order for
   the others would have taken the first one back while it was being tested.
