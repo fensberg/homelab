@@ -472,6 +472,26 @@ the job that switches Tuppr on, and no program of the cluster's may ask for it.
 - **None of it restarts a machine.** Talos v1.14 applies every configuration to
   a machine as it runs.
 
+**One thing upgrades a machine (2027-01-01).** The operator, when it was found
+that a converge could do it too: "Two methods to do the same thing is not a good
+system. We really should consolidate to one function per action." So Renovate
+proposes a version, a merge approves it, and Tuppr carries it out.
+
+- **What was found.** OpenTofu writes the Kubernetes version into each machine's
+  configuration, and Talos moves the machine when that line changes. A new
+  version would have reached every machine in one converge, with no order, no
+  tests in between and Tuppr switched off. It was read in Talos's source and has
+  not happened: the version had not moved since the site was built.
+- **A converge builds and configures, on what the site runs.** It reads what each
+  machine runs and writes that back. A new machine starts there too, and a site
+  that runs nothing yet starts at its release.
+- **Rejected:** keeping the version out of the configuration. Left out, Talos
+  takes its own default, which moves the machine as well.
+- **What goes:** the roll's own Talos upgrade and the revert that puts a version
+  back, with the switch.
+- **What it costs:** no upgrade happens while Tuppr is broken, a security fix
+  included. The operator's own access is the way out, and no second machine path.
+
 ### A failed converge does not get to pull this epoch forward
 
 A converge that fails partway through applying leaves machines the config no

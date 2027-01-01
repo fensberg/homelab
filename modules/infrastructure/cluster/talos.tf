@@ -325,6 +325,15 @@ locals {
           type = "xfs"
         }
       })
+      ], [
+      # Each image the machine names already, as it is (var.running). In the
+      # middle of an upgrade they differ from machine to machine, and from one
+      # part of a control plane to the next.
+      for kind, image in try(var.running.images[k], {}) : yamlencode({
+        apiVersion = "v1alpha1"
+        kind       = kind
+        image      = image
+      })
     ], try(local.dmz_dedication_patches[k], []))
   }
 }
@@ -339,12 +348,15 @@ data "talos_machine_configuration" "controlplane" {
   machine_type       = "controlplane"
   cluster_endpoint   = "https://${local.node_ips[0]}:6443"
   machine_secrets    = talos_machine_secrets.this.machine_secrets
-  kubernetes_version = local.kubernetes_version
+  kubernetes_version = local.configured_kubernetes
   # The version the machines run, said rather than left to the provider. Left
   # out, the provider generates for the Talos it was built on, so the root's
   # provider moving ahead of a site's release changed every machine's
   # configuration and replaced the zone's machine (#1101).
-  talos_version = local.talos_version
+  #
+  # The version they run, and not the one the release is for: it decides the
+  # form of the documents, and a machine refuses one newer than itself.
+  talos_version = local.configured_talos
 
   # Every network-related concern here uses the modern multi-document config
   # types (HostnameConfig / LinkConfig / ResolverConfig), not the monolithic
@@ -600,8 +612,8 @@ data "talos_machine_configuration" "worker" {
   machine_type       = "worker"
   cluster_endpoint   = "https://${local.node_ips[0]}:6443"
   machine_secrets    = talos_machine_secrets.this.machine_secrets
-  kubernetes_version = local.kubernetes_version
-  talos_version      = local.talos_version
+  kubernetes_version = local.configured_kubernetes
+  talos_version      = local.configured_talos
 
   # The cluster's network, as every machine's kubelet needs it (#578), and
   # none of the control planes' own patches, which only a control plane reads.
@@ -632,8 +644,8 @@ data "talos_machine_configuration" "dmz" {
   machine_type       = "worker"
   cluster_endpoint   = "https://${local.node_ips[0]}:6443"
   machine_secrets    = talos_machine_secrets.this.machine_secrets
-  kubernetes_version = local.kubernetes_version
-  talos_version      = local.talos_version
+  kubernetes_version = local.configured_kubernetes
+  talos_version      = local.configured_talos
 
   # The one list every machine is configured from, which for a zone's
   # machine leaves the overlay out and adds its taint and its label. The

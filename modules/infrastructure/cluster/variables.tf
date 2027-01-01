@@ -34,6 +34,35 @@ variable "offline" {
   EOT
 }
 
+variable "running" {
+  type = object({
+    talos      = string
+    kubernetes = string
+    images     = map(map(string))
+  })
+  default = null
+
+  description = <<-EOT
+    What the site's machines run now, read off them by the contractor: the
+    oldest Talos and the oldest Kubernetes among them, and for each machine,
+    by its key, the images its own configuration names, by the kind of the
+    document that names each. Null where no machine runs yet.
+
+    A machine's configuration says which Kubernetes it runs, and Talos moves
+    it the moment that changes. So written from the release, a new version
+    would reach every machine at once, in a converge, past everything an
+    upgrade is held to (#1520). One thing upgrades a site, and it is Tuppr. A
+    machine keeps what it runs here, and a new one starts at what the site
+    runs.
+  EOT
+
+  # Half an answer would be read as none for the machines it leaves out.
+  validation {
+    condition     = var.running == null || try(length(var.running.images) > 0 && alltrue([for m in values(var.running.images) : contains(keys(m), "KubeletConfig")]), false)
+    error_message = "what the site runs was handed over without the kubelet's image of each machine, so a converge could move one"
+  }
+}
+
 variable "overlay_key_wanted" {
   type    = bool
   default = false
@@ -261,6 +290,11 @@ locals {
   kubernetes_version = module.machine_image.kubernetes_version
   schematic_id       = module.machine_image.schematic_id
   dmz_schematic_id   = module.machine_image.dmz_schematic_id
+
+  # What a machine is configured for, which is what the site runs, and only on
+  # a site that runs nothing yet what the release says (var.running).
+  configured_talos      = try(coalesce(var.running.talos), local.talos_version)
+  configured_kubernetes = try(coalesce(var.running.kubernetes), local.kubernetes_version)
 
   # The version as part of a machine's name, where a dot would start another
   # label of a host name.
