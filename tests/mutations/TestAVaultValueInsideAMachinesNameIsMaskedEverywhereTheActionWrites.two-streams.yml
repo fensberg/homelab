@@ -1,0 +1,10 @@
+guard: TestAVaultValueInsideAMachinesNameIsMaskedEverywhereTheActionWrites
+file: .github/workflows/masked/action.yml
+find: |-
+  "exec 2>&1"$'\n'
+replace: |-
+  "true"$'\n'
+mentions: "1Password was given a second stream to mask"
+why: >-
+  The two streams joined after 1Password are still two when it masks them, and
+  it stops when both are written in the same moment.
