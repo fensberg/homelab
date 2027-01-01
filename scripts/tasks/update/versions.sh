@@ -23,7 +23,7 @@ set -euo pipefail
 
 # From the project's own registry (scripts/approved-suppliers.yml). The full
 # image, because ordering the tools' lock starts a Python.
-image="ghcr.io/renovatebot/renovate:45.50.2-full@sha256:980ffa0c0a4480401147f348e5aeb5f300f22f5c170cdd9a71deb0886235b85d"
+image="ghcr.io/renovatebot/renovate:45.51.4-full@sha256:f6e4e7b4726fa6bcd4ee38abd9f942bd72761eb79f690639c043d7385e3d8417"
 
 work="$(mktemp -d)"
 # What Renovate keeps between its two runs belongs to its image's user, and
