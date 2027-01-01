@@ -1,0 +1,6 @@
+guard: TestWhatHoldsTupprsKeyGoesToAControlPlane
+file: infrastructure/controllers/tuppr-placement.yaml
+find: "      expression: request.namespace == 'tuppr'\n"
+replace: "      expression: 'true'\n"
+mentions: of another namespace was told where to go
+why: Every new pod of the site would be sent to the control planes, which are small and hold the cluster's database.

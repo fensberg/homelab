@@ -410,6 +410,17 @@ shell beside a converge was the way round all of them
   who may read the key that registers a runner (#1519), who may change a webhook,
   a definition or a volume, and what is root on a machine (#1520).
 
+**What holds Tuppr's key runs on a control plane (2026-12-31).** Beside Traefik
+or a runner, the key would be there for whoever broke out of a container, and a
+control plane holds every key already. The namespace tells every pod, because
+Tuppr builds an upgrade's pods with no setting for where they go
+(`infrastructure/controllers/tuppr-placement.yaml`).
+
+- **It does not cancel why control planes are kept clear** (epoch 02): Tuppr
+  runs there only while an upgrade is due, and with a ceiling on its memory.
+- **Flux stays on the workers for now.** Moved alone it would close one way of
+  several, since a converge brings the admin key to a worker (#1552).
+
 ### A failed converge does not get to pull this epoch forward
 
 A converge that fails partway through applying leaves machines the config no

@@ -24,7 +24,7 @@
 # IF THIS ONE IS WRONG, Flux or the network may not start again. The operator is
 # never refused, and takes it away:
 #
-#   task kubectl SITE=site0 -- delete validatingadmissionpolicybinding closed-system
+#   task kubectl SITE=site0 -- kubectl delete validatingadmissionpolicybinding closed-system
 #
 # WHAT IT DOES NOT HOLD. Whoever may do everything can delete it: Kubernetes
 # judges no change to a rule by a rule. With this in force that is Flux, the

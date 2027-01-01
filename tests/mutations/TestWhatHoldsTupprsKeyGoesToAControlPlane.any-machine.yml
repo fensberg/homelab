@@ -1,0 +1,6 @@
+guard: TestWhatHoldsTupprsKeyGoesToAControlPlane
+file: infrastructure/controllers/tuppr-placement.yaml
+find: "              value: {'node-role.kubernetes.io/control-plane': ''}\n"
+replace: "              value: {'kubernetes.io/os': 'linux'}\n"
+mentions: may go to any machine
+why: An upgrade's pod is then placed wherever there is room, and its key lies on a worker beside what the site shows to the world.

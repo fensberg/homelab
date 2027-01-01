@@ -24,7 +24,7 @@
 # IF IT IS WRONG no job starts here, and main cannot mend it by a converge. Flux
 # still applies what main says, and the operator takes it away with:
 #
-#   task kubectl SITE=site0 -- delete validatingadmissionpolicybinding closed-runners
+#   task kubectl SITE=site0 -- kubectl delete validatingadmissionpolicybinding closed-runners
 #
 # WHAT IT DOES NOT HOLD:
 #

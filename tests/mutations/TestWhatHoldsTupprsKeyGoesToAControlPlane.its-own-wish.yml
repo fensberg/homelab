@@ -1,0 +1,6 @@
+guard: TestWhatHoldsTupprsKeyGoesToAControlPlane
+file: infrastructure/controllers/tuppr-placement.yaml
+find: "          has(object.spec.nodeSelector)\n"
+replace: "          false\n"
+mentions: and not for both
+why: What a pod asked of its machine itself is thrown away, and it starts somewhere it cannot work.

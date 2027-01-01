@@ -17,6 +17,8 @@ resources:
   - closed-runners.yaml
   # The namespace Tuppr will run in, and who may start or order anything there.
   - closed-tuppr.yaml
+  # Before Tuppr too: its first pod is told where to go as well.
+  - tuppr-placement.yaml
   # Fills in what the volume provisioner's helper pods lack, so uncounted-pods
   # admits them. Names the critical class.
   - volume-helpers.yaml
