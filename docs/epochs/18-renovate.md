@@ -903,8 +903,16 @@ could hold back others with nobody knowing.
   it is refused too: it could say of itself that it works.
 - **An update of Talos that was tried is let through (2026-12-30),** with the
   `talosctl` that moves beside it, which is what the mock-up moves it with. Both
-  only beside the new version's disk images. The gate asks what to try only of a
-  change to a site's files, so for the pin alone no mock-up would be built.
+  only beside the new version's disk images, which a site is sent to.
+- **An update that is a pin and nothing beside it is tried as well (2027-01-02,
+  the operator).** Each update comes in by itself, whatever it is of, and is
+  green or red on what it does to the site as it runs now. An update that only
+  moves a line of `scripts/versions.env` could not be: the gate looked at a
+  site's files alone, so it was refused and nothing could ever try it. Now the
+  gate looks at the pins too, and the rule names what a mock-up tries each under
+  (`by_pin`). Kubernetes is the first. The mock-up moves it with `talosctl
+upgrade-k8s`, the command Tuppr runs, in the same four steps and with no way
+  out. Tuppr itself is not tried by it (#1576).
 - **Only a chart's update gets a mock-up, and only its own chart (the
   operator).** GitHub runs a limited number of jobs at once.
 - **What it holds a chart's pods to (2026-12-29).** Every container asks for
@@ -1385,6 +1393,7 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
 | 2026-12-30 | Proxmox is to be updated by the engine as well, by the host itself, after Kubernetes (#1499)                                                                                          |
 | 2026-12-30 | The first run with every mock-up: Cilium, Traefik, the monitoring and OpenEBS were tried and let through. Talos stopped at a broken download, whose second fetch never worked (#1442) |
 | 2026-12-31 | A chart's images are asked about on its pull request, and a test pod Flux never runs no longer fails the night (#1338)                                                                |
+| 2027-01-02 | An update that is a pin and nothing beside it is tried on a mock-up, Kubernetes the first (#1576)                                                                                     |
 
 ## Deferred
 

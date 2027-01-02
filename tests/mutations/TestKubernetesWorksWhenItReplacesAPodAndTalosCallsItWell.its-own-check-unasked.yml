@@ -1,0 +1,7 @@
+guard: TestKubernetesWorksWhenItReplacesAPodAndTalosCallsItWell
+file: scripts/tasks/mock-up/works/kubernetes.sh
+find: 'talosctl --endpoints "${control%%,*}"'
+replace: 'true --endpoints "${control%%,*}"'
+mentions: "it passed = true, want false"
+why: >
+  Talos's own check asks after etcd, the control plane and every machine, and an upgrade asks it of a site. (#1576)

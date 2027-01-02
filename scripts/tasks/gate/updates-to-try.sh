@@ -43,9 +43,10 @@ if touches scripts/tasks/mock-up.sh scripts/tasks/mock-up/; then
 	fi
 	updates="$(jq -cn --arg tests "$tests" '$tests | split("\n") | map(select(. != "") | split("/") | last | rtrimstr(".sh"))')"
 fi
-# What Flux and a converge apply, which is where the rule looks. Asked first
-# because reading the change takes a minute, and few changes touch any of it.
-if touches clusters/ infrastructure/ modules/applications/ modules/infrastructure/; then
+# What Flux and a converge apply, and the versions that reach a site by their
+# pin alone, which is where the rule looks. Asked first because reading the
+# change takes a minute, and few changes touch any of it.
+if touches scripts/versions.env clusters/ infrastructure/ modules/applications/ modules/infrastructure/; then
 	moved="$(ASK=updates BASE="$(git rev-parse "$base")" HEAD="$(git rev-parse HEAD)" bash "$here/weakening.sh")"
 	updates="$(jq -ce --argjson moved "$moved" '. + $moved | unique' <<<"$updates")"
 fi

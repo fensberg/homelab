@@ -22,6 +22,7 @@
 #
 # So is Talos, which the machines themselves run. Tuppr moves it, one machine
 # after another (clusters/<site>/upgrades.yaml), and here that is done by the same command.
+# And so is Kubernetes, which Tuppr moves with one command for all of them.
 #
 # FOUR STEPS. The version the site runs. The update. The same update with
 # images that are not there, which has to be refused: were it called ready,
@@ -50,6 +51,7 @@ here="$PWD/scripts/tasks/mock-up"
 network_file=modules/infrastructure/cluster/cni/cilium.yaml
 the_network="$(basename "$network_file" .yaml)"
 the_machines=talos
+the_kubernetes=kubernetes
 image_file=modules/infrastructure/machine-image/machine-image.tf
 
 if [ -z "${UPDATES:-}" ]; then
@@ -171,7 +173,7 @@ gone_from() {
 # The chart itself, what it would run, and what the mock-up's Flux is told:
 # what the site's is, with the chart taken from here.
 for update in "${updates[@]}"; do
-	case "$update" in "$the_network" | "$the_machines") continue ;; esac
+	case "$update" in "$the_network" | "$the_machines" | "$the_kubernetes") continue ;; esac
 	for side in before after; do
 		it="$work/$update.$side"
 		chart_of "$side" "$update" >"$it.json"
@@ -227,6 +229,26 @@ if [[ " ${updates[*]} " == *" $the_machines "* ]]; then
 	told before "$schematic" "$talos"
 	told after "$(schematic_in <"$image_file")" "$(sed -n 's/^TALOS_VERSION=//p' scripts/versions.env | grep .)"
 	echo "$(<"$work/$the_machines.after.told")-that-is-not-there" >"$work/$the_machines.broken.told"
+fi
+
+# Kubernetes: what the command that moves it is told, and every image of that
+# version. The broken one is the same version, of images that are not there.
+if [[ " ${updates[*]} " == *" $the_kubernetes "* ]]; then
+	told() {
+		echo "--to=$2" >"$work/$the_kubernetes.$1.told"
+		"$work/talosctl" image k8s-bundle --k8s-version "v$2" | sed 's/^/image: /' >"$work/$the_kubernetes.$1.rendered"
+		printf 'kube-system\t%s\t%s\tits own images\n' "$the_kubernetes" "$2" >"$work/$the_kubernetes.$1.facts"
+		echo "$the_kubernetes $1: $2"
+	}
+	told before "$kubernetes"
+	told after "$(sed -n 's/^KUBERNETES_VERSION=//p' scripts/versions.env | grep .)"
+	{
+		cat "$work/$the_kubernetes.after.told"
+		for part in apiserver controller-manager scheduler; do
+			echo "--$part-image=registry.k8s.io/kube-$part-that-is-not-there"
+		done
+		echo "--kubelet-image=ghcr.io/siderolabs/kubelet-that-is-not-there"
+	} >"$work/$the_kubernetes.broken.told"
 fi
 
 # What the network's own check of a cluster runs. A new Talos is a new kernel
@@ -361,6 +383,15 @@ upgrade() {
 	talosctl --nodes "$1" --endpoints "$control" upgrade --image "$(<"$2")" --progress plain --timeout 10m
 }
 
+# upgrade_kubernetes FILE: every machine moved to the Kubernetes that FILE
+# names, by the command Tuppr runs for it. It fetches each image on each machine
+# before it changes any.
+upgrade_kubernetes() {
+	local told
+	mapfile -t told <"$1"
+	talosctl --nodes "$control" --endpoints "$control" upgrade-k8s "${told[@]}"
+}
+
 # give FILE: the update as FILE tells it, the way a site is given it. A converge
 # restarts the network's agents as well, because one reads its settings only
 # when it starts. On a site a worker goes first.
@@ -368,6 +399,10 @@ give() {
 	local machine
 	if [ "$update" = "$the_machines" ]; then
 		for machine in "${workers[@]}" "$control"; do upgrade "$machine" "$1"; done
+		return
+	fi
+	if [ "$update" = "$the_kubernetes" ]; then
+		upgrade_kubernetes "$1"
 		return
 	fi
 	kubectl apply -f "$1"
@@ -381,6 +416,16 @@ takes_over() {
 		runs="$(kubectl get nodes -o jsonpath='{range .items[*]}{.status.nodeInfo.osImage}{"\n"}{end}')"
 		if [ -z "$runs" ] || grep -vF "($version)" <<<"$runs"; then
 			echo "::error::not every machine runs Talos $version: ${runs:-none says what it runs}" >&2
+			exit 1
+		fi
+		return
+	fi
+	if [ "$update" = "$the_kubernetes" ]; then
+		# Each machine's own part, and the three that run on a control plane.
+		runs="$(kubectl get nodes -o jsonpath='{range .items[*]}kubelet:{.status.nodeInfo.kubeletVersion}{"\n"}{end}')"
+		parts="$(kubectl -n "$namespace" get pods -l tier=control-plane -o jsonpath='{range .items[*].spec.containers[*]}{.image}{"\n"}{end}')"
+		if [ -z "$runs" ] || [ -z "$parts" ] || grep -vE ":v${version//./\\.}(@|$)" <<<"$runs"$'\n'"$parts"; then
+			echo "::error::not everything runs Kubernetes $version: ${runs:-no machine says what it runs} ${parts:-and no control plane does}" >&2
 			exit 1
 		fi
 		return
@@ -410,6 +455,10 @@ is_refused() {
 		if waits="$(upgrade "${workers[0]}" "$1" 2>&1)"; then return 1; fi
 		return
 	fi
+	if [ "$update" = "$the_kubernetes" ]; then
+		if waits="$(upgrade_kubernetes "$1" 2>&1)"; then return 1; fi
+		return
+	fi
 	give "$1"
 	if [ "$update" = "$the_network" ]; then
 		if kubectl -n "$namespace" rollout status "daemonset/$update" --timeout=2m; then return 1; fi
@@ -430,7 +479,7 @@ put() {
 	IFS=$'\t' read -r namespace _ version _ <"$it.facts"
 	[ "$1" != before ] || kubectl get namespace "$namespace" || kubectl create namespace "$namespace"
 	# The machines were made at the version the site runs.
-	[ "$update $1" = "$the_machines before" ] || give "$it.told"
+	case "$update $1" in "$the_machines before" | "$the_kubernetes before") ;; *) give "$it.told" ;; esac
 	takes_over "$it.told"
 	bash "$here/works/$update.sh" "$1"
 }
@@ -445,7 +494,7 @@ for update in "${updates[@]}"; do
 	is_refused "$work/$update.broken.told" || exit 1
 	# For that, and not for something else that is wrong with how it was asked.
 	case "$waits" in
-	*ImagePull* | *"error pulling upgrade image"*) echo "$update with images that are not there was refused, as it should be" ;;
+	*ImagePull* | *"error pulling upgrade image"* | *"failed pre-pulling images"*) echo "$update with images that are not there was refused, as it should be" ;;
 	*)
 		failing="a version of $update that cannot start was refused, and not for an image that is not there (${waits:-nothing waits for one}), so it was refused for something else"
 		exit 1

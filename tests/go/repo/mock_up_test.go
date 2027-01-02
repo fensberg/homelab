@@ -29,7 +29,8 @@ import (
 //
 // The network goes through the same steps, given as a converge gives it and not
 // by Flux, and its agents started again each time. So does Talos, given as the
-// roll gives it: one machine after another, the workers first.
+// roll gives it: one machine after another, the workers first. And so does
+// Kubernetes, by the one command that moves it on every machine.
 //
 // The programs are stand-ins and the files are this repository's own, read as
 // the release's: a file whose shape the script no longer reads fails here and
@@ -44,6 +45,7 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 	platform, _, _ := strings.Cut(variant.AsString(), "-")
 	talos := pinned(t, deliveries.TalosVersion)
 	installer := deliveries.InstallerImage(platform, zone) + ":" + talos
+	kubernetes := pinned(t, deliveries.KubernetesVersion)
 
 	// What the cluster's list comes to, as kubectl hands it over. Before the
 	// update cert-manager is at a version of this test's, so there is a move.
@@ -123,6 +125,13 @@ func TestAMockUpHasNoWayOutAndIsAlwaysTakenDown(t *testing.T) {
 		"a broken Talos is taken":               {image, `case "$*" in *-that-is-not-there*) exit ;; esac`, "*/pause:3.1[0-9]*", true, "a version of talos that cannot start was not refused", "talos"},
 		"a broken Talos fails otherwise":        {image, `case "$*" in *-that-is-not-there*) echo "no such machine"; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "so it was refused for something else", "talos"},
 		"Talos cannot be taken back":            {image, `case "$*" in *-that-is-not-there*) touch "` + refusedOnce + `" ;; *" upgrade "*) [ ! -f "` + refusedOnce + `" ] || { echo "not that one" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "talos works at " + talos + " and CANNOT BE TAKEN BACK", "talos"},
+		"Kubernetes comes up":                   {image, "", "*/pause:3.1[0-9]*", true, "", "kubernetes"},
+		"a machine keeps its Kubernetes":        {image, `case "$*" in *kubeletVersion*) printf '%s\n' "kubelet:v` + kubernetes + `" "kubelet:v0.0.1"; exit ;; esac`, "*/pause:3.1[0-9]*", true, "not everything runs Kubernetes " + kubernetes, "kubernetes"},
+		"a control plane keeps its":             {image, `case "$*" in *tier=control-plane*) echo registry.k8s.io/kube-scheduler:v0.0.1; exit ;; esac`, "*/pause:3.1[0-9]*", true, "not everything runs Kubernetes " + kubernetes, "kubernetes"},
+		"Kubernetes replaces no pod":            {image, `case "$*" in *"rollout status deployment/coredns"*) echo "no new pod" >&2; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "kubernetes as the site runs it does not work", "kubernetes"},
+		"a broken Kubernetes is taken":          {image, `case "$*" in *-that-is-not-there*) exit ;; esac`, "*/pause:3.1[0-9]*", true, "a version of kubernetes that cannot start was not refused", "kubernetes"},
+		"a broken Kubernetes fails otherwise":   {image, `case "$*" in *-that-is-not-there*) echo "no such machine"; exit 1 ;; esac`, "*/pause:3.1[0-9]*", true, "so it was refused for something else", "kubernetes"},
+		"Kubernetes cannot be taken back":       {image, `case "$*" in *-that-is-not-there*) touch "` + refusedOnce + `.kubernetes" ;; *" upgrade-k8s "*) [ ! -f "` + refusedOnce + `.kubernetes" ] || { echo "not that one" >&2; exit 1; } ;; esac`, "*/pause:3.1[0-9]*", true, "kubernetes works at " + kubernetes + " and CANNOT BE TAKEN BACK", "kubernetes"},
 		"a download breaks off once":            {image, `case "$*" in "image cache-create"*) [ -f "` + refusedOnce + `.half" ] || arrives=half; touch "` + refusedOnce + `.half" ;; esac`, "*/pause:3.1[0-9]*", true, "", "cert-manager"},
 		"a download breaks off every time":      {image, `arrives=half`, "*", false, "did not arrive whole, twice: sha256-" + hash, "cert-manager"},
 		// The list this test hands over has no other chart, and says so.
@@ -162,6 +171,8 @@ esac`,
 				"kubectl": logged("kubectl") + `runs=` + calls + `.runs
 ` + ofTalos(talos, platform) + `
 case "$*" in
+*kubeletVersion*) printf 'kubelet:v` + kubernetes + `\n%.0s' 1 2 3 ;;
+*tier=control-plane*) echo registry.k8s.io/kube-apiserver:v` + kubernetes + ` ;;
 "get pods"*) echo "what its pods are doing" ;;
 # A machine with no way out needs its time to say that an image is not there.
 *"get pods -o"*) if [ -f "$runs.looked" ]; then said=ImagePullBackOff; else touch "$runs.looked"; said=ContainerCreating; fi ;;
@@ -187,6 +198,8 @@ esac
 [ -z "${said:-}" ] || echo "$said"
 case "$*" in *"get helmrelease/"*) cat "$runs" ;; esac`,
 				"talosctl": logged("talosctl") + `[ -z "${OF_THE_RELEASE:-}" ] || echo "$1 $2" >>` + calls + ".release\n" + c.instead + "\n" + ofTalos(talos, platform) + `case "$*" in
+*" upgrade-k8s "*-that-is-not-there*) echo "failed pre-pulling images: not found" >&2; exit 1 ;;
+*" upgrade-k8s "*) echo "$2 ${*:6}" >>` + calls + `.put ;;
 *" upgrade "*-that-is-not-there*) echo "error pulling upgrade image: not found" >&2; exit 1 ;;
 *" upgrade "*) echo "$2 $7" >>` + calls + `.put ;;
 "image k8s-bundle"*) echo registry.k8s.io/pause:3.10.2; echo ghcr.io/siderolabs/kubelet:v1 ;;
@@ -304,6 +317,9 @@ esac`,
 			if c.updates == "talos" {
 				moves = "talos " + talos + " works. It is what the site runs, so NOTHING WAS MOVED"
 			}
+			if c.updates == "kubernetes" {
+				moves = "kubernetes " + kubernetes + " works. It is what the site runs, so NOTHING WAS MOVED"
+			}
 			if c.refused == "" && !strings.Contains(said, moves) {
 				t.Errorf("it does not say what was moved:\n%s", said)
 			}
@@ -355,6 +371,10 @@ esac`,
 					}
 					steps = strings.Split(strings.TrimSpace(strings.ReplaceAll(string(put), " ", "_")), "\n")
 				}
+				if c.updates == "kubernetes" {
+					// Made at the site's, moved, and taken back: all machines at once.
+					want = []string{"10.5.0.2_--to=" + kubernetes, "10.5.0.2_--to=" + kubernetes}
+				}
 				if !slices.Equal(steps, want) {
 					t.Errorf("put on, one after another:\n%s\nwant\n%s", strings.Join(steps, "\n"), strings.Join(want, "\n"))
 				}
@@ -366,6 +386,9 @@ esac`,
 			}
 			if c.updates == "talos" {
 				ofIt = []string{installer, "quay.io/cilium/of-its-check:v1"}
+			}
+			if c.updates == "kubernetes" {
+				ofIt = []string{"registry.k8s.io/pause:"}
 			}
 			for _, want := range append(ofIt, "quay.io/cilium/cilium:", "ghcr.io/fluxcd/source-controller@sha256:", "ghcr.io/siderolabs/kubelet:") {
 				if !strings.Contains(string(images), want) {
@@ -387,7 +410,7 @@ func TestEveryTestOfAChartIsOfOneASiteRuns(t *testing.T) {
 			if strings.TrimSuffix(chart, ".sh") == strings.TrimSuffix(path.Base(deliveries.NetworkPath), ".yaml") {
 				continue // A converge gives a site this one, and Flux does not.
 			}
-			if chart == "talos.sh" {
+			if chart == "talos.sh" || chart == "kubernetes.sh" {
 				continue // No chart: it is what the machines run, and Tuppr moves it.
 			}
 			if _, err := fluxObjectPath(t, kindHelmRelease, strings.TrimSuffix(chart, ".sh")); err != nil {
@@ -443,10 +466,15 @@ exit "${ENDED:-0}"
 	if jerr := json.Unmarshal(out, &trees); err != nil || jerr != nil || len(trees) == 0 {
 		t.Fatalf("where the rule looks could not be read: %v %v\n%s%s", err, jerr, out, errs)
 	}
-	for _, tree := range trees {
+	// And the pins, one of which can be all there is of an update.
+	for _, looked := range append(trees, "scripts/versions.env") {
+		changes := looked
+		if strings.HasSuffix(looked, "/") {
+			changes += "a/b.yaml"
+		}
 		for moved, want := range map[string]string{`["two"]`: says(`["two"]`), "[]": none} {
-			if got, errs, err := ask(changed(tree+"a/b.yaml"), "MOVED="+moved); err != nil || got != want || !strings.Contains(errs, "asked of the rule") {
-				t.Errorf("a change in %s that moves %s said %q (%v), and was to say %q\n%s", tree, moved, got, err, want, errs)
+			if got, errs, err := ask(changed(changes), "MOVED="+moved); err != nil || got != want || !strings.Contains(errs, "asked of the rule") {
+				t.Errorf("a change in %s that moves %s said %q (%v), and was to say %q\n%s", looked, moved, got, err, want, errs)
 			}
 		}
 	}
@@ -765,7 +793,7 @@ func ofTalos(version, platform string) string {
 	{"metadata": {"labels": {"node-role.kubernetes.io/control-plane": ""}}, "status": {"addresses": [{"type": "Hostname", "address": "one"}, {"type": "InternalIP", "address": "10.5.0.2"}]}},
 	{"metadata": {"labels": {}}, "status": {"addresses": [{"type": "InternalIP", "address": "10.5.0.3"}]}},
 	{"metadata": {"labels": {}}, "status": {"addresses": [{"type": "InternalIP", "address": "10.5.0.4"}]}}]}' ;;
-"get nodes -o jsonpath"*) printf 'Talos (` + version + `)\n%.0s' 1 2 3 ;;
+"get nodes -o jsonpath"*osImage*) printf 'Talos (` + version + `)\n%.0s' 1 2 3 ;;
 *"get volumestatus"*) for machine in 10.5.0.2 10.5.0.3 10.5.0.4; do
 	echo '{"node": "'$machine'", "metadata": {"id": "EPHEMERAL"}, "spec": {"phase": "ready"}}'
 	[ $machine = 10.5.0.2 ] || echo '{"node": "'$machine'", "metadata": {"id": "u-storage"}, "spec": {"phase": "ready"}}'
@@ -834,6 +862,43 @@ esac`,
 			}
 			if strings.Contains(string(body), "no-interrupted-connections") {
 				t.Errorf("every machine has started again, and it was asked whether a connection is open still:\n%s", body)
+			}
+		})
+	}
+}
+
+// Kubernetes works when Talos calls the cluster well, and when pods that are to
+// be replaced are: those that ran before go on running without it.
+func TestKubernetesWorksWhenItReplacesAPodAndTalosCallsItWell(t *testing.T) {
+	light(t)
+	for name, c := range map[string]struct{ instead, says string }{
+		"it works":                    {"", ""},
+		"it is not called well":       {`case "$*" in *" health "*) echo "etcd is not healthy" >&2; exit 1 ;; esac`, "etcd is not healthy"},
+		"it replaces no pod":          {`case "$*" in *"rollout status deployment/coredns"*) echo "no new pod" >&2; exit 1 ;; esac`, "no new pod"},
+		"a pod does not run any more": {`case "$*" in "wait pods"*) echo "timed out waiting" >&2; exit 1 ;; esac`, "timed out waiting"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			program := func(name string) string {
+				return `echo "` + name + ` $*" >>` + calls + "\n" + c.instead + "\n" + ofTalos("v1", "nocloud")
+			}
+			tools := fakeTools(t, map[string]string{"talosctl": program("talosctl"), "kubectl": program("kubectl")})
+			out, errs, err := repository(t).Invoke(parsed.Run{Env: []string{"PATH=" + tools}}, "bash", "scripts/tasks/mock-up/works/kubernetes.sh", "after")
+			if passes := c.says == ""; (err == nil) != passes || !strings.Contains(string(errs), c.says) {
+				t.Errorf("it passed = %v, want %v, saying %q: %v\n%s%s", err == nil, passes, c.says, err, out, errs)
+			}
+			if c.says != "" {
+				return
+			}
+			body, _ := os.ReadFile(calls)
+			for _, want := range []string{
+				"talosctl --endpoints 10.5.0.2 --nodes 10.5.0.2 health --control-plane-nodes 10.5.0.2 --worker-nodes 10.5.0.3,10.5.0.4 ",
+				"kubectl -n kube-system rollout restart deployment/coredns",
+				"kubectl wait pods --all --all-namespaces ",
+			} {
+				if !strings.Contains(string(body), want) {
+					t.Errorf("it was not asked %q:\n%s", want, body)
+				}
 			}
 		})
 	}

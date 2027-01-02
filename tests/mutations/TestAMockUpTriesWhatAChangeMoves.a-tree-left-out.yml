@@ -1,7 +1,7 @@
 guard: TestAMockUpTriesWhatAChangeMoves
 file: scripts/tasks/gate/updates-to-try.sh
-find: "if touches clusters/ infrastructure/ modules/applications/"
-replace: "if touches clusters/ infrastructure/"
+find: "if touches scripts/versions.env clusters/ infrastructure/ modules/applications/"
+replace: "if touches scripts/versions.env clusters/ infrastructure/"
 mentions: "modules/applications/"
 why: >
   The rule refuses a chart moved in any of its trees. One this does not ask
