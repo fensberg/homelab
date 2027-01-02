@@ -46,8 +46,8 @@ https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd
 https://github.com/cilium/cilium-cli/releases/download/v0.20.3/cilium-linux-amd64.tar.gz --hash=sha256:b987ad0d195310d3fc96553aa7bcd41d1e97b64713ecdfee3eb48dd27e1ec7d7
 # [end]
 
-# [fetch: cloudflared CLOUDFLARED_VERSION=2026.9.1]
-https://github.com/cloudflare/cloudflared/releases/download/2026.9.1/cloudflared-linux-amd64 --hash=sha256:03f1f25d1cc93b9ad6c60569d44060bc4f17ed97075760ed8cfca4b12dcd68cc
+# [fetch: cloudflared CLOUDFLARED_VERSION=2026.12.2]
+https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64 --hash=sha256:758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2
 # [end]
 
 # [fetch: conftest CONFTEST_VERSION=0.71.1]
