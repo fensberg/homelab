@@ -1,0 +1,46 @@
+---
+# Switches Tuppr off: its key first, and then what would use it. A machine it is
+# half way through stays closed to new work until it is on again, which is when
+# it goes on with it.
+- name: Have Talos take its key away
+  kubernetes.core.k8s:
+    api_version: talos.dev/v1alpha1
+    kind: ServiceAccount
+    namespace: "{{ tuppr_namespace }}"
+    name: "{{ tuppr_key }}"
+    state: absent
+    wait: true
+  register: taken_away
+  # The API server that is asked may be the one that is restarting.
+  until: taken_away is succeeded
+  retries: 10
+  delay: "{{ watch_every }}"
+
+- name: Stop it
+  ansible.builtin.command:
+    argv:
+      [
+        kubectl,
+        "--namespace={{ tuppr_namespace }}",
+        scale,
+        deployment/tuppr,
+        --replicas=0,
+      ]
+  register: stopped
+  until: stopped.rc == 0
+  retries: 10
+  delay: "{{ watch_every }}"
+  changed_when: true
+
+- name: Wait until the key itself is gone
+  ansible.builtin.command:
+    argv:
+      [
+        kubectl,
+        "--namespace={{ tuppr_namespace }}",
+        wait,
+        "secret/{{ tuppr_key }}",
+        --for=delete,
+        --timeout=2m,
+      ]
+  changed_when: false

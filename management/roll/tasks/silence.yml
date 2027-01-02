@@ -1,0 +1,29 @@
+---
+# The alerts that machines raise while they are down, silenced by each one's
+# name and address and only for so long. `silenced` is the machines, each with
+# its `name` and `address`, `silenced_for` how long, and `silenced_by` who asks,
+# which is how lift.yml finds them again, also from another job.
+- name: Silence their alerts
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - exec
+      - --namespace={{ alertmanager_namespace }}
+      - "{{ alertmanager_pod }}"
+      - --container=alertmanager
+      - --
+      - amtool
+      - silence
+      - add
+      - --alertmanager.url=http://localhost:9093
+      - --author={{ silenced_by }}
+      - --duration={{ silenced_for }}
+      - --comment={{ item.0.name }} is being taken down on purpose.
+      - "{{ item.1 }}{{ '=~' ~ ((item.0.address | regex_escape ~ '(:.*)?') | to_json) if item.1 == 'instance' else '=' ~ (item.0.name | to_json) }}"
+  environment:
+    KUBECONFIG: "{{ kubeconfig }}"
+  changed_when: true
+  # An alert names a machine by its name or by its address.
+  loop: "{{ silenced | product(['node', 'instance']) | list }}"
+  loop_control:
+    label: "{{ item.0.name }} by {{ item.1 }}"

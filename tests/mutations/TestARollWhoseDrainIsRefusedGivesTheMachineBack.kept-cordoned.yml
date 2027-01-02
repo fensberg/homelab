@@ -1,5 +1,5 @@
 guard: TestARollWhoseDrainIsRefusedGivesTheMachineBack
-file: management/roll/talos-upgrade.yml
+file: management/roll/roll.yml
 find: "          when: not (drained | default(false))\n"
 replace: "          when: false\n"
 mentions: left cordoned although its drain was refused

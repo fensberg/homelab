@@ -25,11 +25,11 @@ import (
 	"homelab/tests/parsed"
 )
 
-// The machine roll, run for real against a cluster that holds no machines.
+// The roll, run for real against a cluster that holds no machines.
 //
-// WHY. The roll takes a site's machines down one at a time, after a merge, with
+// WHY. The roll takes a site's workers down one at a time, after a merge, with
 // nobody watching. Every refusal it makes before touching anything is the
-// whole of what keeps a bad version from becoming an outage, and none of them
+// whole of what keeps a bad moment from becoming an outage, and none of them
 // would be missed by a run that went well: a roll that skipped the etcd check
 // rolls a healthy site exactly as before. So each refusal is run against a
 // site that should trip it, and the roll is held to touching nothing.
@@ -37,16 +37,17 @@ import (
 // HOW, without an estate. The cluster is Kubernetes' own store and API server
 // under kwokctl, the same as the engineer's trial, with no kubelet and no
 // controllers: a node is Ready, and on a version, because the test says so.
-// talosctl is a stand-in that records what it was asked and, asked to
-// upgrade, moves the node's reported version as a machine would. The clock is
-// a stand-in for `date`, and GitHub, Prometheus and Alertmanager are one
-// local server that answers as each case says. Everything else - the play,
-// kubernetes.core's drain, the eviction API, the events - is real.
+// talosctl is a stand-in that records what it was asked, and GitHub, Prometheus
+// and Alertmanager are one local server that answers as each case says.
+// Everything else - the play, kubernetes.core's drain, the eviction API, the
+// events - is real.
 //
 // The play is copied into a scratch tree beside an application of the test's
 // own, so what it reads of applications is this test's and not the estate's.
+// An upgrade, which is the other play beside it, is run the same way
+// (upgrade_play_test.go).
 //
-// covers: ansible:management/roll/talos-upgrade.yml
+// covers: ansible:management/roll/roll.yml
 
 // rollMachine is one node as the case sets it up.
 type rollMachine struct {
@@ -66,31 +67,30 @@ type rollCase struct {
 	backup       bool              // a workload declares a backup and has a pod
 	noApps       bool              // nowhere the applications are kept is there to read
 	noneGiven    bool              // the applications are kept, and there are none
-	upgradeFails bool
-	tierFails    bool     // the integration tier does not pass
-	replace      []string // the workers a converge says to replace, by key
-	attached     string   // a node a volume stays attached to
-	guarded      string   // a node with a pod whose disruption budget refuses its eviction at first
-	drainTimeout string   // how long a drain waits on a budget; empty is the play's own
-	keeps        int      // how many workers, from 200, the site's config keeps
-	retireOnly   bool     // run as it is before a converge
-	noPools      bool     // the site's config says nothing of its workers
-	sigstoreDown bool     // Sigstore does not answer
+	tierFails    bool              // the integration tier does not pass
+	replace      []string          // the workers a converge says to replace, by key
+	attached     string            // a node a volume stays attached to
+	guarded      string            // a node with a pod whose disruption budget refuses its eviction at first
+	drainTimeout string            // how long a drain waits on a budget; empty is the play's own
+	keeps        int               // how many workers, from 200, the site's config keeps
+	retireOnly   bool              // run as it is before a converge
+	noPools      bool              // the site's config says nothing of its workers
+	sigstoreDown bool              // Sigstore does not answer
+	tuppr        string            // how Tuppr takes an upgrade: gives-up, refuses, deaf, or as it should
 }
 
 func baseRollCase() rollCase {
 	return rollCase{
 		machines: []rollMachine{
-			{"cp-100", "10.0.0.100", "v1.13.9", true, true, false},
-			{"wk-200", "10.0.0.200", "v1.13.9", true, false, false},
-			{"wk-201", "10.0.0.201", "v1.13.9", true, false, false},
+			{"cp-100", "10.0.0.100", "v1.13.11", true, true, false},
+			{"wk-200", "10.0.0.200", "v1.13.11", true, false, false},
+			{"wk-201", "10.0.0.201", "v1.13.11", true, false, false},
 			{"wk-202", "10.0.0.202", "v1.13.11", true, false, false},
 			// The converge rebuilds a zone's machine, so the roll leaves it be.
 			{"dmz-100", "10.0.10.100", "v1.13.9", true, false, true},
 		},
 		want: map[string]string{
 			asbuilt.TalosVersionKey: "v1.13.11",
-			"talos_upgrades_from":   "v1.13",
 			"kubernetes_version":    "1.36.3",
 			"installer_image":       "factory.example/installer/abc:v1.13.11",
 		},
@@ -108,8 +108,11 @@ type rollWorld struct {
 	mu         sync.Mutex
 	c          rollCase
 	dispatched int
-	silenced   int
-	unsilenced int
+	// silences is what holds, each by its id with who asked for it.
+	silences map[string]string
+	silenced int
+	// said is what happened, in order, as the cases look at it.
+	said []string
 	// askedSigstore is how often the play asked whether Sigstore answers.
 	askedSigstore int
 }
@@ -138,9 +141,20 @@ func (w *rollWorld) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		rw.WriteHeader(http.StatusUnsupportedMediaType)
 	case r.URL.Path == "/api/v2/silences" && r.Method == http.MethodPost:
 		w.silenced++
-		fmt.Fprintf(rw, `{"silenceID": "s-%d"}`, w.silenced)
+		id := fmt.Sprintf("s-%d", w.silenced)
+		if w.silences == nil {
+			w.silences = map[string]string{}
+		}
+		w.silences[id] = r.URL.Query().Get("by")
+		fmt.Fprintf(rw, `{"silenceID": "%s"}`, id)
+	case r.URL.Path == "/api/v2/silences":
+		for id, by := range w.silences {
+			if by == r.URL.Query().Get("by") {
+				fmt.Fprintln(rw, id)
+			}
+		}
 	case before == "silence" && r.Method == http.MethodDelete:
-		w.unsilenced++
+		delete(w.silences, last)
 	case last == "timestamp.json":
 		w.askedSigstore++
 		if w.c.sigstoreDown {
@@ -150,6 +164,7 @@ func (w *rollWorld) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(rw, `{"signed": {"_type": "timestamp"}}`)
 	case last == "dispatches":
 		w.dispatched++
+		w.said = append(w.said, "tests")
 		rw.WriteHeader(http.StatusNoContent)
 	case last == "runs":
 		fmt.Fprint(rw, `{"workflow_runs": [{"id": 9}]}`)
@@ -170,13 +185,21 @@ type rollSite struct {
 	env             []string
 }
 
-// rollKinds are the kinds the roll reads that a bare API server does not
-// have: Flux's layers and the database's operator. Each is defined to hold
-// anything; its plural is its kind's, as Kubernetes makes them.
-var rollKinds = []struct{ group, version, kind string }{
-	{"kustomize.toolkit.fluxcd.io", "v1", flux.Kustomization},
-	{"helm.toolkit.fluxcd.io", "v2", "HelmRelease"},
-	{"postgresql.cnpg.io", "v1", "Cluster"},
+// rollKinds are the kinds the plays read that a bare API server does not have:
+// Flux's layers, the database's operator, and for an upgrade Tuppr's orders and
+// the object Talos makes a key for. Each is defined to hold anything; its plural
+// is its kind's, as Kubernetes makes them. One with `says` has a status of its
+// own, which changes without the object counting as changed.
+var rollKinds = []struct {
+	group, version, kind, scope string
+	says                        bool
+}{
+	{"kustomize.toolkit.fluxcd.io", "v1", flux.Kustomization, "Namespaced", true},
+	{"helm.toolkit.fluxcd.io", "v2", "HelmRelease", "Namespaced", false},
+	{"postgresql.cnpg.io", "v1", "Cluster", "Namespaced", false},
+	{"tuppr.home-operations.com", "v1alpha1", "TalosUpgrade", "Cluster", true},
+	{"tuppr.home-operations.com", "v1alpha1", "KubernetesUpgrade", "Cluster", true},
+	{"talos.dev", "v1alpha1", capacity.KindServiceAccount, "Namespaced", false},
 }
 
 func resourceOf(group, kind string) string { return strings.ToLower(kind) + "s." + group }
@@ -208,13 +231,17 @@ func startRollSite(t *testing.T) *rollSite {
 	s := &rollSite{dir: trial.Dir, kubeconfig: trial.Kubeconfig, env: trial.Env}
 	wait := []string{"wait", "--for=condition=Established", "--timeout=60s"}
 	for _, k := range rollKinds {
+		subresources := ""
+		if k.says {
+			subresources = `, "subresources": {"status": {}}`
+		}
 		s.apply(t, fmt.Sprintf(`{"apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResourceDefinition",
 			"metadata": {"name": "%s"},
-			"spec": {"group": "%s", "scope": "Namespaced",
+			"spec": {"group": "%s", "scope": "%s",
 				"names": {"plural": "%ss", "singular": "%s", "kind": "%s"},
-				"versions": [{"name": "%s", "served": true, "storage": true,
+				"versions": [{"name": "%s", "served": true, "storage": true%s,
 					"schema": {"openAPIV3Schema": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}}}]}}`,
-			resourceOf(k.group, k.kind), k.group, strings.ToLower(k.kind), strings.ToLower(k.kind), k.kind, k.version))
+			resourceOf(k.group, k.kind), k.group, k.scope, strings.ToLower(k.kind), strings.ToLower(k.kind), k.kind, k.version, subresources))
 		wait = append(wait, "crd/"+resourceOf(k.group, k.kind))
 	}
 	s.kubectl(t, wait...)
@@ -340,21 +367,15 @@ type rollResult struct {
 	contractor []string
 }
 
-// upgraded is each address the roll upgraded, in order.
-func (r rollResult) upgraded() []string {
-	var out []string
-	for _, c := range r.talos {
-		if strings.Contains(c, " upgrade ") {
-			out = append(out, strings.Fields(c)[3])
-		}
-	}
-	return out
-}
-
 func (s *rollSite) roll(t *testing.T, c rollCase) rollResult {
 	t.Helper()
 	s.prepare(t, c)
-	world := &rollWorld{c: c}
+	return s.play(t, c, &rollWorld{c: c}, "roll.yml")
+}
+
+// play runs one of the directory's plays against the site as it stands.
+func (s *rollSite) play(t *testing.T, c rollCase, world *rollWorld, playbook string) rollResult {
+	t.Helper()
 	// GitHub, over TLS as the real one is, with a certificate the play is
 	// told to trust.
 	github := httptest.NewTLSServer(world)
@@ -412,10 +433,6 @@ func (s *rollSite) roll(t *testing.T, c rollCase) rollResult {
 	if err := os.WriteFile(etcd, []byte(c.etcd), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	fails := ""
-	if c.upgradeFails {
-		fails = "exit 1"
-	}
 	// The machines by the last number of their address, for the stand-in
 	// contractor to build one again as the node it was.
 	converges := filepath.Join(scratch, "contractor-calls")
@@ -453,10 +470,11 @@ kubectl patch node "$name" --subresource=status --type=merge -p "{\"status\": {\
 if [ "$1" = exec ]; then
   pod=""; while [ "$1" != -- ]; do case "$1" in statefulset/*) pod="$1" ;; esac; shift; done; shift
   [ "$pod" = statefulset/alertmanager-kube-prometheus-stack-alertmanager ] && [ "$1" = amtool ] || { echo "error: only amtool in Alertmanager's pod is run here: $pod $1" >&2; exit 1; }
-  shift; verb="$1 $2"; shift 2; matchers=""; ids=()
+  shift; verb="$1 $2"; shift 2; matchers=""; ids=(); by=""
   for a in "$@"; do
     case "$a" in
-      --alertmanager.url=http://localhost:9093|--author=*|--duration=*|--comment=*) ;;
+      --author=*|--created-by=*) by="${a#*=}" ;;
+      --alertmanager.url=http://localhost:9093|--duration=*|--comment=*|--quiet) ;;
       -*) echo "amtool: error: unknown flag $a" >&2; exit 1 ;;
       *=~\"*\"|*=\"*\") matchers="$matchers{\"name\": \"${a%%=*}\"}," ;;
       *) ids+=("$a") ;;
@@ -465,11 +483,28 @@ if [ "$1" = exec ]; then
   case "$verb" in
     "silence add")
       [ -n "$matchers" ] && [ ${#ids[@]} = 0 ] || { echo "amtool: error: no quoted matcher" >&2; exit 1; }
-      curl -fsS -X POST -H 'Content-Type: application/json' --data-binary "{\"matchers\": [${matchers%,}]}" "` + monitoring.URL + `/api/v2/silences" | sed -E 's/.*"silenceID": *"([^"]*)".*/\1/' ;;
-    "silence expire") exec curl -fsS -X DELETE "` + monitoring.URL + `/api/v2/silence/${ids[0]}" ;;
+      curl -fsS -X POST -H 'Content-Type: application/json' --data-binary "{\"matchers\": [${matchers%,}]}" "` + monitoring.URL + `/api/v2/silences?by=$by" | sed -E 's/.*"silenceID": *"([^"]*)".*/\1/' ;;
+    "silence query") exec curl -fsS "` + monitoring.URL + `/api/v2/silences?by=$by" ;;
+    "silence expire")
+      [ ${#ids[@]} -gt 0 ] || { echo "amtool: error: no silence IDs specified" >&2; exit 1; }
+      for id in "${ids[@]}"; do curl -fsS -X DELETE "` + monitoring.URL + `/api/v2/silence/$id" || exit 1; done ;;
     *) echo "amtool: error: $verb" >&2; exit 1 ;;
   esac
   exit
+fi
+if [ "$1 $2" = "create --dry-run=server" ]; then
+  # What Kubernetes does with an order it is not to keep: it asks Tuppr, when
+  # Tuppr can be reached, and takes it when it cannot.
+  order="$(cat)"
+  ` + realKubectl + ` get talosupgrade first-machine -o json | grep -q '"tuppr.home-operations.com/suspend"' || { echo "asked while it could begin" >&2; exit 3; }
+  case "` + c.tuppr + `" in
+    deaf) exit 0 ;;
+    refuses) why="unsupported upgrade: host version is too old to upgrade" ;;
+    *) why="" ;;
+  esac
+  [[ $order != *'"kind": ""'* ]] || why="healthChecks[0]: kind cannot be empty"
+  [ -z "$why" ] || { echo "Error from server (Forbidden): admission webhook denied the request: $why" >&2; exit 1; }
+  exit 0
 fi
 if [ "$2" = --raw ]; then
   path="$3"
@@ -493,12 +528,6 @@ address="$4"; shift 4
 case "$1 ${2:-}" in
   "kubeconfig --force") cp "` + s.kubeconfig + `" "$3" ;;
   "etcd members") cat ` + etcd + ` ;;
-  upgrade*)
-    ` + fails + `
-    image=""; while [ $# -gt 0 ]; do [ "$1" = --image ] && image="$2"; shift; done
-    node=$(KUBECONFIG=` + s.kubeconfig + ` kubectl get nodes -o jsonpath="{range .items[?(@.status.addresses[0].address=='$address')]}{.metadata.name}{end}")
-    KUBECONFIG=` + s.kubeconfig + ` kubectl patch node "$node" --subresource=status --type=merge \
-      -p "{\"status\": {\"nodeInfo\": {\"osImage\": \"Talos (${image##*:})\"}}}" >/dev/null ;;
 esac
 `,
 	}
@@ -534,7 +563,7 @@ esac
 		"ANSIBLE_NOCOLOR=1",
 		"ANSIBLE_LOCALHOST_WARNING=False",
 		"ANSIBLE_INVENTORY_UNPARSED_WARNING=False",
-	}}, "ansible-playbook", append([]string{"talos-upgrade.yml",
+	}}, "ansible-playbook", append([]string{playbook, "-e", "watch_every=1",
 		"-e", "github_host=" + strings.TrimPrefix(github.URL, "https://"), "-e", "github_ca=" + ca,
 		"-e", "sigstore_signers=" + github.URL + "/timestamp.json", "-e", "sigstore_ca=" + ca,
 		"-e", "volume_detach_tries=2", "-e", "volume_detach_delay=0"}, drainTimeout(c)...)...)
@@ -553,6 +582,11 @@ esac
 			if l != "" {
 				replaced = append(replaced, l)
 			}
+		}
+	}
+	for _, c := range talos {
+		if strings.Contains(c, " upgrade") {
+			t.Errorf("Tuppr moves a machine to another version and nothing else may, and the play asked Talos for it: %s", c)
 		}
 	}
 	return rollResult{string(out), string(gh), err, talos, world, replaced}
@@ -585,15 +619,15 @@ func copyRollPlay(t *testing.T) (*parsed.Tree, string) {
 	tree := repository(t)
 	var dir string
 	for _, rel := range tree.Files(t) {
-		if path.Base(rel) == "talos-upgrade.yml" {
+		if path.Base(rel) == "roll.yml" {
 			if dir != "" {
-				t.Fatalf("two files are called talos-upgrade.yml, so which is the roll is not decided: %s and %s", dir, rel)
+				t.Fatalf("two files are called roll.yml, so which is the roll is not decided: %s and %s", dir, rel)
 			}
 			dir = path.Dir(rel)
 		}
 	}
 	if dir == "" {
-		t.Fatal("no file is called talos-upgrade.yml, so there is no roll to run")
+		t.Fatal("no file is called roll.yml, so there is no roll to run")
 	}
 	var files []string
 	for _, rel := range tree.Files(t) {
@@ -617,129 +651,27 @@ func (s *rollSite) nodeState(t *testing.T) map[string]string {
 	return state
 }
 
-func TestTheRollMovesEveryMachineInOrderAndHoldsTheSiteToItsHealth(t *testing.T) {
-	extraHeavy(t, rollIsHeavy)
-	s := startRollSite(t)
-	r := s.roll(t, baseRollCase())
-	if r.err != nil {
-		t.Fatalf("the roll failed on a site fit to be rolled: %v\n%s", r.err, r.out)
-	}
-	// Workers before control planes, the first worker the canary; the
-	// runner's machine is already there.
-	if got, want := strings.Join(r.upgraded(), " "), "10.0.0.200 10.0.0.201 10.0.0.100"; got != want {
-		t.Errorf("the roll upgraded %q, want %q", got, want)
-	}
-	var defragged []string
-	for _, c := range r.talos {
-		if strings.HasSuffix(c, " etcd defrag") {
-			defragged = append(defragged, strings.Fields(c)[3])
-		}
-		if strings.Contains(c, " upgrade ") && !strings.Contains(c, "--image factory.example/installer/abc:v1.13.11") {
-			t.Errorf("a machine was upgraded to something other than the cluster's installer image: %s", c)
-		}
-	}
-	if strings.Join(defragged, " ") != "10.0.0.100" {
-		t.Errorf("etcd was defragmented on %v, want only the control plane", defragged)
-	}
-	for name, state := range s.nodeState(t) {
-		want := "Talos (v1.13.11)/"
-		if name == "dmz-100" {
-			want = "Talos (v1.13.9)/"
-		}
-		if state != want {
-			t.Errorf("%s ended as %q, want %q", name, state, want)
-		}
-	}
-	// The integration tier with the canary in the site, and once at the end.
-	if r.world.dispatched != 2 {
-		t.Errorf("the integration tier was run %d times, want 2: on the canary and after the roll", r.world.dispatched)
-	}
-	// A roll past its last machine is on none, so a stop after it names
-	// none (#1001).
-	if got := outputValue(r.output, "machine"); got != "" {
-		t.Errorf("the roll moved every machine and still said it was on %q, so a stop after them would name a machine as left cordoned: %q", got, r.output)
-	}
-	if r.world.silenced != 6 || r.world.unsilenced != 6 {
-		t.Errorf("%d silences were made and %d lifted, want two for each of three machines, all lifted", r.world.silenced, r.world.unsilenced)
-	}
-	events := s.kubectl(t, "get", "events", "-n", "default", "-o", `jsonpath={range .items[*]}{.involvedObject.name}:{.reason}{"\n"}{end}`)
-	for _, m := range []string{"wk-200", "wk-201", "cp-100"} {
-		for _, reason := range []string{"MachineRollStarted", "MachineRollFinished"} {
-			if !strings.Contains(events, m+":"+reason) {
-				t.Errorf("no %s event on %s:\n%s", reason, m, events)
-			}
-		}
-	}
-}
-
 func TestTheRollHandsItsOwnMachineToTheNextJob(t *testing.T) {
-	extraHeavy(t, rollIsHeavy)
+	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
 	c := baseRollCase()
 	c.runner = "wk-201"
+	c.replace = []string{"201", "202"}
 	r := s.roll(t, c)
 	if r.err != nil {
 		t.Fatalf("the roll failed: %v\n%s", r.err, r.out)
 	}
-	if got, want := strings.Join(r.upgraded(), " "), "10.0.0.200 10.0.0.100"; got != want {
-		t.Errorf("the roll upgraded %q, want %q and its own machine left to the next job", got, want)
+	if got := strings.Join(r.contractor, ", "); got != "replace 202 absent" {
+		t.Errorf("the converges were %q, want the other worker replaced and its own machine left to the next job", got)
 	}
-	if state := s.nodeState(t)["wk-201"]; state != "Talos (v1.13.9)/true" {
-		t.Errorf("the machine the job ran on ended as %q, want cordoned and not upgraded", state)
+	if state := s.nodeState(t)["wk-201"]; !strings.HasSuffix(state, "/true") {
+		t.Errorf("the machine the job ran on ended as %q, want it cordoned", state)
 	}
 	if !strings.Contains(r.output, "handed_over=true") {
 		t.Errorf("the run did not say it handed over, so no second job finishes it: %q", r.output)
 	}
-	if r.world.dispatched != 1 {
-		t.Errorf("the integration tier was run %d times, want once, on the canary: the site is not whole until the next job", r.world.dispatched)
-	}
-}
-
-func TestAMachineThatWillNotUpgradeStopsTheRollAndStaysCordoned(t *testing.T) {
-	heavy(t, rollIsHeavy)
-	s := startRollSite(t)
-	c := baseRollCase()
-	c.upgradeFails = true
-	r := s.roll(t, c)
-	if r.err == nil {
-		t.Fatalf("a machine that would not upgrade did not stop the roll:\n%s", r.out)
-	}
-	if got := strings.Join(r.upgraded(), " "); got != "10.0.0.200" {
-		t.Errorf("the roll tried %q after a machine failed, want it to stop at the first", got)
-	}
-	if state := s.nodeState(t)["wk-200"]; !strings.HasSuffix(state, "/true") {
-		t.Errorf("the machine that failed ended as %q, want it left cordoned", state)
-	}
-	if !strings.Contains(r.output, "touched=true") || !strings.Contains(r.output, "machine=wk-200") {
-		t.Errorf("the run did not say it had touched wk-200, so the workflow would answer it as a refusal: %q", r.output)
-	}
-	if !strings.Contains(r.output, "cordoned=true") {
-		t.Errorf("the run did not say it left wk-200 cordoned, so the workflow would report a broken machine as given back: %q", r.output)
-	}
-}
-
-// The first worker is the only machine that meets a new version before the
-// rest do, so a version the integration tier fails on stops there.
-func TestAVersionTheCanaryFailsItsTestsOnReachesNoOtherMachine(t *testing.T) {
-	heavy(t, rollIsHeavy)
-	s := startRollSite(t)
-	c := baseRollCase()
-	c.tierFails = true
-	r := s.roll(t, c)
-	if r.err == nil {
-		t.Fatalf("the integration tier failed with the canary in the site and did not stop the roll:\n%s", r.out)
-	}
-	if got := strings.Join(r.upgraded(), " "); got != "10.0.0.200" {
-		t.Errorf("the roll upgraded %q, want the canary and nothing after it", got)
-	}
-	if !strings.Contains(r.out, "did not pass against the site") {
-		t.Errorf("the roll did not say the integration tier is what stopped it:\n%s", r.out)
-	}
-	if state := s.nodeState(t)["wk-200"]; !strings.HasSuffix(state, "/true") {
-		t.Errorf("the canary ended as %q, want it cordoned, which is what the run reports", state)
-	}
-	if !strings.Contains(r.output, "machine=wk-200") || !strings.Contains(r.output, "cordoned=true") {
-		t.Errorf("the run did not say it left wk-200 cordoned: %q", r.output)
+	if r.world.dispatched != 0 {
+		t.Errorf("the integration tier was run %d times, and the site is not whole until the next job", r.world.dispatched)
 	}
 }
 
@@ -749,7 +681,7 @@ func TestAVersionTheCanaryFailsItsTestsOnReachesNoOtherMachine(t *testing.T) {
 func TestARollWhoseDrainIsRefusedGivesTheMachineBack(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
-	c := allOnTheVersion()
+	c := baseRollCase()
 	c.replace = []string{"200"}
 	// A budget that never allows the eviction, and a drain that waits on it
 	// only briefly.
@@ -774,34 +706,29 @@ func TestARollWhoseDrainIsRefusedGivesTheMachineBack(t *testing.T) {
 }
 
 // A machine that starts while Sigstore is down starts no runner until it is
-// back, so none is restarted then: not upgraded and not built again. It was
+// back, so none is built again then. It was
 // drained and nothing on it changed, so it has its work back (epoch 18).
 func TestARollRestartsNoMachineWhileSigstoreIsDown(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
-	for name, c := range map[string]rollCase{
-		"an upgrade":    baseRollCase(),
-		"a replacement": func() rollCase { c := allOnTheVersion(); c.replace = []string{"200"}; return c }(),
-	} {
-		t.Run(name, func(t *testing.T) {
-			c.sigstoreDown = true
-			r := s.roll(t, c)
-			if r.err == nil || !strings.Contains(r.out, "Sigstore does not answer") {
-				t.Fatalf("the roll was not refused as that: %v\n%s", r.err, r.out)
-			}
-			if up := r.upgraded(); len(up) > 0 || len(r.contractor) > 0 {
-				t.Errorf("a machine was restarted while Sigstore was down: upgraded %v, replaced %v", up, r.contractor)
-			}
-			if state := s.nodeState(t)["wk-200"]; strings.HasSuffix(state, "/true") {
-				t.Errorf("wk-200 ended as %q, left cordoned although nothing on it changed", state)
-			}
-			if !strings.Contains(r.output, "cordoned=false") {
-				t.Errorf("the run did not say it gave wk-200 back: %q", r.output)
-			}
-			if r.world.askedSigstore != 1 {
-				t.Errorf("Sigstore was asked %d times, want once: a refusal is not retried", r.world.askedSigstore)
-			}
-		})
+	c := baseRollCase()
+	c.replace = []string{"200"}
+	c.sigstoreDown = true
+	r := s.roll(t, c)
+	if r.err == nil || !strings.Contains(r.out, "Sigstore does not answer") {
+		t.Fatalf("the roll was not refused as that: %v\n%s", r.err, r.out)
+	}
+	if len(r.contractor) > 0 {
+		t.Errorf("a machine was built again while Sigstore was down: %v", r.contractor)
+	}
+	if state := s.nodeState(t)["wk-200"]; strings.HasSuffix(state, "/true") {
+		t.Errorf("wk-200 ended as %q, left cordoned although nothing on it changed", state)
+	}
+	if !strings.Contains(r.output, "cordoned=false") {
+		t.Errorf("the run did not say it gave wk-200 back: %q", r.output)
+	}
+	if r.world.askedSigstore != 1 {
+		t.Errorf("Sigstore was asked %d times, want once: a refusal is not retried", r.world.askedSigstore)
 	}
 }
 
@@ -814,22 +741,11 @@ func TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing(t *testing.T) {
 		says   string
 	}{
 		"a node not Ready": {func(c *rollCase) { c.machines[2].ready = false }, "Not Ready: wk-201"},
-		"a minor version skipped": {func(c *rollCase) {
-			for i := range c.machines[:3] {
-				c.machines[i].version = "v1.11.4"
-			}
-		}, "will not move from"},
-		"a minor version moved backwards": {func(c *rollCase) { c.machines[1].version = "v1.14.0" }, "will not move from"},
-		"a minor version moved without saying so": {func(c *rollCase) {
-			c.want[asbuilt.TalosVersionKey], c.want["installer_image"] = "v1.14.0", "factory.example/installer/abc:v1.14.0"
-			c.want["talos_upgrades_from"] = "v1.14"
-			c.machines[3].version, c.machines[4].version = "v1.14.0", "v1.14.0"
-		}, "will not move from"},
-		"a bump that says it crosses two minor versions": {func(c *rollCase) {
-			c.want[asbuilt.TalosVersionKey], c.want["installer_image"] = "v1.15.0", "factory.example/installer/abc:v1.15.0"
-			c.machines[3].version, c.machines[4].version = "v1.15.0", "v1.15.0"
-		}, "must be that version's own minor, or the one"},
-		"an etcd member that does not vote": {func(c *rollCase) { c.etcd = strings.Replace(c.etcd, "   false\n", "   true\n", 1) }, "not voting"},
+		// A worker is built at what the release declares. The order it is under
+		// still names the version before, and Tuppr would take it back.
+		"an upgrade of Talos that is unfinished":      {func(c *rollCase) { c.machines[0].version = "v1.13.9" }, "An upgrade is unfinished: cp-100"},
+		"an upgrade of Kubernetes that is unfinished": {func(c *rollCase) { c.want["kubernetes_version"] = "1.36.4" }, "An upgrade is unfinished: cp-100"},
+		"an etcd member that does not vote":           {func(c *rollCase) { c.etcd = strings.Replace(c.etcd, "   false\n", "   true\n", 1) }, "not voting"},
 		"an etcd member missing": {func(c *rollCase) {
 			c.machines = append(c.machines, rollMachine{"cp-101", "10.0.0.101", "v1.13.11", true, true, false})
 		}, "for 2 control planes"},
@@ -839,6 +755,7 @@ func TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := baseRollCase()
+			c.replace = []string{"200"}
 			tc.change(&c)
 			r := s.roll(t, c)
 			if r.err == nil {
@@ -847,11 +764,11 @@ func TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing(t *testing.T) {
 			if !strings.Contains(r.out, tc.says) {
 				t.Errorf("the refusal does not say %q:\n%s", tc.says, r.out)
 			}
-			if up := r.upgraded(); len(up) > 0 {
-				t.Errorf("machines were upgraded before the refusal: %v", up)
+			if len(r.contractor) > 0 {
+				t.Errorf("a worker was replaced: %v", r.contractor)
 			}
 			if strings.Contains(r.output, "touched=true") {
-				t.Error("a refusal said it had touched a machine, so the workflow would offer a revert of a roll that never began")
+				t.Error("a refusal said it had touched a machine, so the workflow would report a roll that never began as one that stopped")
 			}
 			for node, state := range s.nodeState(t) {
 				if strings.HasSuffix(state, "/true") {
@@ -867,34 +784,13 @@ func TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing(t *testing.T) {
 func TestTheRollDoesNothingWithNothingBehind(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
-	current := baseRollCase()
-	for i := range current.machines {
-		// A zone's machine behind is the converge's to rebuild, and is
-		// nothing for the roll to do.
-		if !current.machines[i].untrusted {
-			current.machines[i].version = "v1.13.11"
-		}
-	}
-	r := s.roll(t, current)
-	if r.err != nil || len(r.upgraded()) != 0 || r.world.dispatched != 0 {
-		t.Errorf("with nothing behind the roll failed (%v), upgraded %v or ran the integration tier %d times:\n%s",
-			r.err, r.upgraded(), r.world.dispatched, r.out)
-	}
-}
-
-// A bump across a minor version that says so moves the machines forward.
-func TestARollAcrossAMinorVersionThatSaysSoGoesAhead(t *testing.T) {
-	heavy(t, rollIsHeavy)
-	s := startRollSite(t)
 	c := baseRollCase()
-	c.want[asbuilt.TalosVersionKey], c.want["installer_image"] = "v1.14.0", "factory.example/installer/abc:v1.14.0"
-	c.machines[3].version, c.machines[4].version = "v1.14.0", "v1.14.0"
+	// Another version is Tuppr's to bring, and nothing for the roll to do.
+	c.want[asbuilt.TalosVersionKey] = "v1.14.0"
 	r := s.roll(t, c)
-	if r.err != nil {
-		t.Fatalf("a declared minor bump was refused: %v\n%s", r.err, r.out)
-	}
-	if got := strings.Join(r.upgraded(), " "); got != "10.0.0.200 10.0.0.201 10.0.0.100" {
-		t.Errorf("the roll upgraded %q", got)
+	if r.err != nil || len(r.contractor) != 0 || r.world.silenced != 0 || r.world.dispatched != 0 {
+		t.Errorf("with nothing behind the roll failed (%v), replaced %v, silenced something or ran the integration tier %d times:\n%s",
+			r.err, r.contractor, r.world.dispatched, r.out)
 	}
 }
 
@@ -906,33 +802,24 @@ func TestARollOfASiteThatRunsNoApplicationGoesAhead(t *testing.T) {
 	s := startRollSite(t)
 	c := baseRollCase()
 	c.noneGiven = true
+	c.replace = []string{"200"}
 	r := s.roll(t, c)
 	if r.err != nil {
 		t.Fatalf("a site with no application was refused a roll: %v\n%s", r.err, r.out)
 	}
-	if len(r.upgraded()) == 0 {
-		t.Errorf("nothing was upgraded:\n%s", r.out)
+	if len(r.contractor) == 0 {
+		t.Errorf("nothing was replaced:\n%s", r.out)
 	}
-}
-
-// allOnTheVersion is the base site with every machine on the version it
-// should run, so nothing is behind but what a converge names.
-func allOnTheVersion() rollCase {
-	c := baseRollCase()
-	for i := range c.machines {
-		c.machines[i].version = c.want[asbuilt.TalosVersionKey]
-	}
-	return c
 }
 
 // Workers a converge says are behind their pool are replaced one at a time,
-// each drained and its node gone before it is built again; nothing is
-// upgraded, and each comes back Ready and taking work (epoch 05, "Replacing a worker that is
-// behind its pool").
+// each drained and its node gone before it is built again, and each comes back
+// Ready and taking work (epoch 05, "Replacing a worker that is behind its
+// pool").
 func TestARollReplacesEachWorkerBehindItsPoolOneAtATime(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
-	c := allOnTheVersion()
+	c := baseRollCase()
 	c.replace = []string{"200", "201"}
 	r := s.roll(t, c)
 	if r.err != nil {
@@ -941,8 +828,24 @@ func TestARollReplacesEachWorkerBehindItsPoolOneAtATime(t *testing.T) {
 	if got := strings.Join(r.contractor, ", "); got != "replace 200 absent, replace 201 absent" {
 		t.Errorf("the converges were %q, want each worker replaced once, in order, after its node was drained and gone", got)
 	}
-	if up := r.upgraded(); len(up) > 0 {
-		t.Errorf("machines were upgraded when only replacements were asked for: %v", up)
+	if r.world.dispatched != 1 {
+		t.Errorf("the integration tier was run %d times, want once, after the roll", r.world.dispatched)
+	}
+	// A roll past its last machine is on none, so a stop after it names
+	// none (#1001).
+	if got := outputValue(r.output, "machine"); got != "" {
+		t.Errorf("the roll replaced every worker and still said it was on %q, so a stop after them would name a machine as left cordoned: %q", got, r.output)
+	}
+	if r.world.silenced != 4 || len(r.world.silences) != 0 {
+		t.Errorf("%d silences were made and %d still hold, want two for each of two machines, all lifted", r.world.silenced, len(r.world.silences))
+	}
+	events := s.kubectl(t, "get", "events", "-n", "default", "-o", `jsonpath={range .items[*]}{.involvedObject.name}:{.reason}{"\n"}{end}`)
+	for _, m := range []string{"wk-200", "wk-201"} {
+		for _, reason := range []string{"MachineRollStarted", "MachineRollFinished"} {
+			if !strings.Contains(events, m+":"+reason) {
+				t.Errorf("no %s event on %s:\n%s", reason, m, events)
+			}
+		}
 	}
 	state := s.nodeState(t)
 	for _, n := range []string{"wk-200", "wk-201"} {
@@ -957,7 +860,7 @@ func TestARollReplacesEachWorkerBehindItsPoolOneAtATime(t *testing.T) {
 func TestARollRefusesToReplaceAWorkerWhileWorkThatCannotWaitWouldNotFit(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
-	c := allOnTheVersion()
+	c := baseRollCase()
 	c.replace = []string{"200"}
 	c.alerts = `[{"metric": {"alertname": "MustRunWorkDoesNotFitWithAWorkerGone"}, "value": [0, "1"]}]`
 	r := s.roll(t, c)
@@ -979,7 +882,7 @@ func TestARollRefusesToReplaceAWorkerWhileWorkThatCannotWaitWouldNotFit(t *testi
 func TestARollDoesNotReplaceAWorkerWhoseVolumeStaysAttached(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
-	c := allOnTheVersion()
+	c := baseRollCase()
 	c.replace = []string{"200"}
 	c.attached = "wk-200"
 	r := s.roll(t, c)
@@ -992,6 +895,12 @@ func TestARollDoesNotReplaceAWorkerWhoseVolumeStaysAttached(t *testing.T) {
 	if state := s.nodeState(t)["wk-200"]; !strings.HasSuffix(state, "/true") {
 		t.Errorf("wk-200 did not stay cordoned: %q", state)
 	}
+	if !strings.Contains(r.output, "touched=true") || outputValue(r.output, "machine") != "wk-200" {
+		t.Errorf("the run did not say it had touched wk-200, so the workflow would answer it as a refusal: %q", r.output)
+	}
+	if !strings.Contains(r.output, "cordoned=true") {
+		t.Errorf("the run did not say it left wk-200 cordoned, so the workflow would report a broken machine as given back: %q", r.output)
+	}
 }
 
 // Only a worker of the site is replaced: a key no worker has, or a control
@@ -1001,7 +910,7 @@ func TestARollRefusesToReplaceWhatIsNotAWorkerOfTheSite(t *testing.T) {
 	s := startRollSite(t)
 	for _, key := range []string{"250", "100"} {
 		t.Run(key, func(t *testing.T) {
-			c := allOnTheVersion()
+			c := baseRollCase()
 			c.replace = []string{key}
 			r := s.roll(t, c)
 			if r.err == nil || !strings.Contains(r.out, "no worker of the site has that address") {
@@ -1011,25 +920,6 @@ func TestARollRefusesToReplaceWhatIsNotAWorkerOfTheSite(t *testing.T) {
 				t.Errorf("something was replaced: %v", r.contractor)
 			}
 		})
-	}
-}
-
-// One roll: a worker behind its pool is replaced, and machines behind on the
-// version are upgraded, in the same run. The replaced one is not upgraded too.
-func TestARollUpgradesAndReplacesInOneRun(t *testing.T) {
-	heavy(t, rollIsHeavy)
-	s := startRollSite(t)
-	c := baseRollCase()
-	c.replace = []string{"201"}
-	r := s.roll(t, c)
-	if r.err != nil {
-		t.Fatalf("the roll failed: %v\n%s", r.err, r.out)
-	}
-	if got := strings.Join(r.upgraded(), " "); got != "10.0.0.200 10.0.0.100" {
-		t.Errorf("the roll upgraded %q, want the worker and the control plane behind on the version, and not the one replaced", got)
-	}
-	if got := strings.Join(r.contractor, ", "); got != "replace 201 absent" {
-		t.Errorf("the converges were %q, want wk-201 replaced once", got)
 	}
 }
 
@@ -1050,7 +940,7 @@ func (r rollResult) shutDown() []string {
 func TestARollBeforeAConvergeRetiresTheWorkersTheConfigNoLongerHas(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
-	c := allOnTheVersion()
+	c := baseRollCase()
 	c.runner = "wk-200"
 	c.keeps = 1
 	c.retireOnly = true
@@ -1067,8 +957,8 @@ func TestARollBeforeAConvergeRetiresTheWorkersTheConfigNoLongerHas(t *testing.T)
 			t.Errorf("%s's node is still registered after it was retired", n)
 		}
 	}
-	if len(r.contractor) > 0 || len(r.upgraded()) > 0 {
-		t.Errorf("a roll before a converge did more than retire: %v %v", r.contractor, r.upgraded())
+	if len(r.contractor) > 0 {
+		t.Errorf("a roll before a converge did more than retire: %v", r.contractor)
 	}
 }
 
@@ -1081,10 +971,10 @@ func TestARollRetiresOnlyBeforeAConverge(t *testing.T) {
 	c := baseRollCase()
 	c.retireOnly = true
 	r := s.roll(t, c)
-	if r.err != nil || len(r.upgraded()) > 0 || len(r.shutDown()) > 0 {
-		t.Errorf("a roll before a converge with nothing to retire did something: %v %v %v\n%s", r.err, r.upgraded(), r.shutDown(), r.out)
+	if r.err != nil || len(r.contractor) > 0 || len(r.shutDown()) > 0 {
+		t.Errorf("a roll before a converge with nothing to retire did something: %v %v %v\n%s", r.err, r.contractor, r.shutDown(), r.out)
 	}
-	c = allOnTheVersion()
+	c = baseRollCase()
 	c.keeps = 2
 	c.runner = "wk-200"
 	r = s.roll(t, c)
@@ -1099,14 +989,14 @@ func TestARollRetiresOnlyBeforeAConverge(t *testing.T) {
 func TestARollRefusesToRetireWhatItCannotTellOrCannotSpare(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
-	c := allOnTheVersion()
+	c := baseRollCase()
 	c.retireOnly = true
 	c.noPools = true
 	r := s.roll(t, c)
 	if r.err == nil || !strings.Contains(r.out, "has no worker_pools") {
 		t.Fatalf("a site that does not say which workers it keeps was not refused as that: %v\n%s", r.err, r.out)
 	}
-	c = allOnTheVersion()
+	c = baseRollCase()
 	c.retireOnly = true
 	c.keeps = 2
 	c.runner = "wk-200"
@@ -1132,7 +1022,7 @@ func TestARollRefusesToRetireWhatItCannotTellOrCannotSpare(t *testing.T) {
 func TestARollWaitsForADisruptionBudgetToAllowTheDrain(t *testing.T) {
 	heavy(t, rollIsHeavy)
 	s := startRollSite(t)
-	c := allOnTheVersion()
+	c := baseRollCase()
 	c.replace = []string{"200"}
 	c.guarded = "wk-200"
 	done := make(chan struct{})
@@ -1169,22 +1059,27 @@ func TestARollWaitsForADisruptionBudgetToAllowTheDrain(t *testing.T) {
 	}
 }
 
-// Retiring a site's spare workers runs the same playbook as the upgrade,
+// Retiring a site's spare workers runs the same playbook as the roll,
 // told to retire and nothing more, with the site's own talosconfig from its
 // own vault handed in by op and never written down; the file op reads is
 // removed after. A site must be named.
 func TestRetiringWorkersOnlyRetiresWithTheSitesOwnVault(t *testing.T) {
 	light(t)
-	theRollIsRunByOp(t, "scripts/tasks/scale-down.sh", "true")
+	aPlayIsRunByOp(t, "scripts/tasks/scale-down.sh", "management/roll/roll.yml retire=true")
 }
 
-// And an upgrade does the same, and is not told to retire.
+// And a roll and an upgrade do the same, and are not told to retire.
 func TestTheRollRunsWithTheSitesOwnVault(t *testing.T) {
 	light(t)
-	theRollIsRunByOp(t, "scripts/tasks/upgrade.sh", "")
+	aPlayIsRunByOp(t, "scripts/tasks/roll.sh", "management/roll/roll.yml retire=")
 }
 
-func theRollIsRunByOp(t *testing.T, script, retire string) {
+func TestAnUpgradeRunsWithTheSitesOwnVault(t *testing.T) {
+	light(t)
+	aPlayIsRunByOp(t, "scripts/tasks/upgrade.sh", "management/roll/upgrade.yml retire=")
+}
+
+func aPlayIsRunByOp(t *testing.T, script, play string) {
 	t.Helper()
 	logs := t.TempDir()
 	root := repository(t).CopyOf(t, script)
@@ -1202,7 +1097,7 @@ shift
 	if out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "SITE=site3"}}, "bash", script); err != nil {
 		t.Fatalf("%v\n%s%s", err, out, errs)
 	}
-	if got := read("ansible"); got != "management/roll/talos-upgrade.yml retire="+retire+" workdir=there\n" {
+	if got := read("ansible"); got != play+" workdir=there\n" {
 		t.Errorf("the playbook was run as %q", got)
 	}
 	if got := read("beside"); got != "" {

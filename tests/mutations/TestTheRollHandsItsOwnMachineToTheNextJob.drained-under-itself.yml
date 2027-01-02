@@ -1,5 +1,5 @@
 guard: TestTheRollHandsItsOwnMachineToTheNextJob
-file: management/roll/talos-upgrade.yml
+file: management/roll/roll.yml
 find: '        own: "{{ item.name == runner_node }}"'
 replace: "        own: false"
 mentions: "its own machine left to the next job"

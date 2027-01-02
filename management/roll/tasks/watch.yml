@@ -1,0 +1,40 @@
+---
+# Waits until `reached`, for `minutes` at most, and says what it waited for
+# (`waiting_for`). Ends early when Tuppr gives up, which fails, and when it is
+# the turn of the machine this job runs on, which hands over.
+- name: Watch the upgrade
+  when: not handed_over
+  block:
+    - name: "Wait until {{ waiting_for }}"
+      ansible.builtin.command:
+        argv: "{{ look }}"
+      register: seen
+      until: seen.rc == 0 and (reached or own_turn or orders | selectattr('failed') | list | length > 0)
+      retries: "{{ (minutes | int * 60 / [watch_every | int, 1] | max) | int }}"
+      delay: "{{ watch_every }}"
+      changed_when: false
+      failed_when: false
+
+    - name: Say that this machine is next, so another job goes on from here
+      ansible.builtin.lineinfile:
+        path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+        line: handed_over=true
+        create: true
+        mode: "0600"
+      when: own_turn and lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
+
+    - name: Refuse to go on if it did not happen
+      ansible.builtin.assert:
+        that: own_turn or (reached and orders | selectattr('failed') | list | length == 0)
+        fail_msg: >-
+          {{ 'Tuppr gave up' if orders | selectattr('failed') | list | length > 0 else 'Not in ' ~ minutes ~ ' minutes' }}:
+          {{ waiting_for }}. The orders say
+          {{ orders | map(attribute='name') | zip(orders | map(attribute='says')) | map('join', ', ') | join('; ') or 'nothing, for there are none' }}.
+        success_msg: "{{ 'This machine is next, so another job goes on from here' if own_turn else waiting_for }}"
+
+    # Last: nothing more is watched once it is set, and that goes for what
+    # follows it in here.
+    - name: Hand over, if it is
+      ansible.builtin.set_fact:
+        handed_over: true
+      when: own_turn

@@ -1,0 +1,8 @@
+guard: TestAnUpgradeIsHandedToTheNextJobWhenItsOwnMachineIsNext
+file: management/roll/upgrade.yml
+find: "          ansible.builtin.include_tasks: tasks/tuppr-off.yml\n          when: not handed_over\n"
+replace: "          ansible.builtin.include_tasks: tasks/tuppr-off.yml\n"
+mentions: "Tuppr was switched off half way through a machine"
+why: >
+  The job ends because Tuppr waits to empty its machine. Switched off then,
+  that machine stays closed to new work, and no other job is there to go on.

@@ -15,7 +15,10 @@ import (
 
 // stoppedRollTask is the task that opens the issue for a roll that stopped,
 // which the roll's report job runs.
-const stoppedRollTask = "report/upgrade.sh"
+const stoppedRollTask = "report/roll.sh"
+
+// stoppedUpgradeTask is the same for an upgrade.
+const stoppedUpgradeTask = "report/upgrade.sh"
 
 // fakeIssues is gh as the step uses it: no issue is open, and the one it
 // creates is written into $OUT, a file for each of its title, labels and
@@ -48,7 +51,7 @@ func stoppedRollIssue(t *testing.T, env ...string) (title, body string) {
 	parsed.WriteProgram(t, filepath.Join(bin, "gh"), fakeIssues)
 	run := parsed.Run{In: scratch, Bare: true, Env: append(env,
 		"PATH="+bin+":"+os.Getenv("PATH"), "HOME="+scratch, "OUT="+out,
-		"GH_TOKEN=x", "VERSION=v1.13.11", "RUN_URL=https://example.invalid/run")}
+		"GH_TOKEN=x", "RUN_URL=https://example.invalid/run")}
 	if stdout, stderr, err := repository(t).Invoke(run, "bash", "-eo", "pipefail", "-c", taskScript(t, stoppedRollTask)); err != nil {
 		t.Fatalf("the step failed: %v\n%s%s", err, stdout, stderr)
 	}
@@ -74,19 +77,19 @@ func TestAStoppedRollsIssueNamesOnlyAMachineItStoppedOn(t *testing.T) {
 	}{
 		"after its machines": {
 			env:    []string{"TOUCHED=true", "MACHINE=", "CORDONED="},
-			title:  "The machine roll to Talos v1.13.11 stopped after its machines",
+			title:  "The roll stopped after its machines",
 			says:   []string{"No machine is mid-roll"},
 			unsaid: []string{"left cordoned", "stopped on"},
 		},
 		"on a machine it could not bring back": {
 			env:    []string{"TOUCHED=true", "MACHINE=wk-200", "CORDONED=true"},
-			title:  "The machine roll to Talos v1.13.11 stopped on wk-200",
+			title:  "The roll stopped on wk-200",
 			says:   []string{"**wk-200 is left cordoned**"},
 			unsaid: []string{"given its work back"},
 		},
 		"on a machine whose drain was refused": {
 			env:    []string{"TOUCHED=true", "MACHINE=wk-200", "CORDONED=false"},
-			title:  "The machine roll to Talos v1.13.11 stopped on wk-200",
+			title:  "The roll stopped on wk-200",
 			says:   []string{"**wk-200 was given its work back**"},
 			unsaid: []string{"left cordoned"},
 		},
@@ -105,6 +108,43 @@ func TestAStoppedRollsIssueNamesOnlyAMachineItStoppedOn(t *testing.T) {
 				t.Errorf("%s: the issue says %q:\n%s", name, never, body)
 			}
 		}
+	}
+}
+
+// An upgrade is asked for every hour. What stops it is said once, in an issue
+// that names each machine left without new work, and again only when it stops
+// for another reason.
+func TestAnUpgradeThatStoppedIsReportedOnceForEachReason(t *testing.T) {
+	light(t)
+	logs, read := toolLog(t)
+	path := fakeTools(t, map[string]string{"gh": `case "$1 $2" in
+"issue list") [ ! -e "` + logs + `/open" ] || echo 7 ;;
+"issue create") touch "` + logs + `/open"; printf '%s\n' "$@" >> "` + logs + `/said"; echo https://example.invalid/issues/7 ;;
+"issue comment") echo commented >> "` + logs + `/comments"; printf '%s\n' "$@" >> "` + logs + `/said" ;;
+"issue view") cat "` + logs + `/said" ;;
+"issue edit") ;;
+*) exit 1 ;;
+esac`})
+	stop := func(why string) {
+		t.Helper()
+		root := repository(t).CopyOf(t, "scripts/tasks/"+stoppedUpgradeTask)
+		root.Write(t, "logs/upgrade-site0.log", "ok: [localhost]\nfatal: [localhost]: FAILED! => {\"msg\": \""+why+"\"}\nfatal: [localhost]: FAILED! => {\"msg\": \"the same again\"}\n")
+		if out, errs, err := root.Invoke(parsed.Run{Bare: true, Env: []string{"PATH=" + path, "TOUCHED=true", "CORDONED=wk-200 wk-201",
+			"RUN_URL=https://example.test/run/1"}}, "bash", "scripts/tasks/"+stoppedUpgradeTask); err != nil {
+			t.Fatalf("%v\n%s%s", err, out, errs)
+		}
+	}
+	stop("Tuppr gave up")
+	if said := read("said"); !strings.Contains(said, "Tuppr gave up") || !strings.Contains(said, "**Closed to new work: wk-200 wk-201.**") {
+		t.Errorf("the issue does not say why, or which machines take no new work:\n%s", said)
+	}
+	stop("Tuppr gave up")
+	if got := read("comments"); got != "" {
+		t.Errorf("the same reason was said again: %q", got)
+	}
+	stop("Not in 30 minutes")
+	if got := read("comments"); got != "commented\n" {
+		t.Errorf("another reason was to be said once: %q", got)
 	}
 }
 

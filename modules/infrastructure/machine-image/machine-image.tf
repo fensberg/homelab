@@ -27,29 +27,14 @@ locals {
   # machine is not converted to in place. Kubernetes moved with it, to the
   # 1.37.1 that v1.14.7 ships.
   #
-  # A bump reaches running machines by the roll (management/roll), one machine
-  # at a time in the night's window, and new machines by their template. Until
+  # A bump reaches running machines by Tuppr, one machine at a time
+  # (clusters/<site>/upgrades.yaml), and new machines by their template. Until
   # 2026-10-15 a rebuild was the only way a version reached a running estate
   # (#97).
   #
   # The version itself is TALOS_VERSION in scripts/versions.env, beside the
   # talosctl that has to stay within a minor of it.
   talos_version = local.versions.TALOS_VERSION
-
-  # The minor version machines may be rolled up from. Talos moves between
-  # patch versions of one minor in either direction - which is what lets a
-  # reverted patch bump roll machines back - and up one minor at a time,
-  # forward only. A bump across a minor sets this to the minor it comes from
-  # (v1.13 for v1.14.0), so that crossing is declared in the same change;
-  # otherwise it is talos_version's own minor, and the roll refuses any
-  # machine on another (management/roll, which refuses a value that is
-  # neither).
-  #
-  # v1.14 and not v1.13, although the bump crossed a minor: it arrived by a
-  # rebuild, so no machine is rolled up from v1.13, and the roll refusing a
-  # machine still on it is what keeps this release from being delivered to
-  # a running v1.13 site by a converge (#1096).
-  talos_upgrades_from = "v1.14"
 
   # Was inline in talos.tf as a bare "1.31.1" with no comment, no annotation
   # and no entry in versions.env - so nothing watched it and nothing could
@@ -172,10 +157,6 @@ locals {
 
 output "talos_version" {
   value = local.talos_version
-}
-
-output "talos_upgrades_from" {
-  value = local.talos_upgrades_from
 }
 
 output "kubernetes_version" {

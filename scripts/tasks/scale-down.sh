@@ -5,7 +5,7 @@
 # after it deletes machines already empty; the converge refuses to delete one
 # the cluster still runs (epoch 05, decision 5).
 #
-# The machine roll's play, told to retire and do nothing else. It reads the
+# The roll's play, told to retire and do nothing else. It reads the
 # Talos client configuration the converge keeps in the site's vault, through
 # op run, for the length of the run and no longer: op run hands it to the
 # play and masks it in the log.
@@ -19,4 +19,4 @@ trap 'rm -rf "$workdir"' EXIT
 printf 'TALOS_ACCESS=op://%s/talos/talosconfig\n' "$SITE" >"$workdir/vault.env"
 ROLL_RETIRE_ONLY=true \
 	ROLL_WORKDIR="$workdir" op run --env-file "$workdir/vault.env" -- \
-	bash -c 'exec "$@" 2>&1' one-stream ansible-playbook management/roll/talos-upgrade.yml
+	bash -c 'exec "$@" 2>&1' one-stream ansible-playbook management/roll/roll.yml

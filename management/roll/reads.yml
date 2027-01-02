@@ -1,0 +1,69 @@
+---
+# What an upgrade reads off the site: the steps Flux applies, the orders they
+# give Tuppr, and the machines. Worked out again each time `seen` is asked for.
+look:
+  - kubectl
+  - get
+  - kustomizations.kustomize.toolkit.fluxcd.io,talosupgrades.tuppr.home-operations.com,kubernetesupgrades.tuppr.home-operations.com,nodes
+  - --all-namespaces
+  - --output=json
+
+# Nothing, when the API server did not answer: the one that is asked restarts
+# with the machine it is on.
+seen_items: "{{ (seen.stdout | default('', true) | from_json)['items'] if seen.rc | default(1) == 0 else [] }}"
+
+# A step is `current` when Flux has filled in what the release declares now, and
+# `done` when Flux says so of it as it is.
+steps: >-
+  {%- set out = [] -%}
+  {%- for k in seen_items if k.kind == 'Kustomization' and k.metadata.labels['app.kubernetes.io/part-of'] | default('') == 'upgrades' -%}
+  {%- set values = k.spec.postBuild.substitute | default({}) -%}
+  {%- set current = values.TALOS_VERSION | default('') == want.talos_version and values.KUBERNETES_VERSION | default('') == want.kubernetes_version -%}
+  {%- set ready = k.status.conditions | default([]) | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | list == ['True'] -%}
+  {%- set _ = out.append({
+        'name': k.metadata.name,
+        'current': current,
+        'done': current and ready and k.status.observedGeneration | default(0) == k.metadata.generation,
+      }) -%}
+  {%- endfor -%}
+  {{ out }}
+
+# An order is `current` when it is for what the release declares now, and `done`
+# or `failed` when Tuppr says so of it as it is.
+orders: >-
+  {%- set out = [] -%}
+  {%- for o in seen_items if o.kind in ['TalosUpgrade', 'KubernetesUpgrade'] -%}
+  {%- set for_talos = o.kind == 'TalosUpgrade' -%}
+  {%- set current = o.spec.talos.version == want.talos_version if for_talos else o.spec.kubernetes.version == 'v' ~ want.kubernetes_version -%}
+  {%- set status = o.status | default({}) -%}
+  {%- set answered = current and status.observedGeneration | default(0) == o.metadata.generation -%}
+  {%- set _ = out.append({
+        'name': o.metadata.name,
+        'kind': o.kind | lower,
+        'picks': o.spec.nodeSelector.matchLabels['kubernetes.io/hostname'] | default('') if for_talos else '',
+        'current': current,
+        'done': answered and status.phase | default('') == 'Completed',
+        'failed': answered and status.phase | default('') == 'Failed',
+        'says': status.phase | default('not taken up') ~ ': ' ~ status.message | default(''),
+      }) -%}
+  {%- endfor -%}
+  {{ out }}
+first_machine: "{{ orders | selectattr('name', 'equalto', 'first-machine') | map(attribute='picks') | first | default('') }}"
+
+# The machines that Tuppr moves, which a zone's are not.
+nodes: >-
+  {%- set out = [] -%}
+  {%- for n in seen_items if n.kind == 'Node' and 'untrusted-zone' not in n.metadata.labels | default({}) -%}
+  {%- set _ = out.append({
+        'name': n.metadata.name,
+        'talos': n.status.nodeInfo.osImage | regex_search('v[0-9]+\.[0-9]+\.[0-9]+[^) ]*') | default('', true),
+        'kubernetes': n.status.nodeInfo.kubeletVersion,
+        'ready': n.status.conditions | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | list == ['True'],
+        'cordoned': n.spec.unschedulable | default(false),
+      }) -%}
+  {%- endfor -%}
+  {{ out }}
+on_talos: "{{ nodes | selectattr('talos', 'equalto', want.talos_version) | selectattr('ready') | rejectattr('cordoned') | map(attribute='name') | list }}"
+behind_talos: "{{ nodes | map(attribute='name') | difference(on_talos) }}"
+# Tuppr has come to the machine this job runs on.
+own_turn: "{{ nodes | selectattr('name', 'equalto', runner_node) | selectattr('cordoned') | list | length > 0 }}"

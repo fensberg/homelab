@@ -20,8 +20,8 @@
 # (modules/infrastructure/cluster/cilium.tf), so here it is given the same way,
 # and taken through the same steps.
 #
-# So is Talos, which the machines themselves run. The roll moves it, one machine
-# after another (management/roll), and here that is done by the same command.
+# So is Talos, which the machines themselves run. Tuppr moves it, one machine
+# after another (clusters/<site>/upgrades.yaml), and here that is done by the same command.
 #
 # FOUR STEPS. The version the site runs. The update. The same update with
 # images that are not there, which has to be refused: were it called ready,
@@ -214,7 +214,7 @@ if [[ " ${updates[*]} " == *" $the_network "* ]]; then
 	kubectl kustomize "$work/network-gone" >"$work/$the_network.broken.told"
 fi
 
-# Talos: the installer of each side, which is what the roll names to a machine.
+# Talos: the installer of each side, which is what an order names to Tuppr.
 # It is the one of the platform the disk image is made for.
 if [[ " ${updates[*]} " == *" $the_machines "* ]]; then
 	platform="$(sed -nE 's/^  image_variant = "([a-z]+)-[a-z0-9]+"$/\1/p' "$image_file" | grep .)"
@@ -355,7 +355,7 @@ kubectl apply --server-side -f "$work/kinds.json"
 kubectl apply -f "$work/admission.json"
 
 # upgrade MACHINE FILE: the machine moved to the Talos of the installer that
-# FILE names, the way the roll moves one. It is drained, started again, waited
+# FILE names, the way Tuppr moves one. It is drained, started again, waited
 # for and given its work back.
 upgrade() {
 	talosctl --nodes "$1" --endpoints "$control" upgrade --image "$(<"$2")" --progress plain --timeout 10m
@@ -363,7 +363,7 @@ upgrade() {
 
 # give FILE: the update as FILE tells it, the way a site is given it. A converge
 # restarts the network's agents as well, because one reads its settings only
-# when it starts. The roll moves the workers first.
+# when it starts. On a site a worker goes first.
 give() {
 	local machine
 	if [ "$update" = "$the_machines" ]; then

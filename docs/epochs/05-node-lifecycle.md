@@ -3,7 +3,7 @@
 - **Tier / path:** `management/`, `clusters/management/`
 - **Branch:** `epoch/05-node-lifecycle`
 - **PR:** #
-- **Status:** In progress - the machine roll, 2026-10-15
+- **Status:** In progress - Tuppr upgrades the machines, 2027-01-02
 
 ## Goal
 
@@ -132,7 +132,10 @@ vault through `op run` and live as long as the run, as the converge's do.
 
 ### Built 2026-10-15: the machine roll
 
-`management/roll/talos-upgrade.yml`, run by the deploy workflow's `roll` job
+_Since 2027-01-02 it replaces and retires workers and moves no version: see
+"The switch" below. What follows is as it was built._
+
+`management/roll/roll.yml`, run by the deploy workflow's `roll` job
 after every converge, under its lock. Until 2026-12-30 a timer started it
 every hour and it rolled only at night: see "A merged version is rolled at
 once" below.
@@ -206,13 +209,9 @@ secrets, and the plan after the roll finds nothing to change.
 Agreed or raised while the roll was designed, and left for later initiatives.
 Each is a piece of its own, not a debt of this one.
 
-- **The Kubernetes stage.** `talosctl upgrade-k8s`, after a whole Talos roll
-  has succeeded, the first control plane its canary, and forward only:
-  Kubernetes does not downgrade. Before it, every manifest Flux applies and
-  every object in the cluster checked for APIs the new version removes, with
-  Pluto, a new supplier that comes in with this stage. Until it is built the
-  plan refuses another Kubernetes for a site that stands, and this stage
-  takes that rule out (`policy/conftest/rules/plan_keeps_a_sites_kubernetes`).
+- **The Kubernetes stage** is Tuppr's since 2027-01-02. What is left of it:
+  every manifest Flux applies and every object in the cluster checked for APIs
+  a new version removes, with Pluto, a new supplier.
 - **Rolling machine configuration** (the second play). OpenTofu writes each
   machine's configuration and the play applies it one machine at a time with
   health between, instead of OpenTofu applying it to all at once. It unparks
@@ -229,10 +228,9 @@ Each is a piece of its own, not a debt of this one.
   exists it belongs on the canary: it is the one check a player would notice.
 - **A "go" before a roll.** Decided against for now: the merge is the go, and
   the roll runs with nobody involved, to be revisited if rolls fail too often.
-- **A queue that never drops a converge.** GitHub keeps one run waiting per
-  lock and cancels an older waiting one. The one that is kept is of a later
-  commit, and holds what the cancelled one would have done. A queue that
-  holds every converge is not built.
+- **A queue that never drops a converge.** Built 2027-01-02, with GitHub's
+  `queue: max`. The timer's run converges nothing, so it did not hold what the
+  converge it threw out would have done.
 - **Cluster API**, adopted when the conditions in "Cluster API evaluated,
   and not adopted yet" below hold. The roll is a stand-in until then, and
   frozen at what it does (same decision).
@@ -492,15 +490,49 @@ proposes a version, a merge approves it, and Tuppr carries it out.
 - **Only a converge asks.** A plan, a record and the nightly check are handed
   what the last converge recorded. Asked afresh, an upgrade since would read as
   a change nobody made.
-- **No new Kubernetes merges yet.** A pull request that changes it for a site
-  that stands is refused, as it has been since Renovate began to offer one. That
-  rule goes with the switch, when Tuppr can carry one out.
+- **No new Kubernetes merged until the switch.** A pull request that changed it
+  for a site that stands was refused, as it had been since Renovate began to
+  offer one. That rule went with the switch, when Tuppr could carry one out.
 - **Rejected:** keeping the version out of the configuration. Left out, Talos
   takes its own default, which moves the machine as well.
 - **What goes:** the roll's own Talos upgrade and the revert that puts a version
   back, with the switch.
 - **What it costs:** no upgrade happens while Tuppr is broken, a security fix
   included. The operator's own access is the way out, and no second machine path.
+
+**The switch: a job turns Tuppr on, and off again (2027-01-02).** The deploy
+workflow's `upgrade` job (`management/roll/upgrade.yml`, `task upgrade`), after
+each converge and on the hourly timer, under the converge's lock. With nothing
+due it ends at once.
+
+1. It asks what the roll asks before a machine goes down, and takes the backups.
+2. It switches Tuppr on, held, proves that Kubernetes asks it, and asks it about
+   the versions. Then it lets go.
+3. One worker moves. Our integration tests run against the site.
+4. The other machines move, then Kubernetes. The site's health is asked again.
+5. Tuppr is switched off and its key is gone, also when something failed.
+
+- **It cannot empty the machine it runs on.** So it ends when that one is next,
+  with Tuppr still on, and a second job goes on from another machine. That can
+  happen once for each worker, and there are three turns for it. Cut off in any
+  other way, the timer's next run goes on. GitHub starts that timer a few times
+  a day and not each hour (#940).
+- **What failed is not tried again by itself.** The result of our tests is kept
+  for each version, in a ConfigMap beside Tuppr. The run says what to delete to
+  have a version tried again.
+- **What the roll still does** is replace a worker behind its pool and retire
+  one (`management/roll/roll.yml`, `task roll`). It refuses to replace one while
+  an upgrade is unfinished: the new worker would be at the release's version,
+  and Tuppr takes a machine to the version its order names, down as well as up.
+- **What went:** the roll's Talos upgrade, its revert, `talos_upgrades_from` and
+  the rule that refused a new Kubernetes.
+- **Every run waits its turn for the lock** (`queue: max`). GitHub keeps one
+  waiting run otherwise, and the timer's would have thrown out the converge of a
+  merge made during an upgrade. Epoch 16's decision 12 asked for this before
+  machines move at any hour.
+- **Rejected:** Tuppr's own silencing of alerts. It would need a way through the
+  network from the pod that holds the key to Alertmanager. The job silences
+  them, as the roll does.
 
 ### A failed converge does not get to pull this epoch forward
 

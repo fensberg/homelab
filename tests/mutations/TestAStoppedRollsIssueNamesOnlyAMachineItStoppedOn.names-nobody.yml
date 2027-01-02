@@ -1,5 +1,5 @@
 guard: TestAStoppedRollsIssueNamesOnlyAMachineItStoppedOn
-file: scripts/tasks/report/upgrade.sh
+file: scripts/tasks/report/roll.sh
 find: "\tif [ -z \"$MACHINE\" ]; then"
 replace: "\tif false; then"
 mentions: stopped after its machines

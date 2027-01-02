@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# How to tell that Talos works: its own check of a cluster says so, as the roll
+# How to tell that Talos works: its own check of a cluster says so, as an upgrade
 # asks it (management/roll/tasks/health.yml), every volume of a machine is
 # there, and the machine is what it was built as. Then every pod runs, and the
 # network's own check passes, because a new Talos is a new kernel under it.

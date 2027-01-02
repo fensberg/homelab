@@ -1,5 +1,5 @@
 guard: TestARollRefusesToReplaceAWorkerWhileWorkThatCannotWaitWouldNotFit
-file: management/roll/talos-upgrade.yml
+file: management/roll/roll.yml
 find: "'MustRunWorkDoesNotFitWithAWorkerGone') | list | length == 0
 
   "

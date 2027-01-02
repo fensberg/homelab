@@ -1,5 +1,5 @@
 guard: TestTheRollRunsWithTheSitesOwnVault
-file: scripts/tasks/upgrade.sh
+file: scripts/tasks/roll.sh
 find: 'exec "$@" 2>&1'
 replace: 'exec "$@"'
 mentions: "op was given a second stream to mask"

@@ -140,7 +140,7 @@ there is one more job for the same runners. This stops the timeouts and no more.
 **Rejected:**
 
 - **Skipping the roll tests inside the removal guard.** It was recommended and
-  was wrong: `management/roll/talos-upgrade.yml` reads every application's
+  was wrong: `management/roll/roll.yml` reads every application's
   `application.json`, so the dependency is real and the guard must see it.
 - **Raising the limit.** That is how the lane reached 32 minutes.
 - **Requeuing and hoping.** It may pass, and the next pull request has the
@@ -482,6 +482,9 @@ workload declares that, and the roll waits for it to be free rather than for an
 hour. And a roll holds the converge's lock for up to 180 minutes, and GitHub
 keeps one waiting run, so a daytime roll can cancel a waiting converge. 05
 records that queue as not built. It has to be.
+
+The queue was built on 2027-01-02 (05, "The switch"). A workload that says when
+it is free was not: the operator chose no window on 2026-12-30.
 
 ### 13. A hotfix
 

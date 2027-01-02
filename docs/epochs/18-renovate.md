@@ -1392,9 +1392,10 @@ issue."_ What a flaw nobody has rated counts as is open (#1375).
   registry. It is the one exception to the rule on dates, and is meant to be
   closed: when GitHub's registry says when a version reached it, or when the
   image is pulled from Docker Hub as well.
-- **Kubernetes' pull requests stay red** until epoch 05's Kubernetes stage
-  exists (2026-12-24). The first came green, because nothing planned it, and
-  merged it would have stopped every later release of the platform (#1402).
+- **Kubernetes' pull requests stayed red** from 2026-12-24 until Tuppr could
+  carry one out (2027-01-02, [05](05-node-lifecycle.md)). The first came green,
+  because nothing planned it, and merged it would have stopped every later
+  release of the platform (#1402).
 - **"Merged" is not "fixed" for a machine.** It takes a new version with a
   platform release, which comes later.
 - **Scanning inside the images we run,** for projects that announce nothing.

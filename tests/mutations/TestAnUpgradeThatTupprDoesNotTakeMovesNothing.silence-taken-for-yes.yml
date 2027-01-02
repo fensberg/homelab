@@ -1,0 +1,8 @@
+guard: TestAnUpgradeThatTupprDoesNotTakeMovesNothing
+file: management/roll/tasks/tuppr-on.yml
+find: "        that: refused.rc != 0 and 'kind cannot be empty' in refused.stderr\n"
+replace: "        that: true\n"
+mentions: "it was not refused as that"
+why: >
+  Kubernetes lets an order through when Tuppr does not answer. So an order
+  that is taken says nothing until Tuppr is seen to refuse one.

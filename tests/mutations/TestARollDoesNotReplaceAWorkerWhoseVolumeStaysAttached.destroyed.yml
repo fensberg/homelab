@@ -1,9 +1,8 @@
 guard: TestARollDoesNotReplaceAWorkerWhoseVolumeStaysAttached
-file: management/roll/talos-upgrade.yml
-find: "              with it, so it is not replaced, and stays cordoned.\n     \
-  \       quiet: true\n          when: action in ['replace', 'retire']\n"
-replace: "              with it, so it is not replaced, and stays cordoned.\n  \
-  \          quiet: true\n          when: false\n"
-mentions: the roll was not stopped as that
-why: "A Proxmox machine destroyed with a disk still attached takes the disk with
-  it: the volume a drain should have moved is gone."
+file: management/roll/roll.yml
+find: "            that: attachments.resources |"
+replace: "            that: true or attachments.resources |"
+mentions: "the roll was not stopped as that"
+why: >
+  A Proxmox machine destroyed with a disk still attached takes the disk with
+  it: the volume a drain should have moved is gone.

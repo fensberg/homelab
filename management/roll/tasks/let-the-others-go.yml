@@ -1,0 +1,60 @@
+---
+# Writes the word that the next step waits for. The integration tests come
+# before it when a machine has still to move, with the one that has in the site.
+# With none to move there is nothing new to test, as when only Kubernetes does.
+- name: Test the site
+  when: behind_talos | length > 0
+  block:
+    - name: Hold the site to its health
+      ansible.builtin.include_tasks: health.yml
+      vars:
+        moved: ["{{ first_machine }}"]
+
+    - name: Start the integration tests
+      ansible.builtin.include_tasks: integration.yml
+      vars:
+        wait: false
+
+    - name: Wait for them to pass
+      ansible.builtin.include_tasks: integration.yml
+      vars:
+        wait: true
+
+    - name: Ask whether the site's health held through them
+      ansible.builtin.include_tasks: health.yml
+      vars:
+        moved: ["{{ first_machine }}"]
+
+    - name: Silence the others' alerts while they are down
+      ansible.builtin.include_tasks: silence.yml
+      vars:
+        silenced: "{{ machines | selectattr('name', 'in', behind_talos) | list }}"
+        silenced_for: 4h
+        silenced_by: machine-upgrade
+
+    - name: Refuse to restart a machine while Sigstore does not answer
+      ansible.builtin.include_tasks: sigstore.yml
+  rescue:
+    # Only when it is what the tests said. Not being able to ask is tried again.
+    - name: Remember that they failed on this version
+      kubernetes.core.k8s:
+        definition:
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ tests_failed }}"
+            namespace: "{{ tuppr_namespace }}"
+      when: integration_run.json.conclusion | default('success', true) != 'success'
+
+    - name: Stop, with one machine moved
+      ansible.builtin.fail:
+        msg: "{{ ansible_failed_result.msg | default('no reason given') }}"
+
+- name: Let the others go
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: "{{ tests_passed }}"
+        namespace: "{{ tuppr_namespace }}"

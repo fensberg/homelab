@@ -65,7 +65,7 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 	}
 	root.Write(t, deliveries.NetworkPath, agents("1.0.0"))
 	root.Write(t, "scripts/tasks/mock-up/works/cilium.sh", "true\n")
-	// Talos is no chart either: the roll moves it, by the disk images' version.
+	// Talos is no chart either: Tuppr moves it, by the disk images' version.
 	const images = deliveries.DiskImagesPath
 	root.Write(t, images, "{\"sha256\": {\"v1.0.0\": \"a\"}}\n")
 	root.Write(t, "scripts/tasks/mock-up/works/talos.sh", "true\n")

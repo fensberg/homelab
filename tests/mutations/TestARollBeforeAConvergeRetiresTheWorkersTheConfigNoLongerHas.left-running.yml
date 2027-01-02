@@ -1,5 +1,5 @@
 guard: TestARollBeforeAConvergeRetiresTheWorkersTheConfigNoLongerHas
-file: management/roll/talos-upgrade.yml
+file: management/roll/roll.yml
 find:
   "              - shutdown\n              - --wait\n          changed_when:\
   \ true\n          when: action == 'retire'\n"

@@ -1,7 +1,7 @@
 guard: TestARollReplacesEachWorkerBehindItsPoolOneAtATime
-file: management/roll/talos-upgrade.yml
-find: "            wait: true\n          when: action in ['replace', 'retire']\n"
-replace: "            wait: true\n          when: false\n"
+file: management/roll/roll.yml
+find: "            state: absent\n            wait: true\n"
+replace: "            state: present\n"
 mentions: want each worker replaced once
 why:
   A worker built again while its node is still registered comes back to a node

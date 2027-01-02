@@ -1,0 +1,21 @@
+---
+# A machine that starts again asks Sigstore whose signatures count, and starts
+# no runner until it answers (epoch 18). So it is asked before a machine is
+# restarted, and for the file the machine asks for first. Once: a refusal is
+# not retried here, and the next run asks again.
+- name: Ask whether Sigstore answers, since the machine will need it
+  ansible.builtin.uri:
+    url: "{{ sigstore_signers }}"
+    ca_path: "{{ sigstore_ca | default(omit) }}"
+    status_code: 200
+  register: sigstore
+  failed_when: false
+
+- name: Refuse while it does not
+  ansible.builtin.assert:
+    that: sigstore.status == 200
+    fail_msg: >-
+      Sigstore does not answer at {{ sigstore_signers }}
+      ({{ sigstore.msg | default('no reason given') }}). A machine restarted
+      now could start no runner until it does, so none is.
+    quiet: true

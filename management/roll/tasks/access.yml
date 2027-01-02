@@ -1,0 +1,100 @@
+---
+# The way in to a site, for the length of the run, and what every play here
+# reads first: what each machine should run (`want`) and the machines there are
+# (`machines`).
+- name: Refuse to run without the access the run is handed
+  ansible.builtin.assert:
+    that:
+      - workdir | length > 0
+      - lookup('ansible.builtin.env', 'TALOS_ACCESS') | length > 0
+      - runner_node | length > 0
+      - repository | length > 0
+      - site | length > 0
+      - lookup('ansible.builtin.env', 'GITHUB_TOKEN') | length > 0
+    fail_msg: >-
+      ROLL_WORKDIR, TALOS_ACCESS, RUNNER_NODE_NAME, GITHUB_REPOSITORY,
+      SITE and GITHUB_TOKEN must all be set: the workflow sets them, and op run
+      supplies TALOS_ACCESS from the site's vault.
+    quiet: true
+
+- name: Write the Talos client configuration for the length of the run
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.env', 'TALOS_ACCESS') | b64decode }}"
+    dest: "{{ talosconfig }}"
+    mode: "0600"
+  no_log: true
+
+- name: Read which machine the Kubernetes API is reached through
+  ansible.builtin.set_fact:
+    api_endpoint: >-
+      {{ (lookup('ansible.builtin.file', talosconfig) | from_yaml).contexts
+         | dict2items | map(attribute='value.endpoints') | flatten | first }}
+  no_log: true
+
+- name: Have Talos issue a cluster credential for the run
+  ansible.builtin.command:
+    argv:
+      - talosctl
+      - --talosconfig
+      - "{{ talosconfig }}"
+      - --nodes
+      - "{{ api_endpoint }}"
+      - kubeconfig
+      - --force
+      - "{{ kubeconfig }}"
+  changed_when: false
+  no_log: true
+
+- name: Read what every machine should run
+  kubernetes.core.k8s_info:
+    kind: ConfigMap
+    namespace: kube-system
+    name: machine-image
+  register: machine_image
+
+- name: Refuse a cluster that has not been told
+  ansible.builtin.assert:
+    that: machine_image.resources | length == 1
+    fail_msg: >-
+      kube-system/machine-image is missing. OpenTofu writes it
+      (modules/infrastructure/platform); a converge puts it back.
+    quiet: true
+
+- name: Read the nodes
+  kubernetes.core.k8s_info:
+    kind: Node
+  register: node_list
+
+- name: Work out each machine's version and part
+  ansible.builtin.set_fact:
+    want: "{{ machine_image.resources[0].data }}"
+    machines: >-
+      {%- set out = [] -%}
+      {%- for n in node_list.resources -%}
+      {%- set os = n.status.nodeInfo.osImage | regex_search('v[0-9]+\.[0-9]+\.[0-9]+[^) ]*') | default('', true) -%}
+      {%- set ready = n.status.conditions | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | list -%}
+      {%- set labels = n.metadata.labels | default({}) -%}
+      {%- set _ = out.append({
+            'name': n.metadata.name,
+            'address': (n.status.addresses | selectattr('type', 'equalto', 'InternalIP') | map(attribute='address') | first),
+            'version': os,
+            'kubernetes': n.status.nodeInfo.kubeletVersion,
+            'ready': ready == ['True'],
+            'cordoned': n.spec.unschedulable | default(false),
+            'control_plane': 'node-role.kubernetes.io/control-plane' in labels,
+            'untrusted': 'untrusted-zone' in labels,
+          }) -%}
+      {%- endfor -%}
+      {{ out }}
+
+# Not a zone's: the converge builds that again from its own image.
+- name: Find the machines an upgrade has not brought to what the release declares
+  ansible.builtin.set_fact:
+    unfinished: >-
+      {%- set out = [] -%}
+      {%- for m in machines if not m.untrusted -%}
+      {%- if m.version != want.talos_version or m.kubernetes != 'v' ~ want.kubernetes_version -%}
+      {%- set _ = out.append(m) -%}
+      {%- endif -%}
+      {%- endfor -%}
+      {{ out }}

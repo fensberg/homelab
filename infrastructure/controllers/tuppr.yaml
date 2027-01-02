@@ -4,7 +4,8 @@
 #
 # INSTALLED, AND SWITCHED OFF. No pod of it runs, and it has no key to the
 # machines. Its key may do anything to every one of them, so neither is there
-# but while an upgrade is under way.
+# but while an upgrade is under way: a job switches it on and off again
+# (management/roll/upgrade.yml).
 #
 # Its namespace, who may start anything in it and who may order an upgrade are
 # in closed-tuppr.yaml, and where its pods go is in tuppr-placement.yaml.

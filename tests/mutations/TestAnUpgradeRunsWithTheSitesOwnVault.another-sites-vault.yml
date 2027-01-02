@@ -1,0 +1,8 @@
+guard: TestAnUpgradeRunsWithTheSitesOwnVault
+file: scripts/tasks/upgrade.sh
+find: "printf 'TALOS_ACCESS=op://%s/talos/talosconfig\\n' \"$SITE\""
+replace: "printf 'TALOS_ACCESS=op://site0/talos/talosconfig\\n'"
+mentions: "op was handed"
+why: >
+  Read from another site's vault, an upgrade switches on the Tuppr of the
+  wrong cluster.

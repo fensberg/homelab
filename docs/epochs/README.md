@@ -80,9 +80,10 @@ holds up everything else:
    in the wild: the first real roll, v1.13.9 to v1.13.11, and a revert that
    rolls the machines back. No dry run first (the operator, 2026-12-02).
    A merged version is rolled right after its converge, with no window and
-   no timer (2026-12-30). Then the shared address for the control planes (#316)
+   no timer (2026-12-30). Tuppr moves the machines instead, and Kubernetes
+   (2027-01-02). Then the shared address for the control planes (#316)
    and replacing a control plane by surge, then the rest of 05: retiring
-   machines and the acceptance test, the Kubernetes stage, the descheduler.
+   machines and the acceptance test, the descheduler.
 3. **The rest of [06](06-consolidation.md), custom programs giving way to
    standard tools** (criteria 6 to 15), starting with 10 and 12.
 4. **[04](04-observability.md),** from a fresh audit of its criteria.

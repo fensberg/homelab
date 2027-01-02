@@ -29,7 +29,7 @@
 # says that it is tried. That it works is the mock-up's own answer, which the
 # merge gate waits for (task gate:all-passed), so both are needed and neither
 # is enough. The cluster's network passes the same way, though Flux does not
-# move it: what the mock-up moves is its file. So does Talos, which the roll
+# move it: what the mock-up moves is its file. So does Talos, which Tuppr
 # moves: beside the disk images of the new version. For anything else, run_by
 # names the check that runs its kind. A kind it does not name is refused. A
 # change is judged by main's copy, so the check lands before the updates it

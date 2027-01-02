@@ -1,0 +1,9 @@
+guard: TestAnUpgradeOfKubernetesAloneRunsNoTests
+file: management/roll/tasks/let-the-others-go.yml
+find: "  when: behind_talos | length > 0\n"
+replace: "  when: true\n"
+mentions: "no machine was to move"
+why: >
+  The integration tests meet a new Talos on one machine. With every machine on
+  it already there is nothing new in the site for them to meet, and a run of
+  them holds the lock that a merge's converge waits for.

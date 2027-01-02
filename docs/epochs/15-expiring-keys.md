@@ -58,9 +58,10 @@ Explicitly out of scope:
 - The token behind them is long-lived and sits in GitHub, scoped by
   `scripts/details/vaults`: read and write on `<site>`, read on `<site>-shared`
   and `estate-shared`. The contractor refuses a wider one.
-- Five jobs use it: converge, roll, roll-handover, integration tests and the
-  estate's converge. All run on the estate's runners, where `harden-runner`
-  does nothing, so nothing limits where they connect (#411).
+- Ten jobs use it: converge, upgrade, roll and retire, the job each of the last
+  three hands over to, integration tests, and the estate's converge and check.
+  All run on the estate's runners, where `harden-runner` does nothing, so
+  nothing limits where they connect (#411).
 - The cluster credential the roll uses is issued per run and deleted after it,
   but no lifetime is set. Deleted is not worthless.
 - A pull request's plan holds no credential. That stays exactly as it is.

@@ -1,0 +1,8 @@
+guard: TestAnUpgradeThatIsNotDueOnlySwitchesOffWhatWasLeftOn
+file: management/roll/upgrade.yml
+find: "      when: left_on and (not due or given_up | length > 0)\n"
+replace: "      when: false\n"
+mentions: "Tuppr was left switched on"
+why: >
+  A job that is killed switches nothing off. The next run is what finds the
+  key still there.

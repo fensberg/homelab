@@ -1,5 +1,5 @@
 guard: TestARollRetiresOnlyBeforeAConverge
-file: management/roll/talos-upgrade.yml
+file: management/roll/roll.yml
 find:
   "          {%- if retire_only -%}\n          {%- set _ = out.append(m | combine({'action':\
   \ 'retire'})) -%}\n"

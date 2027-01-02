@@ -353,7 +353,7 @@ resource "proxmox_virtual_environment_vm" "talos_cp" {
   }
 
   # Which template it was cloned from matters when it is made, and never
-  # again: a new Talos reaches a machine that stands by the roll. Without
+  # again: a new Talos reaches a machine that stands by Tuppr. Without
   # this, every new template would rebuild every machine.
   lifecycle {
     ignore_changes = [clone]

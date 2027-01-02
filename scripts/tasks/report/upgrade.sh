@@ -1,65 +1,53 @@
 #!/usr/bin/env bash
 #
-# task report:upgrade: a machine roll that stopped, said where somebody will
-# see it, and nothing retried.
+# task report:upgrade: an upgrade that stopped, said where somebody will see it.
 #
-# A roll that refused before its first machine changed nothing: an issue
-# says why, and the next window asks again. One that stopped part-way left
-# that machine cordoned, or gave it its work back: an issue says which, and
-# links the revert of the bump when one was offered. Across a minor version
-# there is no revert: Talos goes forward only.
+# One that was refused before Tuppr was switched on changed nothing, and the
+# next run asks again. One that began may have moved some machines and left one
+# closed to new work, and Tuppr is off again: an issue says so.
 #
-# Reads TOUCHED, MACHINE and CORDONED from the roll; VERSION from the plan;
-# REVERT, the revert's url when one was opened; RUN_URL; GH_TOKEN, which may
-# open issues; and the roll's masked log as logs/roll-<site>.log, for its
-# own words where it stopped.
+# Reads TOUCHED and CORDONED, the names of the machines that take no new work,
+# from the upgrade; RUN_URL; GH_TOKEN, which may open issues; and the upgrade's
+# masked log as logs/upgrade-<site>*.log, for its own words where it stopped.
 set -eo pipefail
 : "${RUN_URL:?}"
 
-# The play's own words where it stopped. What the play prints is structure:
-# machines, versions, checks.
-why="The roll stopped before its play started: see the run's failed step."
-for f in logs/roll-*.log; do
+# The play's own words, the first of them: what comes after is the same again.
+why=""
+for f in logs/upgrade-*.log; do
 	[ -f "$f" ] || continue
-	why="$(grep -m1 '^fatal:' "$f" | sed 's/^[^{]*//' | jq -r '.msg // "The roll stopped without saying why."' 2>/dev/null || echo "The roll stopped without saying why.")"
-	[ -n "$why" ] || why="The roll stopped without saying why."
-	break
+	why="$(grep -m1 '^fatal:' "$f" | sed 's/^[^{]*//' | jq -r '.msg // empty' 2>/dev/null || true)"
+	[ -z "$why" ] || break
 done
+[ -n "$why" ] || why="The upgrade stopped without saying why: see the run's failed step."
 
-if [ "$TOUCHED" = true ]; then
-	title="The machine roll to Talos $VERSION stopped on $MACHINE"
-	# No machine: the roll stopped between machines or after its
-	# last one, at the checks that follow them, and none is mid-roll
-	# (#1001).
-	if [ -z "$MACHINE" ]; then
-		title="The machine roll to Talos $VERSION stopped after its machines"
-		what="**No machine is mid-roll.** The roll stopped at the checks that follow the machines it moved - the site's health or the integration tier - and nothing is retried. The machines it moved are on $VERSION."
-	elif [ "$CORDONED" = false ]; then
-		what="**$MACHINE was given its work back**: the roll was refused before it changed anything on it, for the reason below. Nothing is retried; the next window asks again. The machines before it are on $VERSION."
-	else
-		what="**$MACHINE is left cordoned**, deliberately: nothing is retried, and a machine that will not come back is replaced rather than repaired. The machines before it are on $VERSION."
-	fi
-	if [ -n "$REVERT" ]; then
-		what="$what A revert of the bump is open, unmerged: $REVERT"
-	else
-		what="$what There is no revert: the bump crosses a minor version, and Talos goes forward only. Fix forward."
+if [ "${TOUCHED:-}" = true ]; then
+	title="An upgrade of the site's machines stopped part-way"
+	what="The upgrade began and did not finish. Tuppr is switched off again, and the machines go on running what each runs now. **No machine is closed to new work.**"
+	if [ -n "${CORDONED:-}" ]; then
+		what="The upgrade began and did not finish. Tuppr is switched off again. **Closed to new work: $CORDONED.** It stays so until an upgrade goes on with it, or it is opened by hand with \`kubectl uncordon\` when nothing is wrong with it."
 	fi
 	labels="severity:high,reach:site,priority:P1,epoch:05"
-	should="The roll finishes, or the site is back on one version. Nothing does either on its own."
-	done="- [ ] Every machine of the site runs one version, and none is cordoned."
+	should="Every machine runs the Talos and the Kubernetes the site's release declares. What Tuppr gave up on, or the tests failed on, is not tried again by itself: the next run says what to delete to have it tried again. Anything else is tried again by the next run."
+	done="- [ ] Every machine runs what the site's release declares, and none is closed to new work."
 else
-	title="The machine roll to Talos $VERSION has not started"
-	what="**Nothing was touched.** The roll refused before its first machine, and asks again in the next window."
+	title="An upgrade of the site's machines has not started"
+	what="**Nothing was touched.** The upgrade was refused before Tuppr was switched on."
 	labels="severity:medium,reach:site,priority:P2,epoch:05"
-	should="The roll starts in a window. What it refused on is said above; fix that, and the next window asks again."
-	done="- [ ] The roll to Talos $VERSION has started."
+	should="The upgrade starts. What it was refused on is said above; with that fixed, the next run goes ahead by itself."
+	done="- [ ] The upgrade has started."
 fi
-found="$(printf '%s\n' "$what" "" "The roll's own words, where it stopped:" "" '```' "$why" '```' "" "Run: $RUN_URL")"
-# One issue for a roll that will not start, not one an hour: the
-# same refusal tomorrow is a comment on today's.
+found="$(printf '%s\n' "$what" "" "The upgrade's own words, where it stopped:" "" '```' "$why" '```' "" "Run: $RUN_URL")"
+# One issue for an upgrade that will not start, and one comment for each reason:
+# it is asked every hour, and the same answer again is not news.
 existing=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')
 if [ -n "$existing" ]; then
-	gh issue comment "$existing" --body "$found"
+	said="$(gh issue view "$existing" --json body,comments --jq '.body, .comments[].body')"
+	if grep -qF -- "$(tail -n 1 <<<"$why")" <<<"$said"; then
+		echo "issue $existing says so already"
+	else
+		gh issue comment "$existing" --body "$found"
+	fi
 else
 	# The sections and labels the form asks for (.github/ISSUE_TEMPLATE,
 	# #991). The type is set once the issue is open, and a refusal of it is

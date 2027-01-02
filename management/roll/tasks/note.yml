@@ -1,0 +1,17 @@
+---
+# What health.yml holds the site to: how often each pod had restarted, and
+# from when a pod that was put off its machine counts.
+- name: Read how often every pod has restarted
+  kubernetes.core.k8s_info:
+    kind: Pod
+  register: pods_before
+
+- name: Note it, and the time
+  ansible.builtin.set_fact:
+    roll_started: "{{ now(utc=true).strftime('%Y-%m-%dT%H:%M:%SZ') }}"
+    restarts_before: >-
+      {%- set out = {} -%}
+      {%- for p in pods_before.resources -%}
+      {%- set _ = out.update({p.metadata.uid: (p.status.containerStatuses | default([]) | map(attribute='restartCount') | sum)}) -%}
+      {%- endfor -%}
+      {{ out }}

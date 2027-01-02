@@ -879,18 +879,38 @@ egress:
       - timestamp.sigstore.dev:443
       - tuf-repo-cdn.sigstore.dev:443
 
+  - job: deploy-infrastructure.yml/upgrade
+    policy: audit
+    reason: >-
+      The upgrade of a site's machines, on the site's own runners: reaches
+      1Password, the Talos and Kubernetes APIs at addresses deliberately not
+      in git, the cluster's own Prometheus and Alertmanager through its API,
+      GitHub's API, and PyPI for the play's tools. And Sigstore's list of
+      signers, asked for before a machine is restarted, because the machine
+      will need it (epoch 18). Harden-runner does nothing on this runner, as
+      the converge's entry says, so its egress is the cluster's network
+      layer's to control (#411).
+
+  - job: deploy-infrastructure.yml/upgrade-on
+    policy: audit
+    reason: >-
+      The same upgrade, going on from another machine than the first job's.
+      The same reaches, for the same reason.
+
+  - job: deploy-infrastructure.yml/upgrade-report
+    policy: block
+    hosts:
+      - api.github.com:443
+      - github.com:443
+      - objects.githubusercontent.com:443
+      - release-assets.githubusercontent.com:443
+
   - job: deploy-infrastructure.yml/roll
     policy: audit
     reason: >-
-      The machine roll, on the site's own runners: reaches 1Password, the
-      Talos and Kubernetes APIs at addresses deliberately not in git, the
-      cluster's own Prometheus and Alertmanager through its API, GitHub's API,
-      and PyPI for the roll's tools. And, to build a worker behind its pool
-      again, what the converge reaches: Proxmox, the OpenTofu registry and the
-      platform's release (epoch 05). And Sigstore's list of signers, asked
-      for before a machine is restarted, because the machine will need it
-      (epoch 18). Harden-runner does nothing on this runner, as the converge's entry says, so its egress is the cluster's
-      network layer's to control (#411).
+      The machine roll, which replaces a worker behind its pool: what the
+      upgrade reaches, and to build the worker again what the converge does:
+      Proxmox, the OpenTofu registry and the platform's release (epoch 05).
 
   - job: deploy-infrastructure.yml/retire
     policy: audit
@@ -909,22 +929,6 @@ egress:
     reason: >-
       The machine roll's second job, which finishes the machine the first ran
       on. The same reaches as the roll's, for the same reason.
-
-  - job: deploy-infrastructure.yml/roll-aftermath
-    policy: block
-    hosts:
-      - api.github.com:443
-      - github.com:443
-      - objects.githubusercontent.com:443
-      - release-assets.githubusercontent.com:443
-
-  - job: deploy-infrastructure.yml/roll-revert
-    policy: block
-    hosts:
-      - api.github.com:443
-      - github.com:443
-      - objects.githubusercontent.com:443
-      - release-assets.githubusercontent.com:443
 
   - job: deploy-infrastructure.yml/roll-report
     policy: block
@@ -2542,8 +2546,18 @@ work:
     kind: cannot-wait
     takes: 5m
 
+  # Not to be stopped with Tuppr switched on, so the priority set. Most runs
+  # find nothing due and are over in a minute.
+  - job: deploy-infrastructure.yml/upgrade
+    kind: cannot-wait
+    takes: 2m
+
+  - job: deploy-infrastructure.yml/upgrade-on
+    kind: cannot-wait
+    takes: 30m
+
   # Not to be stopped once a machine is drained, so the priority set. Most
-  # runs find the window shut or nothing behind, and are over in a minute.
+  # runs find nothing behind, and are over in a minute.
   - job: deploy-infrastructure.yml/roll
     kind: cannot-wait
     takes: 2m

@@ -17,14 +17,12 @@
 # before is done with the same values; it is asked in place of Flux's own
 # question, so it holds what matters of that too.
 #
-# NOTHING WAITS FOR THESE. Tuppr is switched on after a converge, so a step is
+# NOTHING WAITS FOR THESE. Tuppr is switched on after a converge
+# (management/roll/upgrade.yml), so a step is
 # unfinished while one is due, and a converge that waited for it would wait for
 # what comes after itself. The label is how the converge, the roll, the tests
 # and the alert on a layer that is not applied each know one
 # (scripts/details/flux). One that is never done has an alert of its own.
-#
-# HELD, like Tuppr itself: nothing switches it on yet, so nothing would end
-# them. `suspend` goes when something does.
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
@@ -34,7 +32,6 @@ metadata:
   labels:
     app.kubernetes.io/part-of: upgrades
 spec:
-  suspend: true
   # What may order an upgrade, and the kind an order is, come with these.
   dependsOn:
     - name: infra-configs
@@ -77,7 +74,6 @@ metadata:
   labels:
     app.kubernetes.io/part-of: upgrades
 spec:
-  suspend: true
   dependsOn:
     - name: upgrade-first-machine
       readyExpr: >-
@@ -118,7 +114,6 @@ metadata:
   labels:
     app.kubernetes.io/part-of: upgrades
 spec:
-  suspend: true
   dependsOn:
     - name: upgrade-other-machines
       readyExpr: >-
