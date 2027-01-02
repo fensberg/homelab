@@ -98,6 +98,8 @@ func TestEveryIssueARunOpensIsTheOneItsFormAsksFor(t *testing.T) {
 		"a converge that may have written": {"report/converge.sh", []string{"EXACT=false"}, ""},
 		"a roll stopped on a machine":      {stoppedRollTask, []string{"TOUCHED=true", "MACHINE=wk-200", "CORDONED=true"}, ""},
 		"a roll that has not started":      {stoppedRollTask, []string{"TOUCHED=false"}, ""},
+		"an upgrade that stopped":          {stoppedUpgradeTask, []string{"TOUCHED=true", "CORDONED=wk-200"}, ""},
+		"an upgrade that has not started":  {stoppedUpgradeTask, []string{"TOUCHED="}, ""},
 		"a night a mutant survives":        {mutationNightTask, []string{"RESULT=failure"}, ""},
 		"an estate that has drifted":       {estateDriftTask, []string{"RESULT=failure", `DRIFT=["Wikis: not as declared"]`}, ""},
 		"a version that holds others back": {heldBackTask, []string{`HELD=[{"by":"Python","at":"1.2.3","waits":["one 4.5"]}]`}, "Tech debt"},
@@ -108,7 +110,7 @@ func TestEveryIssueARunOpensIsTheOneItsFormAsksFor(t *testing.T) {
 		root := repository(t).CopyOf(t, "scripts/tasks/"+c.task)
 		run := parsed.Run{Bare: true, Env: append([]string{
 			"PATH=" + bin + ":" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "OUT=" + out, "GH_TOKEN=x",
-			"SHA=0123abcdef", "DETAIL=- site0: said", "WHY=HALTED: words", "VERSION=v1.13.11",
+			"SHA=0123abcdef", "DETAIL=- site0: said", "WHY=HALTED: words",
 			"RUN_URL=https://example.invalid/run"}, c.env...)}
 		if stdout, stderr, err := root.Invoke(run, "bash", "scripts/tasks/"+c.task); err != nil {
 			t.Errorf("%s: the step failed: %v\n%s%s", name, err, stdout, stderr)

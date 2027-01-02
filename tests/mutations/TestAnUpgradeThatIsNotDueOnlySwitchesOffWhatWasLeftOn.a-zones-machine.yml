@@ -1,0 +1,9 @@
+guard: TestAnUpgradeThatIsNotDueOnlySwitchesOffWhatWasLeftOn
+file: management/roll/tasks/access.yml
+find: "      {%- for m in machines if not m.untrusted -%}\n"
+replace: "      {%- for m in machines -%}\n"
+mentions: "with nothing due it failed"
+why: >
+  An untrusted zone's machine is built again by the converge, and no order
+  picks it. Waited for, every hour would switch Tuppr on for a machine it
+  never moves.

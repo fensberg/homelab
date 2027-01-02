@@ -1,0 +1,8 @@
+guard: TestTheRollRefusesASiteNotFitToBeRolledAndTouchesNothing
+file: management/roll/roll.yml
+find: "replacing | length == 0 or unfinished | length == 0"
+replace: "true"
+mentions: "the roll went ahead"
+why: >
+  A worker built while an upgrade is unfinished is at the new version, and the
+  order it is under still names the old one. Tuppr would take it back.

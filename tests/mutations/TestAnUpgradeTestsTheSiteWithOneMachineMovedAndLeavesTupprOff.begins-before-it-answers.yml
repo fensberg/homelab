@@ -1,0 +1,8 @@
+guard: TestAnUpgradeTestsTheSiteWithOneMachineMovedAndLeavesTupprOff
+file: management/roll/tasks/tuppr-on.yml
+find: '      - "{{ tuppr_suspend }}=until'
+replace: '      - "another-note=until'
+mentions: "the upgrade failed on a site fit for it"
+why: >
+  Tuppr begins as soon as it runs. Asked then whether it takes the versions,
+  it may have emptied a machine before it says no.

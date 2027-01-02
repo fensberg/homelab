@@ -68,6 +68,7 @@ type fluxLayer struct {
 	Spec struct {
 		Path      string
 		Wait      bool
+		Suspend   bool
 		DependsOn []struct {
 			Name  string
 			Ready string `yaml:"readyExpr"`
@@ -130,6 +131,9 @@ func stepProblems(layers []fluxLayer, orders map[string][]map[string]any) []stri
 				say("%s waits for %s, which is not done until after a converge, and a converge waits for it", name, strings.Join(after, ", "))
 			}
 			continue
+		}
+		if l.Spec.Suspend {
+			say("%s is held, so Flux gives no order and no machine is ever upgraded", name)
 		}
 		if len(l.Spec.PostBuild.SubstituteFrom) > 0 {
 			say("%s reads values that are not in its definition, and the step after it cannot tell that they changed", name)
@@ -226,8 +230,8 @@ func TestWhatWaitsForEveryLayerLeavesOutAnUpgrade(t *testing.T) {
 	light(t)
 	without := flux.PartOf + "!=" + flux.Upgrades
 	looked := 0
-	const roll = "management/roll/tasks/health.yml"
-	for _, doc := range repository(t).YAMLDocuments(t, roll) {
+	const health = "management/roll/tasks/health.yml"
+	for _, doc := range repository(t).YAMLDocuments(t, health) {
 		tasks, _ := doc.([]any)
 		for _, one := range tasks {
 			task, _ := one.(map[string]any)
@@ -236,7 +240,7 @@ func TestWhatWaitsForEveryLayerLeavesOutAnUpgrade(t *testing.T) {
 			}
 			looked++
 			if got := fmt.Sprint(within(task, []string{"kubernetes.core.k8s_info"})["label_selectors"]); got != "["+without+"]" {
-				t.Errorf("%s: the roll waits for layers by %s, and not %s: it would wait for an upgrade that comes after it", roll, got, without)
+				t.Errorf("%s: the site's health waits for layers by %s, and not %s: it would wait for an upgrade that comes after it", health, got, without)
 			}
 		}
 	}

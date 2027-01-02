@@ -1,0 +1,10 @@
+---
+# One look at how far an upgrade is. What it says is read from `seen` by the
+# names in reads.yml, which watch.yml asks again and again.
+- name: Look at the steps, the orders and the machines
+  ansible.builtin.command:
+    argv: "{{ look }}"
+  environment:
+    KUBECONFIG: "{{ kubeconfig }}"
+  register: seen
+  changed_when: false

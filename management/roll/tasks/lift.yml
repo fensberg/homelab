@@ -1,0 +1,32 @@
+---
+# Lifts every silence that `silenced_by` asked for and that still holds.
+- name: Find the silences
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - exec
+      - --namespace={{ alertmanager_namespace }}
+      - "{{ alertmanager_pod }}"
+      - --container=alertmanager
+      - --
+      - amtool
+      - silence
+      - query
+      - --alertmanager.url=http://localhost:9093
+      - --quiet
+      - --created-by={{ silenced_by }}
+  environment:
+    KUBECONFIG: "{{ kubeconfig }}"
+  register: holding
+  changed_when: false
+
+- name: Lift them
+  ansible.builtin.command:
+    argv: >-
+      {{ ['kubectl', 'exec', '--namespace=' ~ alertmanager_namespace, alertmanager_pod,
+          '--container=alertmanager', '--', 'amtool', 'silence', 'expire',
+          '--alertmanager.url=http://localhost:9093'] + holding.stdout.split() }}
+  environment:
+    KUBECONFIG: "{{ kubeconfig }}"
+  changed_when: true
+  when: holding.stdout.split() | length > 0

@@ -1,0 +1,487 @@
+---
+# =============================================================================
+# The roll: workers replaced, and workers retired, one at a time.
+#
+# A converge changes no machine with work on it. It names each worker still at
+# a size its pool no longer says (ROLL_REPLACE_WORKERS), and run after it this
+# replaces them: drained, the volumes detached, built again by the converge's
+# -replace, and held to the site's health before the next (epoch 05,
+# "Replacing a worker that is behind its pool"). Run before a converge
+# (ROLL_RETIRE_ONLY) it retires the workers the config no longer has, and does
+# nothing else.
+#
+# IT MOVES NO MACHINE TO ANOTHER VERSION. Tuppr does, and nothing else may
+# (upgrade.yml, beside this).
+#
+# Run by the deploy workflow, under the converge's own lock, with the Talos
+# client configuration from the site's vault:
+#
+#   op run --env-file=<file naming TALOS_ACCESS> -- \
+#     ansible-playbook management/roll/roll.yml
+#
+# WHAT IT REFUSES, before touching anything:
+#   - a site that cannot spare a machine, or whose work could not be backed up
+#     (tasks/fit.yml);
+#   - to take a worker down while work that cannot wait would not fit on the
+#     rest;
+#   - to replace a worker while an upgrade is unfinished. A replacement is
+#     built at the version the release declares. Tuppr would take it back to
+#     the one before, because the order it is under still names that.
+#
+# A FAILURE STOPS IT. Nothing is retried: the workflow opens an issue, and a
+# machine that will not come back is replaced rather than repaired. A machine
+# the roll has begun to change is left cordoned,
+# because a cordon left behind means the machine is broken. One whose drain
+# was refused - a disruption budget that held it up past its timeout - is
+# given its work back first: it is not broken, and a cordon on it fails every
+# converge (#980). So is one that was drained while Sigstore did not answer,
+# which a machine needs when it starts (epoch 18). A volume that will not detach after the drain is the
+# machine's own storage, and stays cordoned.
+#
+# ITS OWN MACHINE is never drained under it. The job cordons the machine it
+# runs on, last, and says it handed over; a second job, placed elsewhere
+# because that machine is cordoned, finishes it.
+# =============================================================================
+- name: Decide whether to roll, and refuse a site that is not fit to be rolled
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars_files: [settings.yml]
+
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: "{{ kubeconfig }}"
+
+  tasks:
+    - name: Reach the site, and read its machines
+      ansible.builtin.include_tasks: tasks/access.yml
+
+    - name: Read the site's entry in the config
+      ansible.builtin.set_fact:
+        site_entry: "{{ (lookup('ansible.builtin.file', site_template) | from_json).sites[site] | default({}) }}"
+
+    # Which workers the site keeps, by key. A site that does not say is
+    # refused rather than read as keeping none, which would retire them all.
+    - name: Refuse a site whose config does not say which workers it keeps
+      ansible.builtin.assert:
+        that: "'worker_pools' in site_entry"
+        fail_msg: >-
+          Site {{ site }} has no worker_pools in config/management.tpl.json, so
+          which of its workers it keeps cannot be told.
+        quiet: true
+
+    - name: Read which workers the site keeps
+      ansible.builtin.set_fact:
+        kept_keys: >-
+          {%- set out = [] -%}
+          {%- for name, p in site_entry.worker_pools.items() -%}
+          {%- for i in range(p.count | int) -%}
+          {%- set _ = out.append((p.first | int + i) | string) -%}
+          {%- endfor -%}
+          {%- endfor -%}
+          {{ out }}
+
+    # An untrusted zone's machine is never the roll's: the converge rebuilds
+    # it.
+    - name: Find the machines that are behind
+      ansible.builtin.set_fact:
+        behind: >-
+          {%- set out = [] -%}
+          {%- for m in machines -%}
+          {%- if not m.control_plane and not m.untrusted and (m.address.split('.') | last) not in kept_keys -%}
+          {%- if retire_only -%}
+          {%- set _ = out.append(m | combine({'action': 'retire'})) -%}
+          {%- endif -%}
+          {%- elif retire_only -%}
+          {%- elif not m.control_plane and not m.untrusted and (m.address.split('.') | last) in replace_keys -%}
+          {%- set _ = out.append(m | combine({'action': 'replace'})) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ out }}
+
+    - name: Tell what is replaced from what is retired
+      ansible.builtin.set_fact:
+        replacing: "{{ behind | selectattr('action', 'equalto', 'replace') | list }}"
+        retiring: "{{ behind | selectattr('action', 'equalto', 'retire') | list }}"
+
+    - name: Refuse a worker to replace that the site does not have
+      ansible.builtin.assert:
+        that: retire_only or replace_keys | difference(replacing | map(attribute='address') | map('split', '.') | map('last') | list) | length == 0
+        fail_msg: >-
+          The converge named {{ replace_keys | difference(replacing | map(attribute='address') | map('split', '.') | map('last') | list) | join(', ') }}
+          to replace, and no worker of the site has that address. Only a
+          worker is replaced, by the last number of its address.
+        quiet: true
+
+    - name: Stop when nothing is behind
+      ansible.builtin.meta: end_play
+      when: behind | length == 0
+
+    # A worker is taken down only if what it ran has somewhere to go: the
+    # alert that compares work that cannot wait with the workers less one.
+    - name: Ask whether work that cannot wait would fit with a worker gone
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - --raw
+          - "{{ prometheus }}/api/v1/query?query={{ query | urlencode }}"
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      vars:
+        query: ALERTS{alertname="MustRunWorkDoesNotFitWithAWorkerGone",alertstate="firing"}
+      register: must_run
+      changed_when: false
+
+    - name: Refuse to take a worker down while that work would have nowhere to run
+      ansible.builtin.assert:
+        that: >-
+          (must_run.stdout | from_json).data.result
+          | selectattr('metric.alertname', 'equalto', 'MustRunWorkDoesNotFitWithAWorkerGone') | list | length == 0
+        fail_msg: >-
+          MustRunWorkDoesNotFitWithAWorkerGone is firing: work that cannot
+          wait would not fit on the workers left while one is replaced.
+          Nothing has been touched.
+        quiet: true
+
+    - name: Refuse to replace a worker while an upgrade is unfinished
+      ansible.builtin.assert:
+        that: replacing | length == 0 or unfinished | length == 0
+        fail_msg: >-
+          An upgrade is unfinished: {{ unfinished | map(attribute='name') | join(', ') }}
+          not on Talos {{ want.talos_version }} and Kubernetes
+          {{ want.kubernetes_version }} yet. A worker built now would be ahead of
+          the order it is under, and Tuppr would take it back. Nothing has been
+          touched.
+        quiet: true
+
+    - name: Refuse a site that cannot spare a machine, and back up what it holds
+      ansible.builtin.include_tasks: tasks/fit.yml
+
+    - name: Put the machines in the order they are rolled
+      ansible.builtin.set_fact:
+        order: >-
+          {{ (behind | rejectattr('name', 'equalto', runner_node) | list)
+             + (behind | selectattr('name', 'equalto', runner_node) | list) }}
+
+    - name: Hand each machine to the roll, in that order
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: [roll]
+        ansible_connection: local
+        # The Python ansible-playbook runs under, which is the one the
+        # Kubernetes client was delivered into; discovery would find the
+        # system's, which has none.
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+        address: "{{ item.address }}"
+        own: "{{ item.name == runner_node }}"
+        action: "{{ item.action }}"
+      loop: "{{ order }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+- name: Roll each machine, one at a time
+  hosts: roll
+  connection: local
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  max_fail_percentage: 0
+
+  vars_files: [settings.yml]
+  vars:
+    want: "{{ hostvars['localhost'].want }}"
+
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: "{{ kubeconfig }}"
+
+  tasks:
+    # Never drained under the job doing the draining. Cordoned, so the job
+    # that finishes it is placed somewhere else, and the run ends saying so.
+    - name: Cordon the machine this job runs on, for the next job
+      kubernetes.core.k8s_drain:
+        name: "{{ inventory_hostname }}"
+        state: cordon
+      when: own
+
+    - name: Say it was handed over
+      ansible.builtin.lineinfile:
+        path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+        line: handed_over=true
+        create: true
+        mode: "0600"
+      when: own and lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
+
+    - name: Remember it for what follows
+      ansible.builtin.set_fact:
+        handed_over: true
+      delegate_to: localhost
+      delegate_facts: true
+      when: own
+
+    - name: Stop here, on the machine this job runs on
+      ansible.builtin.meta: end_play
+      when: own
+
+    - name: Move the machine
+      block:
+        - name: Its drain is not through yet
+          ansible.builtin.set_fact:
+            drained: false
+
+        # For the workflow, which answers a failure by what it touched: a
+        # roll that stopped before its first machine changed nothing, and one
+        # that stopped part-way says whether it left this machine cordoned.
+        # `machine` is the one the roll is on, and empty between machines, so
+        # a roll that stops after its last one names none (#1001). One line,
+        # replaced in place: the workflow reads the last value of each name.
+        - name: Say the roll has touched the site
+          ansible.builtin.lineinfile:
+            path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+            line: touched=true
+            create: true
+            mode: "0600"
+          when: lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
+
+        - name: Say which machine the roll is on
+          ansible.builtin.lineinfile:
+            path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+            regexp: "^machine="
+            line: "machine={{ inventory_hostname }}"
+            create: true
+            mode: "0600"
+          when: lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
+
+        - name: Record that the machine's roll has begun
+          ansible.builtin.include_tasks: tasks/event.yml
+          vars:
+            reason: MachineRollStarted
+            message: >-
+              {{ 'Retiring it: the config no longer has it, so it is drained and shut down for the converge to delete.'
+                 if action == 'retire' else
+                 'Replacing it at its pool\'s size: drained, built again, and held to the site\'s health before the next.' }}
+
+        # The alerts a machine raises while it is down are the roll's own
+        # doing. Silenced for this machine alone, by name and by address, and
+        # only for as long as one machine's roll can take; lifted when it is
+        # back. Asked of Alertmanager with its own client, amtool, in its own
+        # pod, reached through the cluster's API on the cluster's credential.
+        # Forty-five minutes: a drain, a machine built and the health that
+        # follows, and no longer. A roll that dies part-way leaves nothing
+        # silenced for long.
+        - name: Silence this machine's alerts while it is down
+          ansible.builtin.include_tasks: tasks/silence.yml
+          vars:
+            silenced:
+              [{ name: "{{ inventory_hostname }}", address: "{{ address }}" }]
+            silenced_for: 45m
+            silenced_by: machine-roll
+
+        # Drained with kubectl's own drain, through the eviction API so
+        # disruption budgets hold. An eviction a budget refuses means "not
+        # now": kubectl asks again until the timeout, where Ansible's
+        # k8s_drain stops at the first refusal and leaves the machine
+        # cordoned (2026-12-03, wk-201 and the state database).
+        - name: Drain it, waiting on any disruption budget that holds it up
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - drain
+              - "{{ inventory_hostname }}"
+              - --ignore-daemonsets
+              - --delete-emptydir-data
+              - --timeout={{ drain_timeout }}
+          environment:
+            KUBECONFIG: "{{ kubeconfig }}"
+          changed_when: true
+
+        # The last thing before the machine is changed: an answer from before
+        # the drain could be a quarter of an hour old. A machine shut down for
+        # good is not asked for.
+        - name: Refuse to restart it while Sigstore does not answer
+          ansible.builtin.include_tasks: tasks/sigstore.yml
+          when: action != 'retire'
+
+        # Up to here a stop is a refusal, with the machine as it was, and it
+        # is given its work back. From here a stop is the machine's, and it
+        # stays cordoned.
+        - name: Its drain is through
+          ansible.builtin.set_fact:
+            drained: true
+
+        # Its volumes are left to detach first: a machine destroyed with a
+        # disk attached takes the disk with it.
+        - name: Wait until no volume is attached to it
+          kubernetes.core.k8s_info:
+            api_version: storage.k8s.io/v1
+            kind: VolumeAttachment
+          register: attachments
+          until: attachments.resources | selectattr('spec.nodeName', 'equalto', inventory_hostname) | list | length == 0
+          retries: "{{ volume_detach_tries }}"
+          delay: "{{ volume_detach_delay }}"
+          failed_when: false
+
+        - name: Refuse to replace it while a volume is still attached
+          ansible.builtin.assert:
+            that: attachments.resources | selectattr('spec.nodeName', 'equalto', inventory_hostname) | list | length == 0
+            fail_msg: >-
+              {{ inventory_hostname }} still has a volume attached after its
+              drain. A machine destroyed with a disk attached takes the disk
+              with it, so it is not replaced, and stays cordoned.
+            quiet: true
+
+        # A worker the config no longer has is shut down, so nothing on it
+        # registers its node again, and left for the converge to delete.
+        # Shut down and not reset: a machine stopped by mistake starts again.
+        - name: Shut it down, for the converge to delete
+          ansible.builtin.command:
+            argv:
+              - talosctl
+              - --talosconfig
+              - "{{ talosconfig }}"
+              - --nodes
+              - "{{ address }}"
+              - shutdown
+              - --wait
+          changed_when: true
+          when: action == 'retire'
+
+        # The node it was goes, as Cluster API deletes a machine's node: the
+        # machine built in its place registers afresh under the same name.
+        - name: Remove the node it was
+          kubernetes.core.k8s:
+            kind: Node
+            name: "{{ inventory_hostname }}"
+            state: absent
+            wait: true
+
+        - name: Build it again, at its pool's size
+          ansible.builtin.command:
+            argv:
+              - "{{ contractor }}"
+              - converge-site
+              - -site
+              - "{{ site }}"
+              - -replace
+              - "{{ address.split('.') | last }}"
+          changed_when: true
+          when: action == 'replace'
+
+        - name: Wait for it to come back Ready on the version the site runs
+          when: action != 'retire'
+          kubernetes.core.k8s_info:
+            kind: Node
+            name: "{{ inventory_hostname }}"
+          register: back
+          until: >-
+            back.resources | length == 1
+            and want.talos_version in back.resources[0].status.nodeInfo.osImage
+            and (back.resources[0].status.conditions | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | list) == ['True']
+          retries: 90
+          delay: 10
+
+        - name: Hold it to the site's health
+          ansible.builtin.include_tasks: tasks/health.yml
+          vars:
+            moved: ["{{ inventory_hostname }}"]
+
+        - name: Give it its work back
+          when: action != 'retire'
+          kubernetes.core.k8s_drain:
+            name: "{{ inventory_hostname }}"
+            state: uncordon
+
+        - name: Lift the silence
+          ansible.builtin.include_tasks: tasks/lift.yml
+          vars:
+            silenced_by: machine-roll
+
+        - name: Record that the machine's roll is done
+          ansible.builtin.include_tasks: tasks/event.yml
+          vars:
+            reason: MachineRollFinished
+            message: "It is {{ 'gone' if action == 'retire' else 'back' }}, and the site held its health."
+
+        - name: Say the roll is on no machine
+          ansible.builtin.lineinfile:
+            path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+            regexp: "^machine="
+            line: "machine="
+          when: lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
+
+      # Nothing is retried. A machine whose drain was refused is given its
+      # work back; one the roll got past the drain of stays cordoned. Either
+      # way it says so on itself, where whoever looks at it next will read it.
+      rescue:
+        - name: Give it its work back, since nothing on it was changed
+          when: not (drained | default(false))
+          kubernetes.core.k8s_drain:
+            name: "{{ inventory_hostname }}"
+            state: uncordon
+          register: given_back
+          failed_when: false
+
+        # Cordoning one that is changes nothing.
+        - name: Leave it cordoned, since the roll had begun to change it
+          when: drained | default(false)
+          kubernetes.core.k8s_drain:
+            name: "{{ inventory_hostname }}"
+            state: cordon
+          failed_when: false
+
+        - name: Decide whether it is left cordoned
+          ansible.builtin.set_fact:
+            left_cordoned: "{{ (drained | default(false)) or (given_back.failed | default(true)) }}"
+
+        - name: Say whether the machine is left cordoned
+          ansible.builtin.lineinfile:
+            path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+            line: "cordoned={{ left_cordoned | bool | lower }}"
+            create: true
+            mode: "0600"
+          when: lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
+
+        - name: Record on the machine that the roll stopped there
+          ansible.builtin.include_tasks: tasks/event.yml
+          vars:
+            reason: MachineRollStopped
+            message: >-
+              {{ 'The roll stopped here, and left this machine cordoned. Nothing was retried.'
+                 if left_cordoned | bool else
+                 "The roll was refused before it changed this machine, and gave it its work back. Nothing was retried." }}
+
+        - name: Stop the roll
+          ansible.builtin.fail:
+            msg: >-
+              {{ 'The roll stopped on ' ~ inventory_hostname ~ ', which is left cordoned. What stopped it is said above.'
+                 if drained | default(false) else
+                 'The roll was refused before it changed ' ~ inventory_hostname ~ ', and could not give it its work back, so it is left cordoned: ' ~ (given_back.msg | default('no reason given')) ~ '. What refused it is said above.'
+                 if left_cordoned | bool else
+                 'The roll was refused before it changed ' ~ inventory_hostname ~ ', and gave it its work back. What refused it is said above.' }}
+
+- name: Prove the site whole once every worker is replaced
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files: [settings.yml]
+
+  tasks:
+    # Again after every machine: the integration tier's plan of the site must
+    # find nothing to change.
+    - name: Run the integration tier against the site
+      ansible.builtin.include_tasks: tasks/integration.yml
+      vars:
+        wait: false
+      when:
+        - groups['roll'] | default([]) | length > 0
+        - not (handed_over | default(false))
+
+    - name: Wait for it to pass
+      ansible.builtin.include_tasks: tasks/integration.yml
+      vars:
+        wait: true
+      when:
+        - groups['roll'] | default([]) | length > 0
+        - not (handed_over | default(false))

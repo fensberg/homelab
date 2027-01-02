@@ -1,0 +1,9 @@
+guard: TestAnUpgradeThatStoppedIsReportedOnceForEachReason
+file: scripts/tasks/report/upgrade.sh
+find: "\tif grep -qF --"
+replace: "\tif false && grep -qF --"
+mentions: "the same reason was said again"
+why: >
+  An upgrade is asked for every hour. Twenty-four comments a day that say the
+  same are read by nobody, and the one that says something new is lost among
+  them.

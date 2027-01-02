@@ -984,12 +984,17 @@ tasks:
     cmds:
       - SITE="{{.SITE}}" bash scripts/tasks/scale-down.sh
 
-  upgrade:
-    desc: "Roll the site's machines to the Talos it should run, in its window"
+  roll:
+    desc: "Replace the workers behind their pool, one at a time"
     env: *registry-token
     cmds:
       # The contractor builds a replaced worker again (-replace).
       - task: build:contractor
+      - SITE="{{.SITE}}" bash scripts/tasks/roll.sh
+
+  upgrade:
+    desc: "Bring the site's machines to the versions its release declares"
+    cmds:
       - SITE="{{.SITE}}" bash scripts/tasks/upgrade.sh
 
   rollback:converge:plan:
@@ -1019,8 +1024,13 @@ tasks:
     cmds:
       - bash scripts/tasks/rollback/upgrade.sh
 
-  report:upgrade:
+  report:roll:
     desc: "Open, or add to, the issue a roll that stopped needs"
+    cmds:
+      - bash scripts/tasks/report/roll.sh
+
+  report:upgrade:
+    desc: "Open, or add to, the issue an upgrade that stopped needs"
     cmds:
       - bash scripts/tasks/report/upgrade.sh
 

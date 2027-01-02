@@ -1,10 +1,10 @@
-guard: TestAVersionTheCanaryFailsItsTestsOnReachesNoOtherMachine
+guard: TestAnUpgradeThatFailsGoesNoFurtherAndIsNotTriedAgain
 file: management/roll/tasks/integration.yml
 find: "    that: integration_run.json.conclusion == 'success'"
 replace: "    that: integration_run.json.status == 'completed'"
-mentions: "did not stop the roll"
+mentions: "it was not stopped as that"
 why: >
   A run that is over reads as one that passed. The first worker is the only
-  machine that meets a new version before the rest, and the integration tier
-  is what judges it there, so a version that breaks the site would go on to
+  machine that meets a new version before the rest, and the integration tests
+  are what judge it there, so a version that breaks the site would go on to
   every machine in it.

@@ -1,0 +1,8 @@
+guard: TestAnUpgradeOfAnUnfitSiteDoesNotBegin
+file: management/roll/upgrade.yml
+find: "          ansible.builtin.include_tasks: tasks/fit.yml\n          when: not resumed\n"
+replace: "          ansible.builtin.include_tasks: tasks/fit.yml\n          when: false\n"
+mentions: "it was not refused as that"
+why: >
+  Machines go down one at a time, which a site already short of one cannot
+  afford. Tuppr looks at the databases and not at the backups.

@@ -210,6 +210,9 @@ revoke in the admin console if a specific run is suspect.
 The crown jewel, and the only one with no cheap answer. `talosctl` has a
 first-class command for it:
 
+**It prints the new private keys.** Run it where no log is kept: never in a
+workflow, and not where the output is pasted anywhere.
+
 ```sh
 # --dry-run defaults to TRUE. Run it first and read the output.
 talosctl rotate-ca --nodes <cp-ips> --control-plane-nodes <cp-ips>

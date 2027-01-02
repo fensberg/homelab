@@ -47,3 +47,26 @@ drain_timeout: 900s
 # and nothing else: drained, shut down and their nodes removed, so the
 # converge deletes machines already empty (epoch 05, decision 5).
 retire_only: "{{ lookup('ansible.builtin.env', 'ROLL_RETIRE_ONLY') | default('false', true) | bool }}"
+
+# --- An upgrade (upgrade.yml) -------------------------------------------------
+
+# Tuppr, and the object that Talos makes its key for. closed-tuppr and
+# undeclared-talos-keys, beside where it is installed, name the same.
+tuppr_namespace: tuppr
+tuppr_key: tuppr-talosconfig
+tuppr_suspend: tuppr.home-operations.com/suspend
+# What a step of the site's upgrades waits for beside its order
+# (clusters/<site>/upgrades.yaml), and its opposite, which stops an upgrade
+# from being tried again every hour.
+tests_passed: "tests-passed-{{ want.talos_version }}"
+tests_failed: "tests-failed-{{ want.talos_version }}"
+# The layer a site's Flux starts from, which fills the versions into the steps.
+flux_start: flux-system
+# How often a wait looks. Tuppr gives a drain ten minutes, and a job that is in
+# its way has to be gone well before.
+watch_every: 15
+# How long each wait is given, in minutes: for Flux to give the orders, for one
+# machine to move, and for Kubernetes.
+minutes_for_orders: 15
+minutes_for_a_machine: 30
+minutes_for_kubernetes: 45

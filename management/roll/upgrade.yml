@@ -1,0 +1,284 @@
+---
+# =============================================================================
+# An upgrade: the site's machines brought to the Talos and the Kubernetes its
+# release declares. Tuppr moves them; this switches it on for as long as that
+# takes, and looks after the site meanwhile (#1520).
+#
+# Run by the deploy workflow after each converge and on its timer, under the
+# converge's own lock, with the Talos client configuration from the site's
+# vault:
+#
+#   op run --env-file=<file naming TALOS_ACCESS> -- \
+#     ansible-playbook management/roll/upgrade.yml
+#
+# WHO DOES WHAT. The release says the versions. Flux writes them into the
+# orders, one step at a time (clusters/<site>/upgrades.yaml). Tuppr carries out
+# an order. Nothing here names a version or changes a machine.
+#
+# WHY TUPPR IS NOT ALWAYS ON. Its key may do anything to every machine, so the
+# key is there only while an upgrade is under way: it comes after Tuppr starts,
+# and goes before it stops. A run that finds nothing due ends at once, and
+# switches Tuppr off if an earlier one was cut short and could not.
+#
+# HOW IT GOES:
+#   1  what an upgrade needs of the site is asked (tasks/fit.yml), and Tuppr is
+#      asked whether it takes the versions, before it may begin;
+#   2  one worker moves, and the integration tests are run with it in the site;
+#   3  only if they pass do the others move, one at a time, and then Kubernetes;
+#   4  the site's health is asked, and Tuppr is switched off.
+#
+# A FAILURE STOPS IT, and switches Tuppr off. The workflow opens an issue. What
+# Tuppr gave up on, or the tests failed on, is not tried again by itself: the
+# run says what to take away to have it tried again. Anything else is, by the
+# next run.
+#
+# THE MACHINE THIS JOB RUNS ON is upgraded like any other. A disruption budget
+# keeps the job's pod until the job ends, so Tuppr waits. The job sees its
+# machine closed to new work, leaves Tuppr on and ends, saying that it handed
+# over; the next one is placed on another machine and goes on from there.
+# =============================================================================
+- name: Bring the site to the versions its release declares
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars_files: [settings.yml, reads.yml]
+  vars:
+    handed_over: false
+
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: "{{ kubeconfig }}"
+
+  environment:
+    KUBECONFIG: "{{ kubeconfig }}"
+
+  tasks:
+    - name: Reach the site, and read its machines
+      ansible.builtin.include_tasks: tasks/access.yml
+
+    - name: Read how far its upgrade is
+      ansible.builtin.include_tasks: tasks/look.yml
+
+    - name: Refuse a site that has no steps to upgrade by
+      ansible.builtin.assert:
+        that: steps | length > 0
+        fail_msg: >-
+          Flux applies no step of an upgrade on {{ site }}, so nothing would ever
+          move its machines. They are in clusters/{{ site }}/upgrades.yaml.
+        quiet: true
+
+    - name: Read whether Tuppr is switched on
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: Deployment
+        namespace: "{{ tuppr_namespace }}"
+        name: tuppr
+      register: tuppr
+
+    - name: Read whether it has its key
+      kubernetes.core.k8s_info:
+        api_version: talos.dev/v1alpha1
+        kind: ServiceAccount
+        namespace: "{{ tuppr_namespace }}"
+        name: "{{ tuppr_key }}"
+      register: key
+
+    - name: Read what the tests said of this version
+      kubernetes.core.k8s_info:
+        kind: ConfigMap
+        namespace: "{{ tuppr_namespace }}"
+      register: said_of_tests
+
+    - name: Decide what there is to do
+      ansible.builtin.set_fact:
+        resumed: "{{ tuppr.resources | map(attribute='spec.replicas') | sum > 0 }}"
+        left_on: "{{ tuppr.resources | map(attribute='spec.replicas') | sum > 0 or key.resources | length > 0 }}"
+        due: "{{ unfinished | length > 0 or steps | rejectattr('done') | list | length > 0 }}"
+        tested: "{{ tests_passed in said_of_tests.resources | map(attribute='metadata.name') | list }}"
+        given_up: >-
+          {{ (orders | selectattr('failed') | map(attribute='kind') | product(['/']) | map('join') | list
+              | zip(orders | selectattr('failed') | map(attribute='name')) | map('join') | list)
+             + (['configmap/' ~ tests_failed] if tests_failed in said_of_tests.resources | map(attribute='metadata.name') | list else []) }}
+
+    - name: Switch Tuppr off, if a run before this one could not
+      ansible.builtin.include_tasks: tasks/tuppr-off.yml
+      when: left_on and (not due or given_up | length > 0)
+
+    - name: Say that nothing is due
+      ansible.builtin.debug:
+        msg: "Every machine runs Talos {{ want.talos_version }} and Kubernetes {{ want.kubernetes_version }}."
+      when: not due
+
+    - name: Say what is not tried again
+      ansible.builtin.debug:
+        msg: >-
+          An upgrade to Talos {{ want.talos_version }} and Kubernetes
+          {{ want.kubernetes_version }} failed, and is not tried again by itself.
+          Another version is tried when the site's release names one. To have this
+          one tried again, delete {{ given_up | join(' and ') }}{{ ' (the ConfigMap is in ' ~ tuppr_namespace ~ ')' if 'configmap/' ~ tests_failed in given_up else '' }}.
+      when: due and given_up | length > 0
+
+    - name: Stop when there is nothing to do
+      ansible.builtin.meta: end_play
+      when: not due or given_up | length > 0
+
+    - name: Upgrade the site
+      block:
+        # A converge has just written the versions where Flux reads them, and
+        # Flux does not see that by itself for up to an hour.
+        - name: Have Flux look at what the site's release declares
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --namespace=flux-system
+              - annotate
+              - --overwrite
+              - "kustomizations.kustomize.toolkit.fluxcd.io/{{ flux_start }}"
+              - "reconcile.fluxcd.io/requestedAt={{ now(utc=true).timestamp() }}"
+          changed_when: true
+
+        - name: Wait until Flux has given the first order
+          ansible.builtin.include_tasks: tasks/watch.yml
+          vars:
+            waiting_for: Flux gives the order for the first machine
+            minutes: "{{ minutes_for_orders }}"
+            reached: >-
+              {{ steps | rejectattr('current') | list | length == 0
+                 and orders | selectattr('name', 'equalto', 'first-machine') | selectattr('current') | list | length == 1 }}
+
+        # The first of the jobs asks. One that takes over finds a machine
+        # being moved, and would refuse a site for what the upgrade does.
+        - name: Refuse a site that cannot spare a machine, and back up what it holds
+          ansible.builtin.include_tasks: tasks/fit.yml
+          when: not resumed
+
+        - name: Note what the site is like, when another job asked
+          ansible.builtin.include_tasks: tasks/note.yml
+          when: resumed
+
+        - name: Refuse to restart a machine while Sigstore does not answer
+          ansible.builtin.include_tasks: tasks/sigstore.yml
+          when: unfinished | rejectattr('version', 'equalto', want.talos_version) | list | length > 0
+
+        - name: Silence the first machine's alerts while it is down
+          ansible.builtin.include_tasks: tasks/silence.yml
+          vars:
+            silenced: "{{ machines | selectattr('name', 'equalto', first_machine) | rejectattr('version', 'equalto', want.talos_version) | list }}"
+            silenced_for: 1h
+            silenced_by: machine-upgrade
+          when: not resumed
+
+        - name: Switch Tuppr on
+          ansible.builtin.include_tasks: tasks/tuppr-on.yml
+
+        - name: Wait for the first machine
+          ansible.builtin.include_tasks: tasks/watch.yml
+          vars:
+            waiting_for: "the first machine is on Talos {{ want.talos_version }}"
+            minutes: "{{ minutes_for_a_machine }}"
+            reached: "{{ orders | selectattr('name', 'equalto', 'first-machine') | selectattr('done') | list | length == 1 }}"
+
+        - name: Test the site with one machine moved, and let the others go
+          ansible.builtin.include_tasks: tasks/let-the-others-go.yml
+          when: not handed_over and not tested
+
+        - name: Wait for each of the others
+          ansible.builtin.include_tasks: tasks/watch.yml
+          vars:
+            waiting_for: "{{ there + 1 }} of {{ machines | rejectattr('untrusted') | length }} machines are on Talos {{ want.talos_version }}"
+            minutes: "{{ minutes_for_a_machine }}"
+            reached: "{{ on_talos | length > there }}"
+          # Those that were not on it when this began. One that has moved since
+          # is seen at once.
+          loop: "{{ range(on_talos | length, machines | rejectattr('untrusted') | length) | list }}"
+          loop_control:
+            loop_var: there
+
+        - name: Wait for Kubernetes
+          ansible.builtin.include_tasks: tasks/watch.yml
+          vars:
+            waiting_for: "every machine is on Kubernetes {{ want.kubernetes_version }}, and every step is done"
+            minutes: "{{ minutes_for_kubernetes }}"
+            reached: >-
+              {{ steps | rejectattr('done') | list | length == 0
+                 and nodes | rejectattr('kubernetes', 'equalto', 'v' ~ want.kubernetes_version) | list | length == 0 }}
+
+        # Every machine may have been down by now, and each had its part of
+        # the control plane restarted.
+        - name: Hold the site to its health
+          ansible.builtin.include_tasks: tasks/health.yml
+          vars:
+            moved: "{{ machines | map(attribute='name') | list }}"
+          when: not handed_over
+
+        # A member that was away comes back with its database as large as it
+        # ever was. One after another: each stands still for it.
+        - name: Defragment etcd on each control plane
+          ansible.builtin.command:
+            argv:
+              - talosctl
+              - --talosconfig
+              - "{{ talosconfig }}"
+              - --nodes
+              - "{{ item.address }}"
+              - etcd
+              - defrag
+          changed_when: true
+          loop: "{{ machines | selectattr('control_plane') | list }}"
+          loop_control:
+            label: "{{ item.name }}"
+          when: not handed_over
+
+        - name: Say that it is done
+          ansible.builtin.debug:
+            msg: "Every machine runs Talos {{ want.talos_version }} and Kubernetes {{ want.kubernetes_version }}, and the site held its health."
+          when: not handed_over
+
+      rescue:
+        - name: Keep what stopped it
+          ansible.builtin.set_fact:
+            stopped_by: "{{ ansible_failed_result.msg | default('no reason given') }}"
+
+        # Switched off, Tuppr's pod is gone and its words with it. Addresses
+        # are not for a public log.
+        - name: Read what Tuppr and its jobs said last
+          ansible.builtin.shell:
+            executable: /bin/bash
+            cmd: >-
+              { kubectl --namespace={{ tuppr_namespace }} logs deployment/tuppr --tail=40;
+              kubectl --namespace={{ tuppr_namespace }} logs --selector=job-name --tail=40; } 2>&1
+              | sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/<address>/g'
+          register: last_words
+          changed_when: false
+          failed_when: false
+
+        - name: Print it
+          ansible.builtin.debug:
+            var: last_words.stdout_lines
+
+        - name: Read which machines are closed to new work
+          ansible.builtin.include_tasks: tasks/look.yml
+
+        - name: Tell the workflow which they are
+          ansible.builtin.lineinfile:
+            path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+            line: "cordoned={{ nodes | selectattr('cordoned') | map(attribute='name') | join(' ') }}"
+            create: true
+            mode: "0600"
+          when: lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
+
+        - name: Stop the upgrade
+          ansible.builtin.fail:
+            msg: "{{ stopped_by }}"
+
+      always:
+        - name: Switch Tuppr off
+          ansible.builtin.include_tasks: tasks/tuppr-off.yml
+          when: not handed_over
+
+        - name: Lift the silences
+          ansible.builtin.include_tasks: tasks/lift.yml
+          vars:
+            silenced_by: machine-upgrade
+          when: not handed_over

@@ -215,7 +215,7 @@
       "groupSlug": "talos"
     },
     {
-      "description": "Kubernetes and kubectl. The plan refuses one for a site that stands (policy/conftest/rules/plan_keeps_a_sites_kubernetes), until machines can be moved to it one at a time",
+      "description": "Kubernetes and kubectl. A site that stands is moved to it by Tuppr, after Talos (clusters/<site>/upgrades.yaml)",
       "matchFileNames": ["scripts/versions.env"],
       "matchDepNames": ["kubernetes/kubernetes"],
       "groupName": "Kubernetes",

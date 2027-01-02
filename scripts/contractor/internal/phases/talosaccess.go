@@ -9,10 +9,10 @@ import (
 	"homelab/details/onepassword"
 )
 
-// The Talos client configuration is kept in the site's vault, for what rolls
-// the machines.
+// The Talos client configuration is kept in the site's vault, for what upgrades
+// and replaces the machines.
 //
-// The roll is an Ansible play (management/roll), run as `op run --
+// Each is an Ansible play (management/roll), run as `op run --
 // ansible-playbook`, and that is how a standard play is given a credential:
 // from the vault, for as long as the run. Until now the configuration was
 // written out of OpenTofu's state for each use, which only the contractor
@@ -58,7 +58,7 @@ func keepTalosAccess(ctx *run.Context, read func() (string, error), write func(v
 		return fmt.Errorf("the Talos client configuration could not be kept in the vault: %w", err)
 	}
 	if len(changed) > 0 {
-		run.Ok("kept the Talos client configuration in the site's vault, for the roll")
+		run.Ok("kept the Talos client configuration in the site's vault, for the upgrade and the roll")
 	}
 	return nil
 }

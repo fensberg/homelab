@@ -1,5 +1,5 @@
 guard: TestARollWaitsForADisruptionBudgetToAllowTheDrain
-file: management/roll/talos-upgrade.yml
+file: management/roll/roll.yml
 find: "              - --timeout={{ drain_timeout }}\n"
 replace: "              - --timeout=1s\n"
 mentions: disruption budget

@@ -1,0 +1,8 @@
+guard: TestAnUpgradeTestsTheSiteWithOneMachineMovedAndLeavesTupprOff
+file: management/roll/tasks/let-the-others-go.yml
+find: "  when: behind_talos | length > 0\n"
+replace: "  when: false\n"
+mentions: "and was to go"
+why: >
+  One machine goes first so that our tests meet the new version with the rest
+  still on the old. Passed over, every machine is on it before anybody asked.

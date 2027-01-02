@@ -1,5 +1,5 @@
 guard: TestARollDoesNotReplaceAWorkerWhoseVolumeStaysAttached
-file: management/roll/talos-upgrade.yml
+file: management/roll/roll.yml
 find: "            drained: true\n"
 replace: "            drained: false\n"
 mentions: did not stay cordoned

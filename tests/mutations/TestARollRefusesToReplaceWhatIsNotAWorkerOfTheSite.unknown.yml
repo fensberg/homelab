@@ -1,5 +1,5 @@
 guard: TestARollRefusesToReplaceWhatIsNotAWorkerOfTheSite
-file: management/roll/talos-upgrade.yml
+file: management/roll/roll.yml
 find:
   "        that: retire_only or replace_keys | difference(replacing | map(attribute='address')
   | map('split', '.') | map('last') | list) | length == 0

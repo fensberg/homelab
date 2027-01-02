@@ -1,0 +1,131 @@
+---
+# Switches Tuppr on, and has it say that it takes the versions before it may
+# begin. Kubernetes asks Tuppr of every order, but lets one through while Tuppr
+# is off, which is when Flux gave these. So what Tuppr would refuse, it has not
+# been asked.
+#
+# What it is asked is never stored. And it holds still until it has answered:
+# otherwise it empties a machine first, and finds out then.
+- name: Have it wait with the first machine
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - annotate
+      - --overwrite
+      - talosupgrades.tuppr.home-operations.com/first-machine
+      - "{{ tuppr_suspend }}=until it has said that it takes the versions"
+  changed_when: true
+  when: not resumed
+
+- name: Start it
+  ansible.builtin.command:
+    argv:
+      [
+        kubectl,
+        "--namespace={{ tuppr_namespace }}",
+        scale,
+        deployment/tuppr,
+        --replicas=1,
+      ]
+  changed_when: true
+
+- name: Tell the workflow that it was
+  ansible.builtin.lineinfile:
+    path: "{{ lookup('ansible.builtin.env', 'GITHUB_OUTPUT') }}"
+    line: touched=true
+    create: true
+    mode: "0600"
+  when: lookup('ansible.builtin.env', 'GITHUB_OUTPUT') | length > 0
+
+# Its pod starts when the key is there.
+- name: Have Talos make its key
+  kubernetes.core.k8s:
+    definition:
+      apiVersion: talos.dev/v1alpha1
+      kind: ServiceAccount
+      metadata:
+        name: "{{ tuppr_key }}"
+        namespace: "{{ tuppr_namespace }}"
+      spec:
+        roles:
+          - os:admin
+
+- name: Wait until it runs
+  ansible.builtin.command:
+    argv:
+      [
+        kubectl,
+        "--namespace={{ tuppr_namespace }}",
+        rollout,
+        status,
+        deployment/tuppr,
+        --timeout=5m,
+      ]
+  changed_when: false
+
+- name: Ask it
+  when: not resumed
+  vars:
+    # Every machine an upgrade moves, and not only the first.
+    asked:
+      apiVersion: tuppr.home-operations.com/v1alpha1
+      kind: TalosUpgrade
+      metadata:
+        name: would-this-do
+      spec:
+        talos:
+          version: "{{ want.talos_version }}"
+        nodeSelector:
+          matchExpressions:
+            - key: untrusted-zone
+              operator: DoesNotExist
+    # Nobody but Tuppr refuses this, so a refusal shows that it is asked.
+    nonsense:
+      healthChecks:
+        - apiVersion: v1
+          kind: ""
+          expr: "true"
+  block:
+    - name: Wait until Kubernetes asks it of an order
+      ansible.builtin.command:
+        argv: [kubectl, create, --dry-run=server, --filename=-]
+        stdin: "{{ asked | combine({'spec': asked.spec | combine(nonsense)}) | to_json }}"
+      register: refused
+      until: refused.rc != 0 and 'kind cannot be empty' in refused.stderr
+      retries: 20
+      delay: "{{ [watch_every | int, 5] | min }}"
+      changed_when: false
+      failed_when: false
+
+    - name: Refuse to go on if it does not
+      ansible.builtin.assert:
+        that: refused.rc != 0 and 'kind cannot be empty' in refused.stderr
+        fail_msg: >-
+          Tuppr runs, and Kubernetes does not ask it of an order. So it cannot be
+          told whether it takes the versions. No machine was touched.
+        quiet: true
+
+    - name: Ask whether it takes the versions
+      ansible.builtin.command:
+        argv: [kubectl, create, --dry-run=server, --filename=-]
+        stdin: "{{ asked | to_json }}"
+      register: taken
+      changed_when: false
+      failed_when: false
+
+    - name: Refuse to go on if it does not take them
+      ansible.builtin.assert:
+        that: taken.rc == 0
+        fail_msg: "Tuppr does not take Talos {{ want.talos_version }}, and no machine was touched: {{ taken.stderr }}"
+        quiet: true
+
+- name: Let it begin
+  ansible.builtin.command:
+    argv:
+      [
+        kubectl,
+        annotate,
+        talosupgrades.tuppr.home-operations.com/first-machine,
+        "{{ tuppr_suspend }}-",
+      ]
+  changed_when: true

@@ -1,12 +1,13 @@
 ---
-# The namespace Tuppr will run in, closed before it is there.
+# The namespace Tuppr runs in, closed whether it is there or not.
 #
 # Tuppr upgrades Talos and Kubernetes, and needs a key that may do anything to
 # a machine: nothing less may upgrade one. A pod in its namespace can read that
 # key. So what may start there is what main declared, and what Tuppr itself
 # makes of it, and nothing else (#1520).
 #
-# Nothing runs here yet.
+# Nothing runs here but while an upgrade is under way
+# (management/roll/upgrade.yml).
 apiVersion: v1
 kind: Namespace
 metadata:

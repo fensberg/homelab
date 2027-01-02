@@ -1,0 +1,8 @@
+guard: TestTheRollDoesNothingWithNothingBehind
+file: management/roll/roll.yml
+find: " and (m.address.split('.') | last) in replace_keys -%}"
+replace: " -%}"
+mentions: "with nothing behind the roll failed"
+why: >
+  A roll follows every converge, and most name no worker to replace. One that
+  took every worker for one behind would build each again after every merge.

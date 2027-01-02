@@ -1,0 +1,8 @@
+guard: TestAnUpgradeGoesOneStepAtATime
+file: clusters/site0/upgrades.yaml
+find: "spec:\n  # What may order an upgrade"
+replace: "spec:\n  suspend: true\n  # What may order an upgrade"
+mentions: "is held, so Flux gives no order"
+why: >
+  A step that is held applies nothing and is never done. The upgrade waits for
+  it and ends, and nobody is told that the site stays where it is.

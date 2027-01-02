@@ -1,5 +1,5 @@
 guard: TestARollRefusesToRetireWhatItCannotTellOrCannotSpare
-file: management/roll/talos-upgrade.yml
+file: management/roll/roll.yml
 find: '        that: "''worker_pools'' in site_entry"
 
   '

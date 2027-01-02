@@ -1,0 +1,9 @@
+guard: TestAnUpgradeTestsTheSiteWithOneMachineMovedAndLeavesTupprOff
+file: management/roll/tasks/tuppr-off.yml
+find: "    state: absent\n    wait: true\n"
+replace: "    state: present\n"
+mentions: "the upgrade failed on a site fit for it"
+why: >
+  Tuppr's key may do anything to every machine. Left there when the upgrade is
+  over, it is there for whoever gets in next. The switch looks that it is
+  gone.

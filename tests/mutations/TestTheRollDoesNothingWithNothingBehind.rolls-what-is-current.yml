@@ -1,9 +1,0 @@
-guard: TestTheRollDoesNothingWithNothingBehind
-file: management/roll/talos-upgrade.yml
-find: "{%- elif not m.untrusted and m.version != want.talos_version -%}"
-replace: "{%- elif not m.untrusted -%}"
-mentions: "with nothing behind the roll failed"
-why: >
-  A roll follows every converge, and most find nothing behind. One that took
-  a machine already on the version for one behind would restart the whole
-  site after every merge.

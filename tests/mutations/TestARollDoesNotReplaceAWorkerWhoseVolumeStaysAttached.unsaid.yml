@@ -1,0 +1,9 @@
+guard: TestARollDoesNotReplaceAWorkerWhoseVolumeStaysAttached
+file: management/roll/roll.yml
+find: "            line: touched=true\n"
+replace: "            line: touched=false\n"
+mentions: "would answer it as a refusal"
+why: >
+  A stopped roll is answered by what it touched. One that does not say it
+  touched a machine is reported as a roll that never began, and the cordoned
+  machine is not mentioned.

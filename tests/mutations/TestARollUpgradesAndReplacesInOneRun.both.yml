@@ -1,8 +1,0 @@
-guard: TestARollUpgradesAndReplacesInOneRun
-file: management/roll/talos-upgrade.yml
-find: "          {%- elif not m.untrusted and m.version != want.talos_version -%}\n"
-replace: "          {%- endif -%}\n          {%- if not m.untrusted and m.version != want.talos_version -%}\n"
-mentions: want the worker and the control plane behind on the version
-why: >
-  A worker both upgraded and replaced is taken down twice in one roll, for
-  nothing: the replacement is built at the version.

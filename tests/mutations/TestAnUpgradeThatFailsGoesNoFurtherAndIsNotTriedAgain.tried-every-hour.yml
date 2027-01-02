@@ -1,0 +1,8 @@
+guard: TestAnUpgradeThatFailsGoesNoFurtherAndIsNotTriedAgain
+file: management/roll/upgrade.yml
+find: "      when: not due or given_up | length > 0\n\n    - name: Upgrade the site"
+replace: "      when: not due\n\n    - name: Upgrade the site"
+mentions: "the next run tried it again"
+why: >
+  The timer asks every hour. A version that failed would take the key out and
+  the same machine down each time, for the same answer.

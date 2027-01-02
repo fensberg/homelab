@@ -4,4 +4,4 @@ find: "app.kubernetes.io/part-of!=upgrades"
 replace: "app.kubernetes.io/part-of!=upgrade"
 mentions: "it would wait for an upgrade that comes after it"
 why: >-
-  One letter, and the roll waits ten minutes for what begins when it has ended.
+  One letter, and the site waits ten minutes for what begins when this has ended.

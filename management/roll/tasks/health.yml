@@ -1,8 +1,7 @@
 ---
-# The site's health, which each machine is held to before the next is
-# touched, and the canary again once the integration tier has passed.
-# `rolled` is the machine just moved: its own pods were stopped by
-# the move, so they are not counted against it.
+# The site's health, held to after a machine was taken down. `moved` names
+# every one that was: its own pods were stopped by that, so they are not
+# counted against it.
 - name: Ask Talos whether the cluster is healthy
   ansible.builtin.command:
     argv:
@@ -72,7 +71,7 @@
       {%- set before = hostvars['localhost'].restarts_before -%}
       {%- set out = [] -%}
       {%- for p in pods_now.resources -%}
-      {%- if p.metadata.uid in before and p.spec.nodeName | default('') != rolled -%}
+      {%- if p.metadata.uid in before and p.spec.nodeName | default('') not in moved -%}
       {%- if (p.status.containerStatuses | default([]) | map(attribute='restartCount') | sum) > before[p.metadata.uid] -%}
       {%- set _ = out.append(p.metadata.namespace ~ '/' ~ p.metadata.name) -%}
       {%- endif -%}

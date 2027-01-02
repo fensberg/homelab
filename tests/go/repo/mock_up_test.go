@@ -388,7 +388,7 @@ func TestEveryTestOfAChartIsOfOneASiteRuns(t *testing.T) {
 				continue // A converge gives a site this one, and Flux does not.
 			}
 			if chart == "talos.sh" {
-				continue // No chart: it is what the machines run, and the roll moves it.
+				continue // No chart: it is what the machines run, and Tuppr moves it.
 			}
 			if _, err := fluxObjectPath(t, kindHelmRelease, strings.TrimSuffix(chart, ".sh")); err != nil {
 				t.Errorf("%s says how to tell that a chart works, and no site runs one of that name: %v", rel, err)
