@@ -48,3 +48,13 @@ paths:
       #
       # proved by TestTheConfigurationRulesHold
       - 'unexpected key "cache-mode" for "(workflow|job)" section'
+      # `queue` is GitHub's own setting of a concurrency group, and actionlint
+      # v1.7.12 does not know the key. Scoped to that key in that place. What
+      # it holds is checked by our own rule instead,
+      # policy/conftest/rules/concurrency_groups.
+      #
+      # Removed when: actionlint ships a release that knows it. Tracked as
+      # #1352.
+      #
+      # proved by TestTheConfigurationRulesHold
+      - 'unexpected key "queue" for "concurrency" section'

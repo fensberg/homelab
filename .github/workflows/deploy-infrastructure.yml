@@ -6,8 +6,8 @@ run-name: "Converge: ${{ github.event.head_commit.message }}"
 
 # The merge half of one gate; plan-infrastructure.yml is the pull request's.
 # A pull request touching a site gets a plan against the site's as-built
-# record, posted back to it; a merge converges the site, and the timer rolls
-# its machines. Every job's work is one task, the command a person runs for
+# record, posted back to it; a merge converges the site, and the timer asks
+# whether its machines are due an upgrade. Every job's work is one task, the command a person runs for
 # it (epoch 16, piece 3).
 on:
   push:
@@ -42,11 +42,11 @@ on:
       # first running on the next unrelated merge.
       - "scripts/contractor/**"
       - "scripts/details/**"
-  # The machine roll (management/roll), every hour. Each site keeps its own
-  # clock (its timezone in config/management.tpl.json) and the play decides
-  # whether that site's window is open; outside it the run is over in a
-  # minute. Under this workflow's own lock, so a roll and a converge never
-  # run at once.
+  # Whether the site's machines run the versions its release declares
+  # (management/roll/upgrade.yml), asked every hour, so that an upgrade that
+  # was cut off or refused goes on by itself. With nothing due the run is over
+  # in a minute. Under this workflow's own lock, so an upgrade and a converge
+  # never run at once.
   schedule:
     - cron: "23 * * * *"
 
@@ -59,9 +59,14 @@ cache-mode: none
 # locked or half-written. Only pushes start this workflow, so no pull request's
 # run can share its group - which is how #570's converge was cancelled by its
 # own pull request closing, when plans lived in this file (#573).
+#
+# Every run waits its turn. GitHub keeps one waiting run unless told otherwise,
+# and an upgrade takes hours: the timer's next run would throw out the converge
+# of a merge that waits behind it (epoch 16, decision 12).
 concurrency:
   group: deploy-infrastructure-${{ github.ref }}
   cancel-in-progress: false
+  queue: max
 
 # GitHub's default shell for `run:` is `bash -e {0}`, which has no
 # pipefail: in `a | b` only b's exit status counts, so a failing command
@@ -82,7 +87,7 @@ defaults:
 
 jobs:
   # ---------------------------------------------------------------------
-  # Which sites exist. A push converges and the timer rolls: the trigger's
+  # Which sites exist. A push converges and the timer upgrades: the trigger's
   # paths decide whether a push converges (#957), so nothing else is
   # classified.
   #
@@ -393,19 +398,21 @@ jobs:
         run: task sign
 
   # ---------------------------------------------------------------------
-  # THE MACHINE ROLL - every machine moved to the Talos the cluster says it
-  # should run, one at a time, in the night's window (management/roll).
+  # THE UPGRADE - the site's machines brought to the Talos and the Kubernetes
+  # its release declares (management/roll/upgrade.yml). Tuppr moves them, one
+  # at a time, and is switched on for only as long as that takes: one worker,
+  # our integration tests, the rest, then Kubernetes.
   #
   # On the site's own runners, holding the converge's credential and its
   # lock: the play reads the Talos client configuration the converge keeps in
-  # the site's vault, through op run, for as long as the run. Most runs find
-  # the window shut or nothing behind and are over in a minute.
+  # the site's vault, through op run, for as long as the run.
+  #
+  # After a converge that succeeded, and on the timer. Before the roll: a
+  # worker built again is at the release's version, which Tuppr would take
+  # back while the order it is under names another.
   # ---------------------------------------------------------------------
-  roll:
-    name: Roll ${{ matrix.site }}
-    # On the timer, and straight after a converge that succeeded: a worker
-    # behind its pool is replaced then, not at the next window. With nothing
-    # to replace and the window shut, the play ends at once.
+  upgrade:
+    name: Upgrade ${{ matrix.site }}
     needs: [sites, converge]
     if: ${{ !cancelled() && needs.sites.result == 'success' && (github.event_name == 'schedule' || needs.converge.result == 'success') }}
     runs-on: homelab-${{ matrix.site }}
@@ -414,9 +421,166 @@ jobs:
       contents: read
       # To start the integration tier against the site and read how it went.
       actions: write
+    # Longer than all the play waits for together, so the play is what gives
+    # up first and switches Tuppr off.
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(needs.sites.outputs.sites) }}
+    outputs:
+      handed_over: ${{ fromJSON(steps.upgrade.outputs.said || '{}').handed_over }}
+      touched: ${{ fromJSON(steps.upgrade.outputs.said || '{}').touched }}
+      cordoned: ${{ fromJSON(steps.upgrade.outputs.said || '{}').cordoned }}
+    steps:
+      # ansible-core, Ansible's collections and the Kubernetes client the
+      # collection's modules import, from the lock by hash.
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+        with:
+          deliveries: ansible-core ansible kubernetes
+
+      - name: Read pinned versions
+        uses: $/.github/actions/versions
+
+      - name: Upgrade
+        id: upgrade
+        uses: $/.github/workflows/masked
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ matrix.site }}
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          record: upgrade-${{ matrix.site }}.log
+          run: task upgrade
+
+      # The play's own words, masked, for the issue the aftermath opens.
+      - name: Keep what the upgrade said
+        if: failure()
+        uses: $/.github/workflows/upload-artifact
+        with:
+          name: upgrade-log-${{ matrix.site }}
+          path: upgrade-${{ matrix.site }}.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # An upgrade cannot empty the machine its own job runs on, so that job ends
+  # and the next goes on from another machine. Each worker can be that machine
+  # once, and a site with more of them than there are turns here goes on with
+  # the timer's next run. A turn with nothing left to do is over in a minute.
+  #
+  # `!cancelled()`, because on the timer the converge is skipped, and GitHub
+  # skips whatever comes after a skipped job unless its condition says this.
+  upgrade-on:
+    name: Upgrade ${{ matrix.site }}, from another machine (${{ matrix.turn }})
+    needs: [sites, upgrade]
+    if: ${{ !cancelled() && needs.upgrade.outputs.handed_over == 'true' }}
+    runs-on: homelab-${{ matrix.site }}
+    environment: management
+    permissions:
+      contents: read
+      # To start the integration tier against the site and read how it went.
+      actions: write
+    # Longer than all the play waits for together, so the play is what gives
+    # up first and switches Tuppr off.
+    timeout-minutes: 360
+    strategy:
+      # One after another, and none after one that failed.
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        site: ${{ fromJSON(needs.sites.outputs.sites) }}
+        turn: [2, 3, 4]
+    outputs:
+      handed_over: ${{ fromJSON(steps.upgrade.outputs.said || '{}').handed_over }}
+      touched: ${{ fromJSON(steps.upgrade.outputs.said || '{}').touched }}
+      cordoned: ${{ fromJSON(steps.upgrade.outputs.said || '{}').cordoned }}
+    steps:
+      # ansible-core, Ansible's collections and the Kubernetes client the
+      # collection's modules import, from the lock by hash.
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+        with:
+          deliveries: ansible-core ansible kubernetes
+
+      - name: Read pinned versions
+        uses: $/.github/actions/versions
+
+      - name: Upgrade
+        id: upgrade
+        uses: $/.github/workflows/masked
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ matrix.site }}
+        with:
+          token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          record: upgrade-${{ matrix.site }}.log
+          run: task upgrade
+
+      # The play's own words, masked, for the issue the aftermath opens.
+      - name: Keep what the upgrade said
+        if: failure()
+        uses: $/.github/workflows/upload-artifact
+        with:
+          name: upgrade-log-${{ matrix.site }}-${{ matrix.turn }}
+          path: upgrade-${{ matrix.site }}.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # An upgrade that stopped, said where somebody will see it. On GitHub's
+  # runner, holding nothing that reaches the estate.
+  upgrade-report:
+    name: Upgrade aftermath, the issue
+    needs: [upgrade, upgrade-on]
+    if: always() && (needs.upgrade.result == 'failure' || needs.upgrade-on.result == 'failure')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    timeout-minutes: 10
+    steps:
+      - name: Mobilize
+        uses: $/.github/workflows/mobilize
+
+      - name: Collect what the upgrade said
+        uses: $/.github/workflows/download-artifact
+        with:
+          pattern: upgrade-log-*
+          path: logs
+          merge-multiple: true
+
+      - name: Say the upgrade stopped
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TOUCHED: ${{ needs.upgrade-on.outputs.touched || needs.upgrade.outputs.touched }}
+          CORDONED: ${{ needs.upgrade-on.outputs.cordoned || needs.upgrade.outputs.cordoned }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: task report:upgrade
+
+  # ---------------------------------------------------------------------
+  # THE ROLL - each worker behind its pool replaced, one at a time
+  # (management/roll/roll.yml). It moves no machine to another version: that
+  # is the upgrade's, above. Most runs find none behind and are over in a
+  # minute.
+  # ---------------------------------------------------------------------
+  roll:
+    name: Roll ${{ matrix.site }}
+    # Straight after a converge that succeeded, which says which workers are
+    # behind, and after the upgrade. Whatever came of that: the play itself
+    # refuses to replace a worker while an upgrade is unfinished.
+    needs: [sites, converge, upgrade, upgrade-on]
+    if: ${{ !cancelled() && needs.converge.result == 'success' }}
+    runs-on: homelab-${{ matrix.site }}
+    environment: management
+    permissions:
+      contents: read
+      # To start the integration tier against the site and read how it went.
+      actions: write
       # The contractor fetches the release of the platform the site runs.
       packages: read
-    # Three machines and two runs of the integration tier, with room.
+    # Three machines and a run of the integration tier, with room.
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -444,9 +608,8 @@ jobs:
         uses: $/.github/workflows/setup-go
 
       # By pattern: a converge that stood down hands over no list, which
-      # reads as nothing to replace, as on the timer (#957).
+      # reads as nothing to replace (#957).
       - name: Read the workers behind their pool
-        if: github.event_name != 'schedule'
         uses: $/.github/workflows/download-artifact
         with:
           pattern: behind-${{ matrix.site }}
@@ -464,7 +627,7 @@ jobs:
           token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           # What the play says, masked, for the aftermath to quote.
           record: roll-${{ matrix.site }}.log
-          run: task upgrade
+          run: task roll
 
       # The play's own words, masked, for the issue the aftermath opens.
       - name: Keep what the roll said
@@ -482,7 +645,7 @@ jobs:
   roll-handover:
     name: Roll ${{ matrix.site }}, its last machine
     needs: [sites, roll]
-    if: needs.roll.outputs.handed_over == 'true'
+    if: ${{ !cancelled() && needs.roll.outputs.handed_over == 'true' }}
     runs-on: homelab-${{ matrix.site }}
     environment: management
     permissions:
@@ -513,9 +676,8 @@ jobs:
         uses: $/.github/workflows/setup-go
 
       # By pattern: a converge that stood down hands over no list, which
-      # reads as nothing to replace, as on the timer (#957).
+      # reads as nothing to replace (#957).
       - name: Read the workers behind their pool
-        if: github.event_name != 'schedule'
         uses: $/.github/workflows/download-artifact
         with:
           pattern: behind-${{ matrix.site }}
@@ -533,7 +695,7 @@ jobs:
           token: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           # What the play says, masked, for the aftermath to quote.
           record: roll-${{ matrix.site }}.log
-          run: task upgrade
+          run: task roll
 
       - name: Keep what the roll said
         if: failure()
@@ -544,89 +706,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # ---------------------------------------------------------------------
-  # A ROLL THAT STOPPED - said where somebody will see it, and nothing
-  # retried. Like the converge's aftermath, on GitHub's runner, holding
-  # nothing that reaches the estate.
+  # A roll that stopped, said where somebody will see it, and nothing retried.
+  # On GitHub's runner, holding nothing that reaches the estate.
   #
-  # A roll that refused before its first machine changed nothing: an issue
-  # says why, and the next night's run asks again. One that stopped part-way
-  # left that machine cordoned: an issue says which, and when the bump was a
-  # patch release a pull request reverting it is opened, for the operator to
-  # merge or not. Reverted, the next window rolls the moved machines back.
-  # Across a minor version there is no revert: Talos goes forward only.
-  #
-  # Three jobs, so the App's token is minted only when a revert is offered:
-  # the first decides and holds nothing, the second opens the revert, the
-  # third opens the issue.
-  # ---------------------------------------------------------------------
-  roll-aftermath:
-    name: Roll aftermath
-    needs: [roll, roll-handover]
-    if: always() && (needs.roll.result == 'failure' || needs.roll-handover.result == 'failure')
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    timeout-minutes: 10
-    outputs:
-      sha: ${{ steps.bump.outputs.sha }}
-      version: ${{ steps.bump.outputs.version }}
-      previous: ${{ steps.bump.outputs.previous }}
-      revertible: ${{ steps.bump.outputs.revertible }}
-    steps:
-      - name: Mobilize
-        uses: $/.github/workflows/mobilize
-        with:
-          fetch-depth: 0
-
-      - name: Decide what a revert would be
-        id: bump
-        env:
-          TOUCHED: ${{ needs.roll-handover.outputs.touched || needs.roll.outputs.touched }}
-        run: task rollback:upgrade:plan
-
-  roll-revert:
-    name: Roll aftermath, the revert
-    needs: roll-aftermath
-    if: always() && needs.roll-aftermath.outputs.revertible == 'true'
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      # To say which workflow and branch this is, which is how it signs in
-      # to the App: no key is stored.
-      id-token: write
-    timeout-minutes: 10
-    outputs:
-      url: ${{ steps.revert.outputs.url }}
-    steps:
-      - name: Mobilize
-        uses: $/.github/workflows/mobilize
-
-      - name: Mint the revert token
-        id: revert-token
-        uses: $/.github/workflows/app-token
-        with:
-          client-id: ${{ vars.PROCUREMENT_BOT_CLIENT_ID }}
-          permission-contents: write
-          permission-pull-requests: write
-          owner: ${{ github.repository_owner }}
-          repositories: ${{ github.event.repository.name }}
-
-      - name: Offer a revert of the bump
-        id: revert
-        env:
-          GH_TOKEN: ${{ steps.revert-token.outputs.token }}
-          SHA: ${{ needs.roll-aftermath.outputs.sha }}
-          VERSION: ${{ needs.roll-aftermath.outputs.version }}
-          PREVIOUS: ${{ needs.roll-aftermath.outputs.previous }}
-          REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: task rollback:upgrade
-
+  # One that refused before its first machine changed nothing: an issue says
+  # why, and the next converge's asks again. One that stopped part-way left
+  # that machine closed to new work, and an issue says which.
   roll-report:
     name: Roll aftermath, the issue
-    needs: [roll, roll-handover, roll-aftermath, roll-revert]
-    if: always() && needs.roll-aftermath.result == 'success'
+    needs: [roll, roll-handover]
+    if: always() && (needs.roll.result == 'failure' || needs.roll-handover.result == 'failure')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -651,10 +740,8 @@ jobs:
           # false when the roll's drain was refused and it gave the machine
           # its work back (#980); anything else is a machine left cordoned.
           CORDONED: ${{ needs.roll-handover.outputs.cordoned || needs.roll.outputs.cordoned }}
-          VERSION: ${{ needs.roll-aftermath.outputs.version }}
-          REVERT: ${{ needs.roll-revert.outputs.url }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: task report:upgrade
+        run: task report:roll
 
   # ---------------------------------------------------------------------
   # AFTERMATH - make main stop being wrong after a failed converge.

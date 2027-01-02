@@ -46,3 +46,25 @@ test_no_concurrency_group_is_refused if {
 	some msg in concurrency_groups.deny with input as [wf(object.remove(base, ["concurrency"]))]
 	contains(msg, "no concurrency group was found")
 }
+
+both := {"push": {}, "schedule": [{"cron": "23 * * * *"}]}
+
+test_a_timer_that_throws_out_a_waiting_merge_is_refused if denies(concurrency_groups.deny, "throws out a merge's that waits") with input as [wf(group(both, {"group": "d-${{ github.ref }}", "cancel-in-progress": false}))]
+
+test_the_scalar_form_keeps_one_waiting_run_too if denies(concurrency_groups.deny, "throws out a merge's that waits") with input as [wf(group(both, "d-${{ github.ref }}"))]
+
+test_a_merge_and_a_timer_that_both_wait_pass if {
+	count(concurrency_groups.deny) == 0 with input as [wf(group(both, {"group": "d-${{ github.ref }}", "cancel-in-progress": false, "queue": "max"}))]
+}
+
+test_a_merge_and_a_timer_kept_apart_pass if {
+	count(concurrency_groups.deny) == 0 with input as [wf(group(both, {"group": "d-${{ github.event_name }}"}))]
+}
+
+test_a_group_that_replaces_on_purpose_passes if {
+	count(concurrency_groups.deny) == 0 with input as [wf(group(both, {"group": "d", "cancel-in-progress": true}))]
+}
+
+test_a_queue_github_does_not_know_is_refused if denies(concurrency_groups.deny, "GitHub knows single and max") with input as [wf(group({"push": {}}, {"group": "d", "queue": "all"}))]
+
+test_a_queue_that_cancels_is_refused if denies(concurrency_groups.deny, "which GitHub refuses") with input as [wf(group({"push": {}}, {"group": "d", "queue": "max", "cancel-in-progress": true}))]

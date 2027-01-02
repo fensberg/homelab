@@ -1,0 +1,10 @@
+guard: TestTheConfigurationRulesHold
+rule: concurrency_groups
+file: .github/workflows/deploy-infrastructure.yml
+find: "  queue: max\n"
+replace: "  queue: single\n"
+mentions: "throws out a merge's that waits"
+why: >
+  An upgrade takes hours and the timer runs every one of them. With one waiting
+  run kept, its next run throws out the converge of a merge that waits behind
+  the upgrade, and nobody is told that the merge was never carried out.

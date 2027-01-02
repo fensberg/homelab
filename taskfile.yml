@@ -1012,18 +1012,6 @@ tasks:
     cmds:
       - bash scripts/tasks/report/converge.sh
 
-  rollback:upgrade:plan:
-    desc: "After a roll stopped, say whether the Talos bump can be put back"
-    cmds:
-      # The commit that moved TALOS_VERSION, the version before it, and
-      # whether a revert is offered (#853).
-      - bash scripts/tasks/rollback/upgrade-plan.sh >>"${GITHUB_OUTPUT:-/dev/stdout}"
-
-  rollback:upgrade:
-    desc: "Offer the revert of a Talos bump whose roll stopped"
-    cmds:
-      - bash scripts/tasks/rollback/upgrade.sh
-
   report:roll:
     desc: "Open, or add to, the issue a roll that stopped needs"
     cmds:
