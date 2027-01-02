@@ -1472,7 +1472,8 @@ egress:
     reason: >-
       A small copy of a site, on virtual machines (#1409): QEMU, the disk
       image a site's machines are made from, the images they run, and the
-      charts it moves, with Helm to read them. All of it before a machine
+      charts it moves, with Helm to read them. And OpenTofu's providers,
+      which write the settings our machines get. All of it before a machine
       starts. The machines themselves reach nothing, which
       is Talos's own setting and is tried on every run.
     hosts:
@@ -1501,6 +1502,7 @@ egress:
       - quay.io:443
       - registry-1.docker.io:443
       - registry.k8s.io:443
+      - registry.opentofu.org:443
       - release-assets.githubusercontent.com:443
       - security.ubuntu.com:443
       - traefik.github.io:443
