@@ -30,7 +30,8 @@
 # merge gate waits for (task gate:all-passed), so both are needed and neither
 # is enough. The cluster's network passes the same way, though Flux does not
 # move it: what the mock-up moves is its file. So does Talos, which Tuppr
-# moves: beside the disk images of the new version. For anything else, run_by
+# moves: beside the disk images of the new version. And so does a version that
+# reaches a site by its pin and nothing beside it (by_pin). For anything else, run_by
 # names the check that runs its kind. A kind it does not name is refused. A
 # change is judged by main's copy, so the check lands before the updates it
 # lets through, and an update cannot name its own.
@@ -261,10 +262,14 @@ unused contains {"what": $"The action {name}", "how": how, "first": "main", "by"
 network_file := "modules/infrastructure/cluster/cni/cilium.yaml"
 
 # The disk images of the Talos a site's machines run, which are written again
-# with every version of it. task gate:updates-to-try asks this rule only of a
-# change that touches one of the trees, and Talos's pin is in none: moved
-# without this file, it would be let through here and tried by nothing.
+# with every version of it. Moved without this file, a site would be sent to
+# images nobody has recorded, so that is no whole update, and is not tried.
 images_file := "modules/infrastructure/machine-image/disk-images.json"
+
+# What reaches a site by its pin in scripts/versions.env and nothing beside it,
+# and the name a mock-up tries it under. One more of these is a line here and a
+# file in scripts/tasks/mock-up/works.
+by_pin := {"KUBERNETES_VERSION": "kubernetes"}
 
 # What the change moves that a mock-up of a site can try: a chart, the network,
 # or Talos. Something says how to tell that each works
@@ -290,6 +295,14 @@ to_try contains "talos" if {
 	some f in lib.weakening.files
 	f.path == images_file
 }
+
+to_try contains name if {
+	some move in moved
+	name := by_pin[move.what]
+	name in lib.weakening.tried
+}
+
+is_tried(move) if by_pin[move.what] in to_try
 
 is_tried(move) if {
 	some release in to_try

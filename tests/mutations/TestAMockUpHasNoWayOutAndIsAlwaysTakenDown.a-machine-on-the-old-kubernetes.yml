@@ -1,0 +1,7 @@
+guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
+file: scripts/tasks/mock-up.sh
+find: 'if [ -z "$runs" ] || [ -z "$parts" ] || grep -vE'
+replace: "if false && grep -vE"
+mentions: 'did not fail saying "not everything runs Kubernetes'
+why: >
+  A part left at the version it had works as it did, and would be passed for one that moved. (#1576)

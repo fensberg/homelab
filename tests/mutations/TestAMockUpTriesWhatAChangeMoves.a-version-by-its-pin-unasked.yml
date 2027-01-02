@@ -1,0 +1,7 @@
+guard: TestAMockUpTriesWhatAChangeMoves
+file: scripts/tasks/gate/updates-to-try.sh
+find: "if touches scripts/versions.env clusters/"
+replace: "if touches clusters/"
+mentions: "a change in scripts/versions.env"
+why: >
+  An update can be its pin and nothing beside it. Not asked about, it has no mock-up, and nothing can turn it green but letting it through untried. (#1576)

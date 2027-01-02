@@ -4,5 +4,5 @@ find: "\tf.path == images_file"
 replace: "\tf.path != \"\""
 mentions: "test_talos_without_its_disk_images_is_still_refused"
 why: >
-  No mock-up is built for a pin alone, so it would be green with nothing having
-  run that Talos. (#1409)
+  A site would be sent to disk images nobody has recorded, so the pin alone is
+  no whole update of Talos. (#1409)

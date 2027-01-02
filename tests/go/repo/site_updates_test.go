@@ -18,7 +18,7 @@ import (
 // terminal. The rule's own tests hold what it refuses; this holds that it is
 // asked, and is handed the versions as the files have them.
 func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
-	extraHeavy(t, "runs Semgrep, OPA and Conftest over nine changes, three times each, seconds a time")
+	extraHeavy(t, "runs Semgrep, OPA and Conftest over ten changes, three times each, seconds a time")
 	// covers: shell:scripts/tasks/gate/weakening/judge.sh
 	root := repository(t).CopyOf(t,
 		"scripts/tasks/gate/weakening.sh",
@@ -56,7 +56,7 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 	}
 	root.Write(t, lock, provider("1.0.0"))
 	root.Write(t, wrapper, action("aaa"))
-	root.Write(t, versions, "# what is pinned\nGO_VERSION=1.0.0\nTALOS_VERSION=v1.0.0\n")
+	root.Write(t, versions, "# what is pinned\nGO_VERSION=1.0.0\nTALOS_VERSION=v1.0.0\nKUBERNETES_VERSION=1.0.0\n")
 	// Something says how to tell that chart x works, and nothing that the other does.
 	root.Write(t, "scripts/tasks/mock-up/works/x.sh", "true\n")
 	// The network is no chart to Flux: a converge applies the file it is in.
@@ -69,6 +69,8 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 	const images = deliveries.DiskImagesPath
 	root.Write(t, images, "{\"sha256\": {\"v1.0.0\": \"a\"}}\n")
 	root.Write(t, "scripts/tasks/mock-up/works/talos.sh", "true\n")
+	// Kubernetes is its pin and nothing beside it.
+	root.Write(t, "scripts/tasks/mock-up/works/kubernetes.sh", "true\n")
 	root.Commit(t, "main")
 	main := git("rev-parse", "HEAD")
 
@@ -82,12 +84,13 @@ func TestAnUpdateNothingHasRunIsRefused(t *testing.T) {
 		{"chart", chart, at("2.0.0"), "", `["x"]`, "[]", ""},
 		{"network", deliveries.NetworkPath, agents("2.0.0"), "", `["cilium"]`, "[]", ""},
 		{"untried", untried, strings.ReplaceAll(at("2.0.0"), "name: x", "name: other"), "HelmRelease other moves to another version", "[]", `["` + untried + `"]`, ""},
-		{"talos", versions, "GO_VERSION=1.0.0\nTALOS_VERSION=v2.0.0\n", "TALOS_VERSION moves to another version (v1.0.0 to v2.0.0)", "[]", `["TALOS_VERSION"]`, ""},
-		{"tried-talos", versions, "GO_VERSION=1.0.0\nTALOS_VERSION=v2.0.0\n", "", `["talos"]`, "[]", images},
+		{"talos", versions, "GO_VERSION=1.0.0\nTALOS_VERSION=v2.0.0\nKUBERNETES_VERSION=1.0.0\n", "TALOS_VERSION moves to another version (v1.0.0 to v2.0.0)", "[]", `["TALOS_VERSION"]`, ""},
+		{"tried-talos", versions, "GO_VERSION=1.0.0\nTALOS_VERSION=v2.0.0\nKUBERNETES_VERSION=1.0.0\n", "", `["talos"]`, "[]", images},
+		{"tried-by-its-pin", versions, "GO_VERSION=1.0.0\nTALOS_VERSION=v1.0.0\nKUBERNETES_VERSION=2.0.0\n", "", `["kubernetes"]`, "[]", ""},
 		{"unreadable", chart, "kind: [\n", chart + " after this change could not be read", "[]", "[]", ""},
 		{"provider", lock, provider("2.0.0"), "The provider x/x moves to another version (1.0.0 to 2.0.0)", "[]", `["x/x"]`, ""},
 		{"action", wrapper, action("bbb"), "The action x/fetch moves to another version (aaa to bbb)", "[]", `["` + wrapper + `"]`, ""},
-		{"tool", versions, "GO_VERSION=2.0.0\nTALOS_VERSION=v1.0.0\n", "", "[]", "[]", ""},
+		{"tool", versions, "GO_VERSION=2.0.0\nTALOS_VERSION=v1.0.0\nKUBERNETES_VERSION=1.0.0\n", "", "[]", "[]", ""},
 	} {
 		git("checkout", "-q", "-b", c.name, main)
 		root.Write(t, c.path, c.body)

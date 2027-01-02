@@ -1,0 +1,7 @@
+guard: TestKubernetesWorksWhenItReplacesAPodAndTalosCallsItWell
+file: scripts/tasks/mock-up/works/kubernetes.sh
+find: "kubectl -n kube-system rollout status"
+replace: "true"
+mentions: "it passed = true, want false"
+why: >
+  The pods that ran before an update run on without Kubernetes. Only a new one says that it still makes them. (#1576)

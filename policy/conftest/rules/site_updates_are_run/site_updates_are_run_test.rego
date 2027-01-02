@@ -213,8 +213,7 @@ test_talos_is_let_through_with_its_talosctl_when_it_is_tried if {
 	count(site_updates_are_run.deny) == 2 with input as tried(moves, ["cilium"])
 }
 
-# The gate asks what to try only of a change to a site's files, so for the pin
-# alone no mock-up is built.
+# A site would be sent to images nobody has recorded.
 test_talos_without_its_disk_images_is_still_refused if {
 	site_updates_are_run.to_try == set() with input as tried([new_talos], ["talos"])
 	denied := site_updates_are_run.deny with input as tried([new_talos], ["talos"])
@@ -233,6 +232,32 @@ test_a_change_to_what_tries_talos_is_not_let_through_with_it if {
 	denied := site_updates_are_run.deny with input as tried([new_talos, new_images, file("scripts/tasks/mock-up/works/talos.sh", "M", {}, {})], ["talos"])
 	count(denied) == 1
 	says(denied, "TALOS_VERSION moves to another version (v1 to v2), and the change also changes what tries it")
+}
+
+# A version that reaches a site by its pin alone is tried by itself, whatever
+# else is or is not moved, and refused where nothing says how to try it.
+test_a_version_tried_by_its_pin_is_let_through_by_itself if {
+	every pin, name in site_updates_are_run.by_pin {
+		moves := [env({pin: "1", "GO_VERSION": "1"}, {pin: "2", "GO_VERSION": "1"})]
+		site_updates_are_run.to_try == {name} with input as tried(moves, [name, "traefik"])
+		count(site_updates_are_run.deny) == 0 with input as tried(moves, [name])
+		site_updates_are_run.to_try == set() with input as tried(moves, ["traefik"])
+		says(site_updates_are_run.deny, $"{pin} moves") with input as tried(moves, ["traefik"])
+	}
+}
+
+test_a_version_tried_by_its_pin_lets_no_other_through if {
+	moves := [env({"KUBERNETES_VERSION": "1", "FLUX_VERSION": "1"}, {"KUBERNETES_VERSION": "2", "FLUX_VERSION": "2"})]
+	denied := site_updates_are_run.deny with input as tried(moves, ["kubernetes"])
+	count(denied) == 1
+	says(denied, "FLUX_VERSION moves")
+}
+
+test_a_change_to_what_tries_a_pin_is_not_let_through_with_it if {
+	moves := [env({"KUBERNETES_VERSION": "1"}, {"KUBERNETES_VERSION": "2"}), file("scripts/tasks/mock-up/works/kubernetes.sh", "M", {}, {})]
+	denied := site_updates_are_run.deny with input as tried(moves, ["kubernetes"])
+	count(denied) == 1
+	says(denied, "and the change also changes what tries it")
 }
 
 tried(files, names) := [{"path": "change.json", "contents": {"weakening": {"files": files, "proof_reasons": {}, "tried": names}}}]

@@ -1,6 +1,6 @@
 guard: TestAMockUpHasNoWayOutAndIsAlwaysTakenDown
 file: scripts/tasks/mock-up.sh
-find: '*ImagePull* | *"error pulling upgrade image"*)'
+find: '*ImagePull* | *"error pulling upgrade image"* | *"failed pre-pulling images"*)'
 replace: "*)"
 mentions: "it was refused for something else"
 why: >

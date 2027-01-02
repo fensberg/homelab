@@ -1,0 +1,7 @@
+guard: TestEveryConfigurationRuleProvesItself
+file: policy/conftest/rules/site_updates_are_run/site_updates_are_run.rego
+find: "\tname := by_pin[move.what]\n\tname in lib.weakening.tried"
+replace: "\tname := by_pin[move.what]"
+mentions: "test_a_version_tried_by_its_pin_is_let_through_by_itself"
+why: >
+  Let through where nothing says how to tell that it works, it would be green with nothing having run it. (#1576)
