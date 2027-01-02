@@ -1488,6 +1488,7 @@ egress:
       - cdn02.quay.io:443
       - cdn03.quay.io:443
       - charts.jetstack.io:443
+      - cloudnative-pg.github.io:443
       - dl.k8s.io:443
       - factory.talos.dev:443
       - get.helm.sh:443
