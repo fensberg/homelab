@@ -67,72 +67,72 @@ metadata:
     app.kubernetes.io/version: "v1.14.1"
     app.kubernetes.io/managed-by: Helm
 rules:
-  - apiGroups:
-      - coordination.k8s.io
-    resources:
-      - leases
-    verbs:
-      - get
-      - create
-      - update
-  - apiGroups:
-      - ""
-    resources:
-      - events
-    verbs:
-      - create
-      - patch
-      - update
-  - apiGroups:
-      - ""
-    resources:
-      - nodes
-    verbs:
-      - get
-      - list
-      - watch
-      - update
-      - patch
-  - apiGroups:
-      - ""
-    resources:
-      - nodes/status
-    verbs:
-      - patch
-  - apiGroups:
-      - ""
-    resources:
-      - serviceaccounts
-    verbs:
-      - create
-      - get
-  - apiGroups:
-      - ""
-    resources:
-      - serviceaccounts/token
-    verbs:
-      - create
-  - apiGroups:
-      - certificates.k8s.io
-    resources:
-      - certificatesigningrequests
-    verbs:
-      - list
-      - watch
-  - apiGroups:
-      - certificates.k8s.io
-    resources:
-      - certificatesigningrequests/approval
-    verbs:
-      - update
-  - apiGroups:
-      - certificates.k8s.io
-    resources:
-      - signers
-    resourceNames:
-      - kubernetes.io/kubelet-serving
-    verbs:
-      - approve
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - create
+  - update
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+  - update
+- apiGroups:
+  - ""
+  resources:
+  - nodes
+  verbs:
+  - get
+  - list
+  - watch
+  - update
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - nodes/status
+  verbs:
+  - patch
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts
+  verbs:
+  - create
+  - get
+- apiGroups:
+  - ""
+  resources:
+  - serviceaccounts/token
+  verbs:
+  - create
+- apiGroups:
+  - certificates.k8s.io
+  resources:
+  - certificatesigningrequests
+  verbs:
+  - list
+  - watch
+- apiGroups:
+  - certificates.k8s.io
+  resources:
+  - certificatesigningrequests/approval
+  verbs:
+  - update
+- apiGroups:
+  - certificates.k8s.io
+  resources:
+  - signers
+  resourceNames:
+  - kubernetes.io/kubelet-serving
+  verbs:
+  - approve
 
 ---
 # Source: talos-cloud-controller-manager/templates/rolebinding.yaml
@@ -145,9 +145,9 @@ roleRef:
   kind: ClusterRole
   name: system:kubelet-certificate-approver
 subjects:
-  - kind: ServiceAccount
-    name: kubelet-certificate-approver
-    namespace: kube-system
+- kind: ServiceAccount
+  name: kubelet-certificate-approver
+  namespace: kube-system
 
 ---
 # Source: talos-cloud-controller-manager/templates/rolebinding.yaml
@@ -187,8 +187,8 @@ spec:
       targetPort: 10458
       protocol: TCP
   selector:
-    app.kubernetes.io/name: talos-cloud-controller-manager
-    app.kubernetes.io/instance: kubelet-certificate-approver
+        app.kubernetes.io/name: talos-cloud-controller-manager
+        app.kubernetes.io/instance: kubelet-certificate-approver
 
 ---
 # Source: talos-cloud-controller-manager/templates/deployment.yaml
@@ -233,7 +233,7 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop:
-                - ALL
+              - ALL
             readOnlyRootFilesystem: true
             seccompProfile:
               type: RuntimeDefault

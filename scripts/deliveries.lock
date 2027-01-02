@@ -12,7 +12,7 @@
 # Install from it with scripts/take-delivery.sh, which refuses any file whose
 # hash is not listed here.
 
-# [elsewhere: proxmox-cloud-controller-chart-version PROXMOX_CLOUD_CONTROLLER_CHART_VERSION=0.2.32]
+# [elsewhere: proxmox-cloud-controller-chart-version PROXMOX_CLOUD_CONTROLLER_CHART_VERSION=0.2.33]
 # [end]
 
 # [elsewhere: runner-version RUNNER_VERSION=2.339.1]

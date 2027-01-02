@@ -18,7 +18,7 @@ image:
   # By digest. The chart joins repository and tag, so the digest rides on
   # the tag.
   repository: ghcr.io/sergelogvinov/proxmox-cloud-controller-manager
-  tag: v0.16.1@sha256:474dbfd3be5c2e0866e520bc6ddb60b7accef554ca7401488eee35252cdf8734
+  tag: v0.16.2@sha256:bf398fe1a86df33d698541c09cacc2c8b78492a77846be6ca38216a6853f4d1b
 
 enabledControllers:
   - cloud-node
