@@ -55,13 +55,13 @@ resources:
 # generated manifest carries and this block does not name.
 images:
   - name: ghcr.io/fluxcd/helm-controller
-    digest: sha256:16ada99456385100698a5d7adf90aba8a2089d987ab541c9566b6d7b0e897038
+    digest: sha256:c242ddc0cc273b3c9c40081e67245c5f3e943f24276792938a3185418f9d4ebd
   - name: ghcr.io/fluxcd/kustomize-controller
-    digest: sha256:2b8bec54ffb6caf421bd2a6c005d27f567d5dd4db7feb55794fb51fcabd69b8f
+    digest: sha256:1602681c9415de22d3dd9164b9e12713716e82856e1010c383b5f6dd3d5ccf4d
   - name: ghcr.io/fluxcd/notification-controller
-    digest: sha256:071c351a0fb163eeb6a2bb82f1e894f51b6b0734216d2e97d3d99c9ab9d710b9
+    digest: sha256:74d21c931e072ab5ec8880f4b83a1cc3d243e530b20633183deea125a1069098
   - name: ghcr.io/fluxcd/source-controller
-    digest: sha256:8a8ed0a57b8b86f561d5a4309a69f65e62f0cebe4de8801593c5ff35a3bc3c23
+    digest: sha256:bd319b86a104e1e9ead3b72031f6c34effb667d05392e5ac6dda2b3ada53637d
 
 # Flux's own controllers run on the workers, not on the machines holding
 # quorum.
